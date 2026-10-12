@@ -2,8 +2,9 @@
 //
 //  - Starts the app the way `pnpm dev` does (electron-vite dev) with GCC_SAFE_MODE=1 and a
 //    throwaway data folder: no gamma, boost, helper, DNS or hotkey change reaches the system,
-//    and the real %APPDATA% data is not touched. Reading (installed-game detection, the
-//    process list, ping) is real and read-only.
+//    and the real %APPDATA% data is not touched.
+//  - Installed-game detection reads a FIXTURE Steam tree written into the throwaway folder
+//    (GCC_LIBRARY_FIXTURE, honoured only in safe mode), never this PC's Steam library.
 //  - Attaches over the DevTools protocol and clicks inside the page only. No OS-level input.
 //  - Does NOT build the app and does not touch dist\ (the installed copy).
 //  - Closes what it started by its exact PID (and that process's own children).
@@ -27,7 +28,34 @@ fs.mkdirSync(outDir, { recursive: true })
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-library-shots-'))
 fs.copyFileSync(path.join(root, 'scripts', 'demo-data.json'), path.join(dataDir, 'data.json'))
 
-const env = { ...process.env, GCC_SAFE_MODE: '1', GCC_DATA_DIR: dataDir }
+// A small fixture Steam library: some games that have a preset, some that do not, and tools.
+const fixtureDir = path.join(dataDir, 'fixture')
+const steamapps = path.join(fixtureDir, 'Steam', 'steamapps')
+const acf = (appid, name, installdir) => `"AppState"\n{\n\t"appid"\t\t"${appid}"\n\t"name"\t\t"${name}"\n\t"installdir"\t\t"${installdir}"\n}\n`
+const fixtureApps = [
+  [1808500, 'ARC Raiders', 'ARC Raiders', ['PioneerGame.exe', 'Pioneer\\Binaries\\Win64\\PioneerGame-Win64-Shipping.exe']],
+  [553850, 'HELLDIVERS 2', 'Helldivers 2', ['bin\\helldivers2.exe']],
+  [1245620, 'ELDEN RING', 'ELDEN RING', ['Game\\eldenring.exe']],
+  [1938090, 'Call of Duty', 'Call of Duty', ['cod.exe']],
+  [2900001, 'Neon Courier', 'Neon Courier', ['NeonCourier.exe', 'Binaries\\Win64\\NeonCourier-Win64-Shipping.exe', 'unins000.exe']],
+  [2900002, 'Tiny Harbor Tales', 'TinyHarbor', ['TinyHarbor.exe', 'launcher.exe']],
+  [2900003, 'Frostpunk Quest', 'FrostpunkQuest', ['fq.exe']],
+  [228980, 'Steamworks Common Redistributables', 'Steamworks Shared', ['x.dll']],
+  [431960, 'Wallpaper Engine', 'wallpaper_engine', ['wallpaper32.exe']],
+  [1493710, 'Proton Experimental', 'Proton - Experimental', ['proton']]
+]
+fs.mkdirSync(steamapps, { recursive: true })
+fs.writeFileSync(path.join(steamapps, 'libraryfolders.vdf'), '"libraryfolders"\n{\n}\n')
+for (const [appid, name, dirName, files] of fixtureApps) {
+  fs.writeFileSync(path.join(steamapps, `appmanifest_${appid}.acf`), acf(appid, name, dirName))
+  for (const rel of files) {
+    const full = path.join(steamapps, 'common', dirName, rel)
+    fs.mkdirSync(path.dirname(full), { recursive: true })
+    fs.writeFileSync(full, '')
+  }
+}
+
+const env = { ...process.env, GCC_SAFE_MODE: '1', GCC_DATA_DIR: dataDir, GCC_LIBRARY_FIXTURE: fixtureDir }
 const cli = path.join(root, 'node_modules', 'electron-vite', 'bin', 'electron-vite.js')
 const child = spawn(process.execPath, [cli, 'dev', '--', `--remote-debugging-port=${port}`], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
 const pid = child.pid
@@ -94,6 +122,63 @@ try {
 
   await openLibrary()
   await shot('list')
+
+  // 253 entries, listed with the fixture's installed games first.
+  const status = (await page.locator('div.small.muted[role="status"]').first().innerText()).trim()
+  console.log('status line:', status)
+  if (!/^253 entries shown/.test(status)) throw new Error(`expected "253 entries shown", saw: ${status}`)
+  const cards = await page.locator('.lib-grid .lib-card:not(.lib-card-static)').count()
+  if (cards !== 253) throw new Error(`expected 253 entry cards, found ${cards}`)
+  await shot('list-253')
+
+  // The section for installed Steam apps without a preset.
+  const noPreset = page.locator('section[aria-label="Installed, no preset yet"]')
+  await noPreset.waitFor({ timeout: 15000 })
+  const unmatchedNames = await noPreset.locator('.lib-card-title').allInnerTexts()
+  console.log('installed, no preset yet:', unmatchedNames.join(' | '))
+  for (const wanted of ['Neon Courier', 'Tiny Harbor Tales', 'Frostpunk Quest']) {
+    if (!unmatchedNames.includes(wanted)) throw new Error(`"${wanted}" is missing from "Installed, no preset yet"`)
+  }
+  for (const tool of ['Steamworks Common Redistributables', 'Wallpaper Engine', 'Proton Experimental']) {
+    if (unmatchedNames.includes(tool)) throw new Error(`"${tool}" should not be listed as a game`)
+  }
+  await noPreset.scrollIntoViewIfNeeded()
+  await shot('no-preset', noPreset)
+  await noPreset.getByRole('button', { name: 'Create a basic profile for Neon Courier' }).click()
+  await page.getByRole('dialog').waitFor({ timeout: 10000 })
+  await sleep(600)
+  await shot('basic-profile')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  // Search checks the owner asked for.
+  const searchTitles = async (q) => {
+    await page.getByRole('searchbox').fill(q)
+    await sleep(300)
+    return (await page.locator('.lib-grid .lib-card-title').allInnerTexts()).filter((t) => !unmatchedNames.includes(t))
+  }
+  const arc = await searchTitles('arc raiders')
+  const hell = await searchTitles('helldivers')
+  const elden = await searchTitles('elden')
+  const appId = await searchTitles('1808500')
+  console.log('search "arc raiders":', arc.join(' | '))
+  console.log('search "helldivers":', hell.join(' | '))
+  console.log('search "elden":', elden.join(' | '))
+  console.log('search "1808500":', appId.join(' | '))
+  if (arc.length !== 1 || arc[0] !== 'ARC Raiders') throw new Error('search "arc raiders" did not return exactly ARC Raiders')
+  if (!hell.includes('HELLDIVERS 2')) throw new Error('search "helldivers" did not return HELLDIVERS 2')
+  if (!elden.includes('ELDEN RING') || elden.length < 2) throw new Error('search "elden" did not return the Elden Ring entries')
+  if (appId.length !== 1 || appId[0] !== 'ARC Raiders') throw new Error('search by Steam app id 1808500 did not return exactly ARC Raiders')
+  await page.getByRole('searchbox').fill('')
+
+  await openGame('ARC Raiders')
+  await shot('arc-raiders')
+  await back()
+
+  // A shared program name: cod.exe belongs to two Call of Duty entries.
+  await openGame('Call of Duty (Steam)')
+  await page.getByText("Shared or generic program name: matched only inside the game's own folder.").first().waitFor({ timeout: 10000 })
+  await shot('weak-name')
+  await back()
 
   await page.getByRole('searchbox').fill('racing')
   await sleep(300)

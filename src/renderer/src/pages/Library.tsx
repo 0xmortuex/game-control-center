@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Library, RefreshCw, Search } from 'lucide-react'
 import type { GamePreset } from '../../../shared/preset-schema'
-import { antiCheatLabel, exeStatus, GENRE_LABELS, presentGenres, sectionPresets, type PresetGenre } from '../../../shared/library'
-import type { DetectionResult, LibrarySnapshot } from '../../../shared/types'
+import { antiCheatLabel, exeStatus, GENRE_LABELS, NO_PRESET_NOTE, presentGenres, sectionPresets, type PresetGenre } from '../../../shared/library'
+import type { DetectionResult, ExeCandidate, LibrarySnapshot, UnmatchedSteamApp } from '../../../shared/types'
+import { buildWeakNameIndex, weakReason } from '../../../shared/weak-names'
 import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
-import { AsyncButton, Badge, Card, Notice, PageHead, Spinner } from '../components/ui'
+import { AsyncButton, Badge, Button, Card, Modal, Notice, PageHead, Spinner } from '../components/ui'
 import { LibraryDetail } from './LibraryDetail'
 
 export const LIBRARY_HEADER = 'Suggestions from public sources, not guarantees. Nothing here promises FPS.'
@@ -27,6 +28,110 @@ function PresetCard({ p, installed, hasProfile, confirmed, onOpen }: { p: GamePr
         {status.kind === 'unconfirmed' && <Badge tone="warn">Unconfirmed program name</Badge>}
       </span>
     </button>
+  )
+}
+
+/** One installed Steam app with no preset: only the general options exist for it. */
+function UnmatchedCard({ app, hasProfile, onCreate }: { app: UnmatchedSteamApp; hasProfile: boolean; onCreate: () => void }): ReactNode {
+  return (
+    <div className="lib-card lib-card-static">
+      <span className="lib-card-title">{app.name}</span>
+      <span className="lib-card-meta">Steam app {app.appId}. {NO_PRESET_NOTE}</span>
+      <span className="lib-card-badges">
+        <Badge tone="ok">On this PC</Badge>
+        <Badge>No preset yet</Badge>
+        {hasProfile && <Badge tone="accent">Profile exists</Badge>}
+      </span>
+      <div className="btn-row">
+        <Button size="small" onClick={onCreate} aria-label={`Create a basic profile for ${app.name}`}>
+          {hasProfile ? 'Update the basic profile' : 'Create a basic profile'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Pick the program of an installed app that has no preset and create a basic profile (everything unticked, auto-apply off). */
+function BasicProfileModal({ app, onClose }: { app: UnmatchedSteamApp; onClose: () => void }): ReactNode {
+  const { run } = useApp()
+  const [candidates, setCandidates] = useState<ExeCandidate[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [picked, setPicked] = useState('')
+  const [name, setName] = useState(app.name.slice(0, 60))
+  const noIndex = useMemo(() => buildWeakNameIndex([]), [])
+
+  useEffect(() => {
+    let alive = true
+    invoke('library:unmatchedCandidates', app.appId).then(
+      (c) => alive && setCandidates(c),
+      (e: unknown) => alive && setError(errorMessage(e))
+    )
+    return () => {
+      alive = false
+    }
+  }, [app.appId])
+
+  return (
+    <Modal
+      title={`Basic profile for ${app.name}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <AsyncButton
+            variant="primary"
+            disabled={picked === '' || name.trim() === ''}
+            onRun={async () => {
+              const r = await run('Create basic profile', () => invoke('library:createBasicProfile', app.appId, picked, name.trim()), `Profile "${name.trim()}" created`)
+              if (r) onClose()
+            }}
+          >
+            {picked === '' ? 'Pick the game program' : `Create profile for ${picked}`}
+          </AsyncButton>
+        </>
+      }
+    >
+      <div className="stack">
+        <p>
+          {NO_PRESET_NOTE} The profile starts with every option off and "apply without asking" off; you can change it in Games. Pick the program that is the game itself.
+        </p>
+        <div className="field">
+          <label className="label" htmlFor="basic-name">
+            Profile name
+          </label>
+          <input id="basic-name" className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="field">
+          <span className="label">Programs in the game's folder</span>
+          {error && <Notice tone="danger">{error}</Notice>}
+          {!error && candidates === null && (
+            <div className="row">
+              <Spinner /> <span className="muted small">Reading the folder</span>
+            </div>
+          )}
+          {candidates !== null && candidates.length === 0 && (
+            <p className="muted small">No program file in the top three levels of the folder. Start the game and add it by hand from the Games page.</p>
+          )}
+          {candidates !== null && candidates.length > 0 && (
+            <div className="list lib-pick">
+              {candidates.map((c) => (
+                <button key={c.relPath} type="button" className="list-item" aria-selected={picked === c.name} onClick={() => setPicked(c.name)}>
+                  <span className="grow">
+                    <span className="mono small">{c.name}</span>
+                    <span className="sub">
+                      {c.relPath}
+                      {weakReason(c.name, noIndex) ? ' (generic name: may be a launcher, not the game)' : ''}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </Modal>
   )
 }
 
@@ -90,6 +195,7 @@ export function LibraryPage(): ReactNode {
   const [query, setQuery] = useState('')
   const [genres, setGenres] = useState<ReadonlySet<PresetGenre>>(new Set())
   const [openId, setOpenId] = useState<string | null>(focusGameId)
+  const [basicFor, setBasicFor] = useState<UnmatchedSteamApp | null>(null)
 
   const confirmed = data.library.confirmedExes
   const installedIds = useMemo(() => new Set(detection?.games.map((g) => g.presetId) ?? []), [detection])
@@ -97,10 +203,18 @@ export function LibraryPage(): ReactNode {
   const presets = useMemo(() => snap?.presets ?? [], [snap])
   const sections = useMemo(() => sectionPresets(presets, installedIds, { query, genres }, confirmed), [presets, installedIds, query, genres, confirmed])
   const shown = sections.installed.length + sections.others.length + sections.generic.length
+  const weakNames = useMemo(() => buildWeakNameIndex(presets), [presets])
+  // Installed Steam apps without a preset. They have no genre, so a genre filter hides them; the search matches name or app id.
+  const unmatched = useMemo(() => {
+    if (genres.size > 0) return []
+    const tokens = query.toLowerCase().split(/\s+/).filter((t) => t !== '')
+    return (detection?.unmatchedSteamApps ?? []).filter((a) => tokens.every((t) => a.name.toLowerCase().includes(t) || String(a.appId) === t))
+  }, [detection, query, genres])
+  const basicProfileNames = useMemo(() => new Set(data.games.filter((g) => g.presetId === 'generic-any-game').map((g) => g.name.toLowerCase())), [data.games])
 
   const open = presets.find((p) => p.id === openId) ?? null
   if (open) {
-    return <LibraryDetail preset={open} detection={detection} onBack={() => setOpenId(null)} />
+    return <LibraryDetail preset={open} detection={detection} weakNames={weakNames} onBack={() => setOpenId(null)} />
   }
 
   const toggleGenre = (g: PresetGenre): void => {
@@ -187,11 +301,20 @@ export function LibraryPage(): ReactNode {
       ) : (
         <>
           <div className="small muted" role="status">
-            {scanning ? 'Looking for installed games...' : `${shown} entr${shown === 1 ? 'y' : 'ies'} shown.${presets.some((p) => p.confidence === 'high') ? '' : ' No entry is rated high confidence: every one is Medium or Low.'}`}
+            {scanning ? 'Looking for installed games...' : `${shown} entr${shown === 1 ? 'y' : 'ies'} shown${unmatched.length > 0 ? `, plus ${unmatched.length} installed without a preset` : ''}.${presets.some((p) => p.confidence === 'high') ? '' : ' No entry is rated high confidence: every one is Medium or Low.'}`}
           </div>
           <Section title="Installed on this PC" count={sections.installed.length} note="Found by reading launcher manifests and standard install folders. Nothing is started or changed.">
             {sections.installed.map((p) => (
               <PresetCard key={p.id} p={p} installed hasProfile={profileIds.has(p.id)} confirmed={confirmed} onOpen={() => setOpenId(p.id)} />
+            ))}
+          </Section>
+          <Section
+            title="Installed, no preset yet"
+            count={unmatched.length}
+            note="Steam games found on this PC that the library has no entry for. A basic profile only uses the program you pick; everything else stays off."
+          >
+            {unmatched.map((a) => (
+              <UnmatchedCard key={a.appId} app={a} hasProfile={basicProfileNames.has(a.name.toLowerCase())} onCreate={() => setBasicFor(a)} />
             ))}
           </Section>
           <Section title="Other games" count={sections.others.length}>
@@ -204,7 +327,7 @@ export function LibraryPage(): ReactNode {
               <PresetCard key={p.id} p={p} installed={false} hasProfile={profileIds.has(p.id)} confirmed={confirmed} onOpen={() => setOpenId(p.id)} />
             ))}
           </Section>
-          {shown === 0 && (
+          {shown === 0 && unmatched.length === 0 && (
             <div className="empty">
               <Library size={22} aria-hidden="true" />
               <p>No game matches "{query}"{genres.size > 0 ? ' in the chosen genres' : ''}. Try a shorter name, or clear the genre filter.</p>
@@ -212,6 +335,7 @@ export function LibraryPage(): ReactNode {
           )}
         </>
       )}
+      {basicFor && <BasicProfileModal app={basicFor} onClose={() => setBasicFor(null)} />}
     </div>
   )
 }

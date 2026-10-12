@@ -77,11 +77,16 @@ export function listWeakNames(presets: readonly Pick<GamePreset, 'id' | 'exes' |
   return out
 }
 
-/** One plain sentence about why a name is weak. */
-export function weakReasonText(r: WeakReason): string {
+/** Why a name is weak, in one sentence (without the standard note). */
+export function weakReasonDetail(r: WeakReason): string {
   return r.kind === 'generic'
-    ? `${WEAK_NAME_NOTE} It is a generic launcher, anti-cheat or utility name.`
-    : `${WEAK_NAME_NOTE} The same name is listed for ${r.presetIds.length} entries (${r.presetIds.join(', ')}).`
+    ? 'It is a generic launcher, anti-cheat or utility name.'
+    : `The same name is listed for ${r.presetIds.length} entries (${r.presetIds.join(', ')}).`
+}
+
+/** The standard note followed by the reason. */
+export function weakReasonText(r: WeakReason): string {
+  return `${WEAK_NAME_NOTE} ${weakReasonDetail(r)}`
 }
 
 function splitWin(p: string): string[] {

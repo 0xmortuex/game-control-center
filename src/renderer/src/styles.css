@@ -1268,6 +1268,20 @@ input[type='range'] {
   border-color: var(--accent);
 }
 
+/* 250+ cards: let the browser skip layout and paint for the ones that are off screen. */
+.lib-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 118px;
+}
+
+.lib-card-static {
+  cursor: default;
+}
+
+.lib-card-static:hover {
+  border-color: var(--panel-border);
+}
+
 .lib-card:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -1355,6 +1369,11 @@ input[type='range'] {
 .lib-pick {
   max-height: 220px;
   overflow: auto;
+}
+
+/* program name on one line, its folder path under it */
+.lib-pick .list-item .grow > * {
+  display: block;
 }
 
 .lib-inline-actions {

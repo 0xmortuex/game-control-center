@@ -170,7 +170,7 @@ export function Dashboard(): ReactNode {
                   <div className="grow">
                     <div className="title">{g.name}</div>
                     <div className="sub mono">
-                      {g.exe} - PID {g.pids.join(', ')}
+                      {g.exe} - PID {g.pids.join(', ')}{g.weak ? " - shared program name, matched in the game folder; nothing applied automatically" : ""}
                     </div>
                   </div>
                   <Badge tone="ok" live>

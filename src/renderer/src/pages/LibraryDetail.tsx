@@ -4,6 +4,7 @@ import type { GamePreset } from '../../../shared/preset-schema'
 import {
   antiCheatLabel,
   CONFIDENCE_LABELS,
+  dataQualityLine,
   defaultSelection,
   evidenceQuality,
   exeStatus,
@@ -14,8 +15,10 @@ import {
   MAX_PING_TARGETS,
   resolveGameExe,
   selectionFromProfile,
+  sourceLabel,
   type PresetSelection
 } from '../../../shared/library'
+import { weakReason, weakReasonDetail, WEAK_NAME_NOTE, type WeakNameIndex } from '../../../shared/weak-names'
 import type { DetectionResult, ExeCandidate, PowerPlan, ProcessGroup } from '../../../shared/types'
 import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
@@ -84,12 +87,14 @@ function toggle(list: readonly string[], item: string, on: boolean): string[] {
 function ProgramCard({
   preset,
   detection,
+  weakNames,
   candidates,
   pickedExe,
   onPick
 }: {
   preset: GamePreset
   detection: DetectionResult | null
+  weakNames: WeakNameIndex
   candidates: ExeCandidate[] | null
   pickedExe: string
   onPick: (exe: string) => void
@@ -98,6 +103,9 @@ function ProgramCard({
   const confirmed = data.library.confirmedExes
   const status = exeStatus(preset, confirmed)
   const detected = detection?.games.find((g) => g.presetId === preset.id)
+  const watched = status.kind === 'verified' || status.kind === 'confirmed' ? status.exe : null
+  const weak = watched !== null ? weakReason(watched, weakNames) : null
+  const folderKnown = detected !== undefined || data.library.confirmedDirs?.[preset.id] !== undefined
   const generic = status.kind === 'generic'
   const [choosing, setChoosing] = useState(status.kind === 'unconfirmed' || generic)
   const [running, setRunning] = useState<ProcessGroup[] | null>(null)
@@ -117,6 +125,7 @@ function ProgramCard({
   }, [choosing])
 
   const listedLower = new Set(preset.exes.map((e) => e.name.toLowerCase()))
+  const weakListed = (name: string): boolean => weakReason(name, weakNames) !== null
   const runningShown = (running ?? []).filter((g) => filter === '' || g.name.toLowerCase().includes(filter.toLowerCase()))
   const current = generic ? pickedExe : selected
 
@@ -153,6 +162,14 @@ function ProgramCard({
     <Card title="Program name" icon={ListChecks} className="span-all">
       <div className="stack">
         <p className="lib-p">{summary}</p>
+        {weak && (
+          <Notice tone="warn" title={WEAK_NAME_NOTE}>
+            {weakReasonDetail(weak)} It never starts a bypass, boost, gamma change or overlay by itself.{' '}
+            {folderKnown
+              ? "The game's folder is known, so it is matched there."
+              : "The game's folder is not known yet, so this profile will not react to it: find the game on this PC (Scan this PC again) or confirm the program below while the game runs."}
+          </Notice>
+        )}
         {detected && (
           <p className="small muted">
             Found on this PC in <span className="mono">{detected.installDir}</span> ({detected.launcher}, matched by {detected.matchedBy.replace(/-/g, ' ')} as "{detected.foundAs}").
@@ -217,7 +234,7 @@ function ProgramCard({
                       <button key={g.name} type="button" className="list-item" aria-selected={isCurrent} onClick={() => (generic ? onPick(g.name) : setSelected(g.name))}>
                         <span className="grow mono small">
                           {g.name}
-                          {listedLower.has(g.name.toLowerCase()) ? ' (listed by the research)' : ''}
+                                                      {listedLower.has(g.name.toLowerCase()) ? (weakListed(g.name) ? ' (listed by the research; shared or generic name)' : ' (listed by the research)') : ''}
                         </span>
                       </button>
                     )
@@ -257,7 +274,17 @@ function ProgramCard({
 
 // ---- the page --------------------------------------------------------------------
 
-export function LibraryDetail({ preset, detection, onBack }: { preset: GamePreset; detection: DetectionResult | null; onBack: () => void }): ReactNode {
+export function LibraryDetail({
+  preset,
+  detection,
+  weakNames,
+  onBack
+}: {
+  preset: GamePreset
+  detection: DetectionResult | null
+  weakNames: WeakNameIndex
+  onBack: () => void
+}): ReactNode {
   const { data, run, info, go } = useApp()
   const confirmed = data.library.confirmedExes
   const generic = isGenericPreset(preset)
@@ -357,8 +384,11 @@ export function LibraryDetail({ preset, detection, onBack }: { preset: GamePrese
         {status.kind === 'unconfirmed' && <Badge tone="warn">Unconfirmed program name</Badge>}
         {detection?.games.some((g) => g.presetId === preset.id) && <Badge tone="ok">On this PC</Badge>}
         {existing && <Badge tone="accent">Profile exists</Badge>}
-        <span className="small muted">Last verified {preset.lastVerified}</span>
+        <span className="small muted">Researched {preset.lastVerified}</span>
       </div>
+      <p className="small muted" data-testid="data-quality">
+        {dataQualityLine(preset)}
+      </p>
 
       <Notice tone="info" title={LIBRARY_HEADER}>
         This page only shows suggestions. Ticking a box changes nothing on your PC; "Create profile" at the bottom saves an ordinary game profile, and the usual preview before a boost stays.
@@ -382,7 +412,7 @@ export function LibraryDetail({ preset, detection, onBack }: { preset: GamePrese
       )}
 
       <div className="grid cols-2">
-        <ProgramCard preset={preset} detection={detection} candidates={candidates} pickedExe={pickedExe} onPick={(e) => {
+        <ProgramCard preset={preset} detection={detection} weakNames={weakNames} candidates={candidates} pickedExe={pickedExe} onPick={(e) => {
           setPickedExe(e)
           if (name === '') setName(e.replace(/\.exe$/i, ''))
         }} />
@@ -620,19 +650,26 @@ export function LibraryDetail({ preset, detection, onBack }: { preset: GamePrese
         <Card title="Sources" icon={BookOpen} className="span-all">
           <div className="stack">
             <p className="small muted">
-              Links open in your default browser. Retrieved dates are when the research read the page, last verified {preset.lastVerified}. Where the sources disagree or say nothing, the entry says so.
+              Links open in your default browser. Retrieved dates are when the research read the page (researched {preset.lastVerified}). Where the sources disagree or say nothing, the entry says so.
             </p>
             {preset.sources.length === 0 && <p className="muted small">No sources are listed.</p>}
             <ul className="lib-list">
-              {preset.sources.map((s, i) => (
-                <li key={i}>
-                  <button type="button" className="link-btn" onClick={() => void run('Open source', () => invoke('library:openSource', s.url))}>
-                    {s.title}
-                    <ExternalLink size={13} aria-hidden="true" />
-                  </button>
-                  <span className="faint small"> {new URL(s.url).hostname} {'·'} retrieved {s.retrieved}</span>
-                </li>
-              ))}
+              {preset.sources.map((s, i) => {
+                const label = sourceLabel(s)
+                return (
+                  <li key={i}>
+                    <button type="button" className="link-btn" onClick={() => void run('Open source', () => invoke('library:openSource', s.url))}>
+                      {label.text}
+                      <ExternalLink size={13} aria-hidden="true" />
+                    </button>
+                    <span className="faint small">
+                      {' '}
+                      {new URL(s.url).hostname} {'·'} retrieved {s.retrieved}
+                      {label.detail ? ` · ${label.detail}` : ''}
+                    </span>
+                  </li>
+                )
+              })}
             </ul>
             {preset.notes && <p className="small muted">Research note: {preset.notes}</p>}
           </div>

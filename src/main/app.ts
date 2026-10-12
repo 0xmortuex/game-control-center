@@ -5,6 +5,8 @@
  *   GCC_SAFE_MODE=1  every system change is replaced by a log line (gamma,
  *                    boost, helper, hotkeys). Used for screenshots/demos.
  *   GCC_DATA_DIR=..  use another data folder instead of %APPDATA%\game-control-center.
+ *   GCC_LIBRARY_FIXTURE=<folder>  (only together with GCC_SAFE_MODE=1) installed-game detection
+ *                    reads that folder instead of this PC; see src/main/library/fixture.ts.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,6 +31,7 @@ import { registerHotkeys } from './hotkeys'
 import { registerIpc, type IpcHandlers } from './ipc'
 import { InvalidDataFileError, readJsonFile, removeFile, writeJsonFile } from './json-file'
 import { realDetectFs } from './library/detect'
+import { fixtureDetectContext } from './library/fixture'
 import { LibraryService } from './library/service'
 import { readSteamPathFromRegistry } from './library/steam-registry'
 import { readGammaRamp, writeGammaRamp } from './native/win32'
@@ -314,10 +317,12 @@ export async function startApp(): Promise<void> {
   })
 
   // ---- game library --------------------------------------------------------
+  const libraryFixture = safeMode ? (process.env['GCC_LIBRARY_FIXTURE'] ?? null) : null
   const library = new LibraryService({
     presetsDir: path.join(app.getAppPath(), 'resources', 'game-presets'),
     log: (line) => helperLog.info(line),
-    detectContext: async () => ({ fs: realDetectFs, env: process.env, steamPathFromRegistry: await readSteamPathFromRegistry() }),
+    detectContext: async () =>
+      libraryFixture ? fixtureDetectContext(libraryFixture) : { fs: realDetectFs, env: process.env, steamPathFromRegistry: await readSteamPathFromRegistry() },
     listProcesses,
     processPaths: getProcessPaths,
     data: () => store.get(),
