@@ -9,6 +9,22 @@ import type { PresetSelection } from './library'
 import type { MicAppOptions, MicConflict, MicImportResult, MicMeters, MicPresetName, MicSettingsPatch, MicSnapshot } from './mic'
 // mic: end
 import type { AppData, BypassProfile, CrosshairSpec, DisplayInfo, GameProfile, GammaPresetId, GammaSettings, SettingsPatch, UserCrosshair } from './schemas'
+// zapret: begin
+import type {
+  AutostartStatus,
+  ConfirmedFile,
+  HostlistEditResult,
+  HostlistOp,
+  HostlistOverview,
+  HostlistUndoResult,
+  HostlistView,
+  ImportPlan,
+  ImportResult,
+  LegacyReport,
+  VerifyReport,
+  ZapretOverview
+} from './zapret'
+// zapret: end
 import type {
   AdapterDns,
   AddPingTargetsResult,
@@ -119,8 +135,31 @@ export interface InvokeMap {
   /** Read a micboost settings.json (null = the last or default path) and store it in mic.json. Never writes to micboost's files. */
   'mic:import': { args: [string | null]; result: MicImportResult }
   /** Native open-file dialog for the import file or the engine exe. */
-  'mic:browse': { args: ['import' | 'engine']; result: string | null }
+  'mic:browse': { args: ['import' | 'engine']; result: string | null },
   // mic: end
+  // zapret: begin
+  /** The app's own Zapret copy, the logon autostart and other WinDivert users. */
+  'zapret:overview': { args: []; result: ZapretOverview }
+  /** Folder picker for the Zapret source folder (null = cancelled). */
+  'zapret:browseFolder': { args: []; result: string | null }
+  /** Read-only: hash and size every file that would be copied, so the owner can confirm. */
+  'zapret:planImport': { args: [string]; result: ImportPlan }
+  /** Copy the confirmed files into the app's folder (refuses when a hash differs from what was confirmed). */
+  'zapret:import': { args: [string, ConfirmedFile[]]; result: ImportResult }
+  /** Re-hash the app's copy against what was recorded at import. */
+  'zapret:verify': { args: []; result: VerifyReport }
+  'zapret:hostlists': { args: []; result: HostlistOverview }
+  'zapret:hostlistView': { args: [string]; result: HostlistView }
+  'zapret:hostlistEdit': { args: [string, HostlistOp]; result: HostlistEditResult }
+  'zapret:hostlistUndo': { args: []; result: HostlistUndoResult }
+  /** Turn the logon autostart on (with a profile id) or off, through the admin helper. */
+  'zapret:autostartSet': { args: [boolean, string | null]; result: AutostartStatus }
+  /** Read-only scan for other things that start winws. Never deletes anything. */
+  'zapret:legacyScan': { args: []; result: LegacyReport }
+  'zapret:readClipboard': { args: []; result: string }
+  /** Put the panel's schtasks /delete commands on the clipboard. */
+  'zapret:copyText': { args: [string]; result: void }
+  // zapret: end
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -193,8 +232,23 @@ export const INVOKE_CHANNELS = [
   'mic:checkConflict',
   'mic:saveApp',
   'mic:import',
-  'mic:browse'
+  'mic:browse',
   // mic: end
+  // zapret: begin
+  'zapret:overview',
+  'zapret:browseFolder',
+  'zapret:planImport',
+  'zapret:import',
+  'zapret:verify',
+  'zapret:hostlists',
+  'zapret:hostlistView',
+  'zapret:hostlistEdit',
+  'zapret:hostlistUndo',
+  'zapret:autostartSet',
+  'zapret:legacyScan',
+  'zapret:readClipboard',
+  'zapret:copyText'
+  // zapret: end
 ] as const satisfies readonly InvokeChannel[]
 
 export interface EventMap {

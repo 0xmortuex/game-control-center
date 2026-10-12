@@ -54,6 +54,17 @@ import os from 'node:os'
 import { MIC_FILE, micFileSchema } from '../shared/mic'
 import { MicService } from './mic/service'
 // mic: end
+// zapret: begin
+import { BYPASS_EXTRA_FILE } from '../shared/zapret'
+import { runFile } from './exec'
+import { powershellFileVersion } from './zapret/bundle'
+import { ExtraStore } from './zapret/extra-store'
+import { fixtureProbe, fixtureRunner, loadZapretFixture } from './zapret/fixture'
+import { realLegacyProbe } from './zapret/legacy'
+import { ZapretService } from './zapret/service'
+import { DEFAULT_ZAPRET_DIR } from './store'
+import { randomNonce } from './helper/setup'
+// zapret: end
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
@@ -481,6 +492,39 @@ export async function startApp(): Promise<void> {
     mic = makeMic()
   }
   // mic: end
+  // zapret: begin
+  // The app's own Zapret copy, hostlist editor, logon autostart and the read-only "other starters" scan.
+  // Own data file (bypass-extra.json); GCC_ZAPRET_FIXTURE (safe mode only) replaces this PC's tasks/startup items for screenshots.
+  const zapretFixtureFile = safeMode ? (process.env['GCC_ZAPRET_FIXTURE'] ?? null) : null
+  const zapretFixture = zapretFixtureFile ? loadZapretFixture(zapretFixtureFile) : null
+  const zapret = new ZapretService({
+    dataDir,
+    extra: new ExtraStore(path.join(dataDir, BYPASS_EXTRA_FILE)),
+    settingsZapretDir: () => store.get().settings.zapretDir,
+    setSettingsZapretDir: (dir) => void commit(store.update((d) => applySettingsPatch(d, { zapretDir: dir }))),
+    profiles: () => store.get().bypassProfiles,
+    bypassBusy: () => ['running', 'starting', 'stopping'].includes(bypass.status.state),
+    defaultSourceDir: DEFAULT_ZAPRET_DIR,
+    run: zapretFixture ? fixtureRunner(zapretFixture) : (file, args) => runFile(file, args),
+    probe: zapretFixture ? fixtureProbe(zapretFixture) : realLegacyProbe(),
+    helperRequest: (cmd) => helper.request(cmd),
+    goodbyeDpiPids: async () =>
+      zapretFixture
+        ? zapretFixture.goodbyeDpiPids
+        : (await listProcesses()).filter((p) => p.name.toLowerCase() === 'goodbyedpi.exe').map((p) => p.pid),
+    clipboard: { readText: () => clipboard.readText(), writeText: (t) => clipboard.writeText(t) },
+    browse: async () => {
+      const win = mainWindow
+      const options = { title: 'Choose the Zapret folder', properties: ['openDirectory' as const] }
+      const r = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+      return r.canceled || r.filePaths.length === 0 ? null : (r.filePaths[0] as string)
+    },
+    bundle: { fileVersion: powershellFileVersion, now: () => new Date(), nonce: randomNonce },
+    now: () => new Date(),
+    id: randomNonce,
+    log: (line) => helperLog.info(line)
+  })
+  // zapret: end
 
   const handlers: IpcHandlers = {
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
@@ -632,7 +676,22 @@ export async function startApp(): Promise<void> {
       if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')
       library.assertKnownSource(url)
       await shell.openExternal(url)
-    }
+    },
+    // zapret: begin
+    'zapret:overview': () => zapret.overview(),
+    'zapret:browseFolder': () => zapret.browseFolder(),
+    'zapret:planImport': (dir) => zapret.planImport(dir),
+    'zapret:import': (dir, confirmed) => zapret.import(dir, confirmed),
+    'zapret:verify': () => zapret.verify(),
+    'zapret:hostlists': () => zapret.hostlistOverview(),
+    'zapret:hostlistView': (file) => zapret.hostlistView(file),
+    'zapret:hostlistEdit': (file, op) => zapret.hostlistEdit(file, op),
+    'zapret:hostlistUndo': () => zapret.hostlistUndo(),
+    'zapret:autostartSet': (enable, profileId) => zapret.setAutostart(enable, profileId),
+    'zapret:legacyScan': () => zapret.legacyScan(),
+    'zapret:readClipboard': () => zapret.readClipboard(),
+    'zapret:copyText': (text) => zapret.copyText(text)
+    // zapret: end
   }
   registerIpc(handlers, { devServerUrl, rendererIndexUrl: pageUrl(loc, 'index') }, () => mainWindow)
 

@@ -24,6 +24,9 @@ import { dnsPresetIds } from './network/dns'
 // mic: begin
 import { MIC_PRESET_NAMES, micAppOptionsPatchSchema, micSettingsPatchSchema } from '../shared/mic'
 // mic: end
+// zapret: begin
+import { zapretIpcArgSchemas } from './zapret/ipc-schemas'
+// zapret: end
 
 const none = z.tuple([])
 
@@ -95,8 +98,11 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'mic:checkConflict': none,
   'mic:saveApp': z.tuple([micAppOptionsPatchSchema]),
   'mic:import': z.tuple([z.string().min(1).max(1000).nullable()]),
-  'mic:browse': z.tuple([z.enum(['import', 'engine'])])
+  'mic:browse': z.tuple([z.enum(['import', 'engine'])]),
   // mic: end
+  // zapret: begin
+  ...zapretIpcArgSchemas
+  // zapret: end
 }
 
 export class IpcValidationError extends Error {
