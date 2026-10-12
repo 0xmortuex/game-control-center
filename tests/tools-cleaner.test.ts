@@ -214,6 +214,10 @@ describe('run', () => {
       trash: async (p) => {
         if (p.endsWith('shader.bin')) throw Object.assign(new Error('resource busy'), { code: 'EBUSY' })
         fs.rmSync(p)
+      },
+      unlink: async (p) => {
+        if (p.endsWith('shader.bin')) throw Object.assign(new Error('resource busy'), { code: 'EBUSY' })
+        fs.rmSync(p)
       }
     })
     const r = await runClean(s, ['shader-d3d', 'crash-dumps'], d)
@@ -257,7 +261,7 @@ describe('run', () => {
     fs.rmdirSync(victim)
   })
 
-  it('does not fall back to a permanent delete when the Recycle Bin refuses a small file', async () => {
+  it('deletes a small file for good when the Recycle Bin refuses it, and counts it as a fallback', async () => {
     const s = await scan()
     const d = deps({
       trash: async () => {
@@ -265,9 +269,24 @@ describe('run', () => {
       }
     })
     const r = await runClean(s, ['browser-firefox'], d)
-    expect(r.removedCount).toBe(0)
-    expect(r.skippedCount).toBe(1)
-    expect(d.unlinked).toEqual([])
+    expect(r).toMatchObject({ removedCount: 1, trashedCount: 0, permanentCount: 1, fallbackCount: 1, skippedCount: 0 })
+    expect(d.unlinked).toHaveLength(1)
+  })
+
+  it('a file the Recycle Bin and a permanent delete both fail on is skipped', async () => {
+    // the test above removed the shared fixture file
+    put(path.join(env.localAppData, 'Mozilla', 'Firefox', 'Profiles', 'abc.default-release', 'cache2', 'entries', 'e1'), 'f'.repeat(900))
+    const s = await scan()
+    const d = deps({
+      trash: async () => {
+        throw new Error('no recycle bin on this drive')
+      },
+      unlink: async () => {
+        throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+      }
+    })
+    const r = await runClean(s, ['browser-firefox'], d)
+    expect(r).toMatchObject({ removedCount: 0, fallbackCount: 0, skippedCount: 1 })
     expect(names(s, 'browser-firefox')).toEqual(['e1'])
   })
 

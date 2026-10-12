@@ -109,7 +109,8 @@ function ResultDialog({ result, onClose }: { result: CleanResult; onClose: () =>
         ) : (
           <p className="small muted">
             {plural(result.trashedCount, 'file')} moved to the Recycle Bin
-            {result.permanentCount > 0 ? `, ${plural(result.permanentCount, 'file')} of 2 GB or more deleted for good` : ''}. Space is freed in the drive only after the Recycle Bin is emptied.
+            {result.permanentCount - result.fallbackCount > 0 ? `, ${plural(result.permanentCount - result.fallbackCount, 'file')} of 2 GB or more deleted for good` : ''}
+            {result.fallbackCount > 0 ? `, ${plural(result.fallbackCount, 'file')} that Windows would not move to the Recycle Bin deleted for good instead` : ''}. Space is freed in the drive only after the Recycle Bin is emptied.
           </p>
         )}
         {result.skippedCount > 0 && (
@@ -333,6 +334,7 @@ export function CleanerTool(): ReactNode {
               {totals.permCount === 0
                 ? 'They are moved to the Recycle Bin, so you can still put them back.'
                 : `${plural(totals.count - totals.permCount, 'file')} are moved to the Recycle Bin. ${plural(totals.permCount, 'file')} of 2 GB or more (${bytes(totals.permBytes)}) are too big for it and are deleted for good.`}{' '}
+              If Windows will not move a smaller file to the Recycle Bin, that file is deleted for good instead.{' '}
               Files that are in use are skipped and listed afterwards.
             </p>
             {chosen.some((c) => c.id.startsWith('shader-')) && <p className="small muted">Shader caches are rebuilt when games start; the first launch of a game can stutter more.</p>}

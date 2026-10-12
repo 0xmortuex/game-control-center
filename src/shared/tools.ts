@@ -86,6 +86,8 @@ export interface CleanResult {
   trashedCount: number
   /** Files of 2 GB or more (or when Windows would not trash them), deleted for good. */
   permanentCount: number
+  /** Part of permanentCount: smaller files Windows would not move to the Recycle Bin, deleted for good instead. */
+  fallbackCount: number
   skippedCount: number
   /** Safe mode with a fixture folder: files were deleted directly, nothing went to the real Recycle Bin. */
   directInSafeMode: boolean

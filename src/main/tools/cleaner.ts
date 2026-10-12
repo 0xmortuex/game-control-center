@@ -459,6 +459,7 @@ export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[],
   let removedBytes = 0
   let trashedCount = 0
   let permanentCount = 0
+  let fallbackCount = 0
   const skip = (p: string, reason: string): void => {
     skippedCount++
     if (skipped.length < SKIPPED_REPORT_LIMIT) skipped.push({ path: p, reason })
@@ -493,10 +494,22 @@ export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[],
       skip(f.path, 'it is no longer a plain file')
       return
     }
-    const permanent = st.size >= TRASH_LIMIT_BYTES
+    let permanent = st.size >= TRASH_LIMIT_BYTES
+    let fellBack = false
     try {
       if (permanent) await deps.unlink(f.path)
-      else await deps.trash(f.path)
+      else {
+        try {
+          await deps.trash(f.path)
+        } catch (trashErr) {
+          // Windows would not move a small file to the Recycle Bin: the owner chose a permanent delete for that case.
+          // A file that is in use fails here too and is reported as skipped below.
+          await deps.unlink(f.path)
+          permanent = true
+          fellBack = true
+          void trashErr
+        }
+      }
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code
       const why = code === 'EBUSY' || code === 'EPERM' || code === 'EACCES' ? 'in use or not permitted' : 'Windows would not remove it (it may be in use)'
@@ -507,7 +520,8 @@ export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[],
     removedBytes += st.size
     if (permanent) permanentCount++
     else trashedCount++
+    if (fellBack) fallbackCount++
     deps.onProgress?.(removedCount + skippedCount, removedBytes, f.path)
   })
-  return { at: Date.now(), removedCount, removedBytes, trashedCount, permanentCount, skippedCount, directInSafeMode: false, skipped }
+  return { at: Date.now(), removedCount, removedBytes, trashedCount, permanentCount, fallbackCount, skippedCount, directInSafeMode: false, skipped }
 }
