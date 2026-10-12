@@ -8,7 +8,7 @@ A Windows 11 desktop app for one gaming PC. It brings five things together in on
 4. **In-game overlay.** A small click-through window that stays on top: FPS (when PresentMon is installed), ping, CPU/GPU load and temperatures, and a clock. Toggle it with a hotkey.
 5. **Gamma light.** Brightens dark games with presets or your own curve, toggled by a hotkey or applied per game. Your original screen gamma always comes back.
 
-On top of those, the **Library** has a ready-made entry for 67 games and launchers: what the Control Center can do for each, what players of it usually need, and where that comes from (see [Game library](#game-library)).
+On top of those, the **Library** has a ready-made entry for 245 games and launchers: what the Control Center can do for each, what players of it usually need, and where that comes from (see [Game library](#game-library)).
 
 The app name is one constant, `APP_NAME` in `src/shared/app.ts`.
 
@@ -38,7 +38,7 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `pnpm typecheck` | Runs strict TypeScript on the main, preload and renderer code. |
 | `pnpm contrast` | Checks that the theme colours meet a 4.5:1 contrast ratio, including the Library's cards, badges and links. |
 | `pnpm presets:index` | Validates `resources/game-presets/*.json` and rewrites `index.json`. `pnpm presets:check` only checks. |
-| `pnpm library:shots` | Takes `docs/screenshots/library-*.png` from a dev run in safe mode (does not build the app). |
+| `pnpm library:shots` | Takes `docs/screenshots/library-*.png` from a dev run in safe mode against a fixture Steam library (does not build the app). |
 | `pnpm screenshots` | Builds the app, then retakes `docs/screenshots` in safe mode. |
 | `pnpm smoke:helper` | Starts the real helper process unelevated, plays the app side of the pipe, and tests the token handshake, the allow-list and the exit on `bye`. |
 | `node scripts/paste-probe.mjs` | Runs the built app in safe mode and checks Ctrl+V, Ctrl+C, Ctrl+X, Ctrl+A, Ctrl+Z, Ctrl+Y, Shift+Insert and the right-click menu in a real window. It saves the clipboard first and restores it afterwards. Takes `--shots <dir>` and `--exe <path>`. |
@@ -51,7 +51,7 @@ node scripts/helper-smoke.mjs --exe "dist\win-unpacked\Game Control Center.exe"
 
 `scripts/screenshots.mjs` also takes `--out <dir>`.
 
-**Safe mode.** Set `GCC_SAFE_MODE=1` and every system change is replaced by a log line. That covers gamma, closing, suspending, priority, the power plan, the helper, DNS, global hotkeys and notifications. Reading still works normally. `GCC_DATA_DIR=<folder>` makes the app use another data folder.
+**Safe mode.** Set `GCC_SAFE_MODE=1` and every system change is replaced by a log line. That covers gamma, closing, suspending, priority, the power plan, the helper, DNS, global hotkeys and notifications. Reading still works normally. `GCC_DATA_DIR=<folder>` makes the app use another data folder. `GCC_LIBRARY_FIXTURE=<folder>` (only with safe mode) makes installed-game detection read a fixture folder instead of this PC.
 
 ## First-run setup (one admin prompt)
 
@@ -134,22 +134,32 @@ The app and the helper are the same exe. Started with `--admin-helper` (only the
 
 ### Game library
 
-The **Library** page has a ready-made entry for each of 67 games and launchers, plus 8 general "any game of this kind" entries (shooter, MMO, RPG, sandbox, MOBA, sports and racing, strategy, any game). An entry says what the Control Center can do for that game, what players of it usually need, and where that comes from. It does not apply anything by itself.
+The **Library** page has a ready-made entry for each of 245 games and launchers, plus 8 general "any game of this kind" entries (shooter, MMO, RPG, sandbox, MOBA, sports and racing, strategy, any game). An entry says what the Control Center can do for that game, what players of it usually need, and where that comes from. It does not apply anything by itself.
 
-![Library](docs/screenshots/library-list.png)
+![Library](docs/screenshots/library-list-253.png)
+
+Search matches the name, the genre, a program name or a Steam app id (a whole number, so `570` does not match every id that contains it). The genre chips cover every genre that occurs in the data, and games installed on this PC come first.
 
 | | |
 |---|---|
 | ![Roblox](docs/screenshots/library-roblox-detail.png) | ![A game with an unverified program name](docs/screenshots/library-unverified-detail.png) |
 | ![Turkey evidence](docs/screenshots/library-turkey-evidence.png) | ![Light theme](docs/screenshots/library-light-detail.png) |
+| ![ARC Raiders](docs/screenshots/library-arc-raiders.png) | ![A shared program name](docs/screenshots/library-weak-name.png) |
+| ![Installed, no preset yet](docs/screenshots/library-no-preset.png) | ![Basic profile](docs/screenshots/library-basic-profile.png) |
 
 **What an entry holds.** The anti-cheat and which Control Center features its sources flag; whether the game is reported blocked or throttled in Turkey, with the evidence and its quality; a bypass profile when one is recommended; suggested apps to close or suspend with the reason for each; priority and power plan advice; a gamma suggestion; whether an overlay is fine; ping hosts; Windows settings advice with a button that opens the matching Windows Settings page; in-game tips with impact and risk; known issues; what players of the game usually need; and the sources with the date each was read.
 
 **What it never does.** It never applies a boost, a bypass, gamma or a power plan without your click. In a game's detail view you tick what you want (nothing is ticked except, when the data recommends it and a built-in profile exists, the bypass profile) and press **Create profile**. That makes an ordinary profile on the Games page with the same powers any profile has; **Apply without asking** stays off for new profiles. The usual preview before a boost stays. The profile remembers its preset, and **Reset to preset** puts the preset's starting choices back.
 
-**Confidence.** Every entry is rated *Medium* or *Low*; none is rated *High*. The research could not reach several official pages (PCGamingWiki, SteamDB and many help centers returned errors or were not found), so much of it rests on community guides and general knowledge, and the entry says so. Only 50 of the 182 program names and 35 of the 75 ping hosts in the shipped data are verified from a source, and 44 of the 67 games have no verified program name for the game itself. Anti-cheat compatibility is written as "not documented", never "safe". Only Roblox is documented as blocked in Turkey.
+**Confidence and data quality.** Every entry is rated *Medium* (121 entries) or *Low* (132); none is rated *High*. The research could not reach several official pages, so much of it rests on Steam's own data, community guides and general knowledge, and the entry says so. In the shipped data 197 of the 336 program names and 100 of the 156 ping hosts are verified from a source, and 102 of the 245 games have no verified program name for the game itself. Anti-cheat compatibility is written as "not documented", never "safe". Only Roblox is documented as blocked in Turkey; every other entry says "no evidence found", which is not the same as "works". Each detail view carries one line with the numbers for that entry ("Program names: 1 of 2 verified. Confidence: Medium."). The word "verified" is only used for a program name or host whose data flag says so; the date on an entry is shown as "Researched".
+
+**Sources are labelled honestly.** A source whose address is only a site's front page (empty path or `/`) is shown as "Publisher site (home page, not read)"; a source from `api.steampowered.com`, `api.steamcmd.net` or `store.steampowered.com` is shown as "Steam data"; any other source shows its own title. The original title stays beside the label.
 
 **Unverified program names.** A game whose program name is not verified shows **Unconfirmed program name**. The app never watches for a name it has not verified or you have not confirmed. To confirm it, open the game, then pick its program from the install folder (when the game was found on this PC) or from the running programs, and press Confirm. The confirmation is stored in `data.json` per preset. The same goes for a game the library does not know: attach a general entry and pick the game's program from the running programs. A program that is already used by another profile is refused.
+
+**Shared or generic program names are never trusted on their own.** A program name is *weak* when it is on a short deny-list of generic launcher, anti-cheat and utility names (`game.exe`, `game_ra.exe`, `launcher.exe`, `start_protected_game.exe`, `EAAntiCheat.GameServiceLauncher.exe`, `HYP.exe`, `crashpad_handler.exe`, `UnityCrashHandler64.exe`, `CrashReportClient.exe`, `steam.exe`, `javaw.exe`) or is just a generic word plus `.exe` (`game`, `launcher`, `start`, `setup`, `install`, `bootstrap`, `client`, `updater`, `unins000`), or when the same name is listed for more than one game in the data (computed when the presets load; `cod.exe`, `League of Legends.exe`, `hl2.exe`, `ShooterGame.exe` ...). In the shipped data that is 38 names: 8 on the deny-list or the pattern and 30 shared. For a profile made from a game's own entry, a weak name only counts as the game when the running program's file lives inside that game's detected or confirmed install folder. Even then nothing starts by itself: no bypass, gamma, overlay or boost. You get a notification and the dashboard marks the game "shared program name"; you start things by hand. If the game's folder is not known, the profile does not react at all, and the detail view says so ("Shared or generic program name: matched only inside the game's own folder."). Confirming a program from the running list stores the folder it runs from for this purpose. Profiles made by hand, or from a "general" entry, watch exactly the program you picked.
+
+**Installed games without an entry.** The Steam scan also keeps every installed app that no entry matches and lists it under **Installed, no preset yet**, labelled "No game-specific advice yet: only the general options." Tools, runtimes and extras are left out by name (Steamworks Common Redistributables, Proton, Steam Linux Runtime, SteamVR, Steam Controller Configs, Wallpaper Engine, Soundpad, and names containing the whole words redistributable, runtime, SDK, dedicated server, benchmark, demo, playtest, soundtrack, OST or tool; whole words, so Frostpunk or Demon Slayer stay in). **Create a basic profile** lists the programs found in the app's folder (three levels deep, the same scan as for entries); you pick the game's program and confirm the name, and the app creates an ordinary profile from the general entry with everything unticked and "Apply without asking" off. A program that was not seen in the app's folder is refused.
 
 **How installed games are found.** Read-only, offline, and only manifests and folder names:
 
@@ -169,7 +179,9 @@ node scripts/build-presets-index.mjs --check  validates and fails if index.json 
 
 The script uses the same schema the app loads with (`src/shared/preset-schema.ts`). At startup the app validates every file the same way. A file that is not valid JSON, does not match the schema, has an id that differs from its file name or repeats an id is skipped, listed on the Library page and written to `helper.log`; the other entries keep working. A host that is a publisher web host rather than a game server is labelled "publisher web host / unverified" in the ping target list; add the ones you want to the Network panel (it holds at most 8).
 
-**Taking the screenshots.** `node scripts/library-screenshots.mjs` starts the app like `pnpm dev` in safe mode with a throwaway data folder, drives the page over the DevTools protocol (no OS input) and closes what it started by its PID. It does not build the app.
+**Loading a new research set.** The research folder holds one JSON file per game in `merged/` plus a `MERGE-REPORT.txt`. To load a new set: replace the files in `resources/game-presets/` (keep every existing id, because profiles refer to presets by id), run `node scripts/build-presets-index.mjs` (it names every file that is not valid and exits 1), fix those files, run it again, then `node scripts/build-presets-index.mjs --check` and `pnpm test`. The 253 entries here came from the research folder's `merged` output; two of its files needed a correction in this copy (`once-human`: a sentence in the anti-cheat concern list; `world-of-tanks`: a launcher display name that is not an `.exe`), so patch those two in the research folder before importing again.
+
+**Taking the screenshots.** `node scripts/library-screenshots.mjs` starts the app like `pnpm dev` in safe mode with a throwaway data folder, writes a small fixture Steam library into it and points detection at it with `GCC_LIBRARY_FIXTURE` (honoured only in safe mode, so the real Steam library is never read), drives the page over the DevTools protocol (no OS input) and closes what it started by its PID. It checks that 253 entries are listed and that searching "arc raiders", "helldivers", "elden" and a Steam app id return the right entries. It does not build the app.
 
 ### Game boost
 
@@ -235,7 +247,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 
 | Path | What is there |
 |---|---|
-| `src/shared` | The app name, zod schemas, shared types, the IPC contract and the gamma curve math. `preset-schema.ts` is the game preset schema; `library.ts` is the Library's search, program-name and profile-building logic. |
+| `src/shared` | The app name, zod schemas, shared types, the IPC contract and the gamma curve math. `preset-schema.ts` is the game preset schema; `library.ts` is the Library's search, program-name, label and profile-building logic; `weak-names.ts` holds the weak (shared or generic) program-name rules. |
 | `src/main` | The app's main process: `controller.ts` (what happens when games start and exit), the managers (bypass, helper connection, ping), `ipc.ts` (allow-list, trusted-sender check, argument validation), windows, tray and hotkeys. |
 | `src/main/library` | Loads the presets, reads Steam's VDF/ACF files and the other launchers' manifests, lists program files, and builds profiles from ticked choices. |
 | `resources/game-presets` | One JSON file per game and `index.json` (see [Game library](#game-library)). |
