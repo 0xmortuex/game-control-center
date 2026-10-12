@@ -1,0 +1,121 @@
+{
+  "id": "persona-5-royal",
+  "name": "Persona 5 Royal",
+  "genre": "rpg",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 1687950,
+  "exes": [
+    {
+      "name": "P5R.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "none (Denuvo DRM)",
+    "kernel": false,
+    "notes": "Steam page states third-party DRM: Denuvo. That is DRM, not anti-cheat; the game is single-player. No documented conflict with overlays or priority changes, but this is not documented either way.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player; network only for Steam and Denuvo activation."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "Single-player game."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Reduces CPU contention; stutter reports are CPU related."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "One Steam user reported High priority on P5R.exe via Process Lasso ended stutter (single report, not verified fix). Needs CPU with AVX and SSE4.2."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Stylised bright UI.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat. Denuvo overlay interaction not documented; test in-game."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set P5R.exe to High performance on laptops.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Use best performance power mode while playing.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Frame cap is 60 FPS",
+      "detail": "Store page targets 60 FPS (720p min, 1080p recommended). Do not expect higher; a driver-side cap at 60 can still show micro-stutter for some.",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Lower mouse polling rate if stutter persists",
+      "detail": "One player reported dropping a mouse from 8000 Hz to 2000 Hz fixed stutter. Anecdote.",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Stutter reports on high-end hardware even with a 60 FPS cap; no official fix found.",
+      "workaround": "High priority on P5R.exe (single player report); update GPU drivers.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Smoother frame pacing",
+    "GPU selection on laptops",
+    "Fewer background apps"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/1687950/",
+      "title": "Persona 5 Royal on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/1687950/discussions/0/3765607648977137680",
+      "title": "Steam discussions: Persona 5 Royal performance (community, via search summary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

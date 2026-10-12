@@ -1,0 +1,123 @@
+{
+  "id": "bloons-td-6",
+  "name": "Bloons TD 6",
+  "genre": "strategy",
+  "platforms": [
+    "steam",
+    "epic",
+    "microsoft-store"
+  ],
+  "steamAppId": 960090,
+  "exes": [
+    {
+      "name": "BloonsTD6.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "none documented",
+    "kernel": false,
+    "notes": "Steam page mentions no anti-cheat. Co-op and Contested Territory exist; Ninja Kiwi does server-side checks, not documented. No known issue, not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Ninja Kiwi support site",
+        "host": "support.ninjakiwi.com",
+        "why": "Hostname named in a developer Steam post as the official support site. It is NOT a game server; only tests general reachability of Ninja Kiwi.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Co-op is reported by players as peer-to-peer (not an official statement), so one weak connection can lag the whole lobby.",
+      "Fast-forward desync in long co-op games can make the game slow itself down."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found about Ninja Kiwi services in Turkey.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No evidence of blocked services."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Frees RAM; the game needs only 4 GB minimum but long sessions grow."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "keep",
+    "notes": "Very light game; boost has little to gain. Exe name is from general knowledge, unverified."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Bright, colourful game.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat documented. Ping to a player's co-op lobby is not measurable; only general latency."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep on; low impact for this game.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use a wired connection for co-op",
+      "detail": "Player reports say co-op is peer-to-peer and sensitive to the weakest player's connection.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Avoid very high fast-forward in long co-op games",
+      "detail": "Players report desync at higher fast-forward speeds, which slows the game to compensate.",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Co-op disconnects cannot be rejoined because there is no central server saving the game (player report).",
+      "workaround": "Start a new lobby; keep connections stable.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Stable co-op connection",
+    "Low-end PC smoothness",
+    "Quick DNS switch for connection trouble"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/960090/",
+      "title": "Bloons TD 6 on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/960090/discussions/0/1639789306564119742",
+      "title": "Steam discussions: Bloons TD 6 co-op (community, via search summary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

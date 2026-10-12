@@ -1,0 +1,134 @@
+{
+  "id": "crimson-desert",
+  "name": "Crimson Desert",
+  "genre": "rpg",
+  "platforms": [
+    "steam",
+    "epic"
+  ],
+  "steamAppId": 3321460,
+  "exes": [
+    {
+      "name": "CrimsonDesert.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "None documented (Denuvo Anti-Tamper DRM)",
+    "kernel": false,
+    "notes": "Steam store lists Denuvo Anti-tamper and a 5-machines-per-day activation limit; no anti-cheat mentioned. Single-player at launch.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player at launch; Denuvo does periodic online checks, so a working connection is useful."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found stating this game or its servers are blocked or throttled in Turkey. No Turkey-specific information found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "Single-player; no source shows blocking."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can spike disk and network use during play; it restarts later."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Only close if you do not need voice chat; it is a frequent source of background CPU use."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background helpers use RAM; close only if you have no unsaved work."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "SearchIndexer.exe",
+        "why": "Windows indexing can use disk during play; suspending is reversible. Optional."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Store lists 150 GB, SSD required, 16 GB RAM."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed; HDR available in game.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat. Denuvo is anti-tamper, not anti-cheat; no documented overlay issue."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on. Open the page to check it. GCC does not change it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set CrimsonDesert.exe to High performance in Graphics settings so a laptop uses the discrete GPU. GCC only opens the page.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Power mode",
+      "advice": "Use the Best performance power mode while plugged in (GCC can also switch the power plan during a game boost).",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [],
+  "knownIssues": [
+    {
+      "issue": "Crash on start or anti-tamper error.",
+      "workaround": "A Russian troubleshooting page links the error to Denuvo and suggests deleting crashpad_handler.exe from bin64; unverified, do not do it without a stronger source.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Detect exe and apply profile",
+    "Free RAM/disk before play",
+    "GPU preference on laptops"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=3321460&l=english",
+      "title": "Steam store data: Crimson Desert",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://mein-mmo.de/en/is-crimson-desert-on-steam-protected-by-denuvo-what-is-known,1555838/",
+      "title": "mein-mmo: Denuvo in Crimson Desert",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://landofgames.ru/problems/29373-crimson-desert-tormozit-vyletaet-ne-zapuskaetsja-i-zavisaet-kak-ispravit.html",
+      "title": "LandOfGames: troubleshooting (Russian, secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "AppID 3321460 from Steam store API; the store title returned was \"Crimson Desert Enhanced\" which may be a renamed or edition entry, confirm on the store page. CrimsonDesert.exe from secondary troubleshooting sources."
+}

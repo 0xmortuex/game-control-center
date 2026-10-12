@@ -10,7 +10,8 @@
     {
       "name": "cs2.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 6
     }
   ],
   "launcherExes": [
@@ -169,6 +170,16 @@
     {
       "url": "https://totalcsgo.com/launch-options",
       "title": "TotalCSGO: CS2 launch options (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/730",
+      "title": "steamcmd.net mirror of Steam app info, app 730 (Counter-Strike 2)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=730",
+      "title": "Steam store appdetails, app 730 (Counter-Strike 2)",
       "retrieved": "2026-10-12"
     }
   ],

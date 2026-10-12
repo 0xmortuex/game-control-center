@@ -11,6 +11,18 @@
       "name": "TL.exe",
       "role": "game",
       "verified": false
+    },
+    {
+      "name": "start_protected_game.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 1
+    },
+    {
+      "name": "TL-Win64-Test.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 1
     }
   ],
   "launcherExes": [],
@@ -158,6 +170,16 @@
     {
       "url": "https://www.amazongames.com/en-ca/support/throne-and-liberty/articles/troubleshooting-eac-issues",
       "title": "Amazon Games: Throne and Liberty EAC troubleshooting",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/2429640",
+      "title": "steamcmd.net mirror of Steam app info, app 2429640 (Throne and Liberty)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2429640",
+      "title": "Steam store appdetails, app 2429640 (Throne and Liberty)",
       "retrieved": "2026-10-12"
     }
   ],

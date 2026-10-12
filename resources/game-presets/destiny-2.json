@@ -13,7 +13,13 @@
       "verified": false
     }
   ],
-  "launcherExes": [],
+  "launcherExes": [
+    {
+      "name": "destiny2launcher.exe",
+      "verified": true,
+      "source": 6
+    }
+  ],
   "antiCheat": {
     "name": "BattlEye",
     "kernel": true,
@@ -168,6 +174,16 @@
     {
       "url": "https://gamesradar.com/destiny-2-battleye-anti-cheat",
       "title": "GamesRadar: Destiny 2 now has BattlEye",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/1085660",
+      "title": "steamcmd.net mirror of Steam app info, app 1085660 (Destiny 2)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1085660",
+      "title": "Steam store appdetails, app 1085660 (Destiny 2)",
       "retrieved": "2026-10-12"
     }
   ],

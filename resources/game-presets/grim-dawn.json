@@ -1,0 +1,153 @@
+{
+  "id": "grim-dawn",
+  "name": "Grim Dawn",
+  "genre": "rpg",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 219990,
+  "exes": [
+    {
+      "name": "Grim Dawn.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "Repair.exe",
+      "role": "tool",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "Steam page mentions no DRM or anti-cheat. Antivirus often flags Grim Dawn.exe as a false positive (Crate).",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Cloudflare resolver (baseline route check only, not a game server)",
+        "host": "1.1.1.1",
+        "why": "General route/latency baseline from the player PC; says nothing about the game servers themselves.",
+        "verified": true
+      },
+      {
+        "label": "Google resolver (baseline route check only, not a game server)",
+        "host": "8.8.8.8",
+        "why": "Second general baseline to compare against 1.1.1.1.",
+        "verified": true
+      }
+    ],
+    "ports": "Main game port 27016 TCP and UDP; Steam/GOG crossplay since Forgotten Gods needs 42805 and 42852-42872 (or UPnP).",
+    "tips": [
+      "Check Options > Network UPnP Status; forward ports if multiplayer fails.",
+      "Avoid multiple routers (double NAT)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No reports.",
+      "bypassHint": "None."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows blocking."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "keep",
+    "notes": "Light game; overlay and gamma are the useful tools."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Dark dungeons; no anti-cheat.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default) so Windows prioritises the foreground game. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not run on the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Black screen: /d3d9",
+      "detail": "Run Repair.exe first; if still black, add /d3d9 to Steam launch options.",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Match expansions in multiplayer",
+      "detail": "Use /nogdx1 or /nogdx2 launch options to limit expansions when playing with owners of fewer DLCs.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Settings or keybinds do not save.",
+      "workaround": "Check Documents\\my games\\Grim Dawn for read-only, OneDrive or antivirus interference.",
+      "source": 1
+    },
+    {
+      "issue": "Antivirus deletes Grim Dawn.exe.",
+      "workaround": "Exclude the game folder and verify game files in Steam.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Multiplayer port/UPnP fixes",
+    "Antivirus false-positive fix",
+    "Black screen fixes"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/219990/",
+      "title": "Grim Dawn on Steam (store page)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://forums.crateentertainment.com/t/grim-dawn-common-issues-and-solutions/81943",
+      "title": "Crate forums: Grim Dawn common issues and solutions",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

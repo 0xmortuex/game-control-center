@@ -1,0 +1,142 @@
+{
+  "id": "kingdom-come-deliverance-2",
+  "name": "Kingdom Come: Deliverance II",
+  "genre": "rpg",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 1771300,
+  "exes": [
+    {
+      "name": "KingdomCome.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "None",
+    "kernel": false,
+    "notes": "Single-player; Steam store lists no anti-cheat or DRM notice. Install folder is Bin\\Win64MasterMasterSteamPGO under KingdomComeDeliverance2 (KeenGamer).",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player; no network tuning needed."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found stating this game or its servers are blocked or throttled in Turkey. Single-player game, so server blocking is not relevant.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "Single-player; no bypass need."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can spike disk and network use during play; it restarts later."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Only close if you do not need voice chat; it is a frequent source of background CPU use."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background helpers use RAM; close only if you have no unsaved work."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "SearchIndexer.exe",
+        "why": "Windows indexing can use disk during play; suspending is reversible. Optional."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Store requires 16 GB RAM and SSD; closing browsers frees RAM which matters most here."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Night scenes are very dark; light gamma is optional and a taste choice.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat. GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on. Open the page to check it. GCC does not change it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set KingdomCome.exe to High performance in Graphics settings so a laptop uses the discrete GPU. GCC only opens the page.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Power mode",
+      "advice": "Use the Best performance power mode while plugged in (GCC can also switch the power plan during a game boost).",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Install on SSD",
+      "detail": "Store lists 100 GB and SSD required.",
+      "impact": "high",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Failed to load Game dll WHGame.dll.",
+      "workaround": "Reinstall the latest Microsoft Visual C++ redistributable; one user copied files from Bin/Win64Shared (community thread).",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "RAM headroom (close background apps)",
+    "Detect exe and apply profile",
+    "GPU preference",
+    "Gamma for dark nights"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1771300&l=english",
+      "title": "Steam store data: Kingdom Come: Deliverance II",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/1771300/discussions/0/601895436993730300",
+      "title": "Steam discussion: WHGame.dll error (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.keengamer.com/articles/features/troubleshooting/7-ways-to-fix-kingdom-come-deliverance-ii-not-launching-on-windows-pcs",
+      "title": "KeenGamer: KCD2 not launching (secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12",
+  "notes": "AppID 1771300 verified via Steam store API. Exe/path from KeenGamer; GOG build uses a different folder name."
+}

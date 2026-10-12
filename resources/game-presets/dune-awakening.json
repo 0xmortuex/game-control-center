@@ -1,0 +1,158 @@
+{
+  "id": "dune-awakening",
+  "name": "Dune: Awakening",
+  "genre": "mmo",
+  "platforms": [
+    "steam",
+    "epic"
+  ],
+  "steamAppId": 1172710,
+  "exes": [
+    {
+      "name": "DuneSandbox-Win64-Shipping.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "DuneSandbox_BE.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "BattlEye",
+    "kernel": true,
+    "notes": "AreWeAntiCheatYet lists BattlEye; GamingOnLinux says Funcom confirmed BattlEye (June 2025). Troubleshooting guides place BattlEye files under steamapps\\common\\Dune Awakening\\DuneSandbox\\Binaries\\Win64\\BattlEye (service BEService).",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Funcom has no official server status tool per one guide; check Steam hub and official X/Discord for maintenance. Use the GCC Network panel for ping/packet loss."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found stating this game or its servers are blocked or throttled in Turkey. ",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows blocking in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can spike disk and network use during play; it restarts later."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Only close if you do not need voice chat; it is a frequent source of background CPU use."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background helpers use RAM; close only if you have no unsaved work."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "SearchIndexer.exe",
+        "why": "Windows indexing can use disk during play; suspending is reversible. Optional."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Capture, RGB and macro tools are named as BattlEye conflicts in guides; closing them is reasonable. Do not close them if you need them."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": "BattlEye: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on. Open the page to check it. GCC does not change it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set the game exe to High performance in Graphics settings so a laptop uses the discrete GPU. GCC only opens the page.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Power mode",
+      "advice": "Use the Best performance power mode while plugged in (GCC can also switch the power plan during a game boost).",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Virtualization and Core isolation",
+      "advice": "BattlEye error 3H3 guides ask you to confirm CPU virtualization is on in BIOS and check Memory Integrity state. GCC cannot change these.",
+      "settingsUri": "ms-settings:windowsdefender",
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "inGameTips": [],
+  "knownIssues": [
+    {
+      "issue": "BattlEye errors 3H3 / FG3 or game will not launch.",
+      "workaround": "Let BattlEye update, run UninstallBattleEye.bat then restart then InstallBattleEye.bat as admin, restore BEService files from antivirus quarantine, disable VPN (tier1settings guide, secondary).",
+      "source": 1
+    },
+    {
+      "issue": "Crash after NVIDIA driver 576.66.",
+      "workaround": "Install the matching hotfix driver (community guide).",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "BattlEye troubleshooting guidance",
+    "Server ping/packet loss monitoring",
+    "Detect exe and apply profile",
+    "Conflicting-app cleanup"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1172710&l=english",
+      "title": "Steam store data: Dune: Awakening",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://tier1settings.com/dune-awakening-battleye-error-fix/",
+      "title": "Tier1Settings: Dune BattlEye error fix (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.keengamer.com/articles/features/troubleshooting/6-ways-to-fix-dune-awakening-not-launching-on-a-windows-pc",
+      "title": "KeenGamer: Dune not launching (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAntiCheatYet/master/games.json",
+      "title": "AreWeAntiCheatYet games.json (community anti-cheat database)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "AppID 1172710 verified via Steam store API. Exe names are Unreal pattern guesses; guides mention \"Dune.exe\" and \"DuneSandbox_BE.exe\" inconsistently; a leftover ConanSandbox reference appeared in one guide."
+}

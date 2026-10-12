@@ -1,0 +1,127 @@
+{
+  "id": "cities-skylines",
+  "name": "Cities: Skylines",
+  "genre": "sim",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 255710,
+  "exes": [
+    {
+      "name": "Cities.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "dowser.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "Single-player.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player; no latency-sensitive network use (online account/update traffic only)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found for this game in Turkey; not tested.",
+      "bypassHint": "None; do not enable a bypass profile unless a block is actually observed."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No online dependency to bypass."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Min: 8 GB RAM, 64-bit, 4 GB storage (store page)."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed; use in-game brightness.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default). Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not use the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Mod count drives load time and RAM",
+      "detail": "Steam Workshop is supported; large asset/mod collections are the usual cause of long loads and high memory use. Generic advice.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Cities: Skylines II is a separate entry (cities-skylines-ii in steam-top-b).",
+      "workaround": "None needed; informational.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Mod load time and RAM",
+    "Background app cleanup",
+    "Per-app GPU preference on laptops"
+  ],
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/255710",
+      "title": "SteamCMD API: Steam launch config (executables)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=255710",
+      "title": "Steam store appdetails for Cities: Skylines",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

@@ -1,0 +1,134 @@
+{
+  "id": "insurgency-sandstorm",
+  "name": "Insurgency: Sandstorm",
+  "genre": "fps",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 581320,
+  "exes": [
+    {
+      "name": "Insurgency.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "InsurgencyEAC.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat (inferred from InsurgencyEAC.exe)",
+    "kernel": true,
+    "notes": "Launch config has InsurgencyEAC.exe; the kernel flag is general knowledge about EAC, not from a fetched page.",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Choose the nearest region/server in game and compare with the GCC Network panel.",
+      "Server and matchmaking hostnames for this game were not found in a fetched source, so none are listed."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found for this game in Turkey; not tested.",
+      "bypassHint": "None; do not enable a bypass profile unless a block is actually observed."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey; enable a bypass only if a block is observed."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "Min: Windows 10/11 64-bit, 8 GB RAM, DirectX 11, 40 GB storage (store page). Anti-cheat present: raising process priority is left off by default; no vendor statement about priority changes was fetched."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Anti-cheat present; gamma ramp changes are not documented as safe or unsafe for it, so leave off.",
+    "concern": "Gamma ramp changes with this anti-cheat: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. This game uses a kernel-level anti-cheat; no vendor statement about third-party overlay windows was fetched, so treat it as no known issue, not documented."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default). Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not use the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Server ping and tick",
+      "detail": "Choose low-ping servers; GCC Network panel can measure. Generic.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Measure your ping, prefer wired Ethernet",
+      "detail": "Use the GCC Network panel to watch ping/jitter/loss; wired connections are steadier than Wi-Fi. DNS presets can be tried and restored, but no source claims DNS changes lower in-game latency for this title.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Ping",
+    "FPS on big maps",
+    "Background app cleanup"
+  ],
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/581320",
+      "title": "SteamCMD API: Steam launch config (executables)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=581320",
+      "title": "Steam store appdetails for Insurgency: Sandstorm",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

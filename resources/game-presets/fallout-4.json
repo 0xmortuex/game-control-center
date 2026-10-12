@@ -1,0 +1,147 @@
+{
+  "id": "fallout-4",
+  "name": "Fallout 4",
+  "genre": "rpg",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 377160,
+  "exes": [
+    {
+      "name": "Fallout4.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "Fallout4Launcher.exe",
+      "verified": false
+    },
+    {
+      "name": "f4se_loader.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "none documented",
+    "kernel": false,
+    "notes": "Single-player game; the Steam store page lists no anti-cheat. Mods are common (F4SE). No known issue, not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player; no game servers. Network is only used for Steam, Bethesda.net mod downloads and Creation Club."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found about Fallout 4 or Bethesda services being blocked in Turkey.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "Single-player game, no blocked service identified."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background helpers use RAM and CPU; the game is CPU-heavy in Boston."
+      },
+      {
+        "exe": "OneDrive.exe",
+        "why": "Sync can cause disk spikes while the game streams cells; mod/save folders are in Documents."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Exe name is from general knowledge, not confirmed by a fetched source. Raising priority is fine for a single-player game."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Interiors and night are dark but the game has its own brightness slider; gamma light is optional.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat documented; a click-through window overlay does not touch the game."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops, set Fallout4.exe to High performance so it uses the discrete GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Cap FPS at 60",
+      "detail": "Fallout 4 physics and some scripts are tied to frame rate; above 60 FPS NPCs can move too fast and quests can break. Cap at 60 with the GPU driver (Nvidia Control Panel max frame rate for Fallout4.exe, AMD Adrenalin or RivaTuner) rather than relying on the ini.",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "iPresentInterval ini setting",
+      "detail": "A Nexus page describes setting iPresentInterval in Fallout4Prefs.ini and says to use an external cap at 60 instead; one Steam thread says the ini value is unreliable. Prefer the driver cap.",
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    },
+    {
+      "title": "High FPS Physics Fix mod",
+      "detail": "If you want above 60 FPS, a community mod unties physics from frame rate. Third-party mod; not changed by GCC.",
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Game speed and physics follow frame rate; more than 60 FPS causes fast NPCs and quest problems.",
+      "workaround": "Cap at 60 FPS in the driver, or use the High FPS Physics Fix mod.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "A reliable 60 FPS cap",
+    "Discrete GPU selection on laptops",
+    "Fewer background apps on older CPUs",
+    "Gamma/brightness help for dark interiors"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/377160/",
+      "title": "Fallout 4 on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.nexusmods.com/fallout4/mods/104488",
+      "title": "Nexus Mods: Fallout 4 FPS/physics page (seen in search summary only, page itself returned 403)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://gamersnexus.net/gg/2178-remove-fallout-4-mouse-lag-acceleration-and-60fps-limit",
+      "title": "GamersNexus: Remove Fallout 4 mouse lag and 60fps limit (title only, not read)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

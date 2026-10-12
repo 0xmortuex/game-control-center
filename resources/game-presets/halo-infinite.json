@@ -11,7 +11,8 @@
     {
       "name": "HaloInfinite.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 6
     }
   ],
   "launcherExes": [],
@@ -164,6 +165,16 @@
     {
       "url": "https://www.thefpsreview.com/2024/03/19/halo-infinite-adds-overhauled-network-model-and-easy-anti-cheat-on-pc/",
       "title": "The FPS Review: Halo Infinite adds Easy Anti-Cheat and network model",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/1240440",
+      "title": "steamcmd.net mirror of Steam app info, app 1240440 (Halo Infinite)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1240440",
+      "title": "Steam store appdetails, app 1240440 (Halo Infinite)",
       "retrieved": "2026-10-12"
     }
   ],

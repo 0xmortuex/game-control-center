@@ -1,0 +1,142 @@
+{
+  "id": "once-human",
+  "name": "Once Human",
+  "genre": "sandbox",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 2139460,
+  "exes": [
+    {
+      "name": "ONCE_HUMAN.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Not named on the Steam page",
+    "kernel": null,
+    "notes": "A Steam forum user says random-numbered files seem tied to Wellbia anti-cheat; unconfirmed. The official site confirms anti-cheat upgrades without naming the vendor. A past false-ban incident was reversed within an hour (official news). Whether gamma changes, an overlay window, priority changes or suspending other programs are compatible with it is undocumented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Players report \"network anomaly\" disconnects; a third-party guide suggests flushing DNS and deleting the LoadingCache folder (unsourced)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. One Steam post says a VPN got past a verify-files stall at 0%; that is a single anecdote, not evidence of a block.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source supports a bypass need."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "Unknown anti-cheat vendor: priority and suspend left off. 100 GB install; SSD strongly recommended."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Nights and caves are dark but gamma changes with an undocumented anti-cheat are untested.",
+    "concern": "No known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate window, no injection; undocumented for the anti-cheat."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add ONCE_HUMAN.exe under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Use an SSD",
+      "advice": "Steam says SSD is highly recommended; 100 GB.",
+      "settingsUri": "ms-settings:storagesense",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Launcher argument workaround",
+      "detail": "Steam threads mention running ONCE_HUMAN.exe with --start_from_launcher=1 as a workaround; unofficial and not recommended by default.",
+      "impact": "low",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Stuck at \"Verifying downloaded files (0%)\".",
+      "workaround": "Players reported downloading from the official site or using a VPN; anecdotal.",
+      "source": 2
+    },
+    {
+      "issue": "Network anomaly disconnects.",
+      "workaround": "Flush DNS and clear LoadingCache; third-party guide.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Network anomaly disconnect fixes",
+    "Download/verify stall troubleshooting",
+    "DNS preset and ping checks",
+    "Background cleanup for a 100 GB survival game"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/2139460/Once_Human/",
+      "title": "Once Human on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/2139460/discussions/0/4514380548228756873",
+      "title": "Once Human Steam discussion (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://thegeekpage.com/fix-once-human-network-anomaly-disconnects-crashing/",
+      "title": "The Geek Page: Once Human network anomaly (third-party)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

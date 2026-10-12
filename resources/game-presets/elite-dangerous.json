@@ -1,0 +1,161 @@
+{
+  "id": "elite-dangerous",
+  "name": "Elite Dangerous",
+  "genre": "sim",
+  "platforms": [
+    "steam",
+    "epic"
+  ],
+  "steamAppId": 359320,
+  "exes": [
+    {
+      "name": "EliteDangerous64.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "EDLaunch.exe",
+      "verified": true
+    },
+    {
+      "name": "steam.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "No anti-cheat identified in AreWeAntiCheatYet data and none seen in the Steam launch config. Not verified from an official page.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Elite Dangerous companion API",
+        "host": "companion.orerve.net",
+        "why": "Frontier companion API host; resolves. (DNS lookup succeeded 2026-10-12.)",
+        "verified": true
+      },
+      {
+        "label": "Steam store / Steam web API host",
+        "host": "store.steampowered.com",
+        "why": "Checks general reachability and latency to Steam services; not a game server. (DNS lookup succeeded 2026-10-12.)",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Compare ISP default DNS with Cloudflare 1.1.1.1 and Google 8.8.8.8 in the Network panel and restore afterwards; DNS rarely fixes routing-caused ping.",
+      "Test at your usual play time; peak-hour congestion is the common cause of spikes on Turkish ISPs (see NoPing source, low quality).",
+      "Online game: watch jitter and packet loss, not just average ping."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific block or throttle report found in a web search on 2026-10-12. Turkish-ISP complaints exist for routing/high ping to EU/US servers in general; a draft law about throttling game distributors was reported by a vendor blog (not in effect, low quality).",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source supports a Zapret/DPI-bypass need for this game. Do not claim a fix."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM/CPU; close only after saving work (GCC previews first)."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Edge background/startup boost processes; same caveat."
+      },
+      {
+        "exe": "OneDrive.exe",
+        "why": "Sync activity during play can add disk and network load."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Raise priority and High power plan are reversible. Close/suspend lists are suggestions shown in a preview; the user decides."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Game is not primarily dark; no need to alter the display curve.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate always-on-top click-through window, no injection or hooks. No known issue. Use borderless windowed if exclusive fullscreen hides the overlay."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on (Windows default).",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops with two GPUs set this game to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Xbox Game Bar capture",
+      "advice": "Turn off background recording if you do not use it.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Cap FPS just under your refresh rate",
+      "detail": "Lowers GPU heat and input-latency spikes; set in the in-game option or NVIDIA/AMD control panel. Guidance only.",
+      "impact": "low",
+      "risk": "none",
+      "gcc": "guidance",
+      "source": null
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Settlement/station FPS",
+    "Connection (Frontier servers)",
+    "Dark gamma"
+  ],
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/359320",
+      "title": "Steam app info mirror (SteamCMD API): launch config and executables for Elite Dangerous",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=359320",
+      "title": "Steam store appdetails for Elite Dangerous",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAntiCheatYet/master/games.json",
+      "title": "AreWeAntiCheatYet games.json (anti-cheat per game)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://noping.com/blog/steam-and-gaming-platforms-banned-in-turkey-how-to-keep-playing",
+      "title": "NoPing blog: Steam and gaming platforms and Turkey (vendor blog, low quality; draft law only, not in effect)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "Exe names marked verified:true come from the Steam launch config (via SteamCMD API mirror). Entries with verified:false are from general knowledge and not confirmed. Anti-cheat comes from AreWeAntiCheatYet where listed. Ping targets are service hosts that resolved in DNS on 2026-10-12; they were not proven to be game servers. In-game/Windows tips without a source are general guidance (source null)."
+}

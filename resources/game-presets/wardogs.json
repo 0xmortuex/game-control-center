@@ -1,0 +1,146 @@
+{
+  "id": "wardogs",
+  "name": "WARDOGS",
+  "genre": "fps",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 1867240,
+  "exes": [
+    {
+      "name": "WARDOGS.exe",
+      "role": "game (guess from title, not seen in a source)",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat",
+    "kernel": true,
+    "notes": "Steam page says \"Uses Kernel Level Anti-Cheat\". GamingOnLinux and developer statements name Epic Easy Anti-Cheat. Repair is done with the EasyAntiCheat folder in the game directory (EasyAntiCheat_EOS_Setup.exe, per third-party guides).",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "100-player FPS: use a wired connection and avoid background uploads (cloud sync, game updates)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. Steam page names no separate launcher; server hostnames not found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source indicates WARDOGS or Easy Anti-Cheat/EOS is blocked in Turkey. Test only if EAC cannot connect."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "Kernel anti-cheat: priority raise and suspending other processes are undocumented as safe, so left off. Only close apps."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Gamma ramp change on a competitive FPS with kernel anti-cheat is not documented as safe.",
+    "concern": "No known issue, not documented. Keep off in competitive sessions."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate click-through window, no injection. No known issue, not documented for EAC."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add the WARDOGS executable under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Check minimum spec",
+      "advice": "Steam lists 16 GB RAM and GTX 1660 / RX 590 as minimum, performance target 1080p low upscaled 60 fps.",
+      "settingsUri": null,
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use upscaling",
+      "detail": "The listed performance targets (60 fps minimum, 70+ fps recommended) assume upscaling on the minimum tier; enable the upscaler first on weaker GPUs.",
+      "impact": "high",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Crashes, EAC startup errors and PC reboots reported by players (error codes WD-L004, WD-L006, WD-L014 in third-party guides).",
+      "workaround": "Repair Easy Anti-Cheat from the game folder, verify files, update GPU driver. Third-party guidance only; do not use launch-option anti-cheat bypasses.",
+      "source": 2
+    },
+    {
+      "issue": "Not officially supported on Linux/SteamOS yet (Proton support in progress).",
+      "workaround": "Not applicable on Windows.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Easy Anti-Cheat start/repair errors",
+    "Stable FPS on mid GPUs (upscaler)",
+    "Low ping in 100-player matches",
+    "Background app cleanup"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/1867240/WARDOGS/",
+      "title": "WARDOGS on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.gamingonlinux.com/2026/08/grand-scale-fps-wardogs-should-work-on-linux-steamos-devs-confirm-working-on-proton-support/",
+      "title": "GamingOnLinux: WARDOGS Proton support",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://gameplay.tips/fixed-solved/wardogs-troubleshooting-guide.html",
+      "title": "WARDOGS troubleshooting guide (third-party)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

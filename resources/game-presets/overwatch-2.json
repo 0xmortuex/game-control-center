@@ -11,7 +11,8 @@
     {
       "name": "Overwatch.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 6
     }
   ],
   "launcherExes": [
@@ -171,8 +172,18 @@
       "url": "https://www.ggrecon.com/guides/best-overwatch-2-settings/",
       "title": "GGRecon: best Overwatch 2 settings (secondary)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/2357570",
+      "title": "steamcmd.net mirror of Steam app info, app 2357570 (Overwatch®)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2357570",
+      "title": "Steam store appdetails, app 2357570 (Overwatch®)",
+      "retrieved": "2026-10-12"
     }
   ],
-  "confidence": "low",
+  "confidence": "medium",
   "lastVerified": "2026-10-12"
 }

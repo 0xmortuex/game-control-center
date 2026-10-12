@@ -1,15 +1,35 @@
 {
   "version": 1,
-  "count": 75,
+  "count": 253,
   "presets": [
+    {
+      "id": "7-days-to-die",
+      "file": "7-days-to-die.json",
+      "name": "7 Days to Die",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "ace-combat-8",
+      "file": "ace-combat-8.json",
+      "name": "ACE COMBAT 8: WINGS OF THEVE",
+      "genre": "sim",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
     {
       "id": "age-of-empires-ii-de",
       "file": "age-of-empires-ii-de.json",
       "name": "Age of Empires II: Definitive Edition",
       "genre": "strategy",
-      "confidence": "low",
+      "confidence": "medium",
       "generic": false,
-      "exesVerified": 0,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -23,10 +43,60 @@
       "exesTotal": 1
     },
     {
+      "id": "age-of-mythology-retold",
+      "file": "age-of-mythology-retold.json",
+      "name": "Age of Mythology: Retold",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "alan-wake-2",
+      "file": "alan-wake-2.json",
+      "name": "Alan Wake 2",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
       "id": "albion-online",
       "file": "albion-online.json",
       "name": "Albion Online",
       "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "american-truck-simulator",
+      "file": "american-truck-simulator.json",
+      "name": "American Truck Simulator",
+      "genre": "sim",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "among-us",
+      "file": "among-us.json",
+      "name": "Among Us",
+      "genre": "social",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "aniimo",
+      "file": "aniimo.json",
+      "name": "Aniimo",
+      "genre": "rpg",
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
@@ -40,6 +110,76 @@
       "confidence": "medium",
       "generic": false,
       "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "arc-raiders",
+      "file": "arc-raiders.json",
+      "name": "ARC Raiders",
+      "genre": "battle-royale",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 2
+    },
+    {
+      "id": "arena-breakout-infinite",
+      "file": "arena-breakout-infinite.json",
+      "name": "Arena Breakout: Infinite",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "ark-survival-ascended",
+      "file": "ark-survival-ascended.json",
+      "name": "ARK: Survival Ascended",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 3,
+      "exesTotal": 3
+    },
+    {
+      "id": "ark-survival-evolved",
+      "file": "ark-survival-evolved.json",
+      "name": "ARK: Survival Evolved",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "arma-3",
+      "file": "arma-3.json",
+      "name": "Arma 3",
+      "genre": "sim",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "arma-reforger",
+      "file": "arma-reforger.json",
+      "name": "Arma Reforger",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "assassins-creed-shadows",
+      "file": "assassins-creed-shadows.json",
+      "name": "Assassin's Creed Shadows",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
       "exesTotal": 1
     },
     {
@@ -63,13 +203,123 @@
       "exesTotal": 1
     },
     {
+      "id": "back-4-blood",
+      "file": "back-4-blood.json",
+      "name": "Back 4 Blood",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "baldurs-gate-3",
+      "file": "baldurs-gate-3.json",
+      "name": "Baldur's Gate 3",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 2
+    },
+    {
+      "id": "banished",
+      "file": "banished.json",
+      "name": "Banished",
+      "genre": "sim",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
       "id": "battlefield-6",
       "file": "battlefield-6.json",
       "name": "Battlefield 6",
       "genre": "fps",
       "confidence": "medium",
       "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "beamng-drive",
+      "file": "beamng-drive.json",
+      "name": "BeamNG.drive",
+      "genre": "racing",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 2
+    },
+    {
+      "id": "binding-of-isaac-rebirth",
+      "file": "binding-of-isaac-rebirth.json",
+      "name": "The Binding of Isaac: Rebirth",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "black-desert-online",
+      "file": "black-desert-online.json",
+      "name": "Black Desert Online",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
       "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "black-desert",
+      "file": "black-desert.json",
+      "name": "Black Desert",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "black-myth-wukong",
+      "file": "black-myth-wukong.json",
+      "name": "Black Myth: Wukong",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 2
+    },
+    {
+      "id": "bloons-td-6",
+      "file": "bloons-td-6.json",
+      "name": "Bloons TD 6",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "borderlands-2",
+      "file": "borderlands-2.json",
+      "name": "Borderlands 2",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "brawlhalla",
+      "file": "brawlhalla.json",
+      "name": "Brawlhalla",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -93,6 +343,36 @@
       "exesTotal": 1
     },
     {
+      "id": "cities-skylines-ii",
+      "file": "cities-skylines-ii.json",
+      "name": "Cities: Skylines II",
+      "genre": "sim",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "cities-skylines",
+      "file": "cities-skylines.json",
+      "name": "Cities: Skylines",
+      "genre": "sim",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "civilization-v",
+      "file": "civilization-v.json",
+      "name": "Sid Meier's Civilization V",
+      "genre": "strategy",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 3,
+      "exesTotal": 3
+    },
+    {
       "id": "civilization-vi",
       "file": "civilization-vi.json",
       "name": "Civilization VI",
@@ -107,6 +387,46 @@
       "file": "civilization-vii.json",
       "name": "Civilization VII",
       "genre": "strategy",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "clair-obscur-expedition-33",
+      "file": "clair-obscur-expedition-33.json",
+      "name": "Clair Obscur: Expedition 33",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "conan-exiles",
+      "file": "conan-exiles.json",
+      "name": "Conan Exiles",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "content-warning",
+      "file": "content-warning.json",
+      "name": "Content Warning",
+      "genre": "social",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "core-keeper",
+      "file": "core-keeper.json",
+      "name": "Core Keeper",
+      "genre": "sandbox",
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
@@ -119,8 +439,88 @@
       "genre": "fps",
       "confidence": "medium",
       "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "crimson-desert",
+      "file": "crimson-desert.json",
+      "name": "Crimson Desert",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "crossout",
+      "file": "crossout.json",
+      "name": "Crossout",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
       "exesVerified": 0,
       "exesTotal": 1
+    },
+    {
+      "id": "crusader-kings-iii",
+      "file": "crusader-kings-iii.json",
+      "name": "Crusader Kings III",
+      "genre": "strategy",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "cyberpunk-2077",
+      "file": "cyberpunk-2077.json",
+      "name": "Cyberpunk 2077",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "dark-souls-iii",
+      "file": "dark-souls-iii.json",
+      "name": "Dark Souls III",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "dayz",
+      "file": "dayz.json",
+      "name": "DayZ",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "dcs-world",
+      "file": "dcs-world.json",
+      "name": "DCS World",
+      "genre": "sim",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "dead-by-daylight",
+      "file": "dead-by-daylight.json",
+      "name": "Dead by Daylight",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 2
     },
     {
       "id": "deadlock",
@@ -128,6 +528,16 @@
       "name": "Deadlock",
       "genre": "moba",
       "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "deep-rock-galactic",
+      "file": "deep-rock-galactic.json",
+      "name": "Deep Rock Galactic",
+      "genre": "fps",
+      "confidence": "medium",
       "generic": false,
       "exesVerified": 1,
       "exesTotal": 1
@@ -157,19 +567,69 @@
       "file": "diablo-4.json",
       "name": "Diablo IV",
       "genre": "rpg",
-      "confidence": "low",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "diablo-ii-resurrected",
+      "file": "diablo-ii-resurrected.json",
+      "name": "Diablo II: Resurrected",
+      "genre": "rpg",
+      "confidence": "medium",
       "generic": false,
       "exesVerified": 0,
       "exesTotal": 1
+    },
+    {
+      "id": "dont-starve-together",
+      "file": "dont-starve-together.json",
+      "name": "Don't Starve Together",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
     },
     {
       "id": "dota-2",
       "file": "dota-2.json",
       "name": "Dota 2",
       "genre": "moba",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "dragons-dogma-2",
+      "file": "dragons-dogma-2.json",
+      "name": "Dragon's Dogma 2",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "dune-awakening",
+      "file": "dune-awakening.json",
+      "name": "Dune: Awakening",
+      "genre": "mmo",
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "dying-light-2",
+      "file": "dying-light-2.json",
+      "name": "Dying Light 2",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -177,9 +637,9 @@
       "file": "ea-sports-f1.json",
       "name": "F1 (latest EA title, F1 25)",
       "genre": "racing",
-      "confidence": "low",
+      "confidence": "medium",
       "generic": false,
-      "exesVerified": 0,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -197,9 +657,49 @@
       "file": "efootball.json",
       "name": "eFootball",
       "genre": "sports",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "elden-ring-nightreign",
+      "file": "elden-ring-nightreign.json",
+      "name": "ELDEN RING NIGHTREIGN",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "elden-ring",
+      "file": "elden-ring.json",
+      "name": "ELDEN RING",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "elite-dangerous",
+      "file": "elite-dangerous.json",
+      "name": "Elite Dangerous",
+      "genre": "sim",
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "enshrouded",
+      "file": "enshrouded.json",
+      "name": "Enshrouded",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -210,6 +710,86 @@
       "confidence": "low",
       "generic": false,
       "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "euro-truck-simulator-2",
+      "file": "euro-truck-simulator-2.json",
+      "name": "Euro Truck Simulator 2",
+      "genre": "sim",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "europa-universalis-iv",
+      "file": "europa-universalis-iv.json",
+      "name": "Europa Universalis IV",
+      "genre": "strategy",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "eve-online",
+      "file": "eve-online.json",
+      "name": "EVE Online",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "factorio",
+      "file": "factorio.json",
+      "name": "Factorio",
+      "genre": "sim",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "fall-guys",
+      "file": "fall-guys.json",
+      "name": "Fall Guys",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "fallout-4",
+      "file": "fallout-4.json",
+      "name": "Fallout 4",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "far-cry-6",
+      "file": "far-cry-6.json",
+      "name": "Far Cry 6",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "farming-simulator-25",
+      "file": "farming-simulator-25.json",
+      "name": "Farming Simulator 25",
+      "genre": "sim",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
       "exesTotal": 1
     },
     {
@@ -237,9 +817,9 @@
       "file": "football-manager.json",
       "name": "Football Manager (latest, FM26)",
       "genre": "sim",
-      "confidence": "low",
+      "confidence": "medium",
       "generic": false,
-      "exesVerified": 0,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -257,10 +837,60 @@
       "file": "forza-horizon-5.json",
       "name": "Forza Horizon 5",
       "genre": "racing",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "forza-horizon-6",
+      "file": "forza-horizon-6.json",
+      "name": "Forza Horizon 6",
+      "genre": "racing",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "forza-motorsport",
+      "file": "forza-motorsport.json",
+      "name": "Forza Motorsport (2023)",
+      "genre": "racing",
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
       "exesTotal": 1
+    },
+    {
+      "id": "gang-beasts",
+      "file": "gang-beasts.json",
+      "name": "Gang Beasts",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "garrys-mod",
+      "file": "garrys-mod.json",
+      "name": "Garry's Mod",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "gears-of-war-e-day",
+      "file": "gears-of-war-e-day.json",
+      "name": "Gears of War: E-Day",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
     },
     {
       "id": "generic-any-game",
@@ -353,10 +983,70 @@
       "exesTotal": 2
     },
     {
+      "id": "geometry-dash",
+      "file": "geometry-dash.json",
+      "name": "Geometry Dash",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "grim-dawn",
+      "file": "grim-dawn.json",
+      "name": "Grim Dawn",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "grounded-2",
+      "file": "grounded-2.json",
+      "name": "Grounded 2",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
       "id": "gta-v",
       "file": "gta-v.json",
       "name": "Grand Theft Auto V (single player and GTA Online)",
       "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "hades-ii",
+      "file": "hades-ii.json",
+      "name": "Hades II",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "half-life-2",
+      "file": "half-life-2.json",
+      "name": "Half-Life 2",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "half-life-alyx",
+      "file": "half-life-alyx.json",
+      "name": "Half-Life: Alyx",
+      "genre": "fps",
       "confidence": "medium",
       "generic": false,
       "exesVerified": 1,
@@ -369,8 +1059,18 @@
       "genre": "fps",
       "confidence": "medium",
       "generic": false,
-      "exesVerified": 0,
+      "exesVerified": 1,
       "exesTotal": 1
+    },
+    {
+      "id": "halo-mcc",
+      "file": "halo-mcc.json",
+      "name": "Halo: The Master Chief Collection",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 2
     },
     {
       "id": "hearthstone",
@@ -380,6 +1080,56 @@
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "hearts-of-iron-iv",
+      "file": "hearts-of-iron-iv.json",
+      "name": "Hearts of Iron IV",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "hell-let-loose",
+      "file": "hell-let-loose.json",
+      "name": "Hell Let Loose",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "helldivers-2",
+      "file": "helldivers-2.json",
+      "name": "HELLDIVERS 2",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "hogwarts-legacy",
+      "file": "hogwarts-legacy.json",
+      "name": "Hogwarts Legacy",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "hollow-knight-silksong",
+      "file": "hollow-knight-silksong.json",
+      "name": "Hollow Knight: Silksong",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -393,6 +1143,26 @@
       "exesTotal": 1
     },
     {
+      "id": "hunt-showdown-1896",
+      "file": "hunt-showdown-1896.json",
+      "name": "Hunt: Showdown 1896",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "insurgency-sandstorm",
+      "file": "insurgency-sandstorm.json",
+      "name": "Insurgency: Sandstorm",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
       "id": "iracing",
       "file": "iracing.json",
       "name": "iRacing",
@@ -403,10 +1173,50 @@
       "exesTotal": 1
     },
     {
+      "id": "it-takes-two",
+      "file": "it-takes-two.json",
+      "name": "It Takes Two",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "killing-floor-3",
+      "file": "killing-floor-3.json",
+      "name": "Killing Floor 3",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "kingdom-come-deliverance-2",
+      "file": "kingdom-come-deliverance-2.json",
+      "name": "Kingdom Come: Deliverance II",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
       "id": "knight-online",
       "file": "knight-online.json",
       "name": "Knight Online",
       "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "last-epoch",
+      "file": "last-epoch.json",
+      "name": "Last Epoch",
+      "genre": "rpg",
       "confidence": "low",
       "generic": false,
       "exesVerified": 1,
@@ -483,13 +1293,103 @@
       "exesTotal": 1
     },
     {
+      "id": "left-4-dead-2",
+      "file": "left-4-dead-2.json",
+      "name": "Left 4 Dead 2",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "lethal-company",
+      "file": "lethal-company.json",
+      "name": "Lethal Company",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "lies-of-p",
+      "file": "lies-of-p.json",
+      "name": "Lies of P",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "limbus-company",
+      "file": "limbus-company.json",
+      "name": "Limbus Company",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "lineage-2",
+      "file": "lineage-2.json",
+      "name": "Lineage II",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
       "id": "lost-ark",
       "file": "lost-ark.json",
       "name": "Lost Ark",
       "genre": "mmo",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "madden-nfl-26",
+      "file": "madden-nfl-26.json",
+      "name": "Madden NFL 26",
+      "genre": "sports",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "magic-the-gathering-arena",
+      "file": "magic-the-gathering-arena.json",
+      "name": "Magic: The Gathering Arena",
+      "genre": "other",
       "confidence": "low",
       "generic": false,
       "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "manor-lords",
+      "file": "manor-lords.json",
+      "name": "Manor Lords",
+      "genre": "strategy",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "maplestory",
+      "file": "maplestory.json",
+      "name": "MapleStory",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
       "exesTotal": 1
     },
     {
@@ -507,6 +1407,16 @@
       "file": "metin2.json",
       "name": "Metin2 (Turkiye)",
       "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "microsoft-flight-simulator-2024",
+      "file": "microsoft-flight-simulator-2024.json",
+      "name": "Microsoft Flight Simulator 2024",
+      "genre": "sim",
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
@@ -533,13 +1443,123 @@
       "exesTotal": 2
     },
     {
+      "id": "minecraft-mod-launchers",
+      "file": "minecraft-mod-launchers.json",
+      "name": "Minecraft mod launchers (Prism, CurseForge, Modrinth, ATLauncher)",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "monster-hunter-rise",
+      "file": "monster-hunter-rise.json",
+      "name": "MONSTER HUNTER RISE",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "monster-hunter-wilds",
+      "file": "monster-hunter-wilds.json",
+      "name": "Monster Hunter Wilds",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "monster-hunter-world",
+      "file": "monster-hunter-world.json",
+      "name": "Monster Hunter: World",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "mortal-kombat-1",
+      "file": "mortal-kombat-1.json",
+      "name": "Mortal Kombat 1",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "mount-and-blade-bannerlord",
+      "file": "mount-and-blade-bannerlord.json",
+      "name": "Mount & Blade II: Bannerlord",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "mount-and-blade-ii-bannerlord",
+      "file": "mount-and-blade-ii-bannerlord.json",
+      "name": "Mount & Blade II: Bannerlord",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "naraka-bladepoint",
+      "file": "naraka-bladepoint.json",
+      "name": "NARAKA: BLADEPOINT",
+      "genre": "battle-royale",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
       "id": "nba-2k",
       "file": "nba-2k.json",
       "name": "NBA 2K (latest, 2K26)",
       "genre": "sports",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "need-for-speed-unbound",
+      "file": "need-for-speed-unbound.json",
+      "name": "Need for Speed Unbound",
+      "genre": "racing",
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "new-world-aeternum",
+      "file": "new-world-aeternum.json",
+      "name": "New World: Aeternum",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "no-mans-sky",
+      "file": "no-mans-sky.json",
+      "name": "No Man's Sky",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -549,18 +1569,68 @@
       "genre": "mmo",
       "confidence": "low",
       "generic": false,
-      "exesVerified": 0,
+      "exesVerified": 1,
       "exesTotal": 3
+    },
+    {
+      "id": "once-human",
+      "file": "once-human.json",
+      "name": "Once Human",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "osu",
+      "file": "osu.json",
+      "name": "osu!",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "overcooked-2",
+      "file": "overcooked-2.json",
+      "name": "Overcooked! 2",
+      "genre": "social",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
     },
     {
       "id": "overwatch-2",
       "file": "overwatch-2.json",
       "name": "Overwatch 2",
       "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "oxygen-not-included",
+      "file": "oxygen-not-included.json",
+      "name": "Oxygen Not Included",
+      "genre": "sim",
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
       "exesTotal": 1
+    },
+    {
+      "id": "paladins",
+      "file": "paladins.json",
+      "name": "Paladins",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
     },
     {
       "id": "palworld",
@@ -579,14 +1649,104 @@
       "genre": "rpg",
       "confidence": "low",
       "generic": false,
-      "exesVerified": 0,
+      "exesVerified": 1,
       "exesTotal": 3
+    },
+    {
+      "id": "payday-2",
+      "file": "payday-2.json",
+      "name": "PAYDAY 2",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "payday-3",
+      "file": "payday-3.json",
+      "name": "PAYDAY 3",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "peak",
+      "file": "peak.json",
+      "name": "PEAK",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "persona-5-royal",
+      "file": "persona-5-royal.json",
+      "name": "Persona 5 Royal",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "phasmophobia",
+      "file": "phasmophobia.json",
+      "name": "Phasmophobia",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "portal-2",
+      "file": "portal-2.json",
+      "name": "Portal 2",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "project-zomboid",
+      "file": "project-zomboid.json",
+      "name": "Project Zomboid",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
     },
     {
       "id": "pubg-battlegrounds",
       "file": "pubg-battlegrounds.json",
       "name": "PUBG: Battlegrounds",
       "genre": "battle-royale",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "pummel-party",
+      "file": "pummel-party.json",
+      "name": "Pummel Party",
+      "genre": "social",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "raft",
+      "file": "raft.json",
+      "name": "Raft",
+      "genre": "sandbox",
       "confidence": "medium",
       "generic": false,
       "exesVerified": 1,
@@ -600,6 +1760,96 @@
       "confidence": "medium",
       "generic": false,
       "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "ready-or-not",
+      "file": "ready-or-not.json",
+      "name": "Ready or Not",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "rec-room",
+      "file": "rec-room.json",
+      "name": "Rec Room",
+      "genre": "social",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "red-dead-redemption-2",
+      "file": "red-dead-redemption-2.json",
+      "name": "Red Dead Redemption 2",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "repo",
+      "file": "repo.json",
+      "name": "R.E.P.O.",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "resident-evil-4",
+      "file": "resident-evil-4.json",
+      "name": "Resident Evil 4 (2023 remake)",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "resident-evil-requiem",
+      "file": "resident-evil-requiem.json",
+      "name": "Resident Evil Requiem",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "resident-evil-village",
+      "file": "resident-evil-village.json",
+      "name": "Resident Evil Village",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "rimworld",
+      "file": "rimworld.json",
+      "name": "RimWorld",
+      "genre": "sim",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "risk-of-rain-2",
+      "file": "risk-of-rain-2.json",
+      "name": "Risk of Rain 2",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
       "exesTotal": 1
     },
     {
@@ -629,7 +1879,7 @@
       "genre": "sports",
       "confidence": "medium",
       "generic": false,
-      "exesVerified": 0,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -643,10 +1893,100 @@
       "exesTotal": 2
     },
     {
+      "id": "runescape-dragonwilds",
+      "file": "runescape-dragonwilds.json",
+      "name": "RuneScape: Dragonwilds",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
       "id": "rust",
       "file": "rust.json",
       "name": "Rust",
       "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "satisfactory",
+      "file": "satisfactory.json",
+      "name": "Satisfactory",
+      "genre": "sim",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 2
+    },
+    {
+      "id": "schedule-i",
+      "file": "schedule-i.json",
+      "name": "Schedule I",
+      "genre": "sim",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "scum",
+      "file": "scum.json",
+      "name": "SCUM",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 2
+    },
+    {
+      "id": "sea-of-thieves",
+      "file": "sea-of-thieves.json",
+      "name": "Sea of Thieves",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 2
+    },
+    {
+      "id": "sekiro-shadows-die-twice",
+      "file": "sekiro-shadows-die-twice.json",
+      "name": "Sekiro: Shadows Die Twice",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "silkroad-online",
+      "file": "silkroad-online.json",
+      "name": "Silkroad Online",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "skyrim-special-edition",
+      "file": "skyrim-special-edition.json",
+      "name": "The Elder Scrolls V: Skyrim Special Edition",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "slay-the-spire-2",
+      "file": "slay-the-spire-2.json",
+      "name": "Slay the Spire 2",
+      "genre": "strategy",
       "confidence": "medium",
       "generic": false,
       "exesVerified": 1,
@@ -659,8 +1999,98 @@
       "genre": "moba",
       "confidence": "low",
       "generic": false,
-      "exesVerified": 0,
+      "exesVerified": 1,
       "exesTotal": 2
+    },
+    {
+      "id": "sons-of-the-forest",
+      "file": "sons-of-the-forest.json",
+      "name": "Sons Of The Forest",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "space-engineers",
+      "file": "space-engineers.json",
+      "name": "Space Engineers",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "space-marine-2",
+      "file": "space-marine-2.json",
+      "name": "Warhammer 40,000: Space Marine 2",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "spiral-knights",
+      "file": "spiral-knights.json",
+      "name": "Spiral Knights",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "split-fiction",
+      "file": "split-fiction.json",
+      "name": "Split Fiction",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "squad",
+      "file": "squad.json",
+      "name": "Squad",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "stalcraft-x",
+      "file": "stalcraft-x.json",
+      "name": "STALCRAFT: X",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "star-citizen",
+      "file": "star-citizen.json",
+      "name": "Star Citizen",
+      "genre": "sim",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "star-wars-galactic-racer",
+      "file": "star-wars-galactic-racer.json",
+      "name": "STAR WARS: Galactic Racer",
+      "genre": "racing",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
     },
     {
       "id": "starcraft-ii",
@@ -670,6 +2100,76 @@
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "starcraft-remastered",
+      "file": "starcraft-remastered.json",
+      "name": "StarCraft: Remastered",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "stardew-valley",
+      "file": "stardew-valley.json",
+      "name": "Stardew Valley",
+      "genre": "sim",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "starfield",
+      "file": "starfield.json",
+      "name": "Starfield",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "stellaris",
+      "file": "stellaris.json",
+      "name": "Stellaris",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "street-fighter-6",
+      "file": "street-fighter-6.json",
+      "name": "Street Fighter 6",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "subnautica-below-zero",
+      "file": "subnautica-below-zero.json",
+      "name": "Subnautica: Below Zero",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "subnautica",
+      "file": "subnautica.json",
+      "name": "Subnautica",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -693,10 +2193,40 @@
       "exesTotal": 1
     },
     {
+      "id": "tekken-8",
+      "file": "tekken-8.json",
+      "name": "Tekken 8",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
       "id": "terraria",
       "file": "terraria.json",
       "name": "Terraria",
       "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "the-crew-motorfest",
+      "file": "the-crew-motorfest.json",
+      "name": "The Crew Motorfest",
+      "genre": "racing",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "the-division-2",
+      "file": "the-division-2.json",
+      "name": "Tom Clancy's The Division 2",
+      "genre": "rpg",
       "confidence": "low",
       "generic": false,
       "exesVerified": 0,
@@ -713,6 +2243,56 @@
       "exesTotal": 1
     },
     {
+      "id": "the-forest",
+      "file": "the-forest.json",
+      "name": "The Forest",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "the-isle",
+      "file": "the-isle.json",
+      "name": "The Isle",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "the-outlast-trials",
+      "file": "the-outlast-trials.json",
+      "name": "The Outlast Trials",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "the-sims-4",
+      "file": "the-sims-4.json",
+      "name": "The Sims 4",
+      "genre": "sim",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 2
+    },
+    {
+      "id": "the-witcher-3",
+      "file": "the-witcher-3.json",
+      "name": "The Witcher 3: Wild Hunt",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
       "id": "throne-and-liberty",
       "file": "throne-and-liberty.json",
       "name": "Throne and Liberty",
@@ -720,6 +2300,86 @@
       "confidence": "medium",
       "generic": false,
       "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "total-war-pharaoh",
+      "file": "total-war-pharaoh.json",
+      "name": "Total War: Pharaoh",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "total-war-rome-ii",
+      "file": "total-war-rome-ii.json",
+      "name": "Total War: Rome II",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "total-war-warhammer-3",
+      "file": "total-war-warhammer-3.json",
+      "name": "Total War: WARHAMMER III",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "trackmania",
+      "file": "trackmania.json",
+      "name": "Trackmania (2020)",
+      "genre": "racing",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "ultimate-chicken-horse",
+      "file": "ultimate-chicken-horse.json",
+      "name": "Ultimate Chicken Horse",
+      "genre": "social",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "unturned",
+      "file": "unturned.json",
+      "name": "Unturned",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "v-rising",
+      "file": "v-rising.json",
+      "name": "V Rising",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "valheim",
+      "file": "valheim.json",
+      "name": "Valheim",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
       "exesTotal": 1
     },
     {
@@ -733,6 +2393,86 @@
       "exesTotal": 1
     },
     {
+      "id": "vrchat",
+      "file": "vrchat.json",
+      "name": "VRChat",
+      "genre": "social",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "war-thunder",
+      "file": "war-thunder.json",
+      "name": "War Thunder",
+      "genre": "sim",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "wardogs",
+      "file": "wardogs.json",
+      "name": "WARDOGS",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "warframe",
+      "file": "warframe.json",
+      "name": "Warframe",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "warhammer-40000-darktide",
+      "file": "warhammer-40000-darktide.json",
+      "name": "Warhammer 40,000: Darktide",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "warhammer-vermintide-2",
+      "file": "warhammer-vermintide-2.json",
+      "name": "Warhammer: Vermintide 2",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "where-winds-meet",
+      "file": "where-winds-meet.json",
+      "name": "Where Winds Meet",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "world-of-tanks",
+      "file": "world-of-tanks.json",
+      "name": "World of Tanks",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
       "id": "world-of-warcraft",
       "file": "world-of-warcraft.json",
       "name": "World of Warcraft",
@@ -741,6 +2481,46 @@
       "generic": false,
       "exesVerified": 0,
       "exesTotal": 2
+    },
+    {
+      "id": "world-of-warships",
+      "file": "world-of-warships.json",
+      "name": "World of Warships",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "wow-classic-variants",
+      "file": "wow-classic-variants.json",
+      "name": "World of Warcraft Classic variants (Classic Era, Progression, Cataclysm Classic)",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "wuthering-waves",
+      "file": "wuthering-waves.json",
+      "name": "Wuthering Waves",
+      "genre": "rpg",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "yu-gi-oh-master-duel",
+      "file": "yu-gi-oh-master-duel.json",
+      "name": "Yu-Gi-Oh! Master Duel",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
     },
     {
       "id": "zenless-zone-zero",

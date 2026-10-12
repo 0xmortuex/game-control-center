@@ -16,12 +16,19 @@
     {
       "name": "osclient.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 3
     },
     {
       "name": "OldSchool.exe",
       "role": "game",
       "verified": false
+    },
+    {
+      "name": "oslaunch.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 3
     }
   ],
   "launcherExes": [
@@ -172,6 +179,16 @@
     {
       "url": "https://secure.runescape.com/m=news/2022-account-services-and-player-security-improvements",
       "title": "Jagex: 2022 Account Services and Player Security Improvements",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/1343370",
+      "title": "steamcmd.net mirror of Steam app info, app 1343370 (Old School RuneScape)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1343370",
+      "title": "Steam store appdetails, app 1343370 (Old School RuneScape)",
       "retrieved": "2026-10-12"
     }
   ],

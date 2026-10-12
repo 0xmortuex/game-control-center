@@ -1,0 +1,130 @@
+{
+  "id": "space-engineers",
+  "name": "Space Engineers",
+  "genre": "sandbox",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 244850,
+  "exes": [
+    {
+      "name": "SpaceEngineers.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "No anti-cheat named on the Steam page (no VAC category listed).",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Choose the nearest region/server in game and compare with the GCC Network panel.",
+      "Server and matchmaking hostnames for this game were not found in a fetched source, so none are listed."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found for this game in Turkey; not tested.",
+      "bypassHint": "None; do not enable a bypass profile unless a block is actually observed."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey; enable a bypass only if a block is observed."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Min: 8 GB RAM, DirectX 11, 35 GB storage; the page says 5 Mbit/s or more is recommended for multiplayer."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed; use in-game brightness.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default). Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not use the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Voxel/physics load is CPU heavy",
+      "detail": "Large grids and many physics objects are limited by CPU; lower simulation load before lowering graphics.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Measure your ping, prefer wired Ethernet",
+      "detail": "Use the GCC Network panel to watch ping/jitter/loss; wired connections are steadier than Wi-Fi. DNS presets can be tried and restored, but no source claims DNS changes lower in-game latency for this title.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Steam launch config lists Bin64\\SpaceEngineers.exe (windows).",
+      "workaround": "None.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "CPU-bound stutter on large worlds",
+    "Background app cleanup",
+    "Server ping for multiplayer"
+  ],
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/244850",
+      "title": "SteamCMD API: Steam launch config (executables)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=244850",
+      "title": "Steam store appdetails for Space Engineers",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

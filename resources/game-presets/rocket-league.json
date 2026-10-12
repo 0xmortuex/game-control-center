@@ -11,7 +11,14 @@
     {
       "name": "RocketLeague.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 1
+    },
+    {
+      "name": "RocketLeague_EAC.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 1
     }
   ],
   "launcherExes": [
@@ -205,6 +212,16 @@
     {
       "url": "https://www.epicgames.com/help/c-202300000001622/c-202300000001679/how-do-i-install-easy-anti-cheat-on-my-computer-to-play-rocket-league-a202300000084725",
       "title": "How do I install Easy Anti-Cheat to play Rocket League (Epic Help)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/252950",
+      "title": "steamcmd.net mirror of Steam app info, app 252950 (Rocket League)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=252950",
+      "title": "Steam store appdetails, app 252950 (Rocket League®)",
       "retrieved": "2026-10-12"
     }
   ],

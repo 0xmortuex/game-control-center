@@ -16,6 +16,12 @@
       "name": "hl2.exe",
       "role": "legacy game exe (before the 64-bit update)",
       "verified": true
+    },
+    {
+      "name": "tf.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 5
     }
   ],
   "launcherExes": [
@@ -175,6 +181,16 @@
     {
       "url": "https://gamingonlinux.com/2024/04/team-fortress-2-gets-64bit-support-released-plus-vulkan-for-linux-via-dxvk",
       "title": "GamingOnLinux: TF2 64-bit update, Vulkan option",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/440",
+      "title": "steamcmd.net mirror of Steam app info, app 440 (Team Fortress 2)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=440",
+      "title": "Steam store appdetails, app 440 (Team Fortress 2)",
       "retrieved": "2026-10-12"
     }
   ],

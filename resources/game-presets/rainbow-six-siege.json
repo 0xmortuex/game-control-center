@@ -175,6 +175,16 @@
       "url": "https://devtrackers.gg/r6-siege/p/27bb6619-battleeye-anti-cheat-or-anti-rainbowsix",
       "title": "DevTrackers: R6 BattlEye blocked-file post (quotes Ubisoft log output)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/359550",
+      "title": "steamcmd.net mirror of Steam app info, app 359550 (Tom Clancy's Rainbow Six Siege)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=359550",
+      "title": "Steam store appdetails, app 359550 (Tom Clancy's Rainbow Six Siege)",
+      "retrieved": "2026-10-12"
     }
   ],
   "confidence": "medium",

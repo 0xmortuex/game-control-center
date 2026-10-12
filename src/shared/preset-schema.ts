@@ -39,7 +39,9 @@ export const presetExeSchema = z.object({
   name: exeName,
   /** Free text from the research ("game", "launcher", "anti-cheat service (BattlEye)" ...). */
   role: z.string().min(1).max(100),
-  verified: z.boolean()
+  verified: z.boolean(),
+  /** Index into `sources` the program name comes from (absent or null: no source is named). */
+  source: sourceIndex.optional()
 })
 
 export const gamePresetSchema = z
@@ -50,7 +52,7 @@ export const gamePresetSchema = z
     platforms: z.array(z.enum(PRESET_PLATFORMS)).max(10),
     steamAppId: z.number().int().positive().nullable(),
     exes: z.array(presetExeSchema).max(12),
-    launcherExes: z.array(z.object({ name: exeName, verified: z.boolean() })).max(12),
+    launcherExes: z.array(z.object({ name: exeName, verified: z.boolean(), source: sourceIndex.optional() })).max(12),
     antiCheat: z
       .object({
         /** null = the sources name no anti-cheat. */
@@ -111,6 +113,8 @@ export const gamePresetSchema = z
           detail: text,
           impact: z.enum(['low', 'medium', 'high']),
           risk: z.enum(['none', 'low', 'medium']),
+          /** How the research relates this tip to the Control Center's features (the data only uses "guidance"). Kept, not interpreted. */
+          gcc: z.string().max(60).optional(),
           source: sourceIndex
         })
       )
@@ -142,6 +146,8 @@ export const gamePresetSchema = z
     p.windowsSettings.forEach((w, i) => check(w.source, ['windowsSettings', i, 'source']))
     p.inGameTips.forEach((t, i) => check(t.source, ['inGameTips', i, 'source']))
     p.knownIssues.forEach((k, i) => check(k.source, ['knownIssues', i, 'source']))
+    p.exes.forEach((e, i) => check(e.source ?? null, ['exes', i, 'source']))
+    p.launcherExes.forEach((e, i) => check(e.source ?? null, ['launcherExes', i, 'source']))
     if (p.bypass.recommended && p.bypass.profile === null) {
       ctx.addIssue({ code: 'custom', path: ['bypass'], message: 'bypass is recommended but no profile is named' })
     }

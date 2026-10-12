@@ -11,7 +11,20 @@
     {
       "name": "bf6.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 6
+    },
+    {
+      "name": "EAAntiCheat.GameServiceLauncher.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 6
+    },
+    {
+      "name": "GLA.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 6
     }
   ],
   "launcherExes": [
@@ -176,6 +189,16 @@
     {
       "url": "https://store.steampowered.com/api/appdetails?appids=2807960&l=english",
       "title": "Steam store API: Battlefield 6",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/2807960",
+      "title": "steamcmd.net mirror of Steam app info, app 2807960 (Battlefield™ 6)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2807960",
+      "title": "Steam store appdetails, app 2807960 (Battlefield™ 6)",
       "retrieved": "2026-10-12"
     }
   ],

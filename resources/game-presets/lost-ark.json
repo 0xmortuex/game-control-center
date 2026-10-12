@@ -11,6 +11,12 @@
       "name": "LOSTARK.exe",
       "role": "game",
       "verified": true
+    },
+    {
+      "name": "start_protected_game.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 1
     }
   ],
   "launcherExes": [
@@ -171,8 +177,18 @@
       "url": "https://blog.pcrisk.com/windows/13735-lost-ark-not-launching",
       "title": "PCRisk: Lost Ark not launching (LOSTARK.exe, EAC)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/1599340",
+      "title": "steamcmd.net mirror of Steam app info, app 1599340 (Lost Ark)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1599340",
+      "title": "Steam store appdetails, app 1599340 (Lost Ark)",
+      "retrieved": "2026-10-12"
     }
   ],
-  "confidence": "low",
+  "confidence": "medium",
   "lastVerified": "2026-10-12"
 }

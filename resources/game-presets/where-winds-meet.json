@@ -1,0 +1,139 @@
+{
+  "id": "where-winds-meet",
+  "name": "Where Winds Meet",
+  "genre": "rpg",
+  "platforms": [
+    "steam",
+    "epic",
+    "standalone"
+  ],
+  "steamAppId": 3564740,
+  "exes": [
+    {
+      "name": "wwm.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Not identified (NetEase in-house suspected)",
+    "kernel": null,
+    "notes": "Steam store and KeenGamer mention no anti-cheat. One guide says NetEase anti-cheat is bundled; no primary source. Kernel status unknown.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Online open world with PvP; check ping and packet loss in the GCC Network panel. Server hostnames not verified."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found stating this game or its servers are blocked or throttled in Turkey. ",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows blocking in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can spike disk and network use during play; it restarts later."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Only close if you do not need voice chat; it is a frequent source of background CPU use."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background helpers use RAM; close only if you have no unsaved work."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "SearchIndexer.exe",
+        "why": "Windows indexing can use disk during play; suspending is reversible. Optional."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Store lists 130 GB and 16 GB RAM; SSD recommended."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": "Anti-cheat not identified: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on. Open the page to check it. GCC does not change it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set wwm.exe to High performance in Graphics settings so a laptop uses the discrete GPU. GCC only opens the page.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Power mode",
+      "advice": "Use the Best performance power mode while plugged in (GCC can also switch the power plan during a game boost).",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Try -dx11 or -dx12 launch option if it will not start",
+      "detail": "KeenGamer suggests -dx11 first, then -dx12 in Steam launch options. GCC does not set launch options.",
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Game not launching on Windows.",
+      "workaround": "Add wwm.exe or its folder to antivirus exclusions, run Steam as administrator, verify files, -dx11/-dx12 (KeenGamer, secondary).",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Launch troubleshooting guidance",
+    "Ping/jitter monitoring",
+    "Detect exe and apply profile",
+    "Disk and RAM headroom"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=3564740&l=english",
+      "title": "Steam store data: Where Winds Meet",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.keengamer.com/articles/features/troubleshooting/6-ways-to-fix-where-winds-meet-not-launching-on-a-windows-pc",
+      "title": "KeenGamer: Where Winds Meet not launching (secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "AppID 3564740 from Steam store search API (store title \"Where Winds Meet\"). Anti-cheat could not be verified."
+}

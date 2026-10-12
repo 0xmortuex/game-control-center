@@ -1,0 +1,173 @@
+{
+  "id": "the-sims-4",
+  "name": "The Sims 4",
+  "genre": "sim",
+  "platforms": [
+    "ea",
+    "steam"
+  ],
+  "steamAppId": 1222670,
+  "exes": [
+    {
+      "name": "TS4_x64.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "TS4_DX9_x64.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "EADesktop.exe",
+      "verified": false
+    },
+    {
+      "name": "EABackgroundService.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "No anti-cheat notice on the Steam page. Steam page states \"EA online activation and EA app software installation and background use required\".",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Mostly single-player; online features (Gallery, updates, EA account) need the EA app. No host list verified."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect. EA app is required; no source found about EA services being blocked in Turkey.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source indicates EA services are blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Can be paused instead of closed so sync resumes afterwards. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "The EA app must stay running; do not close it. Game is largely CPU-bound with big saves and many mods."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Bright game; no need.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat. EA app has its own overlay; avoid stacking overlays."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Laptops: a helper on EA forums suggests running the game in Windows high-performance graphics mode to stop GPU switching.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Battery / power",
+      "advice": "Battery power can throttle the GPU; plug in and use a High performance plan.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Graphics to medium or low",
+      "detail": "EA forum answers recommend medium instead of high, turning off post-processing and uncompressed Sim textures, and a moderator suggests Low plus Laptop Mode on below-minimum PCs.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 3
+    },
+    {
+      "title": "Keep saves and mods lean",
+      "detail": "Helpers report huge saves (thousands of Sims), outdated mods and cache as common lag causes. Clear cache and repair via the EA app.",
+      "impact": "medium",
+      "risk": "low",
+      "source": 3
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "TS4_x64.exe application error / game fails to launch after an update.",
+      "workaround": "Run a repair from the EA app, update GPU driver, or (user report) move the Documents\\Electronic Arts\\The Sims 4 folder aside to rebuild it. Back up saves first.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Smoother simulation with large saves and mods",
+    "Laptop GPU selection and power plan",
+    "Recovering from launch crashes after updates"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/1222670/",
+      "title": "Steam store page: The Sims 4",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://forums.ea.com/discussions/the-sims-4-technical-issues-pc-en/re-slowlaggy-sims-4-game/11734027",
+      "title": "EA forum: Slow/Laggy Sims 4 Game (community/moderator)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://forums.ea.com/discussions/the-sims-4-technical-issues-pc-en/re-ts4-x64-exe-application-error/11841355",
+      "title": "EA forum: TS4_x64.exe application error",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://forums.ea.com/discussions/the-sims-4-gameplay-en/re-how-to-stop-sims-4-lag/8679684",
+      "title": "EA forum: how to stop Sims 4 lag",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

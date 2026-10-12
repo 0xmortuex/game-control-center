@@ -17,6 +17,12 @@
       "name": "PalServer.exe",
       "role": "server",
       "verified": false
+    },
+    {
+      "name": "Palworld.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 2
     }
   ],
   "launcherExes": [],
@@ -171,6 +177,16 @@
     {
       "url": "https://physgun.com/help/game-hosting/palworld/how-to-fix-cant-connect-to-dedicated-palworld-server/",
       "title": "Physgun: Palworld server connect fix (CGNAT, firewall)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/1623730",
+      "title": "steamcmd.net mirror of Steam app info, app 1623730 (Palworld)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1623730",
+      "title": "Steam store appdetails, app 1623730 (Palworld)",
       "retrieved": "2026-10-12"
     }
   ],

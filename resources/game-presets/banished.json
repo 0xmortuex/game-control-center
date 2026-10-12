@@ -1,0 +1,112 @@
+{
+  "id": "banished",
+  "name": "Banished",
+  "genre": "sim",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 242920,
+  "exes": [
+    {
+      "name": "Application-steam-x64.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "Application-steam-x32.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "Single-player; no anti-cheat.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player; no latency-sensitive network use (online account/update traffic only)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found for this game in Turkey; not tested.",
+      "bypassHint": "None; do not enable a bypass profile unless a block is actually observed."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No online dependency to bypass."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Min: 512 MB RAM, DirectX 9.0c (store page)."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed; use in-game brightness.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default). Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Very light",
+      "detail": "Any current PC runs it; GCC mainly useful for tidy background and per-app GPU on laptops.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Mod handling",
+    "Per-app GPU on laptops"
+  ],
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/242920",
+      "title": "SteamCMD API: Steam launch config (executables)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=242920",
+      "title": "Steam store appdetails for Banished",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

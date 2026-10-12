@@ -6,12 +6,18 @@
     "standalone",
     "steam"
   ],
-  "steamAppId": null,
+  "steamAppId": 4162040,
   "exes": [
     {
       "name": "ZenlessZoneZero.exe",
       "role": "game",
       "verified": false
+    },
+    {
+      "name": "HYP.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 2
     }
   ],
   "launcherExes": [
@@ -176,6 +182,16 @@
     {
       "url": "https://evezone.evetech.co.za/build-lab/honkai-star-rail-anti-cheat-error-on-rtx-5060-fix",
       "title": "Evetech: HSR anti-cheat error (HoYoProtect service, secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/4162040",
+      "title": "steamcmd.net mirror of Steam app info, app 4162040 (Zenless Zone Zero)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=4162040",
+      "title": "Steam store appdetails, app 4162040 (Zenless Zone Zero)",
       "retrieved": "2026-10-12"
     }
   ],

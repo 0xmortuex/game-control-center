@@ -1,0 +1,131 @@
+{
+  "id": "limbus-company",
+  "name": "Limbus Company",
+  "genre": "rpg",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 1973530,
+  "exes": [
+    {
+      "name": "LimbusCompany.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "LimbusCompany_BE.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "BattlEye (inferred from LimbusCompany_BE.exe)",
+    "kernel": true,
+    "notes": "Launch config has LimbusCompany_BE.exe, a BattlEye launch wrapper by naming convention; no page fetched states it. BattlEye is generally kernel-mode.",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player; no latency-sensitive network use (online account/update traffic only)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found for this game in Turkey; not tested.",
+      "bypassHint": "None; do not enable a bypass profile unless a block is actually observed."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No online dependency to bypass."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "Min: 8 GB RAM, DirectX 10, 10 GB storage (store page). Free to play. Anti-cheat present: raising process priority is left off by default; no vendor statement about priority changes was fetched."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Anti-cheat present; gamma ramp changes are not documented as safe or unsafe for it, so leave off.",
+    "concern": "Gamma ramp changes with this anti-cheat: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. This game uses a kernel-level anti-cheat; no vendor statement about third-party overlay windows was fetched, so treat it as no known issue, not documented."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default). Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not use the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Light PC requirements",
+      "detail": "Runs on a GT 1030 class GPU per the store page; focus on background load.",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "The Steam page lists the game as single-player with in-app purchases, though accounts and updates need internet.",
+      "workaround": "None needed; informational.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Background app cleanup",
+    "Download/patch speed"
+  ],
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/1973530",
+      "title": "SteamCMD API: Steam launch config (executables)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1973530",
+      "title": "Steam store appdetails for Limbus Company",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

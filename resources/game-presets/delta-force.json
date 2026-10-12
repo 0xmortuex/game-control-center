@@ -14,7 +14,13 @@
       "verified": true
     }
   ],
-  "launcherExes": [],
+  "launcherExes": [
+    {
+      "name": "df_launcher.exe",
+      "verified": true,
+      "source": 7
+    }
+  ],
   "antiCheat": {
     "name": "Tencent Anti-Cheat Expert (ACE)",
     "kernel": true,
@@ -174,6 +180,16 @@
     {
       "url": "https://80.lv/articles/delta-force-installs-kernel-level-spyware-anti-cheat-on-your-pc/",
       "title": "80.lv: Delta Force installs kernel-level anti-cheat",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/2507950",
+      "title": "steamcmd.net mirror of Steam app info, app 2507950 (Delta Force)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2507950",
+      "title": "Steam store appdetails, app 2507950 (Delta Force)",
       "retrieved": "2026-10-12"
     }
   ],

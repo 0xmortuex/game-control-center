@@ -1,0 +1,155 @@
+{
+  "id": "halo-mcc",
+  "name": "Halo: The Master Chief Collection",
+  "genre": "fps",
+  "platforms": [
+    "steam",
+    "microsoft-store"
+  ],
+  "steamAppId": 976730,
+  "exes": [
+    {
+      "name": "MCC-Win64-Shipping.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "MCC-Win64-Shipping-WinStore.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "mcclauncher.exe",
+      "verified": false
+    },
+    {
+      "name": "EasyAntiCheat_EOS.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat",
+    "kernel": true,
+    "notes": "Halo support documents a launch mode with Easy Anti-Cheat disabled (mods, no public matchmaking). Normal launch runs EAC.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Wired Ethernet or 5 GHz Wi-Fi close to the router lowers jitter more than any DNS change.",
+      "Compare ISP default DNS with Cloudflare/Google/Quad9 using GCC network panel; keep what is faster and restore after."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific block or throttling found in searches. A local-representative draft law for game stores exists (Jan 2026 report) with possible throttling as a penalty; no block in force per that report. Not tested from a Turkish ISP. Evidence quality: low.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found that this game or its launcher is blocked in Turkey. Do not enable a bypass profile unless the player sees connection failures."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM/CPU; close if you do not need it"
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above"
+      },
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play"
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Anti-cheat present: no known issue with a priority raise documented; not officially confirmed. Do not close the game launcher if it is required to stay running (mcclauncher.exe). Exe names are from general knowledge; PCGamingWiki and SteamDB could not be fetched (HTTP 403), so all are verified:false."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "No strong dark-scene need identified.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate click-through window, no injection. Visible over borderless/windowed; may not show over exclusive fullscreen. Anti-cheat present: external windows are not documented as a problem, but this is not officially confirmed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops with two GPUs, set the game exe to High performance.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use the normal (EAC on) launch for matchmaking",
+      "detail": "The \"Anti-Cheat Disabled\" entry removes public matchmaking; only use it for mods/custom games.",
+      "impact": "low",
+      "risk": "none",
+      "source": 3
+    },
+    {
+      "title": "Cap FPS slightly below refresh rate",
+      "detail": "A cap stabilizes frame pacing and reduces heat; use the in-game limiter or the driver.",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Launch entries were reversed on Steam Deck in one past update (EAC choice mislabeled)",
+      "workaround": "Check which entry actually enabled EAC after an update.",
+      "source": 3
+    }
+  ],
+  "whatPlayersNeed": [
+    "Correct EAC launch entry",
+    "Ping/region choice",
+    "Frame cap for 360 Hz-era engine quirks (unverified)"
+  ],
+  "sources": [
+    {
+      "url": "https://support.microsoft.com/windows",
+      "title": "Microsoft Support (Windows) home; Game Mode and graphics settings pages are standard Settings pages",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.politikam.com/steam-ve-epic-games-kapaniyor-mu-turkiyeden-dev-oyun-platformlarina-temsilci-ultimatomu",
+      "title": "Politikam: Turkey game-store local representative draft, no block in place (published 2026-01-31)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.tgrthaber.com/aktuel/epic-games-amazon-zoom-coktu-mu-20-ekim-3-platforma-da-erisim-problemleri-yasanmaya-b-3257496",
+      "title": "TGRT Haber: access problems to Epic Games, Amazon, Zoom on 20 Oct 2025 (cause not stated)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://support.halowaypoint.com/hc/en-us/articles/360037475251-How-to-Launch-Halo-The-Master-Chief-Collection-with-Easy-Anti-Cheat-EAC-Disabled",
+      "title": "Halo Waypoint support: launch MCC with EAC disabled",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

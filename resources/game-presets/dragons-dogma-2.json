@@ -1,0 +1,148 @@
+{
+  "id": "dragons-dogma-2",
+  "name": "Dragon's Dogma 2",
+  "genre": "rpg",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 2054970,
+  "exes": [
+    {
+      "name": "DD2.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "None listed",
+    "kernel": false,
+    "notes": "The Steam page lists no anti-cheat and no DRM. Not documented beyond that.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Online features (pawn sharing) are light; ping is not important."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. Steam only; no separate launcher.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "Not applicable: single-player with light online features."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "The game is CPU-heavy in towns; PCGamesN reports a September patch addressed CPU bottlenecking. Priority raise has a small effect."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Nights and caves are very dark in this game; a light gamma lift can help. Subjective, unsourced.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Steam threads report in-process overlays causing crashes for one user; GCC overlay is a separate window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add DD2.exe under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows 11 and 16 GB RAM",
+      "advice": "Steam lists Windows 11 64-bit and 16 GB RAM as minimum.",
+      "settingsUri": null,
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use the upscaler for 60 fps",
+      "detail": "Capcom states 1080p 45-60 fps on minimum specs needs an upscaler and the \"Prioritize Performance\" setting.",
+      "impact": "high",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Update GPU driver and verify files for crashes",
+      "detail": "Capcom-suggested steps relayed by Dot Esports.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Frequent crashes and CPU bottlenecking reported; a September patch addressed them (PCGamesN).",
+      "workaround": "Update the game; verify files; update GPU driver.",
+      "source": 2
+    },
+    {
+      "issue": "\"Compiling shaders\" stuck.",
+      "workaround": "Restarting the game fixes it for most players (Destructoid, 2024, via search summary).",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Stable FPS in towns (CPU bound)",
+    "Crash troubleshooting",
+    "Dark-scene brightness",
+    "Background app cleanup"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/2054970/Dragons_Dogma_2/",
+      "title": "Dragon's Dogma 2 on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://dotesports.com/dragons-dogma/news/dragons-dogma-2-ctd-error-how-to-fix-crashing-in-dd2",
+      "title": "Dot Esports: DD2 CTD fix",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.pcgamesn.com/dragons-dogma-2/cpu-fix-update",
+      "title": "PCGamesN: DD2 CPU fix update",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

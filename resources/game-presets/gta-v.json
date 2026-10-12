@@ -197,6 +197,16 @@
       "url": "https://fivemx.com/fivem-could-not-find-game-executable-resolution-guide/",
       "title": "FiveMX: FiveM could not find game executable (secondary)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/271590",
+      "title": "steamcmd.net mirror of Steam app info, app 271590 (Grand Theft Auto V Legacy)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=271590",
+      "title": "Steam store appdetails, app 271590 (Grand Theft Auto V Legacy)",
+      "retrieved": "2026-10-12"
     }
   ],
   "confidence": "medium",

@@ -16,6 +16,12 @@
       "name": "TslGame_BE.exe",
       "role": "anti-cheat launcher (BattlEye)",
       "verified": true
+    },
+    {
+      "name": "ExecPubg.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 6
     }
   ],
   "launcherExes": [
@@ -178,6 +184,16 @@
     {
       "url": "https://support.pubg.com/hc/en-us/articles/360034901793-Error-25-BattlEye-Corrupted-Data-please-perform-a-clean-game-reinstall",
       "title": "PUBG Support: Error 25 BattlEye Corrupted Data",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/578080",
+      "title": "steamcmd.net mirror of Steam app info, app 578080 (PUBG: BATTLEGROUNDS)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=578080",
+      "title": "Steam store appdetails, app 578080 (PUBG: BATTLEGROUNDS)",
       "retrieved": "2026-10-12"
     }
   ],

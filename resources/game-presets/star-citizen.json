@@ -1,0 +1,151 @@
+{
+  "id": "star-citizen",
+  "name": "Star Citizen",
+  "genre": "sim",
+  "platforms": [
+    "standalone"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "StarCitizen.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "RSI Launcher.exe",
+      "verified": false
+    },
+    {
+      "name": "RSILauncher.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat",
+    "kernel": true,
+    "notes": "starcitizen.tools troubleshooting page has a section on Easy Anti-Cheat errors; the kernel flag is general knowledge about EAC. (see sources)",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Choose the nearest region/server in game and compare with the GCC Network panel.",
+      "Server and matchmaking hostnames for this game were not found in a fetched source, so none are listed."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found for this game in Turkey; not tested.",
+      "bypassHint": "None; do not enable a bypass profile unless a block is actually observed."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey; enable a bypass only if a block is observed."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "Not on Steam; requirements not fetched. Anti-cheat present: raising process priority is left off by default; no vendor statement about priority changes was fetched."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Anti-cheat present; gamma ramp changes are not documented as safe or unsafe for it, so leave off.",
+    "concern": "Gamma ramp changes with this anti-cheat: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. This game uses a kernel-level anti-cheat; no vendor statement about third-party overlay windows was fetched, so treat it as no known issue, not documented."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default). Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not use the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Whitelist the launcher in AV/firewall",
+      "detail": "The starcitizen.tools guide says RSILauncher.exe must be whitelisted in antivirus/firewall/web blockers.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Wired connection; VPN only if ISP throttles",
+      "detail": "The same guide suggests a wired connection and says a VPN may help if the ISP throttles the connection.",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Measure your ping, prefer wired Ethernet",
+      "detail": "Use the GCC Network panel to watch ping/jitter/loss; wired connections are steadier than Wi-Fi. DNS presets can be tried and restored, but no source claims DNS changes lower in-game latency for this title.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Launcher exe spelling conflicts between sources (RSILauncher.exe vs \"RSI Launcher.exe\"); StarCitizen.exe not confirmed by a fetched page. Not on Steam, so no steamAppId.",
+      "workaround": "None needed; informational.",
+      "source": null
+    }
+  ],
+  "whatPlayersNeed": [
+    "Launcher/EAC errors",
+    "Server connection",
+    "FPS on big cities"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/storesearch/?term=Star%20Citizen",
+      "title": "Steam storesearch API: no Star Citizen listing returned (not on Steam)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://starcitizen.tools/Guide:Troubleshooting_Launcher_and_Login_Issues",
+      "title": "Star Citizen Wiki: Troubleshooting Launcher and Login Issues",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

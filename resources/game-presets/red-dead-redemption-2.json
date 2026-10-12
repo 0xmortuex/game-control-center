@@ -1,0 +1,165 @@
+{
+  "id": "red-dead-redemption-2",
+  "name": "Red Dead Redemption 2",
+  "genre": "other",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 1174180,
+  "exes": [
+    {
+      "name": "RDR2.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "PlayRDR2.exe",
+      "role": "launcher-stub",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "Launcher.exe",
+      "verified": false
+    },
+    {
+      "name": "RockstarService.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "None documented in fetched sources",
+    "kernel": null,
+    "notes": "The Steam page lists no anti-cheat. A Rockstar Games account is required (can link to Steam). Online-mode anti-cheat was not verified.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Rockstar Support",
+        "host": "support.rockstargames.com",
+        "why": "Reachability check for Rockstar web services; not a game server.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Story mode needs little network after launch; Online mode depends on Rockstar services."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. Some Rockstar-published Steam store pages (Bully, Manhunt) are reported blocked in Turkey by court rulings on adult content (Webekno/EngelliWeb); that is store-page blocking and does not show RDR2 is affected.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No evidence that RDR2 or Rockstar services are blocked."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Old, heavy game. Per Rockstar support, switch the graphics API from Vulkan to DirectX 12 if ERR_GFX_STATE crashes. Priority raise: no anti-cheat listed, no known issue."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Night scenes and interiors are dark; light gamma helps. Subjective.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat listed for single-player. Online mode was not verified."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add RDR2.exe under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Install on SSD",
+      "advice": "150 GB; an SSD reduces streaming stutter.",
+      "settingsUri": "ms-settings:storagesense",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Switch Vulkan to DirectX 12",
+      "detail": "Rockstar support: in Graphics > Advanced, change the Graphics API from Vulkan to DirectX 12 if the game crashes at launch with ERR_GFX_STATE.",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Update drivers for \"exited unexpectedly\"",
+      "detail": "Rockstar advises updating graphics drivers.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "ERR_GFX_STATE crash.",
+      "workaround": "Change graphics API to DirectX 12 in advanced graphics settings.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Crash/launch troubleshooting",
+    "Launcher activation problems",
+    "Stutter on weaker GPUs",
+    "Dark-scene brightness"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/1174180/Red_Dead_Redemption_2/",
+      "title": "Red Dead Redemption 2 on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://support.rockstargames.com/en-US/articles/7n3mPnDq5ld6M6KIXboneC/red-dead-redemption-2-on-pc-crashing-with-err-gfx-state-error",
+      "title": "Rockstar Support: ERR_GFX_STATE",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/steam-45-oyun-erisim-engeli-h223160.html",
+      "title": "Webekno: 45 Steam games blocked in Turkey",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

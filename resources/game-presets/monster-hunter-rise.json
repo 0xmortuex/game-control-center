@@ -1,0 +1,142 @@
+{
+  "id": "monster-hunter-rise",
+  "name": "MONSTER HUNTER RISE",
+  "genre": "rpg",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 1446780,
+  "exes": [
+    {
+      "name": "MonsterHunterRise.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "None documented (Enigma Protector DRM)",
+    "kernel": false,
+    "notes": "Steam store lists The Enigma Protector as DRM notice and no anti-cheat. AreWeAntiCheatYet has no entry. Not documented is not proof of absence.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Online co-op is peer-to-peer style via Steam; high jitter shows as rubber-banding in quests. Check ping/packet loss in the GCC Network panel."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found stating this game or its servers are blocked or throttled in Turkey. ",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows the game being blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can spike disk and network use during play; it restarts later."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Only close if you do not need voice chat; it is a frequent source of background CPU use."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background helpers use RAM; close only if you have no unsaved work."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "SearchIndexer.exe",
+        "why": "Windows indexing can use disk during play; suspending is reversible. Optional."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Light game (minimum GT 1030); boost mostly helps weak systems."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not required.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat documented. GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on. Open the page to check it. GCC does not change it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set MonsterHunterRise.exe to High performance in Graphics settings so a laptop uses the discrete GPU. GCC only opens the page.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Power mode",
+      "advice": "Use the Best performance power mode while plugged in (GCC can also switch the power plan during a game boost).",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Frame limit is in the in-game menu",
+      "detail": "Capcom PC tech details list 30, 60, 144, 165 and an uncapped option in the settings menu; no config.ini FPS key was found. A frame cap lowers heat and stabilises frame pacing.",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Unlock 4K options with High DPI override",
+      "detail": "Steam thread: Properties > Compatibility > Change High DPI settings on MonsterHunterRise.exe made 4K options appear. User advice; GCC does not do it.",
+      "impact": "low",
+      "risk": "low",
+      "source": 2
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Detect exe and apply profile",
+    "Network check for online hunts",
+    "GPU preference on laptops"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1446780&l=english",
+      "title": "Steam store data: MONSTER HUNTER RISE",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/1446780/discussions/0/3282573272826383338",
+      "title": "Steam discussion: config and FPS options (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/1446780/discussions/1/4772129115118985770",
+      "title": "Steam discussion: High DPI 4K options (community)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12",
+  "notes": "AppID 1446780 verified via Steam store API. exe name from Steam community thread summary."
+}

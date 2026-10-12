@@ -1,0 +1,145 @@
+{
+  "id": "payday-2",
+  "name": "PAYDAY 2",
+  "genre": "fps",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 218620,
+  "exes": [
+    {
+      "name": "payday2_win32_release.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "Steam page mentions no anti-cheat or VAC; only a third-party EULA. VAC status not confirmed by a source.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Cloudflare resolver (baseline route check only, not a game server)",
+        "host": "1.1.1.1",
+        "why": "General route/latency baseline from the player PC; says nothing about the game servers themselves.",
+        "verified": true
+      },
+      {
+        "label": "Google resolver (baseline route check only, not a game server)",
+        "host": "8.8.8.8",
+        "why": "Second general baseline to compare against 1.1.1.1.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "4-player online co-op; old community threads say it uses Steam and peer-to-peer connections (undated, unverified)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No Turkey reports found.",
+      "bypassHint": "None."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows blocking."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "keep",
+    "notes": "Old light game; boost has little to offer."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not dark enough to require it.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default) so Windows prioritises the foreground game. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not run on the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Update SuperBLT when mods break the game",
+      "detail": "Startup error 0xc0000142 was fixed by updating SuperBLT in one thread.",
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Crashes with access violation or 0xc000007b / 0xc0000142 at startup.",
+      "workaround": "Verify game files, repair Visual C++ redistributables, allow the game in antivirus, check crash.txt.",
+      "source": 1
+    },
+    {
+      "issue": "ReShade overlay closed the game after intro (2015 thread).",
+      "workaround": "Remove ReShade if crashes occur.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Crash/startup error fixing",
+    "Co-op connection stability",
+    "Mod (SuperBLT) compatibility"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/218620/",
+      "title": "PAYDAY 2 on Steam (store page)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/218620/discussions/14/3417682380510663064",
+      "title": "Steam thread: startup error 0xc0000142",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.reshade.me/forum/troubleshooting/123-solved-payday-2-crash-after-intro-cinematic",
+      "title": "ReShade forum: crash after intro",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

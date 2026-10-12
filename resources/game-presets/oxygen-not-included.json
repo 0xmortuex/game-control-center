@@ -1,0 +1,121 @@
+{
+  "id": "oxygen-not-included",
+  "name": "Oxygen Not Included",
+  "genre": "sim",
+  "platforms": [
+    "steam",
+    "epic"
+  ],
+  "steamAppId": 457140,
+  "exes": [
+    {
+      "name": "OxygenNotIncluded.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "none documented",
+    "kernel": false,
+    "notes": "Steam page mentions no anti-cheat; single-player colony sim. No known issue, not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player; network only for Steam Workshop mods and cloud saves."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No blocked service identified; single-player."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "The game is very CPU-bound late game; other apps compete for CPU time."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Players report the game runs essentially on one core, so single-thread speed matters; a priority raise helps only slightly. Exe name unverified."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat. CPU load overlay shows the single-core bottleneck."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set to High performance on hybrid laptops; Intel HD 4600 is the minimum GPU listed.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Reduce dupe pathfinding load",
+      "detail": "Players report pathfinding as a main CPU cost; restricting dupes to areas and consolidating loose debris reduces it. Community advice.",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Be careful with Jet Suits and many critters",
+      "detail": "Reported by players as costly because large numbers of tiles are recomputed; use 1x1 critter farms.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Cap the frame rate externally",
+      "detail": "A Steam thread suggests capping FPS with external software to smooth frame times. Anecdotal.",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Late-game colonies lag because the simulation is mostly single-threaded.",
+      "workaround": "Reduce pathing and critter load; faster single-core CPU is the real fix (player reports).",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Late-game lag relief",
+    "Background app reduction",
+    "CPU load visibility"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/457140/",
+      "title": "Oxygen Not Included on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://forums.kleientertainment.com/forums/topic/128209-a-few-performance-related-suggestions/",
+      "title": "Klei forums: performance related suggestions (community; via search summary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

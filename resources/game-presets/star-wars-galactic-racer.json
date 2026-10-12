@@ -1,0 +1,130 @@
+{
+  "id": "star-wars-galactic-racer",
+  "name": "STAR WARS: Galactic Racer",
+  "genre": "racing",
+  "platforms": [
+    "steam",
+    "epic"
+  ],
+  "steamAppId": 4078430,
+  "exes": [],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "Steam page (fetched 2026-10-12) lists Denuvo Anti-Tamper with 5 machine activations and no anti-cheat. Some outlets reported Denuvo was removed before launch; sources conflict, treat as unresolved.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Cloudflare resolver (baseline route check only, not a game server)",
+        "host": "1.1.1.1",
+        "why": "General route/latency baseline from the player PC; says nothing about the game servers themselves.",
+        "verified": true
+      },
+      {
+        "label": "Google resolver (baseline route check only, not a game server)",
+        "host": "8.8.8.8",
+        "why": "Second general baseline to compare against 1.1.1.1.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Online PvP and asynchronous multiplayer (grudge matches). No server hostnames documented."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "Released 2026-10-06; no Turkey reports.",
+      "bypassHint": "None."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows a block."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "SSD required, 12 GB RAM minimum per Steam page."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "No data.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default) so Windows prioritises the foreground game. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not run on the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "SSD is required",
+      "detail": "Install on an SSD; Steam lists 50 GB and SSD as required.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Denuvo status conflicting between Steam page and news reports.",
+      "workaround": "None needed; informational.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Settings guidance (no verified data yet)",
+    "Ping to online matches",
+    "Exe names (unverified)"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/4078430/",
+      "title": "STAR WARS: Galactic Racer on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.destructoid.com/star-wars-galactic-racer-got-rid-of-denuvo-before-the-game-even-launched-and-i-hope-more-publishers-take-note-of-the-outpouring-of-support/",
+      "title": "Destructoid: Denuvo removal report",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

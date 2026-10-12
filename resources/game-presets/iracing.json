@@ -220,6 +220,16 @@
       "url": "https://support.iracing.com/support/solutions/articles/31000172747-2024-season-2-patch-1-hotfix-1-release-notes-2024-03-18-01-",
       "title": "2024 Season 2 Patch 1 Hotfix 1 release notes (iRacing)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/266410",
+      "title": "steamcmd.net mirror of Steam app info, app 266410 (iRacing)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=266410",
+      "title": "Steam store appdetails, app 266410 (iRacing)",
+      "retrieved": "2026-10-12"
     }
   ],
   "confidence": "medium",

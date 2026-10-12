@@ -6,12 +6,13 @@
     "steam",
     "epic"
   ],
-  "steamAppId": null,
+  "steamAppId": 1665460,
   "exes": [
     {
       "name": "eFootball.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 0
     }
   ],
   "launcherExes": [
@@ -170,8 +171,19 @@
     "Online connection quality visibility",
     "Closing background apps"
   ],
-  "sources": [],
-  "confidence": "low",
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/1665460",
+      "title": "steamcmd.net mirror of Steam app info, app 1665460 (eFootball™)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1665460",
+      "title": "Steam store appdetails, app 1665460 (eFootball™)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
   "lastVerified": "2026-10-12",
   "notes": "Research tooling could not reach PCGamingWiki, SteamDB or Konami pages. Exe name, app id and anti-cheat are unverified; entry is mostly generic advice."
 }

@@ -1,0 +1,144 @@
+{
+  "id": "gears-of-war-e-day",
+  "name": "Gears of War: E-Day",
+  "genre": "fps",
+  "platforms": [
+    "steam",
+    "epic",
+    "microsoft-store"
+  ],
+  "steamAppId": 3010850,
+  "exes": [],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat",
+    "kernel": true,
+    "notes": "Steam page lists Easy Anti-Cheat and a third-party EULA. EAC normally loads a kernel driver (inference; the page does not say \"kernel\"). Overlay/gamma/priority concerns: no known issue, not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Cloudflare resolver (baseline route check only, not a game server)",
+        "host": "1.1.1.1",
+        "why": "General route/latency baseline from the player PC; says nothing about the game servers themselves.",
+        "verified": true
+      },
+      {
+        "label": "Google resolver (baseline route check only, not a game server)",
+        "host": "8.8.8.8",
+        "why": "Second general baseline to compare against 1.1.1.1.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Online PvP (up to 8) and online co-op (2-4). A Microsoft account is required per Steam page; Microsoft/Xbox sign-in services must be reachable."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "Released 2026-10-06; no Turkey reports found. Microsoft account requirement means Xbox/Microsoft services must be reachable.",
+      "bypassHint": "None; no source supports a bypass."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows blocking of Microsoft or EAC services in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Needs 115 GB (Steam page; other sources say 130 GB) on an SSD and a ray-tracing capable GPU."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "No data; start with in-game brightness.",
+    "concern": "EAC kernel driver; gamma ramp use not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default) so Windows prioritises the foreground game. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not run on the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Pick an upscaler, no frame generation",
+      "detail": "Beta supported DLSS 4.5, FSR 4 and XeSS but no frame generation; FSR Performance is suggested for multiplayer (secondary guides).",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Cut the cheap settings on weak PCs",
+      "detail": "Low textures/geometry/global illumination/reflections, no motion blur, no hair strands (secondary guide).",
+      "impact": "medium",
+      "risk": "none",
+      "source": 2
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Install size reported inconsistently (115 GB on Steam page, 130 GB in some outlets).",
+      "workaround": "Free at least 130 GB on an SSD to be safe.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Upscaler/settings advice for 12-16 GB RAM PCs",
+    "SSD/disk space check",
+    "Ping to multiplayer",
+    "Microsoft sign-in problems"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/3010850/",
+      "title": "Gears of War: E-Day on Steam (store page)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.destructoid.com/best-gears-of-war-e-day-graphics-settings-for-no-lag-and-max-fps/",
+      "title": "Destructoid: best graphics settings",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.playnews.gg/en/guides/gears-of-war-e-day-what-graphics-settings-to-optimize-a-minimal-pc-configuration",
+      "title": "Playnews: settings for minimal PC",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

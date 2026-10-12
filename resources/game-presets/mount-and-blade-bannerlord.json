@@ -1,0 +1,155 @@
+{
+  "id": "mount-and-blade-bannerlord",
+  "name": "Mount & Blade II: Bannerlord",
+  "genre": "rpg",
+  "platforms": [
+    "steam",
+    "epic",
+    "standalone"
+  ],
+  "steamAppId": 261550,
+  "exes": [
+    {
+      "name": "Bannerlord.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "Bannerlord.Native.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "TaleWorlds.MountAndBlade.Launcher.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "No anti-cheat notice on the Steam page. A secondhand report says Valve listed Bannerlord among BattlEye-on-Proton games, so multiplayer may use BattlEye; not confirmed.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Singleplayer is the main mode; multiplayer host list not found."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source indicates blocking in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Can be paused instead of closed so sync resumes afterwards. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Bannerlord.exe is started by the launcher as a sub-process (Steam thread); GCC should match Bannerlord.exe. Large battles are CPU-bound. If multiplayer uses BattlEye, leave priority raise off there (unconfirmed)."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark game.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Mods and tools target TaleWorlds.MountAndBlade.Launcher.exe when mods are used (community). Overlay is a separate window."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Epic support suggests adding TaleWorlds.MountAndBlade.Launcher.exe to Windows graphics settings with High performance GPU if the game crashes. Integrated GPUs need an extra 2 GB RAM per Steam notes.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 2
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Lower battle size on weak CPUs",
+      "detail": "Large battles are CPU-heavy; reducing the battle size and unit counts in settings raises FPS. Generic advice, not sourced.",
+      "impact": "high",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Launcher fails or crashes at start.",
+      "workaround": "Players run Bannerlord.exe directly from the Win64_Shipping_Client folder (loses Steam overlay) or use Bannerlord.Native.exe from a command line to get crash reports.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Higher FPS in large battles (CPU bound)",
+    "Launcher crash recovery and correct exe selection",
+    "GPU selection on laptops"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/261550/",
+      "title": "Steam store page: Mount & Blade II: Bannerlord",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/261550/discussions/17/2968397584539461284",
+      "title": "Steam discussion: launcher and Bannerlord.exe (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.epicgames.com/help/c-202300000001639/c-202300000001735/de-ce-nu-pot-lansa-mount-blade-ii-bannerlord-a202300000049685",
+      "title": "Epic Games help: why cannot I launch Bannerlord",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://boilingsteam.com/battleye-anti-cheat-works-on-arma3-with-proton/",
+      "title": "Boiling Steam: BattlEye Proton support list (secondhand)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

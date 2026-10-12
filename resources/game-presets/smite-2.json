@@ -11,7 +11,8 @@
     {
       "name": "Hemingway.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 2
     },
     {
       "name": "SMITE2.exe",
@@ -199,6 +200,16 @@
     {
       "url": "https://steamcommunity.com/app/2437170/discussions/0/594013679434918357",
       "title": "SMITE 2 Steam troubleshooting thread (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/2437170",
+      "title": "steamcmd.net mirror of Steam app info, app 2437170 (SMITE 2)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2437170",
+      "title": "Steam store appdetails, app 2437170 (SMITE 2)",
       "retrieved": "2026-10-12"
     }
   ],

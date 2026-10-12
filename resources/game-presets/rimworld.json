@@ -1,0 +1,153 @@
+{
+  "id": "rimworld",
+  "name": "RimWorld",
+  "genre": "sim",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 294100,
+  "exes": [
+    {
+      "name": "RimWorldWin64.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "None documented; no notice on the Steam page.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player; network only matters for Steam Workshop downloads."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "Offline game; nothing to bypass."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Can be paused instead of closed so sync resumes afterwards. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Late-game is mostly single-thread bound (community); priority and High power plan help a little."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark game.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat; overlay fine."
+  },
+  "windowsSettings": [
+    {
+      "title": "Pagefile for large mod lists",
+      "advice": "Fan guide suggests a large fixed pagefile with 16 GB RAM minimum and 32 GB for heavy mod lists. Guidance only, community source.",
+      "settingsUri": "ms-settings:about",
+      "impact": "medium",
+      "risk": "low",
+      "source": 2
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Launch the 64-bit exe",
+      "detail": "A Steam thread says the game could start in 32-bit mode and that RimWorldWin64.exe helps with big mod lists. Check your install; older thread (2018).",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Find the slow mod",
+      "detail": "Players use Dubs Performance Analyzer and mod sorting tools (RimSort) to find lag sources; disabling plant sway helps with large fields.",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "SSD for mods",
+      "detail": "Fan guide recommends an NVMe SSD for game and mod folders to cut load times.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 2
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Late-game FPS drops on big colonies.",
+      "workaround": "Reduce things on the map; mostly single-thread bound (community).",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Fewer slowdowns with large mod lists (RAM, pagefile, SSD)",
+    "Single-thread CPU performance (priority, power plan)",
+    "Identifying the mod that causes lag"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/294100/",
+      "title": "Steam store page: RimWorld",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/294100/discussions/0/3307213006841869869",
+      "title": "Steam discussion: RimWorldWin64 and performance (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://rimworldhub.com/post/loading_times_blues_speed_up_your_rimworld",
+      "title": "RimWorld Hub: loading time and performance guide (fan)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

@@ -7,12 +7,19 @@
     "epic",
     "ea"
   ],
-  "steamAppId": null,
+  "steamAppId": 3059520,
   "exes": [
     {
       "name": "F1_25.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 2
+    },
+    {
+      "name": "EAAntiCheat.GameServiceLauncher.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 2
     }
   ],
   "launcherExes": [
@@ -196,9 +203,19 @@
       "url": "https://www.ea.com/ea-studios/ea-sports/news/introducing-ea-javelin-anticheat",
       "title": "Introducing EA Javelin Anticheat (EA)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/3059520",
+      "title": "steamcmd.net mirror of Steam app info, app 3059520 (F1® 25)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=3059520",
+      "title": "Steam store appdetails, app 3059520 (F1® 25)",
+      "retrieved": "2026-10-12"
     }
   ],
-  "confidence": "low",
+  "confidence": "medium",
   "lastVerified": "2026-10-12",
   "notes": "Latest EA F1 title assumed to be F1 25 (released 2025); confirm if a 2026 title exists. Exe name and Steam app id not verified."
 }

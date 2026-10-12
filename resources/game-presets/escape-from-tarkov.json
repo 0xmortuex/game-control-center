@@ -22,7 +22,8 @@
   "launcherExes": [
     {
       "name": "BsgLauncher.exe",
-      "verified": false
+      "verified": true,
+      "source": 6
     }
   ],
   "antiCheat": {
@@ -180,6 +181,16 @@
     {
       "url": "https://www.gearupbooster.com/blog/how-to-fix-tarkov-battleye-error.html",
       "title": "GearUP: Tarkov BattlEye error (vendor; secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/3932890",
+      "title": "steamcmd.net mirror of Steam app info, app 3932890 (Escape from Tarkov)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=3932890",
+      "title": "Steam store appdetails, app 3932890 (Escape from Tarkov)",
       "retrieved": "2026-10-12"
     }
   ],

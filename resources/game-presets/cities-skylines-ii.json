@@ -1,0 +1,152 @@
+{
+  "id": "cities-skylines-ii",
+  "name": "Cities: Skylines II",
+  "genre": "sim",
+  "platforms": [
+    "steam",
+    "microsoft-store",
+    "epic"
+  ],
+  "steamAppId": 949230,
+  "exes": [
+    {
+      "name": "Cities2.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "Paradox Launcher.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "none documented",
+    "kernel": false,
+    "notes": "Single-player city builder; Steam page mentions no anti-cheat. No known issue, not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Network is used for Paradox Mods (PDX Mods) downloads and the Paradox account/launcher; no real-time game servers."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found about Paradox services (mods.paradoxplaza.com) being blocked in Turkey.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No evidence of a blocked service; single-player."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "The game is heavy on CPU, RAM and VRAM in large cities."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional; Discord hardware acceleration shares GPU memory with a VRAM-hungry game."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Large cities are CPU and RAM bound. Paradox Launcher process name is unverified, so it is not on the close list."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark game.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat documented. Useful: CPU/GPU load and temps in long sessions."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set Cities2.exe to High performance on hybrid-GPU laptops.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Lower resolution to 1920x1080 at 60 Hz when struggling",
+      "detail": "Paradox's own optimisation guide recommends 1080p at 60 Hz as a starting point.",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Turn off Depth of Field and Volumetrics",
+      "detail": "Paradox's guide lists both as quick performance savings; volumetrics lowers cloud quality. Paradox notes these changes do not always improve performance.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Level of Detail: use Low rather than Very Low",
+      "detail": "Sources disagree; some guides say Very Low gives little extra FPS for a big visual loss. Test it yourself.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Skip the Paradox Launcher (optional)",
+      "detail": "Community guides add the full path to Cities2.exe plus %command% to the Steam launch options. This is a user-made trick, not official, and Steam launch options are not changed by GCC.",
+      "impact": "low",
+      "risk": "low",
+      "source": 2
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Paradox Launcher is sometimes quarantined by antivirus (IDP.generic), preventing launch.",
+      "workaround": "Restore it from quarantine and add an exclusion; reports say this is a false positive. Community report only.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Performance help in large cities",
+    "Quick GPU preference selection",
+    "Fewer background apps",
+    "CPU/GPU temperature overlay"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/949230/",
+      "title": "Cities: Skylines II on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://support.paradoxplaza.com/hc/en-us/articles/14648080779538-Cities-Skylines-2-Our-Guide-to-Optimizing-Performance",
+      "title": "Paradox support: Our Guide to Optimizing Performance (seen via search summary; direct fetch 403)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://gamepretty.com/cities-skylines-ii-how-to-skip-paradox-launcher/",
+      "title": "Gamepretty: How to Skip Paradox Launcher (secondary, community)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

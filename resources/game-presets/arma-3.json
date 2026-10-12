@@ -1,0 +1,164 @@
+{
+  "id": "arma-3",
+  "name": "Arma 3",
+  "genre": "sim",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 107410,
+  "exes": [
+    {
+      "name": "arma3_x64.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "arma3battleye.exe",
+      "role": "game-with-battleye",
+      "verified": true
+    },
+    {
+      "name": "arma3launcher.exe",
+      "role": "launcher",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "BattlEye",
+    "kernel": true,
+    "notes": "Steam page: \"Uses Kernel Level Anti-Cheat\"; BattlEye must be removed manually after uninstall; bans are shared with DayZ and Arma 2: OA. No documented issue with gamma, overlay windows or priority changes, not documented either way.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Cloudflare resolver (baseline route check only, not a game server)",
+        "host": "1.1.1.1",
+        "why": "General route/latency baseline from the player PC; says nothing about the game servers themselves.",
+        "verified": true
+      },
+      {
+        "label": "Google resolver (baseline route check only, not a game server)",
+        "host": "8.8.8.8",
+        "why": "Second general baseline to compare against 1.1.1.1.",
+        "verified": true
+      }
+    ],
+    "ports": "Server defaults are UDP 2302-2306: 2302 game (VON included), 2303 Steam query, 2304 Steam master, 2305 reserved, 2306 BattlEye. Outbound BattlEye 2344 (TCP/UDP) and 2345 (TCP).",
+    "tips": [
+      "Servers run by communities; use server browser ping and choose nearby servers.",
+      "Arma 3 is CPU-bound on server and client; high ping and low server FPS are often server-side."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No Turkey reports found.",
+      "bypassHint": "None."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows blocking."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "CPU-bound; keep power plan High, close CPU-hungry background apps."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Night missions are dark; BattlEye kernel anti-cheat means test cautiously.",
+    "concern": "Gamma ramp use not documented either way for BattlEye."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default) so Windows prioritises the foreground game. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not run on the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "-enableHT launch parameter",
+      "detail": "Enables all logical CPU cores for parallel tasks; overridden by -cpuCount, so do not combine them.",
+      "impact": "medium",
+      "risk": "low",
+      "source": 2
+    },
+    {
+      "title": "Start via arma3battleye.exe path",
+      "detail": "The Arma 3 Launcher starts the game with BattlEye using arma3battleye.exe.",
+      "impact": "low",
+      "risk": "none",
+      "source": 3
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "BattlEye must be removed manually after uninstalling.",
+      "workaround": "Use BattlEye uninstall script in game folder.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "BattlEye/launcher errors",
+    "CPU-bound performance tuning",
+    "Server ping/port checks",
+    "Launch parameters"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/107410/",
+      "title": "Arma 3 on Steam (store page)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://community.bistudio.com/wiki/Arma_3:_Dedicated_Server",
+      "title": "Bohemia wiki: Arma 3 Dedicated Server (ports)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://community.bistudio.com/wiki/Arma_3_Startup_Parameters",
+      "title": "Bohemia wiki: Arma 3 Startup Parameters",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://forums.bohemia.net/forums/topic/191223-start-arma-with-battleye/",
+      "title": "BI forum: start Arma with BattlEye (arma3battleye.exe)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

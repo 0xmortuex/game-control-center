@@ -1,0 +1,146 @@
+{
+  "id": "monster-hunter-world",
+  "name": "Monster Hunter: World",
+  "genre": "rpg",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 582010,
+  "exes": [
+    {
+      "name": "MonsterHunterWorld.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "No anti-cheat notice on the Steam page. Some players blamed Capcom DRM/anti-tamper checks for CPU load; unverified.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Online co-op uses peer/session play via Steam; no host list found.",
+      "Test with DNS presets in GCC if session joins fail."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows MHW services blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Can be paused instead of closed so sync resumes afterwards. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "High CPU use was a launch-era complaint (2020) and Capcom shipped Ver. 10.12.01 to improve it. Exe name unverified."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not required.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No documented anti-cheat. Overlay fine."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Laptops: force the high performance GPU. DX12 needs Windows 10 1809+ and 4 GB VRAM per Steam notes.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Frame cap and DX mode",
+      "detail": "Players report capping at 30 FPS helped with CPU load, and DX12 gives mixed results (10-20 percent better CPU in one report, blurry textures in another). Test both.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Trim CPU-heavy settings",
+      "detail": "Community guides advise lowering volume rendering, shadow and LOD bias on CPU-bound PCs.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "High CPU use during gameplay after Iceborne (Jan 2020).",
+      "workaround": "Capcom said Ver. 10.12.01 should improve it; levels vary. Capcom also noted slight display lag with DirectX 12 on slower CPUs.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "CPU load and frame-time smoothing",
+    "DX11 vs DX12 choice and frame cap",
+    "Session connection reliability"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/582010/",
+      "title": "Steam store page: Monster Hunter: World",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/582010/discussions/3/1737760710133780322/",
+      "title": "Steam discussion: Iceborne Performance Optimization (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/news/posts/?feed=steam_community_announcements&appids=582010&enddate=1579755359",
+      "title": "Steam announcements: Capcom performance notice (Jan 2020, via search summary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

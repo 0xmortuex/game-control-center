@@ -1,0 +1,131 @@
+{
+  "id": "risk-of-rain-2",
+  "name": "Risk of Rain 2",
+  "genre": "other",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 632360,
+  "exes": [
+    {
+      "name": "Risk of Rain 2.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "None listed",
+    "kernel": false,
+    "notes": "The Steam page lists no anti-cheat and no kernel notice. Not documented beyond that.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Multiplayer is peer-to-peer (Steam threads): the host connection decides lag, so let the player with the best upload host.",
+      "If groups get random disconnects, community reports say turning crossplay off helped some groups; results vary.",
+      "Check the Windows firewall allows the game if the lobby list stays empty (community guide)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. Steam peer-to-peer; no Turkey-specific reports found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source indicates a block; game uses Steam networking and peer-to-peer."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "keep",
+    "notes": "Light game (4 GB RAM, DX11): a boost is rarely needed."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed; the game is bright and stylised.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat listed; separate window overlay is fine."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add Risk of Rain 2.exe under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Turn crossplay off when disconnecting",
+      "detail": "Steam discussion reports disconnects were reduced for some groups with crossplay disabled; not universal.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Pick the best host",
+      "detail": "P2P: the host with the lowest ping to everyone and a wired connection should host.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Random disconnects and lag in P2P multiplayer, even between friends in the same region.",
+      "workaround": "Crossplay off, wired host, router firewall check. Anecdotal Steam reports.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Multiplayer disconnect/lag troubleshooting",
+    "Background app cleanup on low-end PCs",
+    "DNS/ping check for lobby connection"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/632360/Risk_of_Rain_2/",
+      "title": "Risk of Rain 2 on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/632360/discussions/0/4337607921777158013",
+      "title": "Risk of Rain 2 Steam discussion on multiplayer disconnects (community)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

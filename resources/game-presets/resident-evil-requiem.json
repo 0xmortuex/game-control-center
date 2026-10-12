@@ -1,0 +1,129 @@
+{
+  "id": "resident-evil-requiem",
+  "name": "Resident Evil Requiem",
+  "genre": "other",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 3764200,
+  "exes": [
+    {
+      "name": "re9.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "The Steam notice lists Denuvo Anti-Tamper (DRM, not anti-cheat): 5 different PCs within a day activation limit.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player; no latency-sensitive network use (online account/update traffic only)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found for this game in Turkey; not tested.",
+      "bypassHint": "None; do not enable a bypass profile unless a block is actually observed."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No online dependency to bypass."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Min: Windows 11 64-bit, 16 GB RAM, GTX 1660 6 GB / RX 5500 XT 8 GB, DirectX 12, SSD required (store page)."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Dark horror/atmospheric game; a light curve can help in dark scenes. Software gamma applies to the whole display.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default). Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not use the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "SSD is required",
+      "detail": "The store page states an SSD is required; install on an SSD.",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Hardware changes and activation",
+      "detail": "The Denuvo note limits activations to 5 different PCs per day; avoid repeated hardware changes while testing.",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Released Feb 26, 2026 per Steam appdetails.",
+      "workaround": "None needed; informational.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "SSD/RAM requirements",
+    "VRAM tuning",
+    "Background app cleanup"
+  ],
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/3764200",
+      "title": "SteamCMD API: Steam launch config (executables)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=3764200",
+      "title": "Steam store appdetails for Resident Evil Requiem",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

@@ -55,14 +55,14 @@ describe('exe status and the "Unconfirmed program name" rule', () => {
   })
 
   it('unconfirmed when nothing is verified, and a profile cannot take the unverified name', () => {
-    const cs2 = get('counter-strike-2')
-    expect(exeStatus(cs2, {})).toEqual({ kind: 'unconfirmed', listed: ['cs2.exe'] })
-    expect(resolveGameExe(cs2, {})).toBeNull()
+    const sevenDays = get('7-days-to-die')
+    expect(exeStatus(sevenDays, {})).toEqual({ kind: 'unconfirmed', listed: ['7DaysToDie.exe'] })
+    expect(resolveGameExe(sevenDays, {})).toBeNull()
   })
 
   it('confirmed wins once the owner has confirmed a name', () => {
-    const cs2 = get('counter-strike-2')
-    expect(exeStatus(cs2, { 'counter-strike-2': 'cs2.exe' })).toEqual({ kind: 'confirmed', exe: 'cs2.exe' })
+    const sevenDays = get('7-days-to-die')
+    expect(exeStatus(sevenDays, { '7-days-to-die': '7DaysToDie.exe' })).toEqual({ kind: 'confirmed', exe: '7DaysToDie.exe' })
     expect(exeStatus(get('roblox'), { roblox: 'Other.exe' })).toEqual({ kind: 'confirmed', exe: 'Other.exe' })
   })
 
@@ -73,8 +73,8 @@ describe('exe status and the "Unconfirmed program name" rule', () => {
   it('counts how many shipped games are unverified, honestly', () => {
     const games = presets.filter((p) => !p.id.startsWith('generic-'))
     const unverified = games.filter((p) => exeStatus(p, {}).kind === 'unconfirmed')
-    expect(games).toHaveLength(67)
-    expect(unverified.length).toBeGreaterThan(30)
+    expect(games).toHaveLength(245)
+    expect(unverified.length).toBeGreaterThan(50)
   })
 })
 
@@ -247,13 +247,13 @@ describe('profile from a ticked preset', () => {
   })
 
   it('refuses a program name that is neither verified nor confirmed', () => {
-    const cs2 = get('counter-strike-2')
-    const sel = defaultSelection(cs2, 'cs2.exe', builtIn)
-    expect(() => buildProfileFromSelection(cs2, sel, ctx())).toThrow(PresetSelectionError)
-    expect(() => buildProfileFromSelection(cs2, sel, ctx())).toThrow(/Confirm it/)
-    const ok = buildProfileFromSelection(cs2, sel, ctx({ confirmedExes: { 'counter-strike-2': 'CS2.EXE' } }))
-    expect(ok.exe).toBe('cs2.exe')
-    expect(ok.presetId).toBe('counter-strike-2')
+    const sevenDays = get('7-days-to-die')
+    const sel = defaultSelection(sevenDays, '7DaysToDie.exe', builtIn)
+    expect(() => buildProfileFromSelection(sevenDays, sel, ctx())).toThrow(PresetSelectionError)
+    expect(() => buildProfileFromSelection(sevenDays, sel, ctx())).toThrow(/Confirm it/)
+    const ok = buildProfileFromSelection(sevenDays, sel, ctx({ confirmedExes: { '7-days-to-die': '7DAYSTODIE.EXE' } }))
+    expect(ok.exe).toBe('7DaysToDie.exe')
+    expect(ok.presetId).toBe('7-days-to-die')
   })
 
   it('refuses an app that the preset did not suggest, and a game closing itself', () => {

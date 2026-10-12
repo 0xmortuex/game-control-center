@@ -16,7 +16,8 @@
   "launcherExes": [
     {
       "name": "acc.exe",
-      "verified": false
+      "verified": true,
+      "source": 1
     },
     {
       "name": "steam.exe",
@@ -182,6 +183,16 @@
     {
       "url": "https://steamcommunity.com/app/805550/discussions/0/2263565217503621266",
       "title": "Assetto Corsa Competizione Steam discussion (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/805550",
+      "title": "steamcmd.net mirror of Steam app info, app 805550 (Assetto Corsa Competizione)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=805550",
+      "title": "Steam store appdetails, app 805550 (Assetto Corsa Competizione)",
       "retrieved": "2026-10-12"
     }
   ],

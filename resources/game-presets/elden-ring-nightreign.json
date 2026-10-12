@@ -1,0 +1,152 @@
+{
+  "id": "elden-ring-nightreign",
+  "name": "ELDEN RING NIGHTREIGN",
+  "genre": "rpg",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 2622380,
+  "exes": [
+    {
+      "name": "nightreign.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat (plus GuardIT DRM)",
+    "kernel": true,
+    "notes": "Steam store lists GuardIT as DRM; GamingOnLinux and AreWeAntiCheatYet list Easy Anti-Cheat. EAC files live in Game\\easyanticheat under the install folder (windowsreport/keengamer).",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Co-op uses online matchmaking; a stable connection matters more than low ping. Check packet loss in the GCC Network panel if you see disconnects."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found stating this game or its servers are blocked or throttled in Turkey. ",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows the game or Steam being blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can spike disk and network use during play; it restarts later."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Only close if you do not need voice chat; it is a frequent source of background CPU use."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background helpers use RAM; close only if you have no unsaved work."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "SearchIndexer.exe",
+        "why": "Windows indexing can use disk during play; suspending is reversible. Optional."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "FromSoftware titles are sensitive to frame pacing; the biggest wins are power plan and no background GPU/CPU use."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Gamma is a taste choice; the in-game brightness setting exists.",
+    "concern": "EAC: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on. Open the page to check it. GCC does not change it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set nightreign.exe to High performance in Graphics settings so a laptop uses the discrete GPU. GCC only opens the page.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Power mode",
+      "advice": "Use the Best performance power mode while plugged in (GCC can also switch the power plan during a game boost).",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "DX11 launch option for white-screen crashes",
+      "detail": "Keengamer suggests adding -dx11 to Steam launch options if the game shows a white screen after the EAC splash. User-level troubleshooting; GCC does not set it.",
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "EAC error 20006 or game not launching.",
+      "workaround": "Run easyanticheat_eos_setup from the game\\easyanticheat folder and choose repair, run game as administrator, ensure EAC service is not disabled.",
+      "source": 1
+    },
+    {
+      "issue": "White screen then back to Steam after EAC splash.",
+      "workaround": "-dx11 launch option, update GPU driver, install VC++ runtimes (keengamer).",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "EAC startup troubleshooting guidance",
+    "Stable connection for co-op",
+    "Detect exe and apply profile",
+    "Power plan and GPU preference"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2622380&l=english",
+      "title": "Steam store data: ELDEN RING NIGHTREIGN",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.keengamer.com/articles/features/troubleshooting/7-ways-to-fix-elden-ring-nightreign-not-launching/",
+      "title": "KeenGamer: Nightreign not launching (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://windowsreport.com/elden-ring-nightreign-eac-error-20006/",
+      "title": "WindowsReport: EAC error 20006 (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAntiCheatYet/master/games.json",
+      "title": "AreWeAntiCheatYet games.json (community anti-cheat database)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12",
+  "notes": "AppID 2622380 verified via Steam store API. nightreign.exe named by WindowsReport/search summary only (secondary)."
+}

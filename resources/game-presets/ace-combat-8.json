@@ -1,0 +1,124 @@
+{
+  "id": "ace-combat-8",
+  "name": "ACE COMBAT 8: WINGS OF THEVE",
+  "genre": "sim",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 2288340,
+  "exes": [],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat (plus Denuvo Anti-Tamper DRM)",
+    "kernel": true,
+    "notes": "Steam page: \"Uses Kernel Level Anti-Cheat\", Easy Anti-Cheat listed, Denuvo Anti-Tamper with a limit of 5 different PCs per day. WindowsForum summary says EAC applies to multiplayer modes. Exe names were not found in any source.",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Multiplayer uses kernel Easy Anti-Cheat; wired connection recommended. No hostnames found."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. Game released 1 Oct 2026; no regional reports found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source indicates a block."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "Denuvo and EAC: priority/suspend left off. Denuvo activation limit: avoid changing hardware or reinstalling repeatedly (5 PCs per day)."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed; screen-colour tools with EAC are not documented as safe.",
+    "concern": "No known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate window, no injection. No known issue, not documented for EAC."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add the ACE COMBAT 8 executable under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Requirements are high",
+      "advice": "Windows 11, SSD, DirectX 12 SM 6.6 and a ray-tracing GPU required; 150 GB storage.",
+      "settingsUri": null,
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Plan for upscaling",
+      "detail": "Steam lists upscaled 1080p at 30 fps (Low, minimum) and 60 fps (Medium, recommended); enable upscaling.",
+      "impact": "high",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Hitting the ray-tracing and Windows 11 requirements",
+    "Stable FPS with upscaling",
+    "Anti-cheat start problems (EAC)",
+    "Background app cleanup (150 GB, heavy game)"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/2288340/",
+      "title": "ACE COMBAT 8 on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://windowsforum.com/news/ace-combat-8-pc-requirements-windows-11-ray-tracing-denuvo-and-easy-anti-cheat.447216/",
+      "title": "WindowsForum: ACE COMBAT 8 requirements, Denuvo and EAC (secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

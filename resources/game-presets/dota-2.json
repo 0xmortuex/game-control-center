@@ -10,7 +10,8 @@
     {
       "name": "dota2.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 1
     }
   ],
   "launcherExes": [
@@ -205,9 +206,19 @@
       "url": "https://steamcommunity.com/app/570/discussions/0/2333276539612434180",
       "title": "Dota 2 launch options (Steam community)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/570",
+      "title": "steamcmd.net mirror of Steam app info, app 570 (Dota 2)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=570",
+      "title": "Steam store appdetails, app 570 (Dota 2)",
+      "retrieved": "2026-10-12"
     }
   ],
-  "confidence": "low",
+  "confidence": "medium",
   "lastVerified": "2026-10-12",
   "notes": "Exe name dota2.exe and game\\bin\\win64 path come from general knowledge; PCGamingWiki and SteamDB returned HTTP 403 / no result. Steam app id 570 appears in Steam community URLs."
 }

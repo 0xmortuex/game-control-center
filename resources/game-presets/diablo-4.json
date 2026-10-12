@@ -11,7 +11,20 @@
     {
       "name": "Diablo IV.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 1
+    },
+    {
+      "name": "game.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 1
+    },
+    {
+      "name": "game_ra.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 1
     }
   ],
   "launcherExes": [
@@ -167,8 +180,18 @@
       "url": "https://us.forums.blizzard.com/en/d4/t/why-am-i-being-directed-to-the-us-server/232174",
       "title": "Blizzard forum: Istanbul player routed to US server in Diablo IV",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/2344520",
+      "title": "steamcmd.net mirror of Steam app info, app 2344520 (Diablo® IV)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2344520",
+      "title": "Steam store appdetails, app 2344520 (Diablo® IV)",
+      "retrieved": "2026-10-12"
     }
   ],
-  "confidence": "low",
+  "confidence": "medium",
   "lastVerified": "2026-10-12"
 }

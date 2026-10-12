@@ -1,0 +1,121 @@
+{
+  "id": "civilization-v",
+  "name": "Sid Meier's Civilization V",
+  "genre": "strategy",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 8930,
+  "exes": [
+    {
+      "name": "CivilizationV.exe",
+      "role": "game (DirectX 9)",
+      "verified": true
+    },
+    {
+      "name": "CivilizationV_DX11.exe",
+      "role": "game (DirectX 10/11)",
+      "verified": true
+    },
+    {
+      "name": "CivilizationV_Tablet.exe",
+      "role": "game (touch mode)",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "Launcher.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": "none documented",
+    "kernel": false,
+    "notes": "Steam page lists no anti-cheat. Multiplayer exists but is an old peer/Steam-based mode. No known issue, not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Mostly single-player; multiplayer uses Steam networking, no specific hosts documented."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No blocked service identified."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Late-game turns are CPU-bound; frees CPU time."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Old game; CPU single-thread speed matters in late turns. All three exes seen in CivFanatics fix post."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat. Old DX9 exclusive fullscreen may hide overlays; use borderless/windowed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set CivilizationV_DX11.exe to High performance on hybrid laptops.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Try DX9 first if the game will not start",
+      "detail": "Steam offers DirectX 9, DirectX 10/11 and Touch options. Community guide suggests starting with DX9, then DX11.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "On Windows 11, game fails to launch because Steam fails to update the three executables.",
+      "workaround": "In the game folder delete CivilizationV.exe, CivilizationV_DX11.exe, CivilizationV_Tablet.exe (keep Launcher.exe), then verify integrity of game files in Steam; may need repeated launches. Community fix; back up saves first. GCC does not edit game files.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Launch/crash troubleshooting on Windows 11",
+    "DX9/DX11 selection guidance",
+    "CPU time for late-game turns"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/8930/",
+      "title": "Sid Meier's Civilization V on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://forums.civfanatics.com/threads/win-11-launch-problem-fix-if-needed.695914/",
+      "title": "CivFanatics: Win 11 launch problem fix (community)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

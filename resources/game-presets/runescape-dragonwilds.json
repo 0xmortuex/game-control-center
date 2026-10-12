@@ -1,0 +1,134 @@
+{
+  "id": "runescape-dragonwilds",
+  "name": "RuneScape: Dragonwilds",
+  "genre": "sandbox",
+  "platforms": [
+    "steam",
+    "epic"
+  ],
+  "steamAppId": 1374490,
+  "exes": [
+    {
+      "name": "RSDragonwilds-Win64-Shipping.exe",
+      "role": "game (name inferred from UE5 pattern, not seen in a source)",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "None listed",
+    "kernel": false,
+    "notes": "The Steam page lists no anti-cheat. It requires an Epic Online Services account (linkable to Steam). The dedicated server tool is Steam app 4019830 with RSDragonwildsServer.exe (hosting guides).",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Epic Online Services account is required; stuck-on-login problems are reported in third-party guides."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. Epic Online Services endpoints; no Turkey reports found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No evidence of a block."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "UE5 game with crashes reported on Intel CPUs (Oodle). Jagex added a DirectX 11 option in 0.7.1.3 for CPU-related issues."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Caves/dungeons are dark; subjective, unsourced.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat listed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add the Dragonwilds executable under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Try DirectX 11 on crashes",
+      "detail": "Jagex patch 0.7.1.3 added a DirectX 11 option for CPU-related issues; a Steam user used the -dx11 launch option.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Intel CPU crash (Oodle), acknowledged in patch notes.",
+      "workaround": "Update the game; try DirectX 11 mode.",
+      "source": 1
+    },
+    {
+      "issue": "World saves corrupted after the 1.0 launch on consoles (Jagex statement).",
+      "workaround": "Console only.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Crash fixes (DX11 option)",
+    "Login/connection checks",
+    "Background cleanup",
+    "Per-app GPU selection"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/1374490/RuneScape_Dragonwilds/",
+      "title": "RuneScape: Dragonwilds on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/1374490/discussions/0/604153636037141200",
+      "title": "Dragonwilds Steam discussion (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.purexbox.com/news/2026/09/jagex-working-flat-out-to-fix-corrupted-saves-issue-for-runescape-dragonwilds-on-consoles",
+      "title": "Pure Xbox: Dragonwilds saves (secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

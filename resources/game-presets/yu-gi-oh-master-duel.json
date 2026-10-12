@@ -1,0 +1,122 @@
+{
+  "id": "yu-gi-oh-master-duel",
+  "name": "Yu-Gi-Oh! Master Duel",
+  "genre": "strategy",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 1449850,
+  "exes": [
+    {
+      "name": "masterduel.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "No anti-cheat notice on the Steam page; only a 3rd-party EULA link. Not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Online-only card game; disconnects mid-duel are the network concern. No Konami host list verified."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows Konami services blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Can be paused instead of closed so sync resumes afterwards. Generic suggestion."
+      }
+    ],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Light game; boost mainly matters on low-end PCs (Steam minimum GTX 1650 / i5-9400F). Exe name unverified."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No documented anti-cheat. Ping and clock overlay are the useful parts."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Laptops: select the high performance GPU. Steam lists Windows 11 64-bit and a GTX 1650 minimum.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Match minimums",
+      "detail": "Steam lists 8 GB RAM, 64 GB storage and Windows 11; below these, lower the in-game graphics and effects. Generic advice.",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Stable connection and disconnect monitoring (inferred, not sourced)",
+    "Low-end PC performance"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/1449850/",
+      "title": "Steam store page: Yu-Gi-Oh! Master Duel",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

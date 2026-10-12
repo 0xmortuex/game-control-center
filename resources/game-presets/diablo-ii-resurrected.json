@@ -1,0 +1,146 @@
+{
+  "id": "diablo-ii-resurrected",
+  "name": "Diablo II: Resurrected",
+  "genre": "rpg",
+  "platforms": [
+    "battle-net"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "D2R.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "Battle.net.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Blizzard internal checks",
+    "kernel": false,
+    "notes": "No kernel-level driver known; Blizzard uses its own detection.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Blizzard Battle.net",
+        "host": "battle.net",
+        "why": "Publisher/service domain; ICMP may not answer, so a failed ping is not proof of a problem",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Wired Ethernet or 5 GHz Wi-Fi close to the router lowers jitter more than any DNS change.",
+      "Compare ISP default DNS with Cloudflare/Google/Quad9 using GCC network panel; keep what is faster and restore after."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific block or throttling found in searches. A local-representative draft law for game stores exists (Jan 2026 report) with possible throttling as a penalty; no block in force per that report. Not tested from a Turkish ISP. Evidence quality: low.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found that this game or its launcher is blocked in Turkey. Do not enable a bypass profile unless the player sees connection failures."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM/CPU; close if you do not need it"
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above"
+      },
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play"
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "keep",
+    "notes": "Do not close the game launcher if it is required to stay running (Battle.net.exe). Exe names are from general knowledge; PCGamingWiki and SteamDB could not be fetched (HTTP 403), so all are verified:false."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Dark scenes; gamma lift helps visibility.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate click-through window, no injection. Visible over borderless/windowed; may not show over exclusive fullscreen. "
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops with two GPUs, set the game exe to High performance.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Pick the nearest realm region",
+      "detail": "Realm region (Europe) drives latency; chosen at Battle.net login.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 3
+    },
+    {
+      "title": "Cap FPS slightly below refresh rate",
+      "detail": "A cap stabilizes frame pacing and reduces heat; use the in-game limiter or the driver.",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Realm ping",
+    "Server connectivity",
+    "Gamma for dark dungeons"
+  ],
+  "sources": [
+    {
+      "url": "https://support.microsoft.com/windows",
+      "title": "Microsoft Support (Windows) home; Game Mode and graphics settings pages are standard Settings pages",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.politikam.com/steam-ve-epic-games-kapaniyor-mu-turkiyeden-dev-oyun-platformlarina-temsilci-ultimatomu",
+      "title": "Politikam: Turkey game-store local representative draft, no block in place (published 2026-01-31)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.tgrthaber.com/aktuel/epic-games-amazon-zoom-coktu-mu-20-ekim-3-platforma-da-erisim-problemleri-yasanmaya-b-3257496",
+      "title": "TGRT Haber: access problems to Epic Games, Amazon, Zoom on 20 Oct 2025 (cause not stated)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.blizzard.com/",
+      "title": "Blizzard official site (not fetched in detail)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

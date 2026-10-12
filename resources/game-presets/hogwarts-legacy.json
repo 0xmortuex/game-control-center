@@ -1,0 +1,137 @@
+{
+  "id": "hogwarts-legacy",
+  "name": "Hogwarts Legacy",
+  "genre": "rpg",
+  "platforms": [
+    "steam",
+    "epic"
+  ],
+  "steamAppId": 990080,
+  "exes": [
+    {
+      "name": "HogwartsLegacy.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "Steam page lists Denuvo Anti-Tampering (DRM) and no anti-cheat; single-player.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Single-player; no latency-sensitive network use."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No reports.",
+      "bypassHint": "None."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "Single-player."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "16 GB RAM min, DirectX 12, 85 GB, SSD recommended per Steam page."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Game has in-game brightness; no anti-cheat so light is fine if wanted.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default) so Windows prioritises the foreground game. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not run on the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Let shaders finish compiling",
+      "detail": "Guides say the first 30-60 minutes compile shaders in the background; do not interrupt. Secondary source.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Turn ray tracing off on low-VRAM GPUs",
+      "detail": "RT can push over 14 GB VRAM (pre-patch report); out-of-memory errors in shader preparation are VRAM related.",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Keep GPU drivers current",
+      "detail": "March 2023 patch improved VRAM use and required newer drivers.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Preparing Shaders: Out of Memory.",
+      "workaround": "Lower settings, update drivers, verify game files.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "VRAM and RT settings guidance",
+    "Shader stutter explanation",
+    "Background app cleanup"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/990080/",
+      "title": "Hogwarts Legacy on Steam (store page)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://pcgamer.com/hogwarts-legacy-february-patch-notes",
+      "title": "PC Gamer: patch notes and PC issues",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

@@ -1,0 +1,150 @@
+{
+  "id": "world-of-warships",
+  "name": "World of Warships",
+  "genre": "other",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 552990,
+  "exes": [
+    {
+      "name": "WorldOfWarships64.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "WorldOfWarships.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Wargaming in-house detection (per a 2018 community reply; not officially documented)",
+    "kernel": null,
+    "notes": "Steam page shows no anti-cheat notice. Wargaming policy: prohibited software follows a three-violation rule (3-day, 7-day, permanent); permitted mods come from ModStation.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": "Wargaming article lists for World of Warships (allow WorldOfWarships.exe): IPs 92.223.24.0-92.223.24.255; TCP 80, 443, 20020, 32800-32811; UDP 5060, 5062, 3478, 3479 and range 12000-43000. Likely EU cluster ranges; other regions not listed.",
+    "tips": [
+      "Official first steps: check antivirus/firewall, restart router and modem, use Ethernet, then run WGCheck Network Diagnostics and a PingPlotter report of at least 30 minutes to the game server for support.",
+      "No public hostnames listed on the official page, only IP ranges, so no ping host was added."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect. Wargaming services not mentioned in Turkish articles found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows Wargaming services blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Can be paused instead of closed so sync resumes afterwards. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "No kernel anti-cheat notice. Wargaming bans prohibited software; GCC does not inject or modify the client, but check ModStation rules if unsure."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed; policy on external colour tools not documented.",
+    "concern": "External display filters are not addressed in the rules found; no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate window, no injection. Wargaming rules on third-party overlays not found; no known issue, not documented."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Laptops: select the high performance GPU for WorldOfWarships64.exe. Steam recommends GTX 770/RX 570 class.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Allow the exe in the firewall",
+      "detail": "Wargaming states firewalls/antivirus are the common cause of connection issues; allow WorldOfWarships.exe for UDP and TCP with the listed ports. Do not disable the firewall permanently.",
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Connection errors to the server.",
+      "workaround": "Follow Wargaming steps: router restart, Ethernet, WGCheck, PingPlotter 30 minutes.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Firewall/port troubleshooting and connection diagnostics",
+    "Stable FPS on mid-range PCs",
+    "Low ping to the regional cluster"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/552990/",
+      "title": "Steam store page: World of Warships",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://wargaming.net/support/en/products/wot/article/10196/",
+      "title": "Wargaming support: Basic Troubleshooting (ports, includes World of Warships)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://wargaming.net/support/en/products/wows/article/10721/",
+      "title": "Wargaming support: prohibited software three-violation rule",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://freefixer.com/library/file/WorldOfWarships64.exe-305869",
+      "title": "FreeFixer: WorldOfWarships64.exe (third-party file database)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

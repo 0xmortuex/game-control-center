@@ -6,12 +6,13 @@
     "steam",
     "epic"
   ],
-  "steamAppId": null,
+  "steamAppId": 3551340,
   "exes": [
     {
       "name": "fm.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 1
     }
   ],
   "launcherExes": [
@@ -173,9 +174,19 @@
       "url": "https://www.passion4fm.com/?p=6579",
       "title": "Football Manager 26 system requirements (Passion4FM)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/3551340",
+      "title": "steamcmd.net mirror of Steam app info, app 3551340 (Football Manager 26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=3551340",
+      "title": "Steam store appdetails, app 3551340 (Football Manager 26)",
+      "retrieved": "2026-10-12"
     }
   ],
-  "confidence": "low",
+  "confidence": "medium",
   "lastVerified": "2026-10-12",
   "notes": "fm.exe is general knowledge; no source confirmed the exe or the app id."
 }

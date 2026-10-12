@@ -1,0 +1,146 @@
+{
+  "id": "aniimo",
+  "name": "Aniimo",
+  "genre": "rpg",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 4126040,
+  "exes": [
+    {
+      "name": "Aniimo.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Not officially named (GamingOnLinux suspects NetEase Yidun)",
+    "kernel": true,
+    "notes": "Steam page says \"Uses Kernel Level Anti-Cheat\". The vendor is not disclosed; GamingOnLinux reports it appears to be NetEase Yidun, which is unconfirmed.",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Online creature game: wired connection and no background downloads. No server hostnames were found in sources."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. No source found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source indicates a block in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "Kernel anti-cheat with unknown vendor: priority and suspend left off."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed; anti-cheat vendor unknown.",
+    "concern": "Gamma ramp changes with an unnamed kernel anti-cheat: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate click-through window, no injection; undocumented for this anti-cheat."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add Aniimo.exe under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Verify files after pre-load",
+      "advice": "Use Steam > Properties > Installed Files > Verify integrity if the pre-load was interrupted or extraction failed.",
+      "settingsUri": null,
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Keep the default DirectX 11 path",
+      "detail": "The Steam page lists DirectX 11. GamingOnLinux says the default (not DirectX 12) launch option may be needed on Linux; on Windows keep the default.",
+      "impact": "low",
+      "risk": "none",
+      "source": 2
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Latest Proton versions crash the game in the lobby on Linux/Steam Deck.",
+      "workaround": "Use Proton 10 or a dw-Proton 11 build. Not applicable on Windows.",
+      "source": 2
+    },
+    {
+      "issue": "Crash on launch, black screen, CPU freezing reported on Windows (third-party guides).",
+      "workaround": "Verify files, update GPU driver, add the game folder to antivirus exclusions if extraction fails. Unofficial.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Launch/crash troubleshooting",
+    "Background app cleanup",
+    "Ping stability for online play",
+    "Per-app GPU selection"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/4126040/Aniimo/",
+      "title": "Aniimo on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://2upskill.com/how-to-fix-aniimo-crash-on-launch-on-pc-full-troubleshooting-guide/",
+      "title": "Aniimo crash on launch guide (third-party)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.gamingonlinux.com/2026/09/free-to-play-next-gen-creature-catcher-aniimo-arrives-on-steam-needs-a-proton-tweak-to-run-on-steamos-linux/",
+      "title": "GamingOnLinux: Aniimo Proton tweak",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

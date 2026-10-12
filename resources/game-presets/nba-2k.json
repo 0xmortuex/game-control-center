@@ -5,12 +5,19 @@
   "platforms": [
     "steam"
   ],
-  "steamAppId": null,
+  "steamAppId": 3472040,
   "exes": [
     {
       "name": "NBA2K26.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 1
+    },
+    {
+      "name": "start_protected_game.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 1
     }
   ],
   "launcherExes": [
@@ -183,9 +190,19 @@
       "url": "https://support.nba2k.com/hc/en-us/articles/42216723600659-NBA-2K25-Anti-Cheat-on-PC",
       "title": "NBA 2K Anti-Cheat on PC (2K support; page titled 2K25)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/3472040",
+      "title": "steamcmd.net mirror of Steam app info, app 3472040 (NBA 2K26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=3472040",
+      "title": "Steam store appdetails, app 3472040 (NBA 2K26)",
+      "retrieved": "2026-10-12"
     }
   ],
-  "confidence": "low",
+  "confidence": "medium",
   "lastVerified": "2026-10-12",
   "notes": "Exe name NBA2K26.exe and Steam app id not verified. The support page fetched was titled for NBA 2K25."
 }

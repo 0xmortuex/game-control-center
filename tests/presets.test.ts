@@ -123,13 +123,13 @@ describe('loadPresets', () => {
     const snap = loadPresets(SHIPPED, (l) => log.push(l))
     expect(snap.skipped).toEqual([])
     expect(snap.indexNote).toBeNull()
-    expect(snap.presets).toHaveLength(75)
+    expect(snap.presets).toHaveLength(253)
     expect(snap.presets.filter((p) => p.id.startsWith('generic-'))).toHaveLength(8)
     expect(log).toEqual([])
     // Honest data: nothing claims "high" confidence, and no anti-cheat note says "safe".
     expect(new Set(snap.presets.map((p) => p.confidence))).toEqual(new Set(['medium', 'low']))
     const index = presetIndexSchema.parse(JSON.parse(fs.readFileSync(path.join(SHIPPED, 'index.json'), 'utf8')))
-    expect(index.count).toBe(75)
+    expect(index.count).toBe(253)
   })
 
   it('only the Roblox presets are marked blocked in Turkey, and only those recommend a bypass', () => {
@@ -182,5 +182,50 @@ describe('loadPresets', () => {
   it('returns presets typed as GamePreset', () => {
     const p: GamePreset | undefined = loadPresets(SHIPPED).presets.find((x) => x.id === 'roblox')
     expect(p?.exes[0]?.name).toBe('RobloxPlayerBeta.exe')
+  })
+})
+
+describe('the shipped set of 253', () => {
+  const files = fs.readdirSync(SHIPPED).filter((f) => f.endsWith('.json') && f !== 'index.json')
+
+  it('has 253 files: 245 games and launchers and 8 general entries', () => {
+    expect(files).toHaveLength(253)
+    expect(files.filter((f) => f.startsWith('generic-'))).toHaveLength(8)
+  })
+
+  it('every file is valid, and a bad one is named in the failure', () => {
+    const bad: string[] = []
+    for (const f of files) {
+      const raw: unknown = JSON.parse(fs.readFileSync(path.join(SHIPPED, f), 'utf8'))
+      const r = gamePresetSchema.safeParse(raw)
+      if (!r.success) {
+        const i = r.error.issues[0]
+        bad.push(`${f}: ${i ? `${i.path.join('.')} ${i.message}` : 'invalid'}`)
+      } else if (`${r.data.id}.json` !== f) {
+        bad.push(`${f}: id ${r.data.id} does not match the file name`)
+      }
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('keeps the ids that were already shipped, so existing profiles keep their entry', () => {
+    const ids = new Set(files.map((f) => f.replace(/\.json$/, '')))
+    for (const id of ['roblox', 'roblox-microsoft-store', 'valorant', 'rust', 'counter-strike-2', 'league-of-legends', 'fortnite', 'minecraft-java', 'generic-any-game', 'generic-fps']) {
+      expect(ids.has(id), id).toBe(true)
+    }
+  })
+
+  it('keeps the research extras instead of dropping them (program-name source, tip guidance, notes)', () => {
+    const arc = loadPresets(SHIPPED).presets.find((p) => p.id === 'arc-raiders')
+    expect(arc?.notes).toMatch(/Steam launch config/)
+    expect(arc?.inGameTips.some((t) => t.gcc === 'guidance')).toBe(true)
+    const apex = loadPresets(SHIPPED).presets.find((p) => p.id === 'apex-legends')
+    expect(apex?.exes.some((e) => e.source === 6)).toBe(true)
+  })
+
+  it('refuses a program-name source index that is out of range', () => {
+    const base = JSON.parse(fs.readFileSync(path.join(SHIPPED, 'roblox.json'), 'utf8')) as Record<string, unknown>
+    const bad = { ...base, exes: [{ name: 'a.exe', role: 'game', verified: true, source: 99 }] }
+    expect(gamePresetSchema.safeParse(bad).success).toBe(false)
   })
 })

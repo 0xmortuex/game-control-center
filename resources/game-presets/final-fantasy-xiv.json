@@ -17,7 +17,8 @@
   "launcherExes": [
     {
       "name": "ffxivboot.exe",
-      "verified": false
+      "verified": true,
+      "source": 1
     },
     {
       "name": "ffxivlauncher64.exe",
@@ -176,6 +177,16 @@
     {
       "url": "https://noping.com/blog/ff14-t-rkiye-20260819",
       "title": "NoPing: FFXIV from Turkiye (vendor, secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/39210",
+      "title": "steamcmd.net mirror of Steam app info, app 39210 (FINAL FANTASY XIV Online)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=39210",
+      "title": "Steam store appdetails, app 39210 (FINAL FANTASY XIV Online)",
       "retrieved": "2026-10-12"
     }
   ],

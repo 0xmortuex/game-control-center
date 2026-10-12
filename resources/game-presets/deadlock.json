@@ -179,6 +179,16 @@
       "url": "https://forums.playdeadlock.com/threads/vac-challenge-timeout-happening-almost-every-other-game-now.42572",
       "title": "Deadlock forums: VAC challenge timeout (community)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/1422450",
+      "title": "steamcmd.net mirror of Steam app info, app 1422450 (Deadlock)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1422450",
+      "title": "Steam store appdetails, app 1422450 (Deadlock)",
+      "retrieved": "2026-10-12"
     }
   ],
   "confidence": "low",

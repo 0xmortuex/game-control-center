@@ -1,0 +1,148 @@
+{
+  "id": "unturned",
+  "name": "Unturned",
+  "genre": "sandbox",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 304930,
+  "exes": [
+    {
+      "name": "Unturned.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "BattlEye (plus VAC)",
+    "kernel": true,
+    "notes": "Steam page says \"Uses Kernel Level Anti-Cheat\" (BattlEye). Developer FAQ (2016, old) says BattlEye can be installed via Install_BattlEye.bat in the game BattlEye folder; servers marked BattlEye Required kick players without it. No documented issue with gamma, overlay windows, priority or suspending apps, not documented either way.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Cloudflare resolver (baseline route check only, not a game server)",
+        "host": "1.1.1.1",
+        "why": "General route/latency baseline from the player PC; says nothing about the game servers themselves.",
+        "verified": true
+      },
+      {
+        "label": "Google resolver (baseline route check only, not a game server)",
+        "host": "8.8.8.8",
+        "why": "Second general baseline to compare against 1.1.1.1.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Server owners can set a maximum ping in server config; players over the limit are removed, so a high-ping route can get you kicked (third-party guide).",
+      "Use the server browser ping column and prefer servers close to you."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "Searched for Turkey/ISP issues with Unturned or BattlEye: no reports found.",
+      "bypassHint": "None."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows Unturned or BattlEye blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Light game (4 GB min RAM); boost matters mostly on busy modded servers."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Night and cave scenes are dark; a light gamma lift helps. No anti-cheat problem documented.",
+    "concern": "BattlEye is kernel level; gamma ramp use is not documented as safe or unsafe."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default) so Windows prioritises the foreground game. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not run on the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Reinstall BattlEye if kicked for service errors",
+      "detail": "Run Install_BattlEye.bat from the BattlEye folder in the Unturned install folder (Steam > Properties > Local Files > Browse).",
+      "impact": "high",
+      "risk": "low",
+      "source": 1
+    },
+    {
+      "title": "Filter servers by BattlEye",
+      "detail": "Choose servers marked BattlEye Disabled if you do not want BattlEye; BattlEye Required servers will kick you without it.",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Kicked with BattlEye service version or initialization errors.",
+      "workaround": "Run Install_BattlEye.bat (or Uninstall then Install) in the game BattlEye folder, then restart Steam.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "BattlEye install/repair when kicked",
+    "Lower ping to community servers",
+    "Brighter dark scenes (gamma)"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/304930/Unturned/",
+      "title": "Unturned on Steam (store page)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/304930/discussions/0/217691032433994895",
+      "title": "Unturned BattlEye FAQ thread (Steam community, 2016)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://restoremonarchy.com/docs/config_json/server",
+      "title": "Restore Monarchy server config docs (max ping setting)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

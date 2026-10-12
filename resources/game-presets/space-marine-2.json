@@ -1,0 +1,164 @@
+{
+  "id": "space-marine-2",
+  "name": "Warhammer 40,000: Space Marine 2",
+  "genre": "fps",
+  "platforms": [
+    "steam",
+    "epic"
+  ],
+  "steamAppId": 2183900,
+  "exes": [
+    {
+      "name": "Warhammer 40000 Space Marine 2.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat",
+    "kernel": true,
+    "notes": "Steam store page: \"Easy Anti-Cheat - Requires manual removal after game uninstall\" (kernel-level notice per search listing). Players report EAC init failures and BSODs, in one report with Riot Vanguard also installed.",
+    "gccConcerns": [
+      "priority",
+      "suspend",
+      "overlay",
+      "gamma"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "No official host or port list found. Co-op/PvP lag is mostly reported as server load or NAT issues (third-party guide, weak).",
+      "Overlays that hook the game (Discord, Steam, NVIDIA, RTSS) are reported by players and by Focus support to conflict with EAC; GCC overlay is a separate window and does not hook."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows Space Marine 2 services are blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      },
+      {
+        "exe": "RTSS.exe",
+        "why": "Focus support warns RivaTuner/overlay tools can cause problems with the game; close before launch (support page read through search summary)."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "Priority raise and suspending other apps: no known issue, not documented for EAC; left off by default to stay conservative. Exe name unverified. Focus support suggests High Performance power plan and a selective startup."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "EAC kernel anti-cheat; gamma ramp changes are not documented as safe.",
+    "concern": "Gamma ramp change on an EAC game: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate click-through window, no injection. Not documented as safe with EAC; do not enable other hooking overlays."
+  },
+  "windowsSettings": [
+    {
+      "title": "Power plan",
+      "advice": "Focus support suggests the High Performance power plan. GCC can switch it for the session.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Laptops: force the game exe to the high performance GPU. Steam page requires 6 GB VRAM and an SSD.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Turn off third-party overlays",
+      "detail": "Disable RTSS RivaTuner and GeForce Experience/NVIDIA App performance overlay while playing; Focus support lists them as problem sources.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Resolution scale quirk",
+      "detail": "One player thread says stutter after an update was tied to the resolution scale setting; changing it without restarting helped temporarily. Community report only.",
+      "impact": "low",
+      "risk": "none",
+      "source": 2
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "EAC fails to initialise followed by a kernel-security BSOD on some PCs.",
+      "workaround": "Players report fixes by disabling Riot Vanguard, repairing system files or reinstalling EAC. Community only.",
+      "source": 3
+    }
+  ],
+  "whatPlayersNeed": [
+    "Stable frame times and fewer stutters (overlay conflicts, power plan)",
+    "Low and stable ping/packet loss in co-op and PvP",
+    "Getting past EAC startup errors"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/2183900/Warhammer_40000_Space_Marine_2/",
+      "title": "Steam store page, Space Marine 2 (requirements, anti-cheat notice via search listing)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://support.focus-entmt.com/hc/en-us/articles/21130442957458-PC-COMMON",
+      "title": "Focus Entertainment support: PC (COMMON) (read through search summary; fetch returned 403)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://community.focus-entmt.com/focus-entertainment/space-marine-2/bugs/bugs-redirect/2771-pc-performance-post-update-edited-with-partial-workaround",
+      "title": "Focus community: PC performance post update (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://community.focus-entmt.com/focus-entertainment/space-marine-2/bugs/1053-easy-anti-cheat-causes-bsod-on-game-launch",
+      "title": "Focus community: EAC causes BSOD on launch (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

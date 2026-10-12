@@ -1,0 +1,135 @@
+{
+  "id": "ready-or-not",
+  "name": "Ready or Not",
+  "genre": "fps",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 1144200,
+  "exes": [
+    {
+      "name": "ReadyOrNotSteam-Win64-Shipping.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "ReadyOrNot.exe",
+      "role": "launcher",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "No anti-cheat notice on the Steam page and none found in sources. Not confirmed either way; not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Co-op sessions; no host or port list found. Use GCC DNS presets and wired connection if joins fail (generic)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect. The game is mature-rated, but the news articles do not name it.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source indicates blocking in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Can be paused instead of closed so sync resumes afterwards. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Exe names unverified (Unreal Engine game; name pattern is a guess). Confirm in Task Manager."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Dark indoor missions; a light lift can help. No anti-cheat documented, but confirm if one is added later.",
+    "concern": "Anti-cheat status unverified."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No documented anti-cheat; overlay fine."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Laptops: force the high performance GPU. Steam minimum lists a GTX 960 2GB.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Install on an SSD, update drivers, lower settings",
+      "detail": "Common stutter guidance (generic, low quality sources): verify files in Steam, update GPU drivers, lower shadows/textures and close background apps.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Smooth frame times on UE5 maps (inferred, not sourced)",
+    "Dark-scene visibility (gamma)",
+    "Co-op session stability (inferred, not sourced)"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/1144200/",
+      "title": "Steam store page: Ready or Not",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

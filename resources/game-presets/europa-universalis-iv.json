@@ -1,0 +1,128 @@
+{
+  "id": "europa-universalis-iv",
+  "name": "Europa Universalis IV",
+  "genre": "strategy",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 236850,
+  "exes": [
+    {
+      "name": "eu4.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "eu4_launch.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": "None",
+    "kernel": false,
+    "notes": "Steam store lists no anti-cheat or DRM notice.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Multiplayer is lockstep: one slow or lossy player slows the game for all. Packet loss matters more than low ping; check it in the GCC Network panel."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found stating this game or its servers are blocked or throttled in Turkey. Turkey is a playable nation in-game; no network-blocking evidence found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows blocking."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can spike disk and network use during play; it restarts later."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Only close if you do not need voice chat; it is a frequent source of background CPU use."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background helpers use RAM; close only if you have no unsaved work."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "SearchIndexer.exe",
+        "why": "Windows indexing can use disk during play; suspending is reversible. Optional."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Late-game speed is limited by single-thread CPU speed; High power plan and no background load help most."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed for a map game.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on. Open the page to check it. GCC does not change it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Power mode",
+      "advice": "Use the Best performance power mode while plugged in (GCC can also switch the power plan during a game boost).",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Settings file location",
+      "detail": "settings.txt lives under Documents\\Paradox Interactive\\Europa Universalis IV (Paradox support). Edit manually only if needed; GCC does not touch it.",
+      "impact": "low",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Stable multiplayer connection (packet loss)",
+    "CPU headroom for late-game speed",
+    "Detect exe and apply profile"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=236850&l=english",
+      "title": "Steam store data: Europa Universalis IV",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://support.paradoxplaza.com/hc/en-us/articles/203089358-Europa-Universalis-IV-file-locations",
+      "title": "Paradox Support: EU4 file locations",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12",
+  "notes": "AppID 236850 verified via Steam store API. eu4.exe and eu4_launch.exe named in Paradox support article (via search summary). Newer builds may also ship a Paradox launcher not verified here."
+}

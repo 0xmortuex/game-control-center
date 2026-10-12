@@ -7,7 +7,7 @@
     "epic",
     "ea"
   ],
-  "steamAppId": null,
+  "steamAppId": 3405690,
   "exes": [
     {
       "name": "FC26.exe",
@@ -240,6 +240,16 @@
     {
       "url": "https://help.ea.com/en/help/ea/ea-app/close-background-apps/",
       "title": "How to close background applications to run the EA app (EA Help)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/3405690",
+      "title": "steamcmd.net mirror of Steam app info, app 3405690 (EA SPORTS FC™ 26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=3405690",
+      "title": "Steam store appdetails, app 3405690 (EA SPORTS FC™ 26)",
       "retrieved": "2026-10-12"
     }
   ],

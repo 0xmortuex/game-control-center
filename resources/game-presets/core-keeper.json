@@ -1,0 +1,122 @@
+{
+  "id": "core-keeper",
+  "name": "Core Keeper",
+  "genre": "sandbox",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 1621690,
+  "exes": [
+    {
+      "name": "CoreKeeper.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "CoreKeeperServer.exe",
+      "role": "dedicated-server",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "none documented",
+    "kernel": false,
+    "notes": "Steam page mentions no anti-cheat. No known issue, not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": "Direct Connect to a dedicated server: community hosting guides list UDP 27015 and 27016 (guides differ; unofficial). Game ID mode uses Steam Datagram Relay and needs no port forwarding.",
+    "tips": [
+      "Use the Game ID (Steam relay) mode when you cannot forward ports; Direct Connect needs port forwarding.",
+      "Friends failing to join from another network can be CGNAT, VPN or a restrictive firewall.",
+      "Client and server must be on the same game build."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found. Steam relay is used for Game ID mode; no Turkey block evidence seen.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source supports a bypass need."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Frees RAM and CPU for the server host in 8-player sessions."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "keep",
+    "notes": "Light game; the hosting player carries the world simulation. Exe names unverified."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Underground biomes are dark; gamma light can help, though the game's own lighting is part of the design.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat documented. Ping overlay is useful for hosts and clients."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Firewall rule",
+      "advice": "If hosting a dedicated server, allow its executable through the firewall. Guidance only; GCC does not change firewall rules.",
+      "settingsUri": null,
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set CoreKeeper.exe to High performance on hybrid laptops.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Pick the right connection mode",
+      "detail": "Game ID uses Steam Datagram Relay (Steam players only, no port forwarding). Direct Connect needs the host to forward ports.",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Players cannot join after server restart because the Game ID changes.",
+      "workaround": "Share the new Game ID after each restart (hosting guide report).",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Reliable multiplayer connection",
+    "Network ping visibility",
+    "Quick DNS switch",
+    "Hosting help (ports)"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/1621690/",
+      "title": "Core Keeper on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://supercraft.host/wiki/core-keeper/troubleshooting-guide",
+      "title": "Supercraft: Core Keeper troubleshooting guide (third-party hosting, secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

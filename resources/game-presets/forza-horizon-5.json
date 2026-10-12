@@ -11,7 +11,20 @@
     {
       "name": "ForzaHorizon5.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 0
+    },
+    {
+      "name": "forza_x64_release.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 0
+    },
+    {
+      "name": "forza_x64_release_final.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 0
     }
   ],
   "launcherExes": [
@@ -187,8 +200,19 @@
     "Stable FPS on laptops with hybrid graphics",
     "Faster loading (storage on SSD)"
   ],
-  "sources": [],
-  "confidence": "low",
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/1551360",
+      "title": "steamcmd.net mirror of Steam app info, app 1551360 (Forza Horizon 5)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1551360",
+      "title": "Steam store appdetails, app 1551360 (Forza Horizon 5)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
   "lastVerified": "2026-10-12",
   "notes": "No source fetched for this game; exe name and Steam id are general knowledge. Whether FH5 has any anti-cheat was not found."
 }

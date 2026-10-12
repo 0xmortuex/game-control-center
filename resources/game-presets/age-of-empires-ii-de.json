@@ -11,7 +11,8 @@
     {
       "name": "AoE2DE_s.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 1
     }
   ],
   "launcherExes": [
@@ -172,9 +173,19 @@
       "url": "https://forums.ageofempires.com/t/reliccardinal-exe-keeps-crashing/193515",
       "title": "Reliccardinal.exe keeps crashing (AoE forum)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/813780",
+      "title": "steamcmd.net mirror of Steam app info, app 813780 (Age of Empires II: Definitive Edition)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=813780",
+      "title": "Steam store appdetails, app 813780 (Age of Empires II: Definitive Edition)",
+      "retrieved": "2026-10-12"
     }
   ],
-  "confidence": "low",
+  "confidence": "medium",
   "lastVerified": "2026-10-12",
   "notes": "Exe name AoE2DE_s.exe not confirmed (a sibling AoE3DE_s.exe appeared in search). Steam app id 813780 is general knowledge."
 }

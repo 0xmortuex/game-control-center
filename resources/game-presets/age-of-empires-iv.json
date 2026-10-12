@@ -185,6 +185,16 @@
       "url": "https://forums.ageofempires.com/t/reliccardinal-exe-keeps-crashing/193515",
       "title": "Reliccardinal.exe keeps crashing (AoE forum)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/1466860",
+      "title": "steamcmd.net mirror of Steam app info, app 1466860 (Age of Empires IV: Anniversary Edition)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1466860",
+      "title": "Steam store appdetails, app 1466860 (Age of Empires IV: Anniversary Edition)",
+      "retrieved": "2026-10-12"
     }
   ],
   "confidence": "medium",

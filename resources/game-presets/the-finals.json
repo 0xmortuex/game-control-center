@@ -164,6 +164,16 @@
       "url": "https://steamcommunity.com/app/2073850/discussions/0/4691154661545146570",
       "title": "Steam Community: THE FINALS EAC StartService 1275 after Windows update (community)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/2073850",
+      "title": "steamcmd.net mirror of Steam app info, app 2073850 (THE FINALS)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2073850",
+      "title": "Steam store appdetails, app 2073850 (THE FINALS)",
+      "retrieved": "2026-10-12"
     }
   ],
   "confidence": "medium",

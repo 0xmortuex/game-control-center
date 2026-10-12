@@ -1,0 +1,153 @@
+{
+  "id": "arena-breakout-infinite",
+  "name": "Arena Breakout: Infinite",
+  "genre": "fps",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 2073620,
+  "exes": [
+    {
+      "name": "ArenaBreakoutInfinite.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Anti-Cheat Expert (ACE, Tencent)",
+    "kernel": true,
+    "notes": "Steam store page: \"Uses Kernel Level Anti-Cheat\", name \"Anti-Cheat Expert (ACE)\"; requires a LEVEL INFINITE PASS account and a 3rd-party EULA. Community says ACE stays installed after uninstalling the game (unverified).",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Regions (NA, EU, APAC, SA, OCE) are assigned automatically per a third-party guide; no manual pick. A guide says only switch if lobby ping differs by 50 ms or more.",
+      "Packet loss and jitter are the common complaints; test with GCC network panel and try DNS presets. Booster vendors publish most guidance, which is marketing; no official fix found."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect. No source names the region Turkish players are assigned to (EU is plausible, unconfirmed).",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows Level Infinite/Tencent services blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "Kernel anti-cheat from Tencent: priority raise and suspending processes are not documented as safe, so both are left off. Exe name unverified."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Kernel ACE; gamma ramp changes are not documented as safe, and brightening dark areas may be treated as an unfair advantage in an extraction shooter.",
+    "concern": "Not documented; risk of anti-cheat or rules action unknown."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate click-through window without injection. ACE behaviour with external overlays is not documented; use at own risk."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Laptops: pick the high performance GPU for the game exe. Steam requires 12 GB RAM and 70 GB.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Check lobby ping before queueing",
+      "detail": "Compare the region ping shown in game; third-party guide says switching helps when the difference is 50 ms or more.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Not supported on Linux/Steam Deck because of ACE.",
+      "workaround": "None; Windows only.",
+      "source": 3
+    }
+  ],
+  "whatPlayersNeed": [
+    "Low ping, jitter and packet loss to the assigned region",
+    "Stable FPS on 12-16 GB RAM class systems",
+    "Avoiding anti-cheat conflicts with overlays and tools"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/2073620/",
+      "title": "Steam store page: Arena Breakout: Infinite (anti-cheat notice, requirements)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.topuplive.com/cs/news/arena-breakout-global-version-and-regional-servers-explained.html",
+      "title": "TOPUPLive: regional servers explained (third-party)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/2073620/discussions/0/4336482750669943159",
+      "title": "Steam discussion: ACE kernel-level warning (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.gamingonlinux.com/2025/09/anti-cheat-looks-like-a-no-go-for-linux-steamos-and-steam-deck-for-arena-breakout-infinite/",
+      "title": "GamingOnLinux: anti-cheat no-go on Linux/Steam Deck",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

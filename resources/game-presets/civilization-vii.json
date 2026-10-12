@@ -11,7 +11,20 @@
     {
       "name": "Civ7_Win64_DX12_FinalRelease.exe",
       "role": "game",
-      "verified": false
+      "verified": true,
+      "source": 1
+    },
+    {
+      "name": "Civ7_Win64_DX12_Release.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 1
+    },
+    {
+      "name": "Civ7_Win64_Vulkan_FinalRelease.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 1
     }
   ],
   "launcherExes": [
@@ -172,9 +185,19 @@
       "url": "https://steamcommunity.com/app/1295660/discussions/0/591762405949757939",
       "title": "Civilization VII Steam discussion (community)",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/1295660",
+      "title": "steamcmd.net mirror of Steam app info, app 1295660 (Sid Meier's Civilization VII)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1295660",
+      "title": "Steam store appdetails, app 1295660 (Sid Meier's Civilization VII)",
+      "retrieved": "2026-10-12"
     }
   ],
-  "confidence": "low",
+  "confidence": "medium",
   "lastVerified": "2026-10-12",
   "notes": "Exe name from a Steam discussion; Vulkan exe name not captured."
 }

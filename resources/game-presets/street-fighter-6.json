@@ -1,0 +1,142 @@
+{
+  "id": "street-fighter-6",
+  "name": "Street Fighter 6",
+  "genre": "other",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 1364780,
+  "exes": [
+    {
+      "name": "StreetFighter6.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "None listed (Denuvo Anti-Tamper DRM)",
+    "kernel": false,
+    "notes": "The Steam page lists Denuvo Anti-tamper with a limit of 5 different PCs per day. No anti-cheat listed. Capcom ID account needed for online content.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Wired connection is the most important thing for rollback netcode (Netduma, vendor, secondary).",
+      "Check Capcom status channels for outages before debugging.",
+      "If \"A communication error has occurred\": restart game/PC/router, try another server region, allow the game through the firewall (GGRecon, secondary)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. Capcom ID service; no Turkey reports found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No evidence of a block; do not enable by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "Upload sync adds jitter on a shared uplink."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Fighting game: frame consistency and network stability matter more than average FPS. Avoid changing hardware repeatedly (Denuvo limit)."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Ping and jitter display is useful. No anti-cheat listed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add StreetFighter6.exe under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Use wired Ethernet",
+      "advice": "Use a cable instead of Wi-Fi for online matches.",
+      "settingsUri": "ms-settings:network-ethernet",
+      "impact": "high",
+      "risk": "none",
+      "source": 2
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Test other server regions",
+      "detail": "Esports.gg notes some EU players got better connection quality with some NA servers; test rather than assume.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "\"A communication error has occurred\" in online play.",
+      "workaround": "Restart game/PC/router, verify files, allow game through firewall, check Capcom status.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Low and stable ping/jitter/packet loss",
+    "Communication error troubleshooting",
+    "Router/firewall check",
+    "DNS choice and restore"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/1364780/Street_Fighter_6/",
+      "title": "Street Fighter 6 on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.ggrecon.com/guides/street-fighter-6-how-to-fix-communication-error/",
+      "title": "GGRecon: SF6 communication error (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://netduma.com/blog/how-to-fix-high-ping-lag-in-street-fighter-6",
+      "title": "Netduma: SF6 ping (vendor, secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

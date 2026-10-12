@@ -18,6 +18,11 @@
     {
       "name": "AlbionOnline.exe",
       "verified": false
+    },
+    {
+      "name": "AlbionLauncher.exe",
+      "verified": true,
+      "source": 2
     }
   ],
   "antiCheat": {
@@ -169,6 +174,16 @@
     {
       "url": "https://noping.com/blog/albion-online-counter-strike-2-how-to-improve-ping-and-stability-in-the-united-states",
       "title": "NoPing: Albion Online EAC on the West server (vendor, secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/761890",
+      "title": "steamcmd.net mirror of Steam app info, app 761890 (Albion Online)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=761890",
+      "title": "Steam store appdetails, app 761890 (Albion Online)",
       "retrieved": "2026-10-12"
     }
   ],

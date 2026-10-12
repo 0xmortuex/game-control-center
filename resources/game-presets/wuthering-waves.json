@@ -1,0 +1,160 @@
+{
+  "id": "wuthering-waves",
+  "name": "Wuthering Waves",
+  "genre": "rpg",
+  "platforms": [
+    "steam",
+    "standalone",
+    "epic"
+  ],
+  "steamAppId": 3513350,
+  "exes": [
+    {
+      "name": "Client-Win64-Shipping.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "Wuthering Waves.exe",
+      "role": "launcher-stub",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "launcher.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Anti-Cheat Expert (ACE, Tencent)",
+    "kernel": true,
+    "notes": "Steam page: \"Uses Kernel Level Anti-Cheat\" and Anti-Cheat Expert (ACE). Common \"ACE Center\" error reports; guides suggest setting the AntiCheatExpert service to manual start.",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Always-online gacha RPG: login stability matters more than raw ping.",
+      "Kuro account required (can link to Steam)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. Kuro services not reported blocked in anything found; unverified.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source indicates a block of Kuro servers in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "Kernel ACE: no priority raise or suspend. The game wants 16 GB RAM minimum and 150 GB storage; close memory-hungry apps."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed. ACE is a kernel anti-cheat with no documentation on gamma changes.",
+    "concern": "No known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate window; no known issue, not documented for ACE."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add Client-Win64-Shipping.exe under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "SSD recommended/required",
+      "advice": "Steam says SSD is required for recommended spec and HDD is only supported at minimum.",
+      "settingsUri": "ms-settings:storagesense",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Fix ACE Center error",
+      "detail": "Guides suggest setting the AntiCheatExpert service to manual start in services.msc (this is a service start-type change guidance only, GCC does not do it), restart the game, then use the launcher repair (wrench icon).",
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "\"ACE Center\" error: \"Error occurs on ACE components. Game will exit soon.\"",
+      "workaround": "AntiCheatExpert service to manual start, then launcher repair. Community guidance.",
+      "source": 1
+    },
+    {
+      "issue": "Game not launching on Windows (third-party troubleshooting).",
+      "workaround": "Use launcher repair; check install path.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "ACE anti-cheat errors",
+    "Launch/launcher repair",
+    "RAM and disk space (16 GB / 150 GB)",
+    "Background app cleanup",
+    "Stable FPS on mid GPUs"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/3513350/Wuthering_Waves/",
+      "title": "Wuthering Waves on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://primagames.com/tips/how-to-fix-ace-center-errors-in-wuthering-waves",
+      "title": "Prima Games: ACE Center errors in Wuthering Waves (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.keengamer.com/articles/features/troubleshooting/6-ways-you-can-fix-wuthering-waves-not-launching-on-a-windows-pc",
+      "title": "KeenGamer: Wuthering Waves not launching (secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

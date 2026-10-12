@@ -1,0 +1,143 @@
+{
+  "id": "maplestory",
+  "name": "MapleStory",
+  "genre": "mmo",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 216150,
+  "exes": [
+    {
+      "name": "MapleStory.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "GameLauncher.exe",
+      "verified": false
+    },
+    {
+      "name": "nxsteam.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Nexon Game Security (NGS)",
+    "kernel": true,
+    "notes": "Steam page: \"Uses Kernel Level Anti-Cheat\", NGS, \"must be removed manually after uninstalling\". Components named in community threads: NGService.exe and BlackCipher.aes.",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Use a wired connection; allow MapleStory exe files and BlackCipher.aes through firewall and antivirus (2021 Steam reply)."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that this game or its services are blocked or throttled in Turkey. Nexon services; no Turkey reports found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No evidence of a block."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can compete for disk and network while the game loads or streams assets."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Optional: only close if you do not need voice chat; overlay and updater use CPU/GPU."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background tabs use RAM and CPU; close if you do not need them while playing."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Light client; NGS kernel anti-cheat: priority and suspend off."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": "NGS: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate window, no injection; undocumented for NGS."
+  },
+  "windowsSettings": [
+    {
+      "title": "Turn on Game Mode",
+      "advice": "Leave Windows Game Mode on so Windows favours the foreground game and holds back background update work.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Set the high-performance GPU for the game",
+      "advice": "On a laptop or a PC with an iGPU, add MapleStory.exe under per-app graphics settings and choose High performance so the dedicated GPU is used.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Antivirus exclusions for NGS errors",
+      "detail": "Nexon guidance for a related NGS error (The First Descendant): an antivirus service is blocking the title; add the game folder to exclusions.",
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "NGS screen appears then game closes with no error.",
+      "workaround": "Verify files, antivirus exclusions, try the Nexon launcher or GameLauncher.exe; open a Nexon ticket. Community only.",
+      "source": 1
+    },
+    {
+      "issue": "NGS initialization error 0xE301010F (MSEA client).",
+      "workaround": "Different regional client; do not copy files between clients.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "NGS start errors",
+    "Launcher/Steam startup fixes",
+    "Ping stability",
+    "Antivirus exclusion guidance"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/216150/MapleStory/",
+      "title": "MapleStory on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/216150/discussions/0/3013438019106756926",
+      "title": "MapleStory Steam discussion (community)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

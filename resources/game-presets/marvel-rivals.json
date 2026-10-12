@@ -194,6 +194,16 @@
       "url": "https://steamcommunity.com/app/2767030/discussions/0/596260472619131921",
       "title": "Steam Community: names MarvelRivals_Launcher.exe in the install folder",
       "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/2767030",
+      "title": "steamcmd.net mirror of Steam app info, app 2767030 (Marvel Rivals)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2767030",
+      "title": "Steam store appdetails, app 2767030 (Marvel Rivals)",
+      "retrieved": "2026-10-12"
     }
   ],
   "confidence": "low",

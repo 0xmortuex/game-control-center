@@ -1,0 +1,147 @@
+{
+  "id": "borderlands-2",
+  "name": "Borderlands 2",
+  "genre": "fps",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 49520,
+  "exes": [
+    {
+      "name": "Borderlands2.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "Steam page mentions no anti-cheat. Requires a SHiFT account (supports linking to Steam) and a third-party EULA.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Cloudflare resolver (baseline route check only, not a game server)",
+        "host": "1.1.1.1",
+        "why": "General route/latency baseline from the player PC; says nothing about the game servers themselves.",
+        "verified": true
+      },
+      {
+        "label": "Google resolver (baseline route check only, not a game server)",
+        "host": "8.8.8.8",
+        "why": "Second general baseline to compare against 1.1.1.1.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Co-op for up to 4 players; SHiFT account services for rewards."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No reports.",
+      "bypassHint": "None."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows blocking."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": true,
+    "powerPlan": "keep",
+    "notes": "Old game; mainly stability tuning."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not required.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default) so Windows prioritises the foreground game. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or dual-GPU PC, set the game exe to High performance so it does not run on the integrated GPU. Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Cap the framerate",
+      "detail": "One Steam user suggests capping at 120 FPS in the GPU control panel because an uncapped rate can cause instability (anecdotal).",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "PhysX Low",
+      "detail": "Set PhysX to Low when the game stutters or crashes (Kotaku, DLC-era, may be outdated).",
+      "impact": "medium",
+      "risk": "none",
+      "source": 2
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Crashes on Windows 11/new GPUs; 4K reported unstable.",
+      "workaround": "Lower resolution, cap FPS, remove high-res texture pack; results anecdotal.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Crash/stability fixing on modern Windows",
+    "Framerate cap",
+    "SHiFT account linking"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/49520/",
+      "title": "Borderlands 2 on Steam (store page)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/49520/discussions/0/4432191758104728836",
+      "title": "Steam thread: crashes and fixes",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://kotaku.com/how-to-fix-borderlands-2s-pc-performance-killing-dlc-bu-5953856",
+      "title": "Kotaku: PC performance fix",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

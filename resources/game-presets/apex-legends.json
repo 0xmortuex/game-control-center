@@ -12,6 +12,18 @@
       "name": "r5apex.exe",
       "role": "game",
       "verified": true
+    },
+    {
+      "name": "EAAntiCheat.GameServiceLauncher.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 6
+    },
+    {
+      "name": "start_protected_game.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 6
     }
   ],
   "launcherExes": [
@@ -185,6 +197,16 @@
     {
       "url": "https://forums.ea.com/discussions/apex-legends-technical-issues-en/patched-windows-boot-loader-detected/5392541",
       "title": "EA Forums: Patched Windows boot loader detected (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/1172470",
+      "title": "steamcmd.net mirror of Steam app info, app 1172470 (Apex Legends)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1172470",
+      "title": "Steam store appdetails, app 1172470 (Apex Legends™)",
       "retrieved": "2026-10-12"
     }
   ],

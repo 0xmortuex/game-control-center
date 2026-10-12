@@ -1,0 +1,154 @@
+{
+  "id": "hunt-showdown-1896",
+  "name": "Hunt: Showdown 1896",
+  "genre": "fps",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 594650,
+  "exes": [
+    {
+      "name": "HuntGame.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "Hunt.exe",
+      "role": "launcher",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat",
+    "kernel": true,
+    "notes": "Steam store page: \"Uses Kernel Level Anti-Cheat\", \"Easy Anti-Cheat - Requires manual removal after game uninstall\".",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Windows Firewall blocking is a reported cause of black screen/connect failures; allow HuntGame.exe (and Hunt.exe) per a community thread.",
+      "No official host list found; use the in-game ping display with GCC network panel to compare DNS presets."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source indicates Hunt services are blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "high",
+    "notes": "EAC kernel: priority raise and suspending processes are not documented as safe; left off. Game is described as CPU-heavy (community)."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "EAC; gamma changes undocumented and a brightness lift in a dark PvP game may be seen as unfair. Use the in-game brightness setting.",
+    "concern": "Gamma ramp on EAC game: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate click-through window, no injection. Not documented as safe with EAC."
+  },
+  "windowsSettings": [
+    {
+      "title": "Hardware-accelerated GPU scheduling",
+      "advice": "A community post credits HAGS with a large FPS gain on one PC (anecdotal). Toggle in Graphics settings, requires restart. Test yourself.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "low",
+      "source": 1
+    },
+    {
+      "title": "Resizable BAR",
+      "advice": "Community suggests enabling it for RTX 30-series and newer. It is a BIOS setting; guidance only.",
+      "settingsUri": null,
+      "impact": "low",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Near depth of field off, clear shader cache",
+      "detail": "Community advice for stutter and ADS hitching: turn off Near Depth of Field and delete the shader cache folder so it rebuilds.",
+      "impact": "medium",
+      "risk": "low",
+      "source": 1
+    },
+    {
+      "title": "Lower VRAM usage target",
+      "detail": "Several players report that reducing the VRAM target from 80 percent to 70 percent gives steadier frame rates (not higher max FPS).",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Black screen on launch.",
+      "workaround": "Allow HuntGame.exe and Hunt.exe through Windows Firewall (community report).",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Frame-time stability and stutter fixes",
+    "Low ping and packet loss on official servers",
+    "EAC startup and firewall problems"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/594650/",
+      "title": "Steam store page: Hunt: Showdown 1896 (anti-cheat notice)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/594650/discussions/8/6462188749585328794",
+      "title": "Steam discussion: Hunt stutter/FPS threads (community; tip-to-thread mapping approximate)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

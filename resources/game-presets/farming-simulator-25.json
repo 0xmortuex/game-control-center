@@ -1,0 +1,161 @@
+{
+  "id": "farming-simulator-25",
+  "name": "Farming Simulator 25",
+  "genre": "sim",
+  "platforms": [
+    "steam",
+    "microsoft-store",
+    "standalone"
+  ],
+  "steamAppId": 2300320,
+  "exes": [
+    {
+      "name": "FarmingSimulator2025.exe",
+      "role": "launcher",
+      "verified": false
+    },
+    {
+      "name": "FarmingSimulator2025Game.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "No anti-cheat notice on the Steam store page and none documented in sources found. Mods come through GIANTS ModHub.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Multiplayer and ModHub need the Giants servers; an HTTP code 0 \"Failed to request rc\" error means a request to Giants servers failed (player interpretation). Test with a different DNS preset in GCC if it repeats.",
+      "Use a wired connection for dedicated or hosted multiplayer sessions. Generic advice."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect. Steam page lists Turkish as a supported language (text).",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source indicates Farming Simulator 25 or the Giants servers are blocked in Turkey. Do not enable a bypass profile by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Can be paused instead of closed so sync resumes afterwards. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Large maps and many mods are CPU and RAM heavy. Exe names are unverified; check Task Manager and confirm the game process name once. Priority raise has no known issue (no anti-cheat)."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Daylight farming game; no dark-game need.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat. Separate click-through overlay window should be fine; PresentMon FPS only if installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Laptops: set the Farming Simulator 25 game exe to High performance GPU. Steam page lists DX12 and 3 GB VRAM minimum.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on (Windows default).",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Cap the frame rate",
+      "detail": "The graphics settings offer a frame limit (30, 60, 144, 240 per PCGamingWiki). Cap near your monitor refresh rate to cut GPU load and heat.",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Keep the game on an SSD",
+      "detail": "Steam lists 50 GB; large maps stream assets, an SSD reduces hitching. Generic advice.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Crashes / \"GIANTS engine not responding\" reported by players, in one thread linked to an AI helper on a cotton harvester.",
+      "workaround": "Check the log in Documents\\My Games\\FarmingSimulator2025 (community-stated path), disable suspect mods, post log.txt to the official forum. Not confirmed by Giants.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Stable frame rate on large maps with many mods (CPU and RAM headroom)",
+    "Reliable connection to Giants servers for ModHub and multiplayer",
+    "Finding the log file and the mod causing crashes"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/2300320/",
+      "title": "Steam store page and requirements, Farming Simulator 25",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.pcgamingwiki.com/wiki/Farming_Simulator_25",
+      "title": "PCGamingWiki: Farming Simulator 25 (read through search summary; direct fetch returned 403)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/2300320/discussions/0/596263353496654659",
+      "title": "Steam discussion: crash threads and log location (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

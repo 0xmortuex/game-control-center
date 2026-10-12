@@ -11,6 +11,12 @@
       "name": "RustClient.exe",
       "role": "game",
       "verified": true
+    },
+    {
+      "name": "rust.exe",
+      "role": "steam-launch",
+      "verified": true,
+      "source": 5
     }
   ],
   "launcherExes": [
@@ -177,6 +183,16 @@
     {
       "url": "https://xgamingserver.com/blog/rust-keeps-crashing-wont-launch-fix/",
       "title": "XGamingServer: Rust crashing / EAC fixes (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/252490",
+      "title": "steamcmd.net mirror of Steam app info, app 252490 (Rust)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=252490",
+      "title": "Steam store appdetails, app 252490 (Rust)",
       "retrieved": "2026-10-12"
     }
   ],

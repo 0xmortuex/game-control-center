@@ -1,0 +1,158 @@
+{
+  "id": "resident-evil-4",
+  "name": "Resident Evil 4 (2023 remake)",
+  "genre": "other",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 2050650,
+  "exes": [
+    {
+      "name": "re4.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "No anti-cheat. Denuvo DRM was reportedly removed by a Capcom update (reported Feb 2026 by one outlet; Steam page no longer carries the warning).",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Offline single-player campaign; Mercenaries and online features are minor. No ping targets."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No game-specific evidence of blocking or throttling found. General context (secondary news, Sept 2026): Turkish court decisions target Steam STORE PAGES of 255 mostly adult-rated games; the games stay accessible and these articles do not name this game. A representative requirement for foreign game platforms is reported to start 2026-11-01. Evidence quality: weak/indirect.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "Single-player game; nothing to bypass."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network during play. Generic suggestion, not game specific."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Not needed while playing a Steam copy. Generic suggestion."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Not needed while playing. Generic suggestion."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Background collaboration app. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Can be paused instead of closed so sync resumes afterwards. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Exe name unverified from a fetched source. VRAM is the main limit (4 GB minimum, ray tracing needs RX 6700 XT or RTX 2060 per Steam)."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Dark horror scenes; no anti-cheat so gamma lift is low risk. In-game brightness calibration is preferable first.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat; overlay fine."
+  },
+  "windowsSettings": [
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Laptops: force the high performance GPU for the game exe.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Watch the VRAM bar",
+      "detail": "Keep the in-game VRAM estimate in the green by lowering textures or ray tracing; Steam lists ray tracing requirements and a 1080p/45 fps estimate at minimum.",
+      "impact": "high",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Close other launchers",
+      "detail": "A guide recommends closing other launchers such as Epic before play; run as administrator only as a last resort.",
+      "impact": "low",
+      "risk": "low",
+      "source": 3
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Game fails to launch on some Windows 11 24H2 PCs (reported when Denuvo was present).",
+      "workaround": "Users deleted CrashReport.exe, CrashReportDll.dll, InstallerMessage.exe and InstallerMessage_RunlScript.vdf; unofficial, back up first, may no longer be needed after Denuvo removal.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Crash and launch fixes",
+    "VRAM and ray tracing tuning",
+    "Gamma/brightness for dark scenes"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/2050650/",
+      "title": "Steam store page: Resident Evil 4",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://overclock3d.net/news/software/capcom-removes-denuvo-from-its-resident-evil-4-remake/",
+      "title": "OC3D: Capcom removes Denuvo from RE4 Remake",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/2050650/discussions/0/4840897228421386720",
+      "title": "Steam discussion: launch crash workaround (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.guidingtech.com/fix-resident-evil-4-remake-crashing-on-windows",
+      "title": "Guiding Tech: fix RE4 remake crashing (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://teknoblog.com/steam-255-oyun-erisim-engeli",
+      "title": "Teknoblog: Steam 255 game store-page access-block decisions (2026-09-26)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/turkiye-steam-yonelik-erisim-engeli-kararlari-artiyor-h225718.html",
+      "title": "Webtekno: Steam access-block decisions rising (2026-09-25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

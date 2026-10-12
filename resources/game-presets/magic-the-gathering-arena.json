@@ -1,0 +1,123 @@
+{
+  "id": "magic-the-gathering-arena",
+  "name": "Magic: The Gathering Arena",
+  "genre": "other",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 2141910,
+  "exes": [
+    {
+      "name": "MTGA.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "MTGALauncher.exe",
+      "verified": false
+    },
+    {
+      "name": "MTGAInstaller.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "none documented",
+    "kernel": false,
+    "notes": "Steam store page mentions no anti-cheat; requires a Wizards account. No known issue, not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": "Wizards support suggests TCP 80, 443, 30010 and 30003 in advanced connection troubleshooting.",
+    "tips": [
+      "Wizards support: check the status page first, then remove MTG Arena entries from the hosts file.",
+      "Wizards support suggests trying a public DNS or a US-based VPN when connection fails.",
+      "Antivirus/firewalls can block the client after an update changes the executable; add an exception rather than disabling security."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found about Arena being blocked in Turkey. Server hostnames are not published on the pages read, so none are listed.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source supports a blocked service. Wizards itself suggests a public DNS first."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Frees RAM; Arena stays open for long sessions."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Turn-based card game with light needs. Priority raise is pointless; no point risking anything."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "No anti-cheat documented. Third-party tracker overlays exist; GCC uses a separate click-through window."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep on; minor.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use a public DNS if connection errors appear",
+      "detail": "Wizards advanced troubleshooting suggests switching to a public DNS. GCC's DNS presets do this and can restore.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Cannot install or update, outdated client version, or network errors.",
+      "workaround": "Wizards article suggests temporarily disabling antivirus/firewall or adding an exception, then reinstalling. Check the status page before changing anything.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Fix connection/network errors",
+    "DNS presets with restore",
+    "Latency visibility during ranked matches"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/app/2141910/",
+      "title": "MTG Arena on Steam",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://mtgarena-support.wizards.com/hc/en-us/articles/360052759512-Advanced-Troubleshooting-for-Connection-Issues-PC",
+      "title": "Wizards support: Advanced Troubleshooting for Connection Issues (PC) (seen via search summary; direct fetch 403)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://mtgarena-support.wizards.com/hc/en-us/articles/360038311692-Can-t-Install-or-Update-MTG-Arena-on-PC",
+      "title": "Wizards support: Can't Install or Update MTG Arena on PC (search summary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

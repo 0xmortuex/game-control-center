@@ -23,6 +23,16 @@
     {
       "name": "steam.exe",
       "verified": false
+    },
+    {
+      "name": "LauncherPatcher.exe",
+      "verified": true,
+      "source": 1
+    },
+    {
+      "name": "LaunchPad.exe",
+      "verified": true,
+      "source": 1
     }
   ],
   "antiCheat": {
@@ -177,6 +187,16 @@
     {
       "url": "https://www.reshade.me/forum/troubleshooting/4252-civilization-vi-civ-6-direct-x-12-dx12-worked",
       "title": "Civilization VI DX12 (ReShade forum)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/289070",
+      "title": "steamcmd.net mirror of Steam app info, app 289070 (Sid Meier's Civilization VI)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=289070",
+      "title": "Steam store appdetails, app 289070 (Sid Meier’s Civilization® VI)",
       "retrieved": "2026-10-12"
     }
   ],

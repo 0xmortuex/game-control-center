@@ -1,0 +1,129 @@
+{
+  "id": "eve-online",
+  "name": "EVE Online",
+  "genre": "mmo",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 8500,
+  "exes": [],
+  "launcherExes": [
+    {
+      "name": "evelauncher.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": false,
+    "notes": "No anti-cheat named on the Steam page.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Tranquility game server (reported by players)",
+        "host": "tranquility.servers.eveonline.com",
+        "why": "Players report connecting to this host on port 26000; not an official CCP page.",
+        "verified": false
+      }
+    ],
+    "ports": "Reported by a CCP staffer in a 2020 forum thread (via search result, not fetched in full): TCP 443 login, TCP 26000 game, TCP 5222 chat; no UDP. Unverified.",
+    "tips": [
+      "Choose the nearest region/server in game and compare with the GCC Network panel.",
+      "Server and matchmaking hostnames for this game were not found in a fetched source, so none are listed."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found for this game in Turkey; not tested.",
+      "bypassHint": "None; do not enable a bypass profile unless a block is actually observed."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey; enable a bypass only if a block is observed."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Min: Windows 10 64-bit, 4 GB RAM, Radeon 5450 / GeForce 420 1 GB (store page). Free to play."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed; use in-game brightness.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default). Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Fleet fights are server-bound",
+      "detail": "Large fights lag from server tick and your latency; FPS settings help only locally. Generic.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Measure your ping, prefer wired Ethernet",
+      "detail": "Use the GCC Network panel to watch ping/jitter/loss; wired connections are steadier than Wi-Fi. DNS presets can be tried and restored, but no source claims DNS changes lower in-game latency for this title.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Steam launch config lists Launcher\\evelauncher.exe only; the game client process name was not found in a fetched source.",
+      "workaround": "None needed; informational.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Connection/ping to Tranquility",
+    "Launcher issues",
+    "Background app cleanup"
+  ],
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/8500",
+      "title": "SteamCMD API: Steam launch config (executables)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=8500",
+      "title": "Steam store appdetails for EVE Online",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

@@ -17,6 +17,11 @@
     {
       "name": "steam.exe",
       "verified": false
+    },
+    {
+      "name": "bootstrapper.exe",
+      "verified": true,
+      "source": 6
     }
   ],
   "antiCheat": {
@@ -175,6 +180,16 @@
     {
       "url": "https://afkgaming.com/esports/guide/heres-how-you-can-fix-cod-mw3-and-warzone-not-launching-on-steam",
       "title": "AFK Gaming: fix COD MW3 / Warzone not launching on Steam (names cod.exe)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/1938090",
+      "title": "steamcmd.net mirror of Steam app info, app 1938090 (Call of Duty®)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1938090",
+      "title": "Steam store appdetails, app 1938090 (Call of Duty®)",
       "retrieved": "2026-10-12"
     }
   ],

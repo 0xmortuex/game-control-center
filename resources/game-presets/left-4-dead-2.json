@@ -1,0 +1,123 @@
+{
+  "id": "left-4-dead-2",
+  "name": "Left 4 Dead 2",
+  "genre": "fps",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 550,
+  "exes": [
+    {
+      "name": "left4dead2.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Valve Anti-Cheat (VAC)",
+    "kernel": false,
+    "notes": "Steam page shows Valve Anti-Cheat enabled. VAC is a user-mode system; general knowledge.",
+    "gccConcerns": [
+      "gamma"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Choose the nearest region/server in game and compare with the GCC Network panel.",
+      "Server and matchmaking hostnames for this game were not found in a fetched source, so none are listed."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found for this game in Turkey; not tested.",
+      "bypassHint": "None; do not enable a bypass profile unless a block is actually observed."
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey; enable a bypass only if a block is observed."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can use disk and network while playing; relaunched afterwards."
+      },
+      {
+        "exe": "chrome.exe",
+        "why": "Browser background tabs use RAM and CPU; only close if nothing important is open."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as above for Edge background processes."
+      }
+    ],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Min: 2 GB RAM, DirectX 9.0c, 13 GB storage (store page). Anti-cheat present: raising process priority is left off by default; no vendor statement about priority changes was fetched."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Anti-cheat present; gamma ramp changes are not documented as safe or unsafe for it, so leave off.",
+    "concern": "Gamma ramp changes with this anti-cheat: no known issue, not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. No known issue, not documented."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Windows Game Mode on (default). Generic Windows advice, no game-specific source.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use fps_max and mat_queue_mode carefully",
+      "detail": "Source engine launch options exist, but none were sourced here; use the in-game video settings.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Measure your ping, prefer wired Ethernet",
+      "detail": "Use the GCC Network panel to watch ping/jitter/loss; wired connections are steadier than Wi-Fi. DNS presets can be tried and restored, but no source claims DNS changes lower in-game latency for this title.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Steam Workshop supported. VAC is a user-mode anti-cheat, so overlay/gamma are not expected issues, but no Valve statement was fetched.",
+      "workaround": "None needed; informational.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Ping to lobby",
+    "Workshop add-on cleanup"
+  ],
+  "sources": [
+    {
+      "url": "https://api.steamcmd.net/v1/info/550",
+      "title": "SteamCMD API: Steam launch config (executables)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=550",
+      "title": "Steam store appdetails for Left 4 Dead 2",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

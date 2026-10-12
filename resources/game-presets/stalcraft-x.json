@@ -1,0 +1,148 @@
+{
+  "id": "stalcraft-x",
+  "name": "STALCRAFT: X",
+  "genre": "mmo",
+  "platforms": [
+    "steam",
+    "epic",
+    "standalone"
+  ],
+  "steamAppId": 1818450,
+  "exes": [],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "EXENS (EXBO in-house)",
+    "kernel": null,
+    "notes": "Steam page says the game is protected by EXENS. EXBO post (Russian) says EXENS checks game RAM for traces of injected code and notes injection is also used by legitimate programs. Kernel status unknown.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Steam threads report launcher authorisation/login errors; check connectivity in the GCC Network panel and EXBO support."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found stating this game or its servers are blocked or throttled in Turkey. Turkish players are not documented either way; publisher is Russian-origin EXBO.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source shows blocking in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Background sync can spike disk and network use during play; it restarts later."
+      },
+      {
+        "exe": "Discord.exe",
+        "why": "Only close if you do not need voice chat; it is a frequent source of background CPU use."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser background helpers use RAM; close only if you have no unsaved work."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "SearchIndexer.exe",
+        "why": "Windows indexing can use disk during play; suspending is reversible. Optional."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Store lists 50 GB, SSD recommended."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Optional for dark interiors.",
+    "concern": "EXENS scans for injected code; gamma ramp is not injection but this is not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "EXENS looks for code injection in the game process. GCC overlay is a separate window with no injection, so it should not match, but this is not documented by EXBO; avoid third-party injecting overlays."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Keep Game Mode on. Open the page to check it. GCC does not change it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "Set the STALCRAFT game exe (name not verified) to High performance in Graphics settings so a laptop uses the discrete GPU. GCC only opens the page.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Power mode",
+      "advice": "Use the Best performance power mode while plugged in (GCC can also switch the power plan during a game boost).",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Disable fullscreen optimisations if it crashes",
+      "detail": "Community guide suggests turning off fullscreen optimisations on the game exe (Properties > Compatibility).",
+      "impact": "low",
+      "risk": "low",
+      "source": 3
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Random crashes.",
+      "workaround": "A Steam user reported that disabling multi-threaded texture loading in the video card control panel helped (anecdotal).",
+      "source": 2
+    },
+    {
+      "issue": "Launcher authorisation failures.",
+      "workaround": "Contact EXBO support; do not use unofficial ExboLink.exe-style downloads.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Anti-cheat-safe overlay (no injection)",
+    "Ping/jitter monitoring",
+    "Detect exe and apply profile",
+    "Background cleanup"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1818450&l=english",
+      "title": "Steam store data: STALCRAFT: X (Steam title now STALZONE)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://vk.ru/@stalcraft_official-borba-s-chitami-v-stalcraft-x",
+      "title": "EXBO: anti-cheat post (Russian)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/1818450/discussions/0/4631485375577096017/?l=spanish",
+      "title": "Steam discussion: crashes (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.getdroidtips.com/fix-stalcraft-crashing-pc/",
+      "title": "GetDroidTips: crash fixes (secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "AppID 1818450 found via third-party trackers and confirmed with the Steam store API; store title now reads \"STALZONE (formerly known as STALCRAFT)\", so the user-facing name may have changed. Exe names could not be verified at all. Launcher-vs-Steam split unknown."
+}

@@ -14,7 +14,13 @@
       "verified": true
     }
   ],
-  "launcherExes": [],
+  "launcherExes": [
+    {
+      "name": "launcher.exe",
+      "verified": true,
+      "source": 2
+    }
+  ],
   "antiCheat": {
     "name": "XIGNCODE3",
     "kernel": true,
@@ -169,6 +175,16 @@
     {
       "url": "https://steamcommunity.com/app/389430/discussions/3/2245552086109638696",
       "title": "Steam discussion: KnightOnline.exe flagged, XIGNCODE",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://api.steamcmd.net/v1/info/389430",
+      "title": "steamcmd.net mirror of Steam app info, app 389430 (Knight Online)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=389430",
+      "title": "Steam store appdetails, app 389430 (Knight Online)",
       "retrieved": "2026-10-12"
     }
   ],
