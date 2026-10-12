@@ -17,7 +17,8 @@
     "test": "vitest run",
     "screenshots": "electron-vite build && node scripts/screenshots.mjs",
     "contrast": "node scripts/check-contrast.mjs",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "smoke:helper": "electron-vite build && node scripts/helper-smoke.mjs"
   },
   "dependencies": {
     "koffi": "^3.3.3",

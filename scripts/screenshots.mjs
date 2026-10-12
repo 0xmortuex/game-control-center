@@ -12,7 +12,13 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const outDir = path.join(root, 'docs', 'screenshots')
+// --exe <path> runs a packaged build instead of the dev build; --out <dir> saves elsewhere.
+const argValue = (name) => {
+  const i = process.argv.indexOf(name)
+  return i >= 0 ? process.argv[i + 1] : undefined
+}
+const packagedExe = argValue('--exe')
+const outDir = argValue('--out') ?? path.join(root, 'docs', 'screenshots')
 fs.mkdirSync(outDir, { recursive: true })
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-screens-'))
 
@@ -24,7 +30,7 @@ const env = { ...process.env, GCC_SAFE_MODE: '1', GCC_DATA_DIR: dataDir }
 delete env.ELECTRON_RENDERER_URL
 
 const electronExe = path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe')
-const app = await electron.launch({ executablePath: electronExe, args: [root], env, cwd: root })
+const app = await electron.launch({ executablePath: packagedExe ?? electronExe, args: packagedExe ? [] : [root], env, cwd: root })
 const pid = app.process().pid
 console.log('started app, PID', pid)
 
