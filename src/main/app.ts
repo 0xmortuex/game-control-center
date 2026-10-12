@@ -49,6 +49,11 @@ import { realScheduler } from './processes/watcher'
 import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
 import { createCrosshairWindow, createMainWindow, createOverlayWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
+// mic: begin
+import os from 'node:os'
+import { MIC_FILE, micFileSchema } from '../shared/mic'
+import { MicService } from './mic/service'
+// mic: end
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
@@ -158,7 +163,16 @@ export async function startApp(): Promise<void> {
   const iconPath = path.join(app.getAppPath(), 'resources', 'icon.png')
   const trayIconPath = path.join(app.getAppPath(), 'resources', 'tray.png')
   const settings = store.get().settings
-  let mainWindow: BrowserWindow | null = createMainWindow({ preload, loc, icon: iconPath, show: !settings.startMinimized, dark: settings.theme === 'dark' })
+  // mic: begin (the page's own "start minimised"; the global option above still works)
+  let micStartMinimised = false
+  try {
+    micStartMinimised = readJsonFile(path.join(dataDir, MIC_FILE), micFileSchema)?.app.startMinimised ?? false
+  } catch (err) {
+    // A broken mic.json is dealt with (kept as a copy, logged) when the service opens it below.
+    console.error(`mic.json could not be read at startup: ${(err as Error).message}`)
+  }
+  // mic: end
+  let mainWindow: BrowserWindow | null = createMainWindow({ preload, loc, icon: iconPath, show: !settings.startMinimized && !micStartMinimised, dark: settings.theme === 'dark' })
   let overlayWindow: BrowserWindow | null = null
   let quitting = false
   let cleanedUp = false
@@ -349,7 +363,7 @@ export async function startApp(): Promise<void> {
           statusTimer = null
           const status = controller.getStatus()
           send(mainWindow, 'status', status)
-          if (tray) updateTray(tray, status, store.get(), trayActions)
+          if (tray) updateTray(tray, status, store.get(), trayActions, mic.trayItems()) // mic: arg
         }, 80)
       },
       navigate: (page, gameId) => {
@@ -425,6 +439,48 @@ export async function startApp(): Promise<void> {
     update: (change) => store.update(change)
   })
   library.snapshot() // validate the shipped presets now; a bad file is skipped and logged, never fatal
+
+  // mic: begin
+  const micFile = path.join(dataDir, MIC_FILE)
+  const makeMic = (): MicService =>
+    new MicService({
+      dataDir,
+      safeMode,
+      resourcesDir: app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'),
+      homeDir: os.homedir(),
+      execPath: process.execPath,
+      ownPids: new Set([process.pid]),
+      log: (line) => helperLog.info(line),
+      listProcesses,
+      processPaths: getProcessPaths,
+      pushState: (s) => send(mainWindow, 'mic:state', s),
+      pushMeters: (m) => send(mainWindow, 'mic:meters', m),
+      trayChanged: () => {
+        if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems())
+      },
+      browse: async (kind) => {
+        if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window. Type the path instead.')
+        const opts: Electron.OpenDialogOptions = {
+          title: kind === 'import' ? 'Choose the micboost settings.json' : 'Choose micboost-engine.exe',
+          properties: ['openFile'],
+          filters: kind === 'import' ? [{ name: 'JSON', extensions: ['json'] }] : [{ name: 'Program', extensions: ['exe'] }]
+        }
+        const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, opts) : await dialog.showOpenDialog(opts)
+        return r.canceled ? null : (r.filePaths[0] ?? null)
+      }
+    })
+  let mic: MicService
+  try {
+    mic = makeMic()
+  } catch (err) {
+    if (!(err instanceof InvalidDataFileError)) throw err
+    // Keep the broken file as a copy and start the page fresh; the owner's other data is untouched.
+    const copy = `${micFile}.broken-${Date.now()}`
+    fs.renameSync(micFile, copy)
+    helperLog.error(`mic.json was not valid (${err.message}); it is kept as ${copy}`)
+    mic = makeMic()
+  }
+  // mic: end
 
   const handlers: IpcHandlers = {
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
@@ -559,6 +615,19 @@ export async function startApp(): Promise<void> {
       library.assertSettingsUri(uri)
       await shell.openExternal(uri)
     },
+    // mic: begin
+    'mic:subscribe': (on) => mic.subscribe(on),
+    'mic:start': () => mic.start(),
+    'mic:stop': () => mic.stop(),
+    'mic:preset': (name) => mic.setPreset(name),
+    'mic:set': (patch) => mic.set(patch),
+    'mic:monitor': (on) => mic.monitor(on),
+    'mic:refreshDevices': () => mic.refreshDevices(),
+    'mic:checkConflict': () => mic.checkConflict(),
+    'mic:saveApp': (patch) => mic.saveApp(patch),
+    'mic:import': (file) => mic.importFrom(file),
+    'mic:browse': (kind) => mic.browse(kind),
+    // mic: end
     'library:openSource': async (url) => {
       if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')
       library.assertKnownSource(url)
@@ -577,7 +646,14 @@ export async function startApp(): Promise<void> {
     e.preventDefault()
     if (quitting) return
     quitting = true
-    void controller.shutdown().then((problems) => {
+    void controller.shutdown().then(async (problems) => {
+      // mic: begin (quit the engine and wait; only the child we spawned is ever ended)
+      try {
+        problems.push(...(await mic.shutdown()))
+      } catch (err) {
+        problems.push(`Microphone engine: ${(err as Error).message}`)
+      }
+      // mic: end
       if (problems.length > 0) {
         dialog.showMessageBoxSync({ type: 'warning', title: APP_NAME, message: 'Some changes could not be undone on exit.', detail: problems.join('\n') })
       }
@@ -588,5 +664,6 @@ export async function startApp(): Promise<void> {
 
   applyHotkeys()
   await controller.init()
-  if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions)
+  if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems()) // mic: arg
+  mic.autoStart() // mic: start microphone processing at startup when the option is on
 }

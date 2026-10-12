@@ -21,6 +21,9 @@ import {
 import { EDIT_COMMANDS } from '../shared/types'
 import { MS_SETTINGS_URI_PATTERN } from '../shared/library'
 import { dnsPresetIds } from './network/dns'
+// mic: begin
+import { MIC_PRESET_NAMES, micAppOptionsPatchSchema, micSettingsPatchSchema } from '../shared/mic'
+// mic: end
 
 const none = z.tuple([])
 
@@ -80,7 +83,20 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'library:createProfile': z.tuple([presetSelectionSchema]),
   'library:addPingTargets': z.tuple([idSchema, z.array(hostSchema).min(1).max(12)]),
   'library:openSettingsPage': z.tuple([z.string().max(80).regex(MS_SETTINGS_URI_PATTERN, 'only ms-settings:<page> addresses can be opened')]),
-  'library:openSource': z.tuple([z.string().max(600).refine((u) => u.startsWith('https://') && URL.canParse(u), 'only https:// links can be opened')])
+  'library:openSource': z.tuple([z.string().max(600).refine((u) => u.startsWith('https://') && URL.canParse(u), 'only https:// links can be opened')]),
+  // mic: begin
+  'mic:subscribe': z.tuple([z.boolean()]),
+  'mic:start': none,
+  'mic:stop': none,
+  'mic:preset': z.tuple([z.enum(MIC_PRESET_NAMES)]),
+  'mic:set': z.tuple([micSettingsPatchSchema]),
+  'mic:monitor': z.tuple([z.boolean()]),
+  'mic:refreshDevices': none,
+  'mic:checkConflict': none,
+  'mic:saveApp': z.tuple([micAppOptionsPatchSchema]),
+  'mic:import': z.tuple([z.string().min(1).max(1000).nullable()]),
+  'mic:browse': z.tuple([z.enum(['import', 'engine'])])
+  // mic: end
 }
 
 export class IpcValidationError extends Error {

@@ -5,6 +5,9 @@
  * (see src/main/ipc.ts). No zod here: the preload must stay tiny.
  */
 import type { PresetSelection } from './library'
+// mic: begin
+import type { MicAppOptions, MicConflict, MicImportResult, MicMeters, MicPresetName, MicSettingsPatch, MicSnapshot } from './mic'
+// mic: end
 import type { AppData, BypassProfile, CrosshairSpec, DisplayInfo, GameProfile, GammaPresetId, GammaSettings, SettingsPatch, UserCrosshair } from './schemas'
 import type {
   AdapterDns,
@@ -102,6 +105,22 @@ export interface InvokeMap {
   'library:openSettingsPage': { args: [string]; result: void }
   /** Open a source link a preset cites, in the default browser (https only). */
   'library:openSource': { args: [string]; result: void }
+  // mic: begin
+  /** Page opened (true) or closed (false). Meters are only sent while subscribed. Returns the state. */
+  'mic:subscribe': { args: [boolean]; result: MicSnapshot }
+  'mic:start': { args: []; result: void }
+  'mic:stop': { args: []; result: void }
+  'mic:preset': { args: [MicPresetName]; result: void }
+  'mic:set': { args: [MicSettingsPatch]; result: void }
+  'mic:monitor': { args: [boolean]; result: void }
+  'mic:refreshDevices': { args: []; result: void }
+  'mic:checkConflict': { args: []; result: MicConflict }
+  'mic:saveApp': { args: [Partial<MicAppOptions>]; result: MicSnapshot }
+  /** Read a micboost settings.json (null = the last or default path) and store it in mic.json. Never writes to micboost's files. */
+  'mic:import': { args: [string | null]; result: MicImportResult }
+  /** Native open-file dialog for the import file or the engine exe. */
+  'mic:browse': { args: ['import' | 'engine']; result: string | null }
+  // mic: end
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -162,7 +181,20 @@ export const INVOKE_CHANNELS = [
   'library:createProfile',
   'library:addPingTargets',
   'library:openSettingsPage',
-  'library:openSource'
+  'library:openSource',
+  // mic: begin
+  'mic:subscribe',
+  'mic:start',
+  'mic:stop',
+  'mic:preset',
+  'mic:set',
+  'mic:monitor',
+  'mic:refreshDevices',
+  'mic:checkConflict',
+  'mic:saveApp',
+  'mic:import',
+  'mic:browse'
+  // mic: end
 ] as const satisfies readonly InvokeChannel[]
 
 export interface EventMap {
@@ -176,6 +208,10 @@ export interface EventMap {
   'crosshair:spec': { spec: CrosshairSpec | null }
   /** Main asks the window to open a page, e.g. the boost preview after a tray click. */
   navigate: { page: string; gameId?: string }
+  // mic: begin
+  'mic:state': MicSnapshot
+  'mic:meters': MicMeters
+  // mic: end
 }
 
 export type EventChannel = keyof EventMap
@@ -188,7 +224,11 @@ export const EVENT_CHANNELS = [
   'overlay:metrics',
   'overlay:settings',
   'crosshair:spec',
-  'navigate'
+  'navigate',
+  // mic: begin
+  'mic:state',
+  'mic:meters'
+  // mic: end
 ] as const satisfies readonly EventChannel[]
 
 /** What the preload puts on window.gcc. */

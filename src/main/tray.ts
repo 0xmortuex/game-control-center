@@ -34,7 +34,7 @@ export function bypassLabel(status: AppStatus, data: AppData): string {
   }
 }
 
-export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions): MenuItemConstructorOptions[] {
+export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions, extra: MenuItemConstructorOptions[] = []): MenuItemConstructorOptions[] {
   const b = status.bypass
   const canStart = (b.state === 'stopped' || b.state === 'error') && !status.safeMode
   return [
@@ -49,6 +49,9 @@ export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions):
     { label: 'Gamma light', type: 'checkbox', checked: status.gamma.active !== 'off', click: a.toggleGamma },
     { label: 'Restore boost now', enabled: status.boost.active !== null, click: a.restoreBoost },
     { type: 'separator' },
+    // mic: begin (entries come from src/main/mic/tray-items.ts; empty when the feature has none)
+    ...(extra.length > 0 ? [...extra, { type: 'separator' } as MenuItemConstructorOptions] : []),
+    // mic: end
     { label: 'Quit (restores everything)', click: a.quit }
   ]
 }
@@ -60,7 +63,7 @@ export function createTray(iconPath: string, onClick: () => void): Tray {
   return tray
 }
 
-export function updateTray(tray: Tray, status: AppStatus, data: AppData, a: TrayActions): void {
-  tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenu(status, data, a)))
+export function updateTray(tray: Tray, status: AppStatus, data: AppData, a: TrayActions, extra: MenuItemConstructorOptions[] = []): void {
+  tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenu(status, data, a, extra)))
   tray.setToolTip(`${APP_NAME}\n${bypassLabel(status, data)}`)
 }
