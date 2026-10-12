@@ -116,7 +116,7 @@
       "id": "arc-raiders",
       "file": "arc-raiders.json",
       "name": "ARC Raiders",
-      "genre": "battle-royale",
+      "genre": "fps",
       "confidence": "medium",
       "generic": false,
       "exesVerified": 1,
