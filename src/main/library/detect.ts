@@ -370,14 +370,17 @@ const SKIP_DIRS = /^(_commonredist|commonredist|redist|redistributables?|directx
 const SKIP_EXES = /^(unins\d*|uninstall.*|crashreport.*|crashhandler.*|unitycrashhandler.*|crashpad.*|vc_?redist.*|dxsetup|dotnet.*|ndp.*|setup|installer|updater|bootstrapper)\.exe$/i
 const EXE_NAME = /^[^\\/:*?"<>|\r\n]+\.exe$/i
 const MAX_CANDIDATES = 80
+/** How many folder levels below the install folder are searched (the requirement was the top two). Raise it to find programs that sit deeper, e.g. Source 2 games keep theirs three levels down. */
+export const EXE_SCAN_DEPTH = 2
 const MAX_FOLDERS = 400
 
 /**
  * Program files in the top levels of a game's install folder (the folder, its
- * sub-folders and their sub-folders). Unreal games often keep the real
- * "-Shipping.exe" deeper than that; the running-programs picker covers it.
+ * sub-folders and their sub-folders). Many games keep the real program deeper
+ * than that (Unreal "-Shipping.exe", Source 2 "game\bin\win64"); the
+ * running-programs picker covers it.
  */
-export function listExeCandidates(installDir: string, preset: Pick<GamePreset, 'exes'>, dfs: DetectFs, maxDepth = 2): ExeCandidate[] {
+export function listExeCandidates(installDir: string, preset: Pick<GamePreset, 'exes'>, dfs: DetectFs, maxDepth = EXE_SCAN_DEPTH): ExeCandidate[] {
   const listed = new Set(preset.exes.filter((e) => isGameRole(e.role)).map((e) => e.name.toLowerCase()))
   const out: ExeCandidate[] = []
   let folders = 0

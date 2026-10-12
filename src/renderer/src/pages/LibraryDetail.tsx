@@ -181,7 +181,7 @@ function ProgramCard({
                   </div>
                 ) : candidates.length === 0 ? (
                   <p className="muted small">
-                    {detected ? 'No program files in the top levels of the install folder. Unreal games keep the real one deeper: pick it from the running programs instead.' : 'The game was not found on this PC, so there is no folder to look in. Start it and pick it from the running programs.'}
+                    {detected ? 'No program files in the top levels of the install folder. Many games keep the real one deeper: start the game and pick it from the running programs instead.' : 'The game was not found on this PC, so there is no folder to look in. Start it and pick it from the running programs.'}
                   </p>
                 ) : (
                   <div className="list lib-pick">

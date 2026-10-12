@@ -102,7 +102,9 @@ try {
 
   await openGame('Roblox (Roblox Player)')
   await shot('roblox-detail')
-  await shot('turkey-evidence', page.locator('[data-testid="turkey-block"]'))
+  const bypass = page.locator('section[aria-label="Bypass"]')
+  await bypass.scrollIntoViewIfNeeded()
+  await shot('turkey-evidence', bypass)
   await back()
 
   await openGame('Counter-Strike 2')

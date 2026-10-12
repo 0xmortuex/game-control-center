@@ -158,7 +158,7 @@ The **Library** page has a ready-made entry for each of 67 games and launchers, 
 - Riot (`C:\Riot Games`), Battle.net, the EA app and Ubisoft Connect: folder names in their standard install roots, matched exactly against the game's name and checked against the platforms the entry lists.
 - Roblox: `%LOCALAPPDATA%\Roblox\Versions\*\RobloxPlayerBeta.exe`. Minecraft: the launcher folder or `%APPDATA%\.minecraft` (existence only).
 
-It never opens saved logins, tokens, account files or launcher caches. A game installed in a non-standard place is not found; it is still in the list and you can confirm its program yourself. The program candidates listed for an installed game come from the top levels of its install folder (the folder, its sub-folders and their sub-folders); Unreal games keep their real `-Shipping.exe` deeper, so pick it from the running programs instead.
+It never opens saved logins, tokens, account files or launcher caches. A game installed in a non-standard place is not found; it is still in the list and you can confirm its program yourself. The program candidates listed for an installed game come from the top levels of its install folder (the folder, its sub-folders and their sub-folders); many games keep their real program deeper (Unreal "-Shipping.exe", Counter-Strike 2 three folders down), so pick it from the running programs instead.
 
 **Where the data lives and how to regenerate it.** One JSON file per game in `resources/game-presets/`, plus `index.json`. After you add or edit a file, run:
 
