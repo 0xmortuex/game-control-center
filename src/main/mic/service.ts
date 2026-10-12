@@ -1,0 +1,354 @@
+/**
+ * The Microphone feature, behind the IPC channels mic:*. Glue between the
+ * engine manager, mic.json, the conflict check and the page. Everything that
+ * touches the system is injected, so the tests run it against a fake engine.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+  applyMicPatch,
+  applyMicPreset,
+  MIC_BOOL_KEYS,
+  MIC_ENGINE_FILE,
+  MIC_FILE,
+  MIC_NAME_KEYS,
+  MIC_NUMERIC_KEYS,
+  MIC_PRESET_NAMES,
+  MIC_PRESET_VALUES,
+  type MicAppOptions,
+  type MicConflict,
+  type MicImportResult,
+  type MicMeters,
+  type MicPresetName,
+  type MicSettings,
+  type MicSettingsPatch,
+  type MicSnapshot,
+  type MicStatus
+} from '../../shared/mic'
+import { DEFAULT_IMPORT_FILE, describeConflict, engineHashWarning, findMicConflicts, hashFileSha256, locateEngine } from './discovery'
+import { EngineManager, type EngineManagerOptions, type EngineChild, type LaunchSpec } from './engine-manager'
+import type { EngineClamp } from './protocol'
+import { MicStore, readMicboostSettings, writeEngineSettingsFile, type ParsedImport } from './mic-store'
+import { buildMicTrayItems, type MicTrayActions } from './tray-items'
+import type { MenuItemConstructorOptions } from 'electron'
+
+export interface MicServiceDeps {
+  dataDir: string
+  safeMode: boolean
+  /** The folder that holds engine\micboost-engine.exe in an install. */
+  resourcesDir: string
+  homeDir: string
+  /** The node/electron binary used to run a script engine (safe mode and tests only). */
+  execPath: string
+  ownPids: ReadonlySet<number>
+  log: (line: string) => void
+  listProcesses: () => Promise<{ pid: number; name: string }[]>
+  processPaths: (pids: readonly number[]) => Promise<Map<number, string | null>>
+  pushState: (snapshot: MicSnapshot) => void
+  pushMeters: (meters: MicMeters) => void
+  browse: (kind: 'import' | 'engine') => Promise<string | null>
+  exists?: (p: string) => boolean
+  hashFile?: (p: string) => Promise<string>
+  readImport?: (file: string, base: MicSettings) => ParsedImport
+  spawn?: (spec: LaunchSpec) => EngineChild
+  manager?: Partial<Omit<EngineManagerOptions, 'launch' | 'log' | 'spawn'>>
+  /** The tray should rebuild its menu. */
+  trayChanged?: () => void
+}
+
+const SCRIPT_ENGINE = /\.(mjs|cjs|js)$/i
+
+export class MicService {
+  readonly store: MicStore
+  readonly manager: EngineManager
+  readonly engineSettingsPath: string
+  private conflict: MicConflict | null = null
+  private serviceError: string | null = null
+  private clamped: EngineClamp[] = []
+  private subscribed = false
+  private conflictCheckedOnce = false
+  private hashWarning: { path: string; text: string | null } | null = null
+  private hashing: string | null = null
+
+  constructor(private readonly deps: MicServiceDeps) {
+    this.engineSettingsPath = path.join(deps.dataDir, MIC_ENGINE_FILE)
+    this.store = MicStore.open(path.join(deps.dataDir, MIC_FILE))
+    this.manager = new EngineManager({
+      ...deps.manager,
+      log: (line) => deps.log(line),
+      launch: () => this.launchSpec(),
+      ...(deps.spawn ? { spawn: deps.spawn } : {})
+    })
+    this.manager.on('status', () => this.push())
+    this.manager.on('settings', (settings, clamped) => {
+      this.clamped = clamped
+      this.store.setSettings(settings)
+      this.push()
+    })
+    this.manager.on('meters', (m) => {
+      if (this.subscribed) deps.pushMeters(m)
+    })
+  }
+
+  // ---- state -----------------------------------------------------------------
+
+  private locate(): ReturnType<typeof locateEngine> {
+    return locateEngine({
+      setting: this.store.get().app.enginePath,
+      resourcesDir: this.deps.resourcesDir,
+      homeDir: this.deps.homeDir,
+      exists: this.deps.exists ?? ((p) => fs.existsSync(p))
+    })
+  }
+
+  status(): MicStatus {
+    const m = this.manager.status()
+    const engine = this.locate()
+    const settingNote =
+      engine.tried[0]?.source === 'setting' && !engine.tried[0].exists ? `The engine file you chose does not exist: ${engine.tried[0].path}` : null
+    return {
+      phase: m.phase,
+      running: m.running,
+      monitoring: m.monitoring,
+      error: m.error ?? this.serviceError ?? (engine.path === null ? engineNotFoundMessage(engine) : settingNote),
+      engineVersion: m.version,
+      restarts: m.restarts,
+      devices: m.devices,
+      conflict: this.conflict,
+      safeMode: this.deps.safeMode,
+      engine,
+      engineWarning: this.hashWarning !== null && this.hashWarning.path === engine.path ? this.hashWarning.text : null
+    }
+  }
+
+  snapshot(): MicSnapshot {
+    const file = this.store.get()
+    return {
+      status: this.status(),
+      settings: file.settings,
+      app: file.app,
+      extraKeys: Object.keys(file.extra),
+      clamped: this.clamped,
+      engineSettingsPath: this.engineSettingsPath
+    }
+  }
+
+  private push(): void {
+    this.deps.pushState(this.snapshot())
+    this.deps.trayChanged?.()
+  }
+
+  subscribe(on: boolean): MicSnapshot {
+    this.subscribed = on
+    if (on) void this.warmUp()
+    return this.snapshot()
+  }
+
+  /** Compare the engine exe with the build this page was tested with. Warns; never blocks. Script engines are skipped. */
+  private async checkHash(): Promise<void> {
+    const p = this.locate().path
+    if (p === null || SCRIPT_ENGINE.test(p) || this.hashing === p || this.hashWarning?.path === p) return
+    this.hashing = p
+    try {
+      const sha = await (this.deps.hashFile ?? hashFileSha256)(p)
+      this.hashWarning = { path: p, text: engineHashWarning(p, sha) }
+      if (this.hashWarning.text) this.deps.log(`mic: ${this.hashWarning.text}`)
+    } catch (err) {
+      this.deps.log(`mic: could not check the engine file: ${(err as Error).message}`)
+    } finally {
+      this.hashing = null
+    }
+    this.push()
+  }
+
+  /** Opening the page starts an idle engine (no audio) so the device lists are real. */
+  private async warmUp(): Promise<void> {
+    void this.checkHash()
+    try {
+      if (this.manager.status().phase !== 'idle') {
+        if (!this.conflictCheckedOnce) await this.checkConflict()
+        return
+      }
+      await this.ensureAllowed()
+      await this.manager.ensure()
+    } catch (err) {
+      this.deps.log(`mic: engine not started when the page opened: ${(err as Error).message}`)
+      this.push()
+    }
+  }
+
+  // ---- launching -------------------------------------------------------------
+
+  private launchSpec(): LaunchSpec {
+    const loc = this.locate()
+    if (loc.path === null) throw new Error(engineNotFoundMessage(loc))
+    this.store.flush()
+    writeEngineSettingsFile(this.engineSettingsPath, this.store.get().settings)
+    const args = ['--settings', this.engineSettingsPath]
+    const env: NodeJS.ProcessEnv = { ...process.env }
+    // Safe mode never opens a real audio device: the engine's own synthetic microphone is used.
+    if (this.deps.safeMode) env['MICBOOST_FAKE_AUDIO'] = '1'
+    if (SCRIPT_ENGINE.test(loc.path)) {
+      if (!this.deps.safeMode) throw new Error(`${loc.path} is a script. Only an engine .exe can run outside safe mode.`)
+      env['ELECTRON_RUN_AS_NODE'] = '1'
+      return { command: this.deps.execPath, args: [loc.path, ...args], env }
+    }
+    return { command: loc.path, args, env }
+  }
+
+  /** Refuse (with a plain explanation) when another micboost process would share the cable. Safe mode only reports. */
+  private async ensureAllowed(): Promise<void> {
+    const c = await this.checkConflict()
+    if (c.processes.length > 0 && !this.deps.safeMode) {
+      this.serviceError = describeConflict(c)
+      this.push()
+      throw new Error(this.serviceError)
+    }
+    this.serviceError = null
+  }
+
+  async checkConflict(): Promise<MicConflict> {
+    const c = await findMicConflicts({
+      list: this.deps.listProcesses,
+      paths: this.deps.processPaths,
+      ownPids: this.deps.ownPids,
+      engineAlive: this.manager.alive
+    })
+    this.conflict = c
+    this.conflictCheckedOnce = true
+    if (c.processes.length === 0 && this.serviceError !== null && this.serviceError.includes('is already running')) this.serviceError = null
+    this.push()
+    return c
+  }
+
+  // ---- commands --------------------------------------------------------------
+
+  async start(): Promise<void> {
+    void this.checkHash()
+    await this.ensureAllowed()
+    await this.manager.start()
+  }
+
+  async stop(): Promise<void> {
+    await this.manager.stop()
+    this.store.flush()
+  }
+
+  async setPreset(name: MicPresetName): Promise<void> {
+    if (!(MIC_PRESET_NAMES as readonly string[]).includes(name)) throw new Error(`unknown preset "${name}"`)
+    const before = this.store.get().settings
+    this.store.setSettings(applyMicPreset(before, name))
+    this.push()
+    const phase = this.manager.status().phase
+    if (phase === 'ready' || phase === 'starting') {
+      try {
+        await this.manager.ensure()
+        await this.manager.preset(name)
+      } catch (err) {
+        this.store.setSettings(before)
+        this.push()
+        throw err
+      }
+    }
+  }
+
+  async set(patch: MicSettingsPatch): Promise<void> {
+    const before = this.store.get().settings
+    this.store.setSettings(applyMicPatch(before, patch))
+    this.push()
+    const phase = this.manager.status().phase
+    if (phase === 'ready' || phase === 'starting') {
+      try {
+        await this.manager.ensure()
+        await this.manager.set(patch)
+      } catch (err) {
+        this.store.setSettings(before)
+        this.push()
+        throw err
+      }
+    }
+  }
+
+  async monitor(on: boolean): Promise<void> {
+    if (on && !this.manager.status().running) throw new Error('Start the microphone first: "Hear yourself" plays the running stream.')
+    await this.manager.monitor(on)
+  }
+
+  async refreshDevices(): Promise<void> {
+    await this.ensureAllowed()
+    await this.manager.devicesList(true)
+  }
+
+  saveApp(patch: Partial<MicAppOptions>): MicSnapshot {
+    this.store.setApp(patch)
+    this.push()
+    return this.snapshot()
+  }
+
+  async importFrom(file: string | null): Promise<MicImportResult> {
+    const source = file ?? this.store.get().app.importPath ?? DEFAULT_IMPORT_FILE(this.deps.homeDir)
+    const read = this.deps.readImport ?? readMicboostSettings
+    const parsed = read(source, this.store.get().settings) // read only; throws MicImportError with the reason
+    this.store.replaceImported(parsed.settings, parsed.extra, source)
+    this.clamped = []
+    this.push()
+    const phase = this.manager.status().phase
+    if (phase === 'ready' || phase === 'starting') {
+      await this.manager.ensure()
+      await this.manager.set(sendableSettings(parsed.settings))
+      const named = parsed.settings.preset
+      const values = (MIC_PRESET_VALUES as Record<string, Partial<MicSettings> | undefined>)[named]
+      if (values && Object.entries(values).every(([k, v]) => (parsed.settings as unknown as Record<string, unknown>)[k] === v)) {
+        await this.manager.preset(named)
+      }
+    }
+    return { path: source, ...parsed.result }
+  }
+
+  browse(kind: 'import' | 'engine'): Promise<string | null> {
+    return this.deps.browse(kind)
+  }
+
+  // ---- tray ------------------------------------------------------------------
+
+  trayItems(): MenuItemConstructorOptions[] {
+    const actions: MicTrayActions = {
+      start: () => void this.start().catch((e: unknown) => this.reportBackground('Start microphone', e)),
+      stop: () => void this.stop().catch((e: unknown) => this.reportBackground('Stop microphone', e)),
+      setPreset: (name) => void this.setPreset(name).catch((e: unknown) => this.reportBackground('Microphone preset', e))
+    }
+    return buildMicTrayItems({ status: this.status(), preset: this.store.get().settings.preset }, actions)
+  }
+
+  private reportBackground(what: string, err: unknown): void {
+    this.serviceError = `${what}: ${(err as Error).message}`
+    this.deps.log(`mic: ${this.serviceError}`)
+    this.push()
+  }
+
+  // ---- lifecycle -------------------------------------------------------------
+
+  /** At app start, when the option is on. Failures are shown on the page; they never stop the app. */
+  autoStart(): void {
+    if (!this.store.get().app.startProcessing) return
+    void this.start().catch((e: unknown) => this.reportBackground('Start microphone processing at startup', e))
+  }
+
+  async shutdown(): Promise<string[]> {
+    this.store.flush()
+    return this.manager.shutdown()
+  }
+}
+
+function engineNotFoundMessage(loc: { tried: { path: string }[] }): string {
+  return `The microphone engine (micboost-engine.exe) was not found. Looked in: ${loc.tried.map((t) => t.path).join('; ')}. Choose the file under Engine below.`
+}
+
+/** The keys of a settings object the engine accepts in "set" (names only when they are real strings). */
+export function sendableSettings(s: MicSettings): MicSettingsPatch {
+  const out: Record<string, unknown> = {}
+  const rec = s as unknown as Record<string, unknown>
+  for (const k of [...MIC_NUMERIC_KEYS, ...MIC_BOOL_KEYS]) out[k] = rec[k]
+  for (const k of MIC_NAME_KEYS) if (typeof rec[k] === 'string' && rec[k] !== '') out[k] = rec[k]
+  return out as MicSettingsPatch
+}
