@@ -1,7 +1,12 @@
-/** App side of the helper pipe. */
-import net from 'node:net'
+/**
+ * App side of an authenticated helper connection. The app owns the pipe
+ * (see host.ts); once the helper has proved itself with the token, the socket
+ * is wrapped in this class, which sends typed requests and receives results
+ * and events. Everything the helper sends is schema-checked first.
+ */
+import type net from 'node:net'
 import { EventEmitter } from 'node:events'
-import { encodeMessage, LineSplitter, type HelperCommand, type HelperEvent, type HelperResults, type ServerMessage } from './protocol'
+import { encodeMessage, type HelperCommand, type HelperEvent, type HelperMessage, type HelperResults } from './protocol'
 
 interface Pending {
   resolve: (value: unknown) => void
@@ -14,61 +19,9 @@ export class HelperClient extends EventEmitter<{ event: [HelperEvent]; close: []
   private pending = new Map<number, Pending>()
   private closed = false
 
-  private constructor(private readonly socket: net.Socket) {
+  constructor(private readonly socket: net.Socket) {
     super()
-  }
-
-  /** Connect and authenticate. Rejects if the pipe is missing, the token is refused or it takes too long. */
-  static connect(pipePath: string, token: string, timeoutMs = 3000): Promise<HelperClient> {
-    return new Promise((resolve, reject) => {
-      const socket = net.connect(pipePath)
-      socket.setEncoding('utf8')
-      const splitter = new LineSplitter()
-      let client: HelperClient | null = null
-      const timer = setTimeout(() => {
-        socket.destroy()
-        reject(new Error('helper did not answer in time'))
-      }, timeoutMs)
-
-      socket.on('connect', () => socket.write(encodeMessage({ kind: 'auth', token })))
-      socket.on('data', (chunk: string) => {
-        let lines: string[]
-        try {
-          lines = splitter.feed(chunk)
-        } catch (err) {
-          socket.destroy(err as Error)
-          return
-        }
-        for (const line of lines) {
-          const msg = JSON.parse(line) as ServerMessage
-          if (!client) {
-            if (msg.kind !== 'auth-ok') {
-              socket.destroy()
-              clearTimeout(timer)
-              reject(new Error('helper refused the connection'))
-              return
-            }
-            clearTimeout(timer)
-            client = new HelperClient(socket)
-            resolve(client)
-            continue
-          }
-          client.onMessage(msg)
-        }
-      })
-      socket.on('error', (err) => {
-        clearTimeout(timer)
-        if (!client) reject(err)
-      })
-      socket.on('close', () => {
-        clearTimeout(timer)
-        if (!client) {
-          reject(new Error('helper closed the connection (token refused or helper busy)'))
-          return
-        }
-        client.onClose()
-      })
-    })
+    socket.on('close', () => this.onClose())
   }
 
   isOpen(): boolean {
@@ -88,12 +41,16 @@ export class HelperClient extends EventEmitter<{ event: [HelperEvent]; close: []
     })
   }
 
+  /** Tell the helper to stop what it started and exit, then drop the connection. */
   close(): void {
-    this.socket.end()
-    this.socket.destroy()
+    if (!this.socket.destroyed) {
+      this.socket.end(encodeMessage({ kind: 'bye' }))
+      setTimeout(() => this.socket.destroy(), 500).unref()
+    }
   }
 
-  private onMessage(msg: ServerMessage): void {
+  /** Called by the host for every message after authentication. */
+  receive(msg: HelperMessage): void {
     if (msg.kind === 'event') {
       this.emit('event', msg.event)
       return
@@ -103,8 +60,8 @@ export class HelperClient extends EventEmitter<{ event: [HelperEvent]; close: []
     if (!p) return
     this.pending.delete(msg.id)
     clearTimeout(p.timer)
-    if (msg.ok) p.resolve(msg.result)
-    else p.reject(new Error(`helper: ${msg.error}`))
+    if (msg.ok) p.resolve(msg.result ?? {})
+    else p.reject(new Error(`helper: ${msg.error ?? 'failed'}`))
   }
 
   private onClose(): void {

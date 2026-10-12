@@ -3,10 +3,12 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { helperCommandSchema, LineSplitter, MAX_LINE_BYTES, type HelperCommand } from '../src/main/helper/protocol'
-import { startHelperServer, tokensEqual, type HelperServer } from '../src/main/helper/server'
-import { HelperClient } from '../src/main/helper/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { helperCommandSchema, LineSplitter, MAX_LINE_BYTES } from '../src/main/helper/protocol'
+import { listenForHelper, tokensEqual, type HelperListener } from '../src/main/helper/host'
+import { HelperLog, redact } from '../src/main/helper/log'
+import { connectToApp } from '../src/helper/link'
+import { runHelper } from '../src/helper/main'
 import {
   buildElevationArgs,
   buildHelperArguments,
@@ -60,86 +62,354 @@ describe('helper command schema (the allow-list)', () => {
   })
 })
 
-describe('helper pipe server + client', () => {
-  let server: HelperServer | null = null
+/** A pretend helper: connects to the app's pipe like the real one does, with whatever token/messages the test wants. */
+class FakeHelper {
+  readonly socket: net.Socket
+  readonly received: Record<string, unknown>[] = []
+  closed = false
+  private buf = ''
+  constructor(pipe: string) {
+    this.socket = net.connect(pipe)
+    this.socket.setEncoding('utf8')
+    this.socket.on('data', (d: string) => {
+      this.buf += d
+      let i: number
+      while ((i = this.buf.indexOf('\n')) >= 0) {
+        this.received.push(JSON.parse(this.buf.slice(0, i)) as Record<string, unknown>)
+        this.buf = this.buf.slice(i + 1)
+      }
+    })
+    this.socket.on('close', () => (this.closed = true))
+    this.socket.on('error', () => undefined)
+  }
+  send(msg: unknown): void {
+    this.socket.write(JSON.stringify(msg) + '\n')
+  }
+  async waitFor(pred: () => boolean, ms = 2000): Promise<void> {
+    const end = Date.now() + ms
+    while (!pred()) {
+      if (Date.now() > end) throw new Error('timed out waiting for the fake helper')
+      await new Promise((r) => setTimeout(r, 10))
+    }
+  }
+}
+
+const pipeName = (): string => `\\\\.\\pipe\\gcc-test-${crypto.randomBytes(6).toString('hex')}`
+
+describe('app side of the helper pipe (the app listens, the helper connects)', () => {
+  const listeners: HelperListener[] = []
+  const fakes: FakeHelper[] = []
   afterEach(async () => {
-    await server?.close()
-    server = null
+    for (const f of fakes.splice(0)) f.socket.destroy()
+    for (const l of listeners.splice(0)) await l.close()
   })
 
-  const start = async (onGone: () => void = () => undefined): Promise<{ pipe: string; token: string; seen: HelperCommand[] }> => {
-    const pipe = `\\\\.\\pipe\\gcc-test-${crypto.randomBytes(6).toString('hex')}`
+  const start = async (): Promise<{ pipe: string; token: string; listener: HelperListener; log: string[] }> => {
+    const pipe = pipeName()
     const token = crypto.randomBytes(32).toString('hex')
-    const seen: HelperCommand[] = []
-    server = await startHelperServer({
-      pipePath: pipe,
-      token,
-      handle: async (cmd) => {
-        seen.push(cmd)
-        if (cmd.type === 'winws.stop') throw new Error('nothing to stop')
-        return { echoed: cmd.type }
-      },
-      onClientGone: onGone,
-      authTimeoutMs: 500
-    })
-    return { pipe, token, seen }
+    const log: string[] = []
+    const listener = await listenForHelper({ pipePath: pipe, token, authTimeoutMs: 300, log: (l) => log.push(l) })
+    listeners.push(listener)
+    return { pipe, token, listener, log }
+  }
+  const fake = (pipe: string): FakeHelper => {
+    const f = new FakeHelper(pipe)
+    fakes.push(f)
+    return f
   }
 
-  it('runs allowed commands for a client with the right token', async () => {
-    const { pipe, token, seen } = await start()
-    const client = await HelperClient.connect(pipe, token)
-    const r = await client.request({ type: 'hello' })
-    expect(r).toEqual({ echoed: 'hello' })
-    expect(seen).toEqual([{ type: 'hello' }])
-    await expect(client.request({ type: 'winws.stop' })).rejects.toThrow('helper: nothing to stop')
-    client.close()
+  it('accepts the helper that sends the right token first, answers auth-ok, and runs requests', async () => {
+    const { pipe, token, listener } = await start()
+    const h = fake(pipe)
+    h.send({ kind: 'auth', token })
+    const client = await listener.helper
+    await h.waitFor(() => h.received.some((m) => m['kind'] === 'auth-ok'))
+
+    const answer = client.request({ type: 'hello' })
+    await h.waitFor(() => h.received.some((m) => m['kind'] === 'request'))
+    const req = h.received.find((m) => m['kind'] === 'request') as { id: number; command: unknown }
+    expect(req.command).toEqual({ type: 'hello' })
+    h.send({ kind: 'response', id: req.id, ok: true, result: { elevated: true } })
+    expect(await answer).toEqual({ elevated: true })
+
+    const failing = client.request({ type: 'winws.stop' })
+    await h.waitFor(() => h.received.filter((m) => m['kind'] === 'request').length === 2)
+    h.send({ kind: 'response', id: req.id + 1, ok: false, error: 'nothing to stop' })
+    await expect(failing).rejects.toThrow('helper: nothing to stop')
   })
 
-  it('refuses a wrong token', async () => {
+  it('drops a wrong token and keeps waiting for the real helper', async () => {
+    const { pipe, token, listener, log } = await start()
+    const bad = fake(pipe)
+    bad.send({ kind: 'auth', token: 'f'.repeat(64) })
+    await bad.waitFor(() => bad.closed)
+    expect(bad.received).toEqual([]) // no auth-ok
+    const good = fake(pipe)
+    good.send({ kind: 'auth', token })
+    await listener.helper
+    expect(log.join('\n')).toContain('not the right token')
+    expect(log.join('\n')).not.toContain(token)
+  })
+
+  it('drops a connection whose first message is not the token, and one that never speaks', async () => {
     const { pipe } = await start()
-    await expect(HelperClient.connect(pipe, 'f'.repeat(64))).rejects.toThrow(/refused|closed/)
+    const a = fake(pipe)
+    a.send({ kind: 'request', id: 1, command: { type: 'hello' } })
+    await a.waitFor(() => a.closed)
+    const b = fake(pipe)
+    b.socket.write('this is not json\n')
+    await b.waitFor(() => b.closed)
+    const c = fake(pipe)
+    await c.waitFor(() => c.closed) // auth timeout
   })
 
-  it('rejects commands outside the allow-list without running them', async () => {
-    const { pipe, token, seen } = await start()
-    const client = await HelperClient.connect(pipe, token)
-    // Bypass the typed API on purpose to send an arbitrary command.
-    const bad = { type: 'exec', command: 'cmd.exe /c calc' } as unknown as HelperCommand
-    await expect(client.request(bad)).rejects.toThrow(/rejected command/)
-    expect(seen).toEqual([])
-    client.close()
+  it('accepts exactly one helper: afterwards the pipe is gone and extra connections are refused', async () => {
+    const { pipe, token, listener } = await start()
+    const first = fake(pipe)
+    first.send({ kind: 'auth', token })
+    const client = await listener.helper
+    await new Promise((r) => setTimeout(r, 50))
+    // The server no longer listens. A second helper either cannot connect (error, or Windows
+    // holds the connect while the one pipe instance is busy) or is dropped; it is never answered.
+    const second = new FakeHelper(pipe)
+    fakes.push(second)
+    second.send({ kind: 'auth', token })
+    await new Promise((r) => setTimeout(r, 400))
+    expect(second.received).toEqual([])
+    expect(client.isOpen()).toBe(true)
+    expect(first.closed).toBe(false)
   })
 
-  it('accepts only one client per session', async () => {
-    const { pipe, token } = await start()
-    const first = await HelperClient.connect(pipe, token)
-    await expect(HelperClient.connect(pipe, token)).rejects.toThrow()
-    first.close()
-  })
-
-  it('drops connections that never authenticate, and garbage', async () => {
-    const { pipe } = await start()
-    const closed = await new Promise<boolean>((resolve) => {
-      const s = net.connect(pipe)
-      s.on('close', () => resolve(true))
-      s.on('error', () => undefined)
-      s.write('this is not json\n')
-    })
-    expect(closed).toBe(true)
-  })
-
-  it('tells the helper when the client goes away and forwards events', async () => {
-    let gone = false
-    const { pipe, token } = await start(() => {
-      gone = true
-    })
-    const client = await HelperClient.connect(pipe, token)
+  it('forwards events and tells the helper "bye" on close', async () => {
+    const { pipe, token, listener } = await start()
+    const h = fake(pipe)
+    h.send({ kind: 'auth', token })
+    const client = await listener.helper
     const got = new Promise((resolve) => client.on('event', resolve))
-    server?.emit({ type: 'winws.output', stream: 'stdout', line: 'hello from winws' })
+    h.send({ kind: 'event', event: { type: 'winws.output', stream: 'stdout', line: 'hello from winws' } })
     expect(await got).toEqual({ type: 'winws.output', stream: 'stdout', line: 'hello from winws' })
     client.close()
-    await new Promise((r) => setTimeout(r, 100))
-    expect(gone).toBe(true)
+    await h.waitFor(() => h.received.some((m) => m['kind'] === 'bye'))
+    await h.waitFor(() => h.closed)
+    expect(client.isOpen()).toBe(false)
+  })
+
+  it('drops a helper that sends a malformed message after authenticating', async () => {
+    const { pipe, token, listener } = await start()
+    const h = fake(pipe)
+    h.send({ kind: 'auth', token })
+    const client = await listener.helper
+    h.send({ kind: 'response', id: 1, ok: true, bogus: 1 })
+    await h.waitFor(() => h.closed)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(client.isOpen()).toBe(false)
+  })
+
+  it('close() before any helper connected rejects the wait and removes the pipe', async () => {
+    const { pipe, listener } = await start()
+    const waiting = listener.helper
+    await listener.close()
+    await expect(waiting).rejects.toThrow(/stopped waiting/)
+    const code = await new Promise<string>((resolve) => {
+      const s = net.connect(pipe)
+      s.once('connect', () => resolve('connected'))
+      s.once('error', (e: NodeJS.ErrnoException) => resolve(e.code ?? 'error'))
+    })
+    expect(code).not.toBe('connected')
+  })
+})
+
+/** A pretend app: a pipe server that behaves the way the real app side does. */
+async function fakeApp(token: string, pipe: string = pipeName()): Promise<{ pipe: string; sockets: net.Socket[]; lines: Record<string, unknown>[]; close(): Promise<void> }> {
+  const sockets: net.Socket[] = []
+  const lines: Record<string, unknown>[] = []
+  const server = net.createServer((s) => {
+    sockets.push(s)
+    s.setEncoding('utf8')
+    let buf = ''
+    s.on('data', (d: string) => {
+      buf += d
+      let i: number
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const msg = JSON.parse(buf.slice(0, i)) as Record<string, unknown>
+        buf = buf.slice(i + 1)
+        lines.push(msg)
+        if (msg['kind'] === 'auth') {
+          if (msg['token'] === token) s.write(JSON.stringify({ kind: 'auth-ok' }) + '\n')
+          else s.destroy()
+        }
+      }
+    })
+    s.on('error', () => undefined)
+  })
+  await new Promise<void>((r) => server.listen(pipe, r))
+  return {
+    pipe,
+    sockets,
+    lines,
+    close: () =>
+      new Promise((r) => {
+        for (const s of sockets) s.destroy()
+        server.close(() => r())
+      })
+  }
+}
+
+describe('helper side of the pipe (the helper connects and authenticates)', () => {
+  const token = 'a'.repeat(64)
+
+  it('sends the token first, waits for auth-ok, answers a request, rejects commands outside the allow-list, ends on bye', async () => {
+    const app = await fakeApp(token)
+    const log: string[] = []
+    const handled: string[] = []
+    const link = await connectToApp({
+      pipePath: app.pipe,
+      token,
+      handle: async (c) => {
+        handled.push(c.type)
+        return { echoed: c.type }
+      },
+      log: (l) => log.push(l)
+    })
+    expect(app.lines[0]).toEqual({ kind: 'auth', token })
+    const s = app.sockets[0] as net.Socket
+    s.write(JSON.stringify({ kind: 'request', id: 7, command: { type: 'winws.status' } }) + '\n')
+    s.write(JSON.stringify({ kind: 'request', id: 8, command: { type: 'exec', command: 'cmd.exe' } }) + '\n')
+    await vi.waitFor(() => expect(app.lines.filter((m) => m['kind'] === 'response')).toHaveLength(2))
+    const responses = app.lines.filter((m) => m['kind'] === 'response')
+    expect(responses.find((m) => m['id'] === 7)).toMatchObject({ ok: true, result: { echoed: 'winws.status' } })
+    const rejected = responses.find((m) => m['id'] === 8)
+    expect(rejected).toMatchObject({ ok: false })
+    expect(String((rejected as { error: string }).error)).toMatch(/rejected command/)
+    expect(handled).toEqual(['winws.status'])
+    s.write(JSON.stringify({ kind: 'bye' }) + '\n')
+    expect(await link.closed).toMatch(/asked the helper to exit/)
+    expect(log.join('\n')).not.toContain(token)
+    await app.close()
+  })
+
+  it('gives up with a clear error when the app refuses the token', async () => {
+    const app = await fakeApp('b'.repeat(64))
+    await expect(
+      connectToApp({ pipePath: app.pipe, token, handle: async () => ({}), log: () => undefined, connectTimeoutMs: 400, retryDelayMs: 50 })
+    ).rejects.toThrow(/could not connect to the app's pipe/)
+    await app.close()
+  })
+
+  it('retries while the pipe is missing, logs each error code, and gives up with a clear message', async () => {
+    const log: string[] = []
+    const err = await connectToApp({
+      pipePath: pipeName(),
+      token,
+      handle: async () => ({}),
+      log: (l) => log.push(l),
+      connectTimeoutMs: 300,
+      retryDelayMs: 50
+    }).then(
+      () => null,
+      (e: unknown) => e as Error
+    )
+    expect(err?.message).toMatch(/could not connect to the app's pipe after \d+ attempts \(last error: ENOENT\)/)
+    expect(log.filter((l) => l.includes('ENOENT')).length).toBeGreaterThan(1)
+  })
+
+  it('connects once the app creates the pipe late', async () => {
+    const pipe = pipeName()
+    const connecting = connectToApp({ pipePath: pipe, token, handle: async () => ({}), log: () => undefined, connectTimeoutMs: 3000, retryDelayMs: 40 })
+    await new Promise((r) => setTimeout(r, 150))
+    const server = net.createServer((s) => {
+      s.setEncoding('utf8')
+      s.on('data', () => s.write(JSON.stringify({ kind: 'auth-ok' }) + '\n'))
+      s.on('error', () => undefined)
+    })
+    await new Promise<void>((r) => server.listen(pipe, r))
+    const link = await connecting
+    link.close()
+    await link.closed
+    await new Promise<void>((r) => server.close(() => r()))
+  })
+})
+
+describe('runHelper with a fake app and fake handlers', () => {
+  const dirs: string[] = []
+  afterEach(() => {
+    for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
+  })
+  const fakeActions = (stops: string[] = []): (() => { handle: () => Promise<unknown>; stopAll: () => Promise<void> }) => {
+    return () => ({
+      handle: async () => ({}),
+      stopAll: async () => {
+        stops.push('stopAll')
+      }
+    })
+  }
+  const setup = (): { dir: string; argv: string[]; log: HelperLog } => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-runhelper-'))
+    dirs.push(dir)
+    const argv = ['x.exe', '--admin-helper', `--data-dir=${dir}`, `--zapret-dir=${dir}`, `--winws-sha256=${'c'.repeat(64)}`]
+    return { dir, argv, log: new HelperLog(path.join(dir, 'helper.log'), 'helper') }
+  }
+
+  it('exits 0 and stops what it started when the app disconnects', async () => {
+    const { dir, argv, log } = setup()
+    const session = newSession()
+    const app = await fakeApp(session.token, session.pipe)
+    writeSession(dir, session)
+    const stops: string[] = []
+    const exited = new Promise<number>((resolve) => {
+      void runHelper(argv, resolve, { log, isElevated: async () => true, createActions: fakeActions(stops) })
+    })
+    await vi.waitFor(() => expect(app.lines[0]).toMatchObject({ kind: 'auth' }))
+    expect(fs.existsSync(path.join(dir, 'helper-session.json'))).toBe(false) // read once, deleted
+    app.sockets[0]?.destroy() // the app goes away
+    expect(await exited).toBe(0)
+    expect(stops).toEqual(['stopAll'])
+    await app.close()
+    const text = fs.readFileSync(path.join(dir, 'helper.log'), 'utf8')
+    expect(text).toContain('helper starting')
+    expect(text).toContain('pipe connect attempt 1: connected')
+    expect(text).toContain('helper exiting with code 0')
+    expect(text).not.toContain(session.token)
+  })
+
+  it('exits 1 with a logged reason when the app never creates the pipe', async () => {
+    const { dir, argv, log } = setup()
+    writeSession(dir, newSession())
+    const exited = new Promise<number>((resolve) => {
+      void runHelper(argv, resolve, { log, isElevated: async () => true, createActions: fakeActions(), connectTimeoutMs: 300 })
+    })
+    expect(await exited).toBe(1)
+    const text = fs.readFileSync(path.join(dir, 'helper.log'), 'utf8')
+    expect(text).toMatch(/could not connect to the app's pipe/)
+    expect(text).toContain('ENOENT')
+  })
+
+  it('exits 1 when there is no session file', async () => {
+    const { dir, argv, log } = setup()
+    const exited = new Promise<number>((resolve) => {
+      void runHelper(argv, resolve, { log, isElevated: async () => true, createActions: fakeActions() })
+    })
+    expect(await exited).toBe(1)
+    expect(fs.readFileSync(path.join(dir, 'helper.log'), 'utf8')).toMatch(/no helper session file/)
+  })
+})
+
+describe('helper log', () => {
+  it('rotates at its size limit and never writes a 64-digit hex token', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-log-'))
+    try {
+      const file = path.join(dir, 'helper.log')
+      const log = new HelperLog(file, 'app', 400)
+      log.info(`token ${'d'.repeat(64)} should be masked`)
+      expect(fs.readFileSync(file, 'utf8')).toContain('<hex64>')
+      expect(fs.readFileSync(file, 'utf8')).not.toContain('d'.repeat(64))
+      for (let i = 0; i < 20; i++) log.info(`line ${i} ${'x'.repeat(40)}`)
+      expect(fs.existsSync(`${file}.1`)).toBe(true)
+      expect(fs.statSync(file).size).toBeLessThan(800)
+      expect(redact('a'.repeat(63))).toBe('a'.repeat(63))
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

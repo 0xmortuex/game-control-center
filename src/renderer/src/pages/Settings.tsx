@@ -24,7 +24,7 @@ export function SettingsPage(): ReactNode {
                 The app itself runs as you, without admin rights. A few things need admin rights: starting winws (its network driver), switching the power plan, raising a game's priority and changing DNS. For those, a small helper runs elevated through a Windows scheduled task that you create once.
               </p>
               <p className="muted small" style={{ margin: 0 }}>
-                The helper only starts when the app needs it, talks to the app over a private named pipe with a fresh random key each time, and accepts only that fixed list of commands. It cannot run other programs, and it only runs the winws.exe that was in your Zapret folder at setup (checked by its SHA-256). If you update Zapret, run the setup again.
+                The helper only starts when the app needs it, connects to a private named pipe that the app creates, with a fresh random key each time (it logs what it does to the helper log), and accepts only that fixed list of commands. It cannot run other programs, and it only runs the winws.exe that was in your Zapret folder at setup (checked by its SHA-256). If you update Zapret, run the setup again.
               </p>
               {h.message && <Notice tone={h.state === 'error' ? 'danger' : 'info'}>{h.message}</Notice>}
               {h.state === 'connected' && <Notice tone="ok">Connected and elevated. PresentMon: {h.presentMon ?? 'not installed (FPS unavailable)'}.</Notice>}
@@ -44,6 +44,9 @@ export function SettingsPage(): ReactNode {
                 </AsyncButton>
                 <AsyncButton disabled={info.safeMode || h.state === 'not-installed'} onRun={() => run('Start helper', () => invoke('helper:connect'), 'Helper connected')}>
                   Test connection
+                </AsyncButton>
+                <AsyncButton variant="ghost" disabled={info.safeMode} onRun={() => run('Open helper log', () => invoke('helper:openLog'), 'Opened the helper log')}>
+                  Open helper log
                 </AsyncButton>
                 <AsyncButton variant="ghost" disabled={info.safeMode || h.state === 'not-installed'} onRun={() => run('Remove helper', () => invoke('helper:uninstall'), 'Helper removed')}>
                   Remove

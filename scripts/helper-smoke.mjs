@@ -1,10 +1,11 @@
 // Smoke test of the REAL helper process without the scheduled task:
-// starts the built app in --admin-helper mode (NOT elevated, started by this
-// script), hands it a session file, connects over the named pipe with the
-// token and sends only harmless commands (hello, winws.status, and one
-// command outside the allow-list that must be rejected). Then it disconnects
-// and checks the helper exits by itself; if not, it is stopped by its PID.
-// Nothing here starts winws or changes the system.
+// this script plays the APP. It creates the named pipe (as the real app does),
+// writes a session file, then starts the built exe in --admin-helper mode (NOT
+// elevated, started by this script). The helper connects as a client and sends
+// the token; the script answers auth-ok, sends only harmless commands (hello,
+// winws.status, and one command outside the allow-list that must be rejected),
+// then says "bye" and checks the helper exits by itself. If it does not, it is
+// stopped by its PID. Nothing here starts winws or changes the system.
 // Run: pnpm build:app && node scripts/helper-smoke.mjs
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
@@ -20,35 +21,11 @@ const exeArg = process.argv.indexOf('--exe')
 const packagedExe = exeArg >= 0 ? process.argv[exeArg + 1] : undefined
 const electronExe = packagedExe ?? path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe')
 const appArgs = packagedExe ? [] : [root]
-const zapretDir = 'C:\\zapret-v72.10'
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-helper-smoke-'))
+const zapretDir = dataDir // never touched; only echoed back by hello
 const token = crypto.randomBytes(32).toString('hex')
 const pipe = `\\\\.\\pipe\\game-control-center-${crypto.randomBytes(8).toString('hex')}`
-fs.writeFileSync(path.join(dataDir, 'helper-session.json'), JSON.stringify({ pipe, token, createdAt: new Date().toISOString() }))
-
-const fakeHash = 'a'.repeat(64) // never used: this test does not start winws
-const child = spawn(electronExe, [...appArgs, '--admin-helper', `--data-dir=${dataDir}`, `--zapret-dir=${zapretDir}`, `--winws-sha256=${fakeHash}`], {
-  stdio: 'ignore',
-  windowsHide: true
-})
-console.log('helper started, PID', child.pid)
-const exited = new Promise((resolve) => child.once('exit', (code) => resolve(code)))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-async function connect() {
-  for (let i = 0; i < 60; i++) {
-    try {
-      return await new Promise((resolve, reject) => {
-        const s = net.connect(pipe)
-        s.once('connect', () => resolve(s))
-        s.once('error', reject)
-      })
-    } catch {
-      await sleep(250)
-    }
-  }
-  throw new Error('helper pipe never appeared')
-}
 
 let failures = 0
 const check = (label, ok, detail = '') => {
@@ -56,12 +33,18 @@ const check = (label, ok, detail = '') => {
   if (!ok) failures++
 }
 
-try {
-  const sock = await connect()
-  sock.setEncoding('utf8')
-  let buf = ''
-  const waiters = []
-  sock.on('data', (d) => {
+// ---- the app side: the pipe server -----------------------------------------
+let sock = null
+let buf = ''
+const waiters = []
+const server = net.createServer((s) => {
+  if (sock) {
+    s.destroy()
+    return
+  }
+  sock = s
+  s.setEncoding('utf8')
+  s.on('data', (d) => {
     buf += d
     let i
     while ((i = buf.indexOf('\n')) >= 0) {
@@ -70,12 +53,42 @@ try {
       waiters.shift()?.(JSON.parse(line))
     }
   })
-  const next = () => new Promise((resolve) => waiters.push(resolve))
-  const send = (msg) => sock.write(JSON.stringify(msg) + '\n')
+  s.on('error', () => undefined)
+})
+await new Promise((resolve, reject) => {
+  server.once('error', reject)
+  server.listen(pipe, resolve)
+})
+const next = (ms = 15000) =>
+  Promise.race([new Promise((resolve) => waiters.push(resolve)), sleep(ms).then(() => ({ kind: 'timeout' }))])
+const send = (msg) => sock.write(JSON.stringify(msg) + '\n')
 
-  send({ kind: 'auth', token })
+fs.writeFileSync(path.join(dataDir, 'helper-session.json'), JSON.stringify({ pipe, token, createdAt: new Date().toISOString() }))
+const fakeHash = 'a'.repeat(64) // never used: this test does not start winws
+const child = spawn(electronExe, [...appArgs, '--admin-helper', `--data-dir=${dataDir}`, `--zapret-dir=${zapretDir}`, `--winws-sha256=${fakeHash}`], {
+  stdio: 'ignore',
+  windowsHide: true,
+  // Windows' own whoami.exe must win over a Git-for-Windows one when this runs from Git Bash.
+  env: (() => {
+    const env = {}
+    let oldPath = ''
+    for (const [k, v] of Object.entries(process.env)) {
+      if (k.toLowerCase() === 'path') oldPath = v ?? ''
+      else env[k] = v
+    }
+    env.Path = `${path.join(process.env.SystemRoot ?? 'C:/Windows', 'System32')};${oldPath}`
+    return env
+  })()
+})
+console.log('helper started, PID', child.pid)
+const exited = new Promise((resolve) => child.once('exit', (code) => resolve(code)))
+
+try {
   const auth = await next()
-  check('authenticates with the session token', auth.kind === 'auth-ok')
+  if (auth.kind === 'timeout') throw new Error('the helper never connected to the app pipe')
+  check('helper connects to the app pipe and sends the token first', auth.kind === 'auth' && auth.token === token)
+  send({ kind: 'auth-ok' })
+  await sleep(300)
   check('session file was consumed', !fs.existsSync(path.join(dataDir, 'helper-session.json')))
 
   send({ kind: 'request', id: 1, command: { type: 'hello' } })
@@ -91,28 +104,23 @@ try {
   const bad = await next()
   check('rejects a command outside the allow-list', bad.ok === false && /rejected command/.test(bad.error), bad.error)
 
-  sock.end()
+  send({ kind: 'bye' })
   const code = await Promise.race([exited, sleep(8000).then(() => 'timeout')])
-  check('helper exits by itself when the app disconnects', code !== 'timeout', `exit code ${code}`)
+  check('helper exits by itself when the app says bye', code === 0, `exit code ${code}`)
 
-  // A second helper must refuse a wrong token.
-  fs.writeFileSync(path.join(dataDir, 'helper-session.json'), JSON.stringify({ pipe, token, createdAt: new Date().toISOString() }))
-  const child2 = spawn(electronExe, [...appArgs, '--admin-helper', `--data-dir=${dataDir}`, `--zapret-dir=${zapretDir}`, `--winws-sha256=${fakeHash}`], { stdio: 'ignore', windowsHide: true })
-  const exited2 = new Promise((resolve) => child2.once('exit', resolve))
-  const s2 = await connect()
-  s2.setEncoding('utf8')
-  const closed = new Promise((resolve) => s2.once('close', () => resolve(true)))
-  s2.on('error', () => undefined)
-  s2.write(JSON.stringify({ kind: 'auth', token: 'f'.repeat(64) }) + '\n')
-  check('wrong token: connection dropped', await Promise.race([closed, sleep(4000).then(() => false)]))
-  if (child2.pid && (await Promise.race([exited2.then(() => true), sleep(500).then(() => false)])) === false) {
-    process.kill(child2.pid)
-    console.log('stopped second helper, PID', child2.pid)
-  }
+  const log = fs.readFileSync(path.join(dataDir, 'helper.log'), 'utf8')
+  check('helper.log was written and holds no token', log.includes('helper starting') && !log.includes(token))
 } finally {
   if (child.exitCode === null && child.pid) {
-    process.kill(child.pid)
+    process.kill(child.pid) // only the helper this script started
     console.log('stopped helper, PID', child.pid)
+  }
+  sock?.destroy()
+  server.close()
+  const logFile = path.join(dataDir, 'helper.log')
+  if ((failures > 0 || !sock) && fs.existsSync(logFile)) {
+    console.log('--- helper.log ---')
+    console.log(fs.readFileSync(logFile, 'utf8'))
   }
   fs.rmSync(dataDir, { recursive: true, force: true })
 }

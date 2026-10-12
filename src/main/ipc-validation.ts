@@ -35,6 +35,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'helper:install': none,
   'helper:uninstall': none,
   'helper:connect': none,
+  'helper:openLog': none,
   'processes:list': none,
   'boost:preview': z.tuple([idSchema]),
   'boost:apply': z.tuple([idSchema]),

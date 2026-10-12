@@ -15,3 +15,5 @@ export const GAMMA_RESTORE_FILE = 'gamma-restore.json'
 export const BOOST_SESSION_FILE = 'boost-session.json'
 export const DNS_SNAPSHOT_FILE = 'dns-snapshot.json'
 export const HELPER_SESSION_FILE = 'helper-session.json'
+/** Rotating log written by both the app and the helper (no tokens or secrets). */
+export const HELPER_LOG_FILE = 'helper.log'

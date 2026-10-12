@@ -39,6 +39,8 @@ export interface InvokeMap {
   'helper:install': { args: []; result: void }
   'helper:uninstall': { args: []; result: void }
   'helper:connect': { args: []; result: void }
+  /** Opens helper.log in the default text editor (a fixed path; no argument). */
+  'helper:openLog': { args: []; result: void }
   'processes:list': { args: []; result: ProcessGroup[] }
   'boost:preview': { args: [string]; result: BoostPlan }
   'boost:apply': { args: [string]; result: void }
@@ -75,6 +77,7 @@ export const INVOKE_CHANNELS = [
   'helper:install',
   'helper:uninstall',
   'helper:connect',
+  'helper:openLog',
   'processes:list',
   'boost:preview',
   'boost:apply',

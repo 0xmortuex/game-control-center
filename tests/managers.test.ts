@@ -4,6 +4,7 @@ import { HelperConnection, HelperUnavailableError } from '../src/main/helper/con
 import { PingMonitor } from '../src/main/network/monitor'
 import type { HelperCommand, HelperResults } from '../src/main/helper/protocol'
 import type { HelperClient } from '../src/main/helper/client'
+import type { HelperListener } from '../src/main/helper/host'
 import type { HelperSession } from '../src/main/helper/session'
 import type { Scheduler } from '../src/main/processes/watcher'
 import { createDefaultData } from '../src/main/store'
@@ -105,24 +106,30 @@ class FakeClient {
   }
 }
 
-function connection(opts: { installed: boolean; elevated?: boolean; failConnects?: number; safeMode?: boolean }) {
+function connection(opts: { installed: boolean; elevated?: boolean; neverConnects?: boolean; safeMode?: boolean; timeoutMs?: number }) {
   const calls: string[] = []
-  let failures = opts.failConnects ?? 0
   const client = new FakeClient(opts.elevated ?? true)
   const c = new HelperConnection({
     safeMode: opts.safeMode ?? false,
     isInstalled: async () => opts.installed,
+    listen: async (pipe: string, token: string): Promise<HelperListener> => {
+      calls.push(`listen ${pipe.length > 0 ? 'pipe' : ''} ${token.length}`)
+      return {
+        helper: opts.neverConnects ? new Promise<HelperClient>(() => undefined) : Promise.resolve(client as unknown as HelperClient),
+        close: async () => {
+          calls.push('closeListener')
+        }
+      }
+    },
     writeSession: (s: HelperSession) => calls.push(`session ${s.token.length}`),
+    removeSession: () => {
+      calls.push('removeSession')
+    },
     runTask: async () => {
       calls.push('runTask')
     },
-    connect: async () => {
-      if (failures-- > 0) throw new Error('ENOENT pipe')
-      calls.push('connect')
-      return client as unknown as HelperClient
-    },
-    sleep: async () => undefined,
-    connectTimeoutMs: 5000
+    connectTimeoutMs: opts.timeoutMs ?? 5000,
+    logPath: 'C:/data/helper.log'
   })
   return { c, calls, client }
 }
@@ -142,13 +149,52 @@ describe('HelperConnection', () => {
     expect(calls).toEqual([])
   })
 
-  it('writes a session, runs the task, retries until the pipe exists, then connects', async () => {
-    const { c, calls } = connection({ installed: true, failConnects: 2 })
+  it('creates the pipe first, then writes the session, runs the task and waits for the helper to connect', async () => {
+    const { c, calls } = connection({ installed: true })
     await c.ensure()
-    expect(calls).toEqual(['session 64', 'runTask', 'connect'])
+    expect(calls).toEqual(['listen pipe 64', 'session 64', 'runTask', 'removeSession', 'closeListener'])
     expect(c.status.state).toBe('connected')
     await c.ensure() // reuses the connection
     expect(calls.filter((x) => x === 'runTask')).toHaveLength(1)
+  })
+
+  it('says what happened when no helper connects in time, and where the log is', async () => {
+    const { c, calls } = connection({ installed: true, neverConnects: true, timeoutMs: 30 })
+    const err = await c.ensure().then(
+      () => null,
+      (e: unknown) => e as Error
+    )
+    expect(err).toBeInstanceOf(HelperUnavailableError)
+    expect(err?.message).toMatch(/No helper connected to the app within/)
+    expect(err?.message).toMatch(/Task Scheduler/)
+    expect(err?.message).toContain('C:/data/helper.log')
+    expect(err?.message).toMatch(/Open helper log/)
+    expect(c.status.state).toBe('error')
+    // the stale session file and the pipe are cleaned up
+    expect(calls).toContain('removeSession')
+    expect(calls).toContain('closeListener')
+  })
+
+  it('reports a pipe that could not be created', async () => {
+    const c = new HelperConnection({
+      safeMode: false,
+      isInstalled: async () => true,
+      listen: async () => {
+        throw new Error('EADDRINUSE')
+      },
+      writeSession: () => undefined,
+      removeSession: () => undefined,
+      runTask: async () => undefined,
+      logPath: 'L'
+    })
+    await expect(c.ensure()).rejects.toThrow(/could not create the helper pipe \(EADDRINUSE\)/)
+  })
+
+  it('disconnect tells the helper to exit', async () => {
+    const { c, client } = connection({ installed: true })
+    await c.ensure()
+    c.disconnect()
+    expect(client.open).toBe(false)
   })
 
   it('concurrent callers share one start', async () => {

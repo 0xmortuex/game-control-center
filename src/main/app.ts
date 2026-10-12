@@ -8,8 +8,8 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, dialog, Notification, session, type Tray } from 'electron'
-import { APP_ID, APP_NAME, DATA_FILE, GAMMA_RESTORE_FILE } from '../shared/app'
+import { app, BrowserWindow, dialog, Notification, session, shell, type Tray } from 'electron'
+import { APP_ID, APP_NAME, DATA_FILE, GAMMA_RESTORE_FILE, HELPER_LOG_FILE, HELPER_SESSION_FILE } from '../shared/app'
 import type { EventChannel, EventMap } from '../shared/ipc'
 import type { AppData } from '../shared/schemas'
 import { identityRamp } from '../shared/gamma-curve'
@@ -18,7 +18,8 @@ import { parseBatPreset, validateWinwsArgs } from './bypass/winws-args'
 import { createRealBoostOps, createSafeModeBoostOps } from './boost/real-ops'
 import { AppController } from './controller'
 import { GammaController, gammaRestoreSchema, type GammaDevice } from './gamma/controller'
-import { HelperClient } from './helper/client'
+import { listenForHelper } from './helper/host'
+import { HelperLog } from './helper/log'
 import { HelperConnection } from './helper/connection'
 import { installHelper, uninstallHelper } from './helper/install'
 import { writeSession } from './helper/session'
@@ -105,13 +106,16 @@ export async function startApp(): Promise<void> {
     app.exit(1)
   })
 
+  const helperLog = new HelperLog(path.join(dataDir, HELPER_LOG_FILE), 'app')
   const helper = new HelperConnection({
     safeMode,
     isInstalled: isHelperTaskInstalled,
+    listen: (pipe, token) => listenForHelper({ pipePath: pipe, token, log: (line) => helperLog.info(line) }),
     writeSession: (s) => writeSession(dataDir, s),
+    removeSession: () => removeFile(path.join(dataDir, HELPER_SESSION_FILE)),
     runTask: runHelperTask,
-    connect: (pipe, token) => HelperClient.connect(pipe, token),
-    sleep: (ms) => new Promise((r) => setTimeout(r, ms))
+    logPath: helperLog.file,
+    log: (line) => helperLog.info(line)
   })
   const bypass = new BypassManager({
     request: (cmd) => helper.request(cmd),
@@ -342,7 +346,15 @@ export async function startApp(): Promise<void> {
       await helper.refresh()
     },
     'helper:connect': async () => {
-      await helper.ensure()
+      // A real round trip, so "Test connection" proves the helper answers, not just that it connected.
+      const client = await helper.ensure()
+      await client.request({ type: 'hello' })
+    },
+    'helper:openLog': async () => {
+      if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')
+      helperLog.ensureExists()
+      const problem = await shell.openPath(helperLog.file) // only this one fixed path
+      if (problem !== '') throw new Error(`Could not open ${helperLog.file}: ${problem}`)
     },
     'processes:list': async () => groupByName((await listProcesses()).filter((p) => p.pid > 4 && p.pid !== process.pid)),
     'boost:preview': (id) => controller.previewBoost(id),

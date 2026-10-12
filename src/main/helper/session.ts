@@ -1,7 +1,8 @@
 /**
  * Per-session handoff between the app and the helper. The app writes a fresh
- * random pipe name + 256-bit token to helper-session.json, then starts the
- * task; the helper reads the file once, deletes it and listens on that pipe.
+ * random pipe name + 256-bit token to helper-session.json (after it has
+ * created that pipe itself), then starts the task; the helper reads the file
+ * once, deletes it and CONNECTS to that pipe, sending the token first.
  */
 import crypto from 'node:crypto'
 import fs from 'node:fs'

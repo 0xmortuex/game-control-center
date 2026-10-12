@@ -36,7 +36,7 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `pnpm typecheck` | Runs strict TypeScript on the main, preload and renderer code. |
 | `pnpm contrast` | Checks that the theme colours meet a 4.5:1 contrast ratio. |
 | `pnpm screenshots` | Builds the app, then retakes `docs/screenshots` in safe mode. |
-| `pnpm smoke:helper` | Starts the real helper process unelevated and tests its pipe, token and allow-list. |
+| `pnpm smoke:helper` | Starts the real helper process unelevated, plays the app side of the pipe, and tests the token handshake, the allow-list and the exit on `bye`. |
 
 To run either script against the installed or unpacked build, call it directly with `--exe`. For example:
 
@@ -81,11 +81,14 @@ The command builder is in `src/main/helper/setup.ts` and its unit tests are in `
 
 The app and the helper are the same exe. Started with `--admin-helper` (only the scheduled task does that), it becomes the helper.
 
-1. When the app needs admin rights, it writes `helper-session.json` to the data folder. The file holds a random pipe name and a random 256-bit token. Then the app runs `schtasks /run /tn "Game Control Center Helper"`.
-2. The helper reads that file once, deletes it, and refuses files older than 60 seconds. It then listens on `\\.\pipe\game-control-center-<random>`.
-3. The app connects and authenticates with the token. The comparison is constant-time. Only **one** client is accepted per session, and a wrong token drops the connection.
-4. The two sides exchange newline-delimited JSON messages, at most 64 KB per line.
-5. When the app disconnects (on quit or crash), the helper stops anything it started and exits. With no client for 30 seconds, it also exits.
+1. When the app needs admin rights, it first **creates** the named pipe `\.\pipe\game-control-center-<random>` itself. The app runs as you, and a pipe made by an elevated process could not be opened by it (that was the old "connect EPERM" error), so the app owns the pipe and the elevated helper is the client.
+2. The app writes `helper-session.json` to the data folder. The file holds the random pipe name and a random 256-bit token. Then the app runs `schtasks /run /tn "Game Control Center Helper"`.
+3. The helper reads that file once, deletes it, and refuses files older than 60 seconds. It connects to the pipe (retrying for up to 15 seconds) and sends the token as its first message.
+4. The app compares the token in constant time. A wrong token, or any other first message, drops that connection and the app keeps waiting. The first connection with the right token is the helper: the app answers `auth-ok`, **stops listening on the pipe at once**, and drops anything else. Exactly one helper is ever accepted per session.
+5. The two sides exchange newline-delimited JSON messages, at most 64 KB per line. The app sends requests; the helper answers and sends events.
+6. When the app quits it sends `bye` and the helper stops anything it started and exits. If the app disappears without saying so (a crash), the dropped connection does the same. If the helper cannot reach the pipe within 15 seconds it logs why and exits; if no helper connects within 20 seconds the app shows what happened and where the log is.
+
+**Helper log.** Both sides append to `%APPDATA%\game-control-center\helper.log` (64 KB, rotated once to `helper.log.1`): the helper's start and arguments, every pipe connect attempt with its error code, the command names it ran, and why it exited. It never contains the token. **Settings > Admin helper > Open helper log** opens it.
 
 **What the helper can do.** It accepts only the commands below. Each one is a strict zod schema, so unknown commands and unknown fields are rejected:
 
@@ -110,7 +113,8 @@ The app and the helper are the same exe. Started with `--admin-helper` (only the
 
 **Known limits:**
 
-- Any program running as you could read the session file in the second before the helper deletes it. That program could then send these same few commands. It could not do more.
+- Any program running as you could read the session file in the short window before the helper deletes it, and so learn the pipe name and the token. It could connect to the app's pipe first and pose as the helper. The app would then talk to that program instead of the real helper, and the program could only feed the app fake status and results (the real helper would find the pipe closed and exit). It **cannot** drive the elevated helper: the app is the only server, the helper never listens, and the helper only ever connects to the pipe the app created before it wrote the session file. This is strictly better than the earlier design, where a same-user program that learned the token could send the elevated helper its commands.
+- The helper trusts the app that owns the pipe. The pipe name is random and only exists while the app has it open, so another program cannot take that name over.
 - `C:\zapret-v72.10` is a folder that normal programs can write to. That is why the helper checks the hash of `winws.exe` before every start. Your existing "Zapret Roblox Bypass" task runs files from that folder elevated **without** such a check.
 
 ## Features in detail
@@ -179,7 +183,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 |---|---|
 | `data.json` | Settings, bypass profiles and games. It is validated with zod. If it cannot be read, the app asks whether to quit or to keep a copy and start fresh. It never overwrites the file silently. |
 | `gamma-restore.json`, `boost-session.json`, `dns-snapshot.json` | Restore records. They exist only while something is changed. |
-| `helper-error.log` | Startup failures of the helper. It has no window, so failures go here. |
+| `helper.log`, `helper.log.1` | What the helper and the app's helper connection did, with error codes. The helper has no window, so this is where its failures go. |
 | `electron\` | Chromium caches. |
 
 ## Code map

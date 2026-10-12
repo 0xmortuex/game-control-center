@@ -1,5 +1,6 @@
 /**
  * The admin helper's wire protocol: newline-delimited JSON over a named pipe.
+ * The app is the pipe server; the elevated helper is the client.
  * The helper accepts ONLY the commands in helperCommandSchema; each one is a
  * strict object, so unknown commands and unknown fields are rejected.
  */
@@ -61,17 +62,36 @@ export type HelperEvent =
   | { type: 'fps.frames'; frametimesMs: number[] }
   | { type: 'fps.exit'; code: number | null; reason: string | null }
 
-export const clientMessageSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('auth'), token: z.string().regex(/^[0-9a-f]{64}$/) }).strict(),
-  z.object({ kind: z.literal('request'), id: z.number().int().nonnegative(), command: z.unknown() }).strict()
+/**
+ * Roles: the APP creates and owns the pipe (it runs as the normal user, and a
+ * pipe made by an elevated process could not be opened by it). The elevated
+ * HELPER connects as a client, proves itself with the session token, and then
+ * only answers requests. Nothing the helper sends can make the app run
+ * anything; the app only reads status, results and events.
+ */
+const helperEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('winws.output'), stream: z.enum(['stdout', 'stderr']), line: z.string() }).strict(),
+  z.object({ type: z.literal('winws.exit'), pid: z.number().int(), code: z.number().int().nullable() }).strict(),
+  z.object({ type: z.literal('fps.frames'), frametimesMs: z.array(z.number()) }).strict(),
+  z.object({ type: z.literal('fps.exit'), code: z.number().int().nullable(), reason: z.string().nullable() }).strict()
 ])
-export type ClientMessage = z.infer<typeof clientMessageSchema>
 
-export type ServerMessage =
-  | { kind: 'auth-ok' }
-  | { kind: 'response'; id: number; ok: true; result: unknown }
-  | { kind: 'response'; id: number; ok: false; error: string }
-  | { kind: 'event'; event: HelperEvent }
+/** Messages the helper sends to the app. The first one must be `auth`. */
+export const helperMessageSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('auth'), token: z.string().regex(/^[0-9a-f]{64}$/) }).strict(),
+  z.object({ kind: z.literal('response'), id: z.number().int().nonnegative(), ok: z.boolean(), result: z.unknown().optional(), error: z.string().optional() }).strict(),
+  z.object({ kind: z.literal('event'), event: helperEventSchema }).strict()
+])
+export type HelperMessage = z.infer<typeof helperMessageSchema>
+
+/** Messages the app sends to the helper. */
+export const appMessageSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('auth-ok') }).strict(),
+  z.object({ kind: z.literal('request'), id: z.number().int().nonnegative(), command: z.unknown() }).strict(),
+  /** The app is going away: stop what you started and exit. */
+  z.object({ kind: z.literal('bye') }).strict()
+])
+export type AppMessage = z.infer<typeof appMessageSchema>
 
 /** Splits a byte stream into lines; throws when a line exceeds the limit. */
 export class LineSplitter {
@@ -85,6 +105,6 @@ export class LineSplitter {
   }
 }
 
-export function encodeMessage(msg: ClientMessage | ServerMessage): string {
+export function encodeMessage(msg: HelperMessage | AppMessage): string {
   return JSON.stringify(msg) + '\n'
 }

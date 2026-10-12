@@ -84,12 +84,13 @@ function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?
   const helper = new HelperConnection({
     safeMode: true,
     isInstalled: async () => false,
-    writeSession: () => undefined,
-    runTask: async () => undefined,
-    connect: async () => {
+    listen: async () => {
       throw new Error('no')
     },
-    sleep: async () => undefined
+    writeSession: () => undefined,
+    removeSession: () => undefined,
+    runTask: async () => undefined,
+    logPath: 'C:/test/helper.log'
   })
   const bypass = new BypassManager({ request, profiles: () => ({ profiles: store.get().bypassProfiles, zapretDir: store.get().settings.zapretDir }) })
   const ctl = new AppController({
