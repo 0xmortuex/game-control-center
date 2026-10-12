@@ -21,6 +21,7 @@
     "presets:check": "node scripts/build-presets-index.mjs --check",
     "library:shots": "node scripts/library-screenshots.mjs",
     "crosshair:shots": "electron-vite build && node scripts/crosshair-probe.mjs",
+    "bypass:shots": "node scripts/bypass-screenshots.mjs",
     "icons": "node scripts/make-icons.mjs",
     "smoke:helper": "electron-vite build && node scripts/helper-smoke.mjs"
   },

@@ -109,13 +109,15 @@ The app and the helper are the same exe. Started with `--admin-helper` (only the
 | `dns.set { interfaceIndex, servers }` / `dns.reset { interfaceIndex }` | Runs `Set-DnsClientServerAddress`, built only from a number and validated IPv4 addresses. |
 | `fps.start { pid }` / `fps.stop` | Runs PresentMon 2.x, but only from `Program Files\PresentMon` or `Program Files\Intel\PresentMon`. |
 | `hello` | Reports whether it is elevated and whether PresentMon was found. |
+| `bypass.autostart.enable { profileId }` | Registers the one task "Game Control Center Bypass" (see [Zapret inside the app](#zapret-inside-the-app)). Only a stored profile id is accepted, and that profile's arguments must pass the same allow-list. |
+| `bypass.autostart.disable` | Removes that one task by its fixed name. |
 
 **What it cannot do.** It cannot:
 
 - run any other program or a shell command;
 - stop processes by name, or stop any process it did not start;
-- read or write files other than its session file;
-- register tasks, services or drivers;
+- read or write files other than its session file, `data.json` (read-only, for the stored bypass profiles) and one temporary task file (see below);
+- register or delete any task, service or driver other than the one fixed "Game Control Center Bypass" task;
 - change gamma.
 
 **Known limits:**
@@ -133,6 +135,39 @@ The app and the helper are the same exe. Started with `--admin-helper` (only the
 - On the Games page, a game can start a profile when its exe starts. The app checks every 2 seconds. That profile stops again when the game exits.
 - The log shows winws stdout and stderr together with the app's own events.
 - If you quit the app, the bypass it started stops too, because the helper exits with the app.
+
+### Zapret inside the app
+
+The **Zapret in the app** section at the bottom of the Bypass page makes the app self-contained, so a separate Zapret folder and your own scheduled tasks are no longer needed. It has four parts. The app never downloads anything, and it never changes your original Zapret folder.
+
+**1. Zapret files (own copy).** *Import Zapret from a folder* (default `C:\zapret-v72.10`, or Browse) first only **reads** the folder and shows every file that would be copied with its size, file version (when the file has one) and full SHA-256. You tick a confirmation and the app copies exactly those files into `%APPDATA%\game-control-center\zapret\binaries\windows-x86_64`:
+
+- `winws.exe`, `WinDivert.dll`, `WinDivert64.sys` and `cygwin1.dll` are required; the import refuses when one is missing. Any other `.dll` or `.sys` beside them is taken only when a copied program or library names it (an import table is plain text inside the file). The tools winws does not need (`ip2net.exe`, `mdig.exe`, `killall.exe`, `.cmd` files) are listed as left out.
+- The `*.txt` hostlists (such as `list.txt`) are copied next to winws, because a relative `--hostlist=list.txt` is read from that folder. This keeps every profile's arguments and the allow-list unchanged.
+- The copy goes into a staging folder, is hashed again there, and is swapped in with one folder rename. If anything fails (a hash differs from what you confirmed, a copy fails, the disk is full) the staging folder is removed and the previous copy stays exactly as it was. Importing the same files again changes nothing. Updating means importing again from a newer folder; a hostlist you edited is kept, an unedited one is replaced by the new release's.
+- After an import the app sets the **Zapret folder** setting to its own copy and records where the files came from, their hashes and the versions it could read (the Zapret version comes from the folder name, such as `zapret-v72.10`; WinDivert's from the DLL's file version) in its own file `bypass-extra.json`. **Verify files now** re-hashes the copy against that record.
+- The admin helper pins the SHA-256 of `winws.exe` when it is set up. After an import, use **Set up admin helper again** (one admin prompt) so the pin refers to the app's copy.
+- `NOTICE.txt` is written next to the copy and shown under **Licences and notices**. Zapret is MIT. WinDivert is dual-licensed LGPL-3.0 or GPL-2.0 by its author; it is shipped as its own separate DLL and driver, unmodified, and the app does not link it. `cygwin1.dll` is the Cygwin runtime (LGPL). The notice is a summary of the projects' public statements, not legal advice.
+
+![Import plan](docs/screenshots/bypass-import-plan.png)
+
+![Imported](docs/screenshots/bypass-imported.png)
+
+**2. Hostlists.** Pick a profile and one of the list files it uses (`list.txt`), then add or remove domains. Domains are lower-cased, validated (a real host name with a top-level domain; IP addresses are refused because they belong in an ipset), de-duplicated and written back with the comments, blank lines, line endings and any line the app does not understand left exactly as they were. *Add a site* takes a host or a full address you type or paste; *Paste from clipboard* adds many at once. The last 10 edits are kept in `bypass-extra.json` and **Undo last edit** restores the file as it was (it refuses if the file was changed outside the app since). winws reads its hostlist when it starts, so a change applies the next time the profile starts; **Restart bypass** does that for the profile the app is running. For the Roblox preset the page shows whether `roblox.com` and `rbxcdn.com` are in the list (directly or through a parent domain); it never adds hosts on its own. The editor only changes the app's own copy.
+
+![Hostlist editor](docs/screenshots/bypass-hostlist.png)
+
+**3. Start at sign-in.** Turning it on sends the admin helper `bypass.autostart.enable { profileId }`. The helper checks that id against the stored profiles, checks that profile's arguments against the allow-list, and registers one task, "Game Control Center Bypass": trigger at logon of the current user, highest run level, no time limit, action = this app's own exe with `--admin-helper --data-dir=... --zapret-dir=... --winws-sha256=... --start-bypass=<profile id>`. At sign-in that helper reads the stored profile, re-validates it, does **not** start a second winws if one is already running, starts winws (the same SHA-256 pin check applies), writes everything to `helper.log`, and stays alive as winws's owner. Turning it off sends `bypass.autostart.disable`, which removes that one task by its fixed name. The helper writes the task XML to `%SystemRoot%\Temp` for `schtasks /create /xml` and deletes it again.
+
+Because the helper at sign-in owns that winws, the app shows it as "running outside the app" and its Stop button cannot stop it. Turn autostart off and sign out, or end the task in Task Scheduler.
+
+![Start at sign-in](docs/screenshots/bypass-autostart.png)
+
+**4. Other starters (read-only).** *Scan now* looks for scheduled tasks whose action runs `winws.exe` or a `.bat` in a folder named like zapret (or a `.bat` that itself starts winws), Startup-folder items and Run keys that mention zapret or winws, and running `winws.exe` processes with their parent and command line. It lists what it found with advice, and for scheduled tasks builds the exact `schtasks /delete /tn "<name>" /f` command; **Copy the removal commands** puts those on the clipboard for you to run in an administrator Command Prompt. The app **never** deletes or edits any of them. Names with characters a shell could act on get no command. GoodbyeDPI running at the same time is flagged, since it uses the same WinDivert driver.
+
+![Other starters](docs/screenshots/bypass-other-starters.png)
+
+The screenshots come from `node scripts/bypass-screenshots.mjs`: safe mode, a throwaway data folder, a fixture Zapret folder with made-up file contents, and fixture "tasks" in the shape of the real Zapret-Roblox task. They do not show this PC's tasks or files.
 
 ### Game library
 
@@ -279,6 +314,8 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `mic.json`, `mic-engine.json` | The Microphone page: its own record (version 1) and the settings file handed to the engine. Never micboost's own files. |
 | `data.json` | Settings, bypass profiles, games, the Library's confirmed program names and your saved crosshairs (version 3). It is validated with zod. If it cannot be read, the app asks whether to quit or to keep a copy and start fresh. It never overwrites the file silently. |
 | `data.json.v1.bak`, `data.json.v2.bak` | The older file, copied byte for byte the first time a newer app upgraded `data.json` (version 1 before the library, version 2 before the crosshair section). A second backup of the same version is kept as `data.json.v<N>-<time>.bak`. Going back to an older app means putting that file back as `data.json`. |
+| `bypass-extra.json` | The Zapret-in-the-app data, in its own file and version (1): what was imported (files, SHA-256, where from), the last 10 hostlist edits for undo, and the profile chosen for sign-in autostart. |
+| `zapret\` | The app's own copy of winws.exe, WinDivert, cygwin1.dll and the hostlists (`binaries\windows-x86_64`), plus `NOTICE.txt`. |
 | `gamma-restore.json`, `boost-session.json`, `dns-snapshot.json` | Restore records. They exist only while something is changed. |
 | `helper.log`, `helper.log.1` | What the helper and the app's helper connection did, with error codes. The helper has no window, so this is where its failures go. |
 | `electron\` | Chromium caches. |
@@ -292,7 +329,8 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `src/main/crosshair` | The crosshair service: what shows, on which display, and when (tested with a fake window and displays). |
 | `src/main/library` | Loads the presets, reads Steam's VDF/ACF files and the other launchers' manifests, lists program files, and builds profiles from ticked choices. |
 | `resources/game-presets` | One JSON file per game and `index.json` (see [Game library](#game-library)). |
-| `src/helper` | The elevated helper: its argument parsing and command handlers. |
+| `src/helper` | The elevated helper: its argument parsing and command handlers, and `standalone.ts` (the `--start-bypass` sign-in mode). |
+| `src/main/zapret` | Zapret in the app: `bundle.ts` (import with hash confirmation), `hostlist.ts` (editor and undo), `autostart.ts` (the sign-in task), `legacy.ts` (the read-only other-starters scan), `extra-store.ts` (`bypass-extra.json`), `service.ts` (the IPC glue). |
 | `src/preload` | The sandboxed preload. It exposes `window.gcc.invoke/on` for the allowed channels only. |
 | `src/renderer` | The React UI and the overlay page. |
 | `tests` | Unit tests. `boost-real-dummies.test.ts` runs the real close, suspend, resume and priority code, but only on dummy `ping.exe`/`node` processes that the test starts and kills by PID. |
