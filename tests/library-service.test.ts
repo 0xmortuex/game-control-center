@@ -25,6 +25,7 @@ function make(over: { processes?: string[]; fs?: DetectFs; presetsDir?: string; 
     log: (l) => log.push(l),
     detectContext: () => Promise.resolve({ fs: over.fs ?? emptyFs, env: {}, steamPathFromRegistry: null }),
     listProcesses: () => Promise.resolve((over.processes ?? []).map((name, i) => ({ name, pid: 100 + i }))),
+    processPaths: (pids) => Promise.resolve(new Map(pids.map((p) => [p, null]))),
     data: () => state.data,
     update: (change) => (state.data = change(state.data))
   }
@@ -34,9 +35,9 @@ function make(over: { processes?: string[]; fs?: DetectFs; presetsDir?: string; 
 describe('LibraryService', () => {
   it('loads and logs a summary once', () => {
     const { svc, log } = make()
-    expect(svc.snapshot().presets).toHaveLength(75)
+    expect(svc.snapshot().presets).toHaveLength(253)
     svc.snapshot()
-    expect(log.filter((l) => l.startsWith('game presets: 75 loaded'))).toHaveLength(1)
+    expect(log.filter((l) => l.startsWith('game presets: 253 loaded'))).toHaveLength(1)
   })
 
   it('a bad preset folder is reported by the snapshot and the app keeps running', () => {
@@ -53,10 +54,10 @@ describe('LibraryService', () => {
 
   describe('confirming a program name', () => {
     it('accepts a name that is running right now and stores it per preset', async () => {
-      const { svc, state } = make({ processes: ['cs2.exe', 'explorer.exe'] })
-      const next = await svc.confirmExe('counter-strike-2', 'cs2.exe')
-      expect(next.library.confirmedExes).toEqual({ 'counter-strike-2': 'cs2.exe' })
-      expect(state.data.library.confirmedExes['counter-strike-2']).toBe('cs2.exe')
+      const { svc, state } = make({ processes: ['7DaysToDie.exe', 'explorer.exe'] })
+      const next = await svc.confirmExe('7-days-to-die', '7DaysToDie.exe')
+      expect(next.library.confirmedExes).toEqual({ '7-days-to-die': '7DaysToDie.exe' })
+      expect(state.data.library.confirmedExes['7-days-to-die']).toBe('7DaysToDie.exe')
     })
 
     it('accepts a file found in the install folder from the last detection', async () => {
@@ -74,6 +75,7 @@ describe('LibraryService', () => {
         log: () => undefined,
         detectContext: () => Promise.resolve({ fs: dfs, env: { 'ProgramFiles(x86)': 'C:\\' }, steamPathFromRegistry: 'C:\\Steam' }),
         listProcesses: () => Promise.resolve([]),
+        processPaths: () => Promise.resolve(new Map()),
         data: () => createDefaultData(),
         update: (change) => change(createDefaultData())
       })
@@ -86,28 +88,28 @@ describe('LibraryService', () => {
 
     it('refuses a name that is neither in the folder nor running', async () => {
       const { svc, state } = make({ processes: ['explorer.exe'] })
-      await expect(svc.confirmExe('counter-strike-2', 'cs2.exe')).rejects.toThrow(/was not found in the install folder/)
+      await expect(svc.confirmExe('7-days-to-die', '7DaysToDie.exe')).rejects.toThrow(/was not found in the install folder/)
       expect(state.data.library.confirmedExes).toEqual({})
     })
 
     it('clears a confirmation', async () => {
-      const { svc } = make({ processes: ['cs2.exe'] })
-      await svc.confirmExe('counter-strike-2', 'cs2.exe')
-      expect(svc.clearExe('counter-strike-2').library.confirmedExes).toEqual({})
+      const { svc } = make({ processes: ['7DaysToDie.exe'] })
+      await svc.confirmExe('7-days-to-die', '7DaysToDie.exe')
+      expect(svc.clearExe('7-days-to-die').library.confirmedExes).toEqual({})
     })
   })
 
   describe('create profile', () => {
     it('writes a profile with presetId, auto off, and keeps other games', async () => {
-      const { svc, state } = make({ processes: ['cs2.exe'] })
-      await svc.confirmExe('counter-strike-2', 'cs2.exe')
-      const sel = { ...defaultSelection(svc.preset('counter-strike-2'), 'cs2.exe', ['roblox', 'discord']), closeApps: ['OneDrive.exe'], raisePriority: true }
-      const sug = svc.preset('counter-strike-2').boost.closeSuggestions.map((s) => s.exe)
+      const { svc, state } = make({ processes: ['7DaysToDie.exe'] })
+      await svc.confirmExe('7-days-to-die', '7DaysToDie.exe')
+      const sel = { ...defaultSelection(svc.preset('7-days-to-die'), '7DaysToDie.exe', ['roblox', 'discord']), closeApps: ['OneDrive.exe'], raisePriority: true }
+      const sug = svc.preset('7-days-to-die').boost.closeSuggestions.map((s) => s.exe)
       expect(sug).toContain('OneDrive.exe')
       const next = await svc.createProfile(sel)
-      expect(next.games.map((g) => g.id)).toEqual(['roblox', 'counter-strike-2'])
-      const g = state.data.games.find((x) => x.id === 'counter-strike-2')
-      expect(g).toMatchObject({ exe: 'cs2.exe', presetId: 'counter-strike-2', boost: { enabled: true, auto: false, closeApps: ['OneDrive.exe'], raisePriority: true, powerPlan: 'none' } })
+      expect(next.games.map((g) => g.id)).toEqual(['roblox', '7-days-to-die'])
+      const g = state.data.games.find((x) => x.id === '7-days-to-die')
+      expect(g).toMatchObject({ exe: '7DaysToDie.exe', presetId: '7-days-to-die', boost: { enabled: true, auto: false, closeApps: ['OneDrive.exe'], raisePriority: true, powerPlan: 'none' } })
     })
 
     it('adopts the owner\'s existing Roblox profile instead of clashing with it', async () => {
@@ -120,7 +122,7 @@ describe('LibraryService', () => {
 
     it('refuses an unconfirmed program name with a plain message', async () => {
       const { svc } = make()
-      const sel = defaultSelection(svc.preset('counter-strike-2'), 'cs2.exe', [])
+      const sel = defaultSelection(svc.preset('7-days-to-die'), '7DaysToDie.exe', [])
       await expect(svc.createProfile(sel)).rejects.toThrow(/not a verified or confirmed program name/)
     })
 

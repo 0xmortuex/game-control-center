@@ -37,7 +37,7 @@ import { PingMonitor } from './network/monitor'
 import { pingOnce } from './network/ping'
 import { SensorReader } from './overlay/sensors'
 import { listPowerPlans } from './power/powercfg'
-import { groupByName, listProcesses } from './processes/list'
+import { getProcessPaths, groupByName, listProcesses } from './processes/list'
 import { realScheduler } from './processes/watcher'
 import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeGame, upsertBypassProfile, upsertGame } from './store'
 import { createMainWindow, createOverlayWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
@@ -236,6 +236,10 @@ export async function startApp(): Promise<void> {
     listProcesses,
     listPowerPlans,
     readDns,
+    weakGuard: {
+      weakReason: (game) => library.weakReasonFor(game),
+      insideOwnFolder: (game, pids) => library.runsInsideOwnFolder(game, pids)
+    },
     scheduler: realScheduler,
     ownPids: new Set([process.pid]),
     ui: {
@@ -315,6 +319,7 @@ export async function startApp(): Promise<void> {
     log: (line) => helperLog.info(line),
     detectContext: async () => ({ fs: realDetectFs, env: process.env, steamPathFromRegistry: await readSteamPathFromRegistry() }),
     listProcesses,
+    processPaths: getProcessPaths,
     data: () => store.get(),
     update: (change) => store.update(change)
   })
@@ -406,6 +411,8 @@ export async function startApp(): Promise<void> {
     'library:get': () => library.snapshot(),
     'library:detect': () => library.detect(),
     'library:candidates': (presetId) => library.candidates(presetId),
+    'library:unmatchedCandidates': (appId) => library.unmatchedCandidates(appId),
+    'library:createBasicProfile': async (appId, exe, name) => commit(await library.createBasicProfile(appId, exe, name)),
     'library:confirmExe': async (presetId, exe) => commit(await library.confirmExe(presetId, exe)),
     'library:clearExe': (presetId) => commit(library.clearExe(presetId)),
     'library:createProfile': async (sel) => commit(await library.createProfile(sel)),

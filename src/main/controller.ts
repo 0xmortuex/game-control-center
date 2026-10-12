@@ -21,12 +21,24 @@ import type { PingMonitor } from './network/monitor'
 import { ProcessWatcher, type Scheduler, type WatchEvent } from './processes/watcher'
 import type { DataStore } from './store'
 import { fpsFromFrametimes, trimToWindow } from './overlay/presentmon'
+import type { WeakReason } from '../shared/weak-names'
 
 export interface ControllerUi {
   notify(title: string, body: string, onClick?: () => void): void
   setOverlayVisible(visible: boolean): void
   statusChanged(): void
   navigate(page: string, gameId?: string): void
+}
+
+/**
+ * Weak program names (shared by several games, or generic): see src/shared/weak-names.ts.
+ * Optional so tests of everything else do not need it; the app always passes it.
+ */
+export interface WeakGuard {
+  /** Why this profile's program name is weak, or null when the name is strong. */
+  weakReason(game: GameProfile): WeakReason | null
+  /** True when one of the processes runs a file inside the game's own install folder. Rejects when the paths cannot be read. */
+  insideOwnFolder(game: GameProfile, pids: number[]): Promise<boolean>
 }
 
 export interface ControllerDeps {
@@ -39,6 +51,7 @@ export interface ControllerDeps {
   boostOps: BoostOps
   ping: PingMonitor
   listProcesses: () => Promise<ProcessInfo[]>
+  weakGuard?: WeakGuard
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -62,6 +75,8 @@ export class AppController {
   private overlayVisible = false
   private overlayForExe: string | null = null
   private lastError: string | null = null
+  /** Profiles whose program name is weak: lower-case exe -> was it seen inside the game's own folder. */
+  private weakSeen = new Map<string, 'inside' | 'outside'>()
   private frametimes: number[] = []
   private fpsNote = 'FPS needs PresentMon and the admin helper (see README).'
   private fpsPid: number | null = null
@@ -146,7 +161,14 @@ export class AppController {
     const out: RunningGame[] = []
     for (const [exe, pids] of this.watcher.running()) {
       const g = this.gameByExe(exe)
-      if (g) out.push({ gameId: g.id, name: g.name, exe: g.exe, pids })
+      if (!g) continue
+      if (this.d.weakGuard?.weakReason(g)) {
+        // A weak name counts as "running" only once it was seen inside the game's own folder.
+        if (this.weakSeen.get(g.exe.toLowerCase()) !== 'inside') continue
+        out.push({ gameId: g.id, name: g.name, exe: g.exe, pids, weak: true })
+      } else {
+        out.push({ gameId: g.id, name: g.name, exe: g.exe, pids })
+      }
     }
     return out
   }
@@ -169,9 +191,41 @@ export class AppController {
   async onWatchEvent(e: WatchEvent): Promise<void> {
     const game = this.gameByExe(e.exe)
     if (!game) return
-    if (e.type === 'started') await this.onGameStarted(game, e.pids)
-    else await this.onGameExited(game)
+    const key = game.exe.toLowerCase()
+    const weak = this.d.weakGuard?.weakReason(game) ?? null
+    if (e.type === 'started') {
+      if (weak) {
+        await this.onWeakStarted(game, e.pids)
+      } else {
+        await this.onGameStarted(game, e.pids)
+      }
+    } else {
+      const seen = this.weakSeen.get(key)
+      this.weakSeen.delete(key)
+      // A weak name that never ran inside the game's folder was never recognised, so there is nothing to undo.
+      if (!(weak && seen !== 'inside')) await this.onGameExited(game)
+    }
     this.d.ui.statusChanged()
+  }
+
+  /**
+   * A watched program with a shared or generic name appeared. It counts as the game only when it
+   * runs from the game's own folder, and even then nothing is applied by itself: no bypass, gamma,
+   * overlay or boost. The owner is told and can still start things by hand.
+   */
+  private async onWeakStarted(game: GameProfile, pids: number[]): Promise<void> {
+    const key = game.exe.toLowerCase()
+    let inside = false
+    try {
+      inside = (await this.d.weakGuard?.insideOwnFolder(game, pids)) ?? false
+    } catch (err) {
+      this.reportError(`Could not check where ${game.exe} runs from, so ${game.name} was not recognised: ${msg(err)}`)
+    }
+    this.weakSeen.set(key, inside ? 'inside' : 'outside')
+    if (inside) {
+      this.d.ui.notify(`${game.name} was recognised`, `${game.exe} is a shared or generic program name, so nothing was applied automatically. Open the game's page to start bypass or boost by hand.`, () => this.d.ui.navigate('games', game.id))
+      this.d.ui.statusChanged()
+    }
   }
 
   private async onGameStarted(game: GameProfile, pids: number[]): Promise<void> {

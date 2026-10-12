@@ -16,8 +16,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { GamePreset } from '../../shared/preset-schema'
-import { isGameRole, isGenericPreset } from '../../shared/library'
-import type { DetectedGame, DetectionResult, ExeCandidate, LauncherId, LauncherReport } from '../../shared/types'
+import { isGameRole, isGenericPreset, isSteamNonGame } from '../../shared/library'
+import type { DetectedGame, DetectionResult, ExeCandidate, LauncherId, LauncherReport, UnmatchedSteamApp } from '../../shared/types'
 import { parseAppManifest, parseLibraryFolders } from './vdf'
 
 const win = path.win32
@@ -189,6 +189,8 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
   }
   let libraries: string[] = []
   let installedApps = 0
+  let skippedNonGames = 0
+  const unmatchedSteamApps: UnmatchedSteamApp[] = []
   if (steamPath) {
     libraries = steamLibraries(ctx, steamPath, problems)
     const byAppId = new Map<number, GamePreset[]>()
@@ -232,6 +234,10 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
           add({ presetId: hit.preset.id, launcher: 'steam', installDir, matchedBy: 'steam-install-folder', foundAs: manifest.installDir, exeHint: null })
         } else if (hit.ambiguous) {
           problems.push(`Steam: the folder "${manifest.installDir}" matches several presets, so none was chosen.`)
+        } else if (isSteamNonGame(manifest.name) || isSteamNonGame(manifest.installDir)) {
+          skippedNonGames++
+        } else if (!unmatchedSteamApps.some((a) => a.appId === manifest.appId)) {
+          unmatchedSteamApps.push({ appId: manifest.appId, name: manifest.name, installDir })
         }
       }
     }
@@ -357,9 +363,10 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
 
   return {
     at: (ctx.now ?? (() => new Date()))().toISOString(),
-    steam: { path: steamPath, source: steamSource, libraries, installedApps },
+    steam: { path: steamPath, source: steamSource, libraries, installedApps, skippedNonGames },
     launchers,
     games: [...found.values()],
+    unmatchedSteamApps: unmatchedSteamApps.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })),
     problems
   }
 }

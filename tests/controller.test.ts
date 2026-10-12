@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { AppController, type ControllerUi } from '../src/main/controller'
+import { AppController, type ControllerUi, type WeakGuard } from '../src/main/controller'
 import { BypassManager } from '../src/main/bypass/manager'
 import { GammaController, type GammaRestoreFile } from '../src/main/gamma/controller'
 import { HelperConnection } from '../src/main/helper/connection'
@@ -19,6 +19,7 @@ import type { BoostOps, BoostSession, PriorityLevel } from '../src/main/boost/ex
 import type { HelperCommand, HelperResults } from '../src/main/helper/protocol'
 import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
+import type { WeakReason } from '../src/shared/weak-names'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -27,7 +28,7 @@ afterEach(() => {
 
 const noopScheduler: Scheduler = { setInterval: () => 1, clearInterval: () => undefined }
 
-function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?: boolean } = {}) {
+function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?: boolean; weakGuard?: WeakGuard } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-ctl-'))
   dirs.push(dir)
   const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
@@ -103,6 +104,7 @@ function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?
     boostOps,
     ping: new PingMonitor({ ping: async () => 5, scheduler: noopScheduler }),
     listProcesses: async () => processes,
+    weakGuard: opts.weakGuard,
     listPowerPlans: async () => [{ guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced', active: true }],
     readDns: async () => [],
     scheduler: noopScheduler,
@@ -121,6 +123,63 @@ function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?
     }
   }
 }
+
+describe('weak (shared or generic) program names', () => {
+  const sharedReason: WeakReason = { kind: 'shared', presetIds: ['a', 'b'] }
+  const guard = (inside: boolean | Error): WeakGuard => ({
+    weakReason: () => sharedReason,
+    insideOwnFolder: async () => {
+      if (inside instanceof Error) throw inside
+      return inside
+    }
+  })
+  const start = async (t: ReturnType<typeof setup>): Promise<void> => {
+    await t.ctl.init()
+    t.setProcesses([{ name: 'Discord.exe', pid: 200 }, { name: 'RobloxPlayerBeta.exe', pid: 100 }])
+    await t.ctl.watcher.tick()
+    await new Promise((r) => setTimeout(r, 0))
+  }
+
+  it('outside the game folder the name is not the game: nothing starts, nothing is shown as running', async () => {
+    const t = setup({ autoBoost: true, weakGuard: guard(false) })
+    await start(t)
+    expect(t.helperCalls).toEqual([])
+    expect(t.ctl.getStatus().gamma.active).toBe('off')
+    expect(t.ctl.getStatus().boost).toMatchObject({ active: null, pendingGameId: null })
+    expect(t.ctl.getStatus().runningGames).toEqual([])
+    expect(t.ui.notes).toEqual([])
+    expect(t.log).toEqual([])
+    t.setProcesses([{ name: 'Discord.exe', pid: 200 }])
+    await t.ctl.watcher.tick()
+    expect(t.log).toEqual([])
+  })
+
+  it('inside the game folder it is recognised, flagged weak, and still applies nothing by itself', async () => {
+    const t = setup({ autoBoost: true, weakGuard: guard(true) })
+    await start(t)
+    expect(t.helperCalls).toEqual([])
+    expect(t.ctl.getStatus().gamma.active).toBe('off')
+    expect(t.ctl.getStatus().boost).toMatchObject({ active: null, pendingGameId: null })
+    expect(t.ctl.getStatus().runningGames).toEqual([{ gameId: 'roblox', name: 'Roblox', exe: 'RobloxPlayerBeta.exe', pids: [100], weak: true }])
+    expect(t.ui.notes).toEqual(['Roblox was recognised'])
+    expect(t.log).toEqual([])
+  })
+
+  it('when the process path cannot be read the game is not recognised and the problem is reported', async () => {
+    const t = setup({ weakGuard: guard(new Error('access denied')) })
+    await start(t)
+    expect(t.helperCalls).toEqual([])
+    expect(t.ctl.getStatus().runningGames).toEqual([])
+    expect(t.ctl.getStatus().lastError).toMatch(/access denied/)
+  })
+
+  it('a strong name behaves exactly as before', async () => {
+    const t = setup({ weakGuard: { weakReason: () => null, insideOwnFolder: async () => false } })
+    await start(t)
+    expect(t.helperCalls[0]).toMatchObject({ type: 'winws.start' })
+    expect(t.ctl.getStatus().runningGames).toEqual([{ gameId: 'roblox', name: 'Roblox', exe: 'RobloxPlayerBeta.exe', pids: [100] }])
+  })
+})
 
 describe('AppController game start/exit', () => {
   it('on start: auto-starts the bypass, applies gamma, offers the boost; on exit: undoes it all', async () => {

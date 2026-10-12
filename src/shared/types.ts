@@ -152,6 +152,8 @@ export interface RunningGame {
   name: string
   exe: string
   pids: number[]
+  /** The program name is shared or generic and was accepted only because it runs inside the game's own folder. Nothing is applied automatically for it. */
+  weak?: boolean
 }
 
 export interface AppStatus {
@@ -223,11 +225,28 @@ export interface LauncherReport {
   detail: string
 }
 
+/** An installed Steam app that no preset matches and that does not look like a tool or runtime. */
+export interface UnmatchedSteamApp {
+  appId: number
+  name: string
+  /** Full path of the app's install folder. */
+  installDir: string
+}
+
 export interface DetectionResult {
   at: string
-  steam: { path: string | null; source: 'registry' | 'default' | 'none'; libraries: string[]; installedApps: number }
+  steam: {
+    path: string | null
+    source: 'registry' | 'default' | 'none'
+    libraries: string[]
+    installedApps: number
+    /** Installed apps left out of the "no preset yet" list because they look like a tool, runtime or extra. */
+    skippedNonGames: number
+  }
   launchers: LauncherReport[]
   games: DetectedGame[]
+  /** Installed Steam apps without a preset ("Installed, no preset yet"). */
+  unmatchedSteamApps: UnmatchedSteamApp[]
   /** Things that went wrong while reading (unreadable manifest, ...). Never hidden. */
   problems: string[]
 }

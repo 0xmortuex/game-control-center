@@ -113,7 +113,9 @@ export type Settings = z.infer<typeof settingsSchema>
 /** Game library state kept on this PC. Presets themselves ship with the app and are not stored here. */
 export const librarySchema = z.object({
   /** Program name the owner confirmed for a preset (picked from its install folder or from running programs). */
-  confirmedExes: z.record(idSchema, exeNameSchema)
+  confirmedExes: z.record(idSchema, exeNameSchema),
+  /** Folder the confirmed program lives in. A weak (shared or generic) program name is only matched inside it. */
+  confirmedDirs: z.record(idSchema, z.string().min(3).max(260)).optional()
 })
 export type LibraryState = z.infer<typeof librarySchema>
 

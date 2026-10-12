@@ -68,6 +68,10 @@ export interface InvokeMap {
   'library:detect': { args: []; result: DetectionResult }
   /** Program files in the install folder found by the last detection (for confirming the game's program). */
   'library:candidates': { args: [string]; result: ExeCandidate[] }
+  /** Program files in the install folder of an installed Steam app that has no preset. */
+  'library:unmatchedCandidates': { args: [number]; result: ExeCandidate[] }
+  /** Create a basic profile (the general options only, all unticked) for an installed Steam app that has no preset: app id, program name, profile name. */
+  'library:createBasicProfile': { args: [number, string, string]; result: AppData }
   'library:confirmExe': { args: [string, string]; result: AppData }
   'library:clearExe': { args: [string]; result: AppData }
   /** Turn the ticked choices into a normal game profile. Nothing is applied by this. */
@@ -118,6 +122,8 @@ export const INVOKE_CHANNELS = [
   'library:get',
   'library:detect',
   'library:candidates',
+  'library:unmatchedCandidates',
+  'library:createBasicProfile',
   'library:confirmExe',
   'library:clearExe',
   'library:createProfile',

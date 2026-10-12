@@ -58,6 +58,8 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'library:get': none,
   'library:detect': none,
   'library:candidates': z.tuple([idSchema]),
+  'library:unmatchedCandidates': z.tuple([z.number().int().positive().max(4294967295)]),
+  'library:createBasicProfile': z.tuple([z.number().int().positive().max(4294967295), exeNameSchema, z.string().min(1).max(60)]),
   'library:confirmExe': z.tuple([idSchema, exeNameSchema]),
   'library:clearExe': z.tuple([idSchema]),
   'library:createProfile': z.tuple([presetSelectionSchema]),

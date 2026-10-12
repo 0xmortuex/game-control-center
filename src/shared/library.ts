@@ -117,7 +117,9 @@ export function presetMatchesQuery(p: GamePreset, query: string, confirmed: Read
     .filter((t) => t !== '')
   if (tokens.length === 0) return true
   const hay = [p.name, p.id.replace(/-/g, ' '), p.genre, GENRE_LABELS[p.genre], ...knownExeNames(p, confirmed)].join(' | ').toLowerCase()
-  return tokens.every((t) => hay.includes(t))
+  // A Steam app id only matches as a whole number, so "570" does not match every id that contains it.
+  const appId = p.steamAppId === null ? null : String(p.steamAppId)
+  return tokens.every((t) => hay.includes(t) || (appId !== null && t === appId))
 }
 
 export function filterPresets(presets: readonly GamePreset[], filter: LibraryFilter, confirmed: Readonly<Record<string, string>> = {}): GamePreset[] {
@@ -225,6 +227,8 @@ export interface BuildProfileContext {
   confirmedExes: Readonly<Record<string, string>>
   /** Program names running right now (lower case), used only for generic presets. */
   runningExes: ReadonlySet<string>
+  /** Program names seen in the game's own install folder (lower case), used only for generic presets ("Create a basic profile"). */
+  folderExes?: ReadonlySet<string>
 }
 
 const lc = (s: string): string => s.toLowerCase()
@@ -254,7 +258,8 @@ export function buildProfileFromSelection(preset: GamePreset, sel: PresetSelecti
   const confirmedExe = ctx.confirmedExes[preset.id]
   const confirmed = confirmedExe !== undefined && lc(confirmedExe) === exeKey
   const running = ctx.runningExes.has(exeKey)
-  if (!verified && !confirmed && !(generic && running)) {
+  const inFolder = ctx.folderExes?.has(exeKey) === true
+  if (!verified && !confirmed && !(generic && (running || inFolder))) {
     throw new PresetSelectionError(
       generic
         ? `${sel.exe} is not running right now. Start the game first, then pick its program from the running programs.`
@@ -328,4 +333,62 @@ export const MAX_PING_TARGETS = 8
 /** How a host the data lists is labelled in the interface. */
 export function hostTrustLabel(verified: boolean): string {
   return verified ? 'listed by a source' : 'publisher web host / unverified'
+}
+
+// ---- honest labels ---------------------------------------------------------------
+
+const STEAM_DATA_HOSTS: readonly string[] = ['api.steampowered.com', 'api.steamcmd.net', 'store.steampowered.com']
+
+export interface SourceLabel {
+  kind: 'steam-data' | 'publisher-home' | 'titled'
+  /** What the link shows. */
+  text: string
+  /** The source's own title, shown beside the label when the label replaced it. */
+  detail: string | null
+}
+
+/**
+ * How a source is shown. Steam's own data endpoints are "Steam data" (checked first); a bare site
+ * root (empty path or "/") is a home page the research did not actually read; anything else shows
+ * its title.
+ */
+export function sourceLabel(source: { url: string; title: string }): SourceLabel {
+  let u: URL
+  try {
+    u = new URL(source.url)
+  } catch {
+    return { kind: 'titled', text: source.title, detail: null }
+  }
+  if (STEAM_DATA_HOSTS.includes(u.hostname.toLowerCase())) return { kind: 'steam-data', text: 'Steam data', detail: source.title }
+  if (u.pathname === '' || u.pathname === '/') return { kind: 'publisher-home', text: 'Publisher site (home page, not read)', detail: source.title }
+  return { kind: 'titled', text: source.title, detail: null }
+}
+
+/** "Program names: N of M verified": every program name the entry lists, whatever its role. */
+export function exeQuality(p: Pick<GamePreset, 'exes' | 'confidence'>): { verified: number; total: number } {
+  return { verified: p.exes.filter((e) => e.verified).length, total: p.exes.length }
+}
+
+export function dataQualityLine(p: Pick<GamePreset, 'exes' | 'confidence'>): string {
+  const q = exeQuality(p)
+  const conf = p.confidence === 'high' ? 'High' : p.confidence === 'medium' ? 'Medium' : 'Low'
+  return `Program names: ${q.verified} of ${q.total} verified. Confidence: ${conf}.`
+}
+
+// ---- installed games without a preset -------------------------------------------
+
+/** The preset a "basic profile" is based on: only the general options, everything unticked. */
+export const BASIC_PROFILE_PRESET_ID = 'generic-any-game'
+
+export const NO_PRESET_NOTE = 'No game-specific advice yet: only the general options.'
+
+/**
+ * Steam apps that are tools, runtimes or extras, not games. Names are matched as whole words
+ * (so "Frostpunk" is not "ost" and "Demon Slayer" is not "demo").
+ */
+const NOT_A_GAME_NAMES = /^(steamworks common redistributables|proton\b|steam linux runtime|steamvr\b|steam controller configs|wallpaper engine\b|soundpad\b)/i
+const NOT_A_GAME_WORDS = /\b(redistributables?|runtimes?|sdk|dedicated server|benchmark|demo|playtest|soundtrack|ost|tools?)\b/i
+
+export function isSteamNonGame(name: string): boolean {
+  return NOT_A_GAME_NAMES.test(name.trim()) || NOT_A_GAME_WORDS.test(name)
 }
