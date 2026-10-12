@@ -238,7 +238,7 @@ export async function detectLegacy(probe: LegacyProbe, opts: DetectOptions): Pro
       kind: 'startup-item',
       name: s.file,
       detail: path.join(s.dir, s.file),
-      reason: hitName ? 'its name mentions zapret or winws' : 'the script inside it mentions zapret or winws',
+      reason: hitName ? 'its name mentions zapret or winws.' : 'the script inside it mentions zapret or winws.',
       deleteCommand: null,
       advice: ADVICE_STARTUP,
       ownedByApp: false
@@ -252,7 +252,7 @@ export async function detectLegacy(probe: LegacyProbe, opts: DetectOptions): Pro
       kind: 'run-key',
       name: r.name,
       detail: `${r.key}: ${r.value}`,
-      reason: 'a Run key value mentions zapret or winws',
+      reason: 'a Run key value mentions zapret or winws.',
       deleteCommand: null,
       advice: ADVICE_RUNKEY,
       ownedByApp: false
@@ -267,7 +267,7 @@ export async function detectLegacy(probe: LegacyProbe, opts: DetectOptions): Pro
       kind: 'process',
       name: `winws.exe (PID ${p.pid})`,
       detail: `${p.commandLine ?? p.path ?? 'command line not readable'}  |  started by ${parent}${p.parentCommandLine ? `: ${p.parentCommandLine}` : ''}`,
-      reason: 'a winws.exe is running right now',
+      reason: 'a winws.exe is running right now.',
       deleteCommand: null,
       advice: byApp
         ? 'Started by this app\'s admin helper (the bypass you started here, or the logon task).'
