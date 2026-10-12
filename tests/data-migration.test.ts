@@ -20,14 +20,16 @@ afterEach(() => {
 /** What a data.json written before the library looked like (version 1, no library, no presetId). */
 function v1Json(): string {
   const d = createDefaultData()
-  const { crosshair: _crosshair, ...settings } = d.settings
+  const settings: Record<string, unknown> = { ...d.settings }
+  delete settings['crosshair']
   return JSON.stringify({ version: 1, settings, bypassProfiles: d.bypassProfiles, games: d.games }, null, 2)
 }
 
 /** What a data.json written after the library but before the crosshair section looked like (version 2). */
 function v2Json(): string {
   const d = createDefaultData()
-  const { crosshair: _crosshair, ...settings } = d.settings
+  const settings: Record<string, unknown> = { ...d.settings }
+  delete settings['crosshair']
   return JSON.stringify({ version: 2, settings, bypassProfiles: d.bypassProfiles, games: d.games, library: { confirmedExes: { roblox: 'RobloxPlayerBeta.exe' } } }, null, 2)
 }
 

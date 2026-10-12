@@ -82,9 +82,11 @@ describe('share codes', () => {
 
 describe('crosshair files', () => {
   it('round trip a name and a spec', () => {
-    const text = crosshairToFileText('My dot', STOCK_CROSSHAIRS[0]!.spec)
+    const first = STOCK_CROSSHAIRS[0]
+    if (!first) throw new Error('no stock presets')
+    const text = crosshairToFileText('My dot', first.spec)
     const f = parseCrosshairFileText(text)
-    expect(f).toEqual({ format: 'gcc-crosshair', version: 1, name: 'My dot', spec: STOCK_CROSSHAIRS[0]!.spec })
+    expect(f).toEqual({ format: 'gcc-crosshair', version: 1, name: 'My dot', spec: first.spec })
   })
 
   it('gives clear errors for bad files', () => {

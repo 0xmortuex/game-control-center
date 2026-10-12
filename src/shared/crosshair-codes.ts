@@ -75,7 +75,7 @@ function encodeSpec(spec: CrosshairSpec): Uint8Array {
     0
   )
   for (let i = 0; i < spec.grid.cells.length; i++) {
-    if (spec.grid.cells[i] === '1') out[FIXED_BYTES + (i >> 3)]! |= 1 << (i & 7)
+    if (spec.grid.cells[i] === '1') out[FIXED_BYTES + (i >> 3)] = (out[FIXED_BYTES + (i >> 3)] ?? 0) | (1 << (i & 7))
   }
   return out
 }
@@ -110,7 +110,7 @@ export function decodeShareCode(text: string): CrosshairSpec {
   const bytes = fromBase64Url(rest)
   if (bytes.length < FIXED_BYTES + 2 + 2) throw new CrosshairCodeError('The code is too short: it was probably cut off when it was copied.')
   const body = bytes.subarray(0, bytes.length - 2)
-  const crc = (bytes[bytes.length - 2]! << 8) | bytes[bytes.length - 1]!
+  const crc = ((bytes[bytes.length - 2] ?? 0) << 8) | (bytes[bytes.length - 1] ?? 0)
   if (crc16(body) !== crc) throw new CrosshairCodeError('The code does not check out: a character is wrong or missing. Copy it again from where it was made.')
 
   const b = (i: number): number => body[i] ?? 0
@@ -119,7 +119,7 @@ export function decodeShareCode(text: string): CrosshairSpec {
   const n = b(18)
   if (body.length !== FIXED_BYTES + Math.ceil((n * n) / 8)) throw new CrosshairCodeError('The code has the wrong length for its pixel grid.')
   let cells = ''
-  for (let i = 0; i < n * n; i++) cells += (body[FIXED_BYTES + (i >> 3)]! >> (i & 7)) & 1 ? '1' : '0'
+  for (let i = 0; i < n * n; i++) cells += (b(FIXED_BYTES + (i >> 3)) >> (i & 7)) & 1 ? '1' : '0'
   const flags = b(4)
   const candidate = {
     style,

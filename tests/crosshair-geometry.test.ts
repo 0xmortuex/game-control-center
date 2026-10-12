@@ -86,8 +86,8 @@ describe('crosshair layout', () => {
       if (s?.kind !== 'polyline') throw new Error('expected a polyline')
       return s.points
     }
-    expect(pts(up)[0]![1]).toBeGreaterThan(0)
-    expect(pts(down)[0]![1]).toBeLessThan(0)
+    expect(pts(up)[0]?.[1] ?? 0).toBeGreaterThan(0)
+    expect(pts(down)[0]?.[1] ?? 0).toBeLessThan(0)
     const ring = buildLayout(spec({ style: 'ring', armLength: 8, thickness: 2 }))
     expect(ring.fill[0]).toEqual({ kind: 'ring', r: 8, stroke: 2 })
     expect(ring.halfExtent).toBe(9)
