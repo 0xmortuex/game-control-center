@@ -32,7 +32,6 @@ import { detectAll, launchTool, type DetectDeps, type SpawnFn } from './launcher
 import { memorySnapshot, trimProcesses, type MemoryDeps } from './memory'
 import { assertInsideScan, SpaceTree } from './space'
 import { ToolsStore } from './store'
-import { ScanCancelledError } from './walk'
 import { emptyRecycleBin, queryRecycleBin } from './win32-tools'
 
 export interface ToolsServiceDeps {
@@ -317,7 +316,6 @@ export class ToolsService {
       return tree.summary()
     } catch (err) {
       this.progress({ job: 'space-scan', done: 0, bytes: 0, label: '' }, true)
-      if (err instanceof ScanCancelledError) throw new Error('The scan was cancelled.')
       throw err
     } finally {
       if (this.spaceAbort === ac) this.spaceAbort = null
