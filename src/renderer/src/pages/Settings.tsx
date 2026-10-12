@@ -1,0 +1,113 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { FolderCog, KeyRound, Lock, Palette, Wrench } from 'lucide-react'
+import { APP_NAME } from '../../../shared/app'
+import { invoke } from '../api'
+import { useApp } from '../state'
+import { AsyncButton, Card, Field, HotkeyInput, Notice, PageHead, Segmented, SwitchRow } from '../components/ui'
+import { HelperBadge } from '../components/status'
+
+export function SettingsPage(): ReactNode {
+  const { data, status, info, run } = useApp()
+  const s = data.settings
+  const [zapretDir, setZapretDir] = useState(s.zapretDir)
+  useEffect(() => setZapretDir(s.zapretDir), [s.zapretDir])
+  const h = status.helper
+
+  return (
+    <div className="page">
+      <PageHead title="Settings" sub={`${APP_NAME} ${info.version}${info.isDev ? ' (development)' : ''}. Data is stored in ${info.dataDir}.`} />
+      <div className="grid cols-2">
+        <Card title="Admin helper" icon={Wrench} className="span-all" actions={<HelperBadge h={h} />}>
+          <div className="grid cols-2">
+            <div className="stack">
+              <p style={{ margin: 0 }}>
+                The app itself runs as you, without admin rights. A few things need admin rights: starting winws (its network driver), switching the power plan, raising a game's priority and changing DNS. For those, a small helper runs elevated through a Windows scheduled task that you create once.
+              </p>
+              <p className="muted small" style={{ margin: 0 }}>
+                The helper only starts when the app needs it, talks to the app over a private named pipe with a fresh random key each time, and accepts only that fixed list of commands. It cannot run other programs, and it only runs the winws.exe that was in your Zapret folder at setup (checked by its SHA-256). If you update Zapret, run the setup again.
+              </p>
+              {h.message && <Notice tone={h.state === 'error' ? 'danger' : 'info'}>{h.message}</Notice>}
+              {h.state === 'connected' && <Notice tone="ok">Connected and elevated. PresentMon: {h.presentMon ?? 'not installed (FPS unavailable)'}.</Notice>}
+            </div>
+            <div className="stack">
+              <Notice tone="warn" title="One admin prompt">
+                "Set up" shows a single Windows admin prompt (UAC). It registers the task "{APP_NAME} Helper" with "run with highest privileges" and no trigger, so it never starts by itself. "Remove" deletes it again (also one prompt).
+              </Notice>
+              <div className="btn-row">
+                <AsyncButton
+                  variant="primary"
+                  icon={Lock}
+                  disabled={info.safeMode}
+                  onRun={() => run('Helper setup', () => invoke('helper:install'), 'Admin helper is set up')}
+                >
+                  {h.state === 'installed' || h.state === 'connected' || h.state === 'starting' ? 'Set up again' : 'Set up admin helper'}
+                </AsyncButton>
+                <AsyncButton disabled={info.safeMode || h.state === 'not-installed'} onRun={() => run('Start helper', () => invoke('helper:connect'), 'Helper connected')}>
+                  Test connection
+                </AsyncButton>
+                <AsyncButton variant="ghost" disabled={info.safeMode || h.state === 'not-installed'} onRun={() => run('Remove helper', () => invoke('helper:uninstall'), 'Helper removed')}>
+                  Remove
+                </AsyncButton>
+              </div>
+              {info.safeMode && <p className="faint small">Disabled in safe mode.</p>}
+            </div>
+          </div>
+        </Card>
+
+        <Card title="Appearance and startup" icon={Palette}>
+          <div className="stack">
+            <div className="switch-row">
+              <div className="text">
+                <span>Theme</span>
+              </div>
+              <Segmented
+                label="Theme"
+                value={s.theme}
+                onChange={(theme) => void run('Theme', () => invoke('settings:update', { theme }))}
+                options={[
+                  { value: 'dark', label: 'Dark' },
+                  { value: 'light', label: 'Light' }
+                ]}
+              />
+            </div>
+            <SwitchRow
+              title="Start minimized to the tray"
+              desc="The window stays hidden at start; open it from the tray icon."
+              checked={s.startMinimized}
+              onChange={(v) => void run('Save', () => invoke('settings:update', { startMinimized: v }))}
+            />
+            <p className="faint small" style={{ margin: 0 }}>
+              Closing the window keeps the app in the tray. Use the tray menu's Quit to exit; quitting restores gamma, boost and stops the app's bypass.
+            </p>
+          </div>
+        </Card>
+
+        <Card title="Hotkeys" icon={KeyRound}>
+          <div className="stack">
+            <Field label="Overlay on/off">
+              <HotkeyInput label="Overlay hotkey" value={s.overlay.hotkey} onChange={(hotkey) => void run('Save hotkey', () => invoke('settings:update', { overlay: { ...s.overlay, hotkey } }))} />
+            </Field>
+            {status.hotkeys.overlay && <Notice tone="warn">{status.hotkeys.overlay}</Notice>}
+            <Field label="Gamma light on/off">
+              <HotkeyInput label="Gamma hotkey" value={s.gamma.hotkey} onChange={(hotkey) => void run('Save hotkey', () => invoke('settings:update', { gamma: { ...s.gamma, hotkey } }))} />
+            </Field>
+            {status.hotkeys.gamma && <Notice tone="warn">{status.hotkeys.gamma}</Notice>}
+          </div>
+        </Card>
+
+        <Card title="Zapret" icon={FolderCog} className="span-all">
+          <div className="stack">
+            <Field label="Zapret folder" htmlFor="zapret-dir" hint="winws.exe is expected in binaries\windows-x86_64 inside it. The app never changes files there.">
+              <div className="row">
+                <input id="zapret-dir" className="input mono" style={{ flex: 1 }} value={zapretDir} onChange={(e) => setZapretDir(e.target.value)} />
+                <AsyncButton disabled={zapretDir === s.zapretDir} onRun={() => run('Save folder', () => invoke('settings:update', { zapretDir: zapretDir.trim() }), 'Saved. Run the helper setup again so the helper uses this folder.')}>
+                  Save
+                </AsyncButton>
+              </div>
+            </Field>
+          </div>
+        </Card>
+      </div>
+    </div>
+  )
+}

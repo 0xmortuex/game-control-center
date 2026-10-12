@@ -1,0 +1,189 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Gamepad2, Plus, Rocket, Trash } from 'lucide-react'
+import type { GameProfile, GammaPresetId } from '../../../shared/schemas'
+import type { ProcessGroup } from '../../../shared/types'
+import { invoke } from '../api'
+import { useApp } from '../state'
+import { AsyncButton, Badge, Button, Card, Field, Modal, PageHead, Spinner, Switch } from '../components/ui'
+import { slug } from '../format'
+
+function newGame(name: string, exe: string): GameProfile {
+  return {
+    id: slug(name),
+    name,
+    exe,
+    bypassProfileId: null,
+    boost: { enabled: false, auto: false, closeApps: [], suspendApps: [], raisePriority: true, powerPlan: 'none', relaunchClosed: true },
+    gammaPreset: 'off',
+    overlay: false
+  }
+}
+
+function AddGameModal({ onClose }: { onClose: () => void }): ReactNode {
+  const { run } = useApp()
+  const [name, setName] = useState('')
+  const [exe, setExe] = useState('')
+  const [groups, setGroups] = useState<ProcessGroup[] | null>(null)
+  useEffect(() => {
+    void run('List processes', () => invoke('processes:list')).then((g) => setGroups(g ?? []))
+  }, [run])
+  const valid = name.trim() !== '' && /^[^\\/:*?"<>|]+\.exe$/i.test(exe.trim())
+  return (
+    <Modal
+      title="Add a game"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <AsyncButton
+            variant="primary"
+            disabled={!valid}
+            onRun={async () => {
+              const r = await run('Add game', () => invoke('games:save', newGame(name.trim(), exe.trim())), `${name.trim()} added`)
+              if (r) onClose()
+            }}
+          >
+            Add game
+          </AsyncButton>
+        </>
+      }
+    >
+      <div className="stack">
+        <Field label="Name" htmlFor="ng-name">
+          <input id="ng-name" className="input" value={name} placeholder="e.g. Valorant" onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Game exe (file name only)" htmlFor="ng-exe" hint="Start the game first to pick it from the list below.">
+          <input id="ng-exe" className="input mono" value={exe} placeholder="e.g. VALORANT-Win64-Shipping.exe" onChange={(e) => setExe(e.target.value)} />
+        </Field>
+        <div className="field">
+          <span className="label">Running now</span>
+          {groups === null ? (
+            <div className="row">
+              <Spinner /> <span className="muted small">Reading the process list</span>
+            </div>
+          ) : (
+            <div className="list" style={{ maxHeight: 220, overflow: 'auto' }}>
+              {groups
+                .filter((g) => g.name.toLowerCase().endsWith('.exe'))
+                .map((g) => (
+                  <button
+                    key={g.name}
+                    type="button"
+                    className="list-item"
+                    aria-selected={g.name === exe}
+                    onClick={() => {
+                      setExe(g.name)
+                      if (!name) setName(g.name.replace(/\.exe$/i, ''))
+                    }}
+                  >
+                    <span className="grow mono small">{g.name}</span>
+                  </button>
+                ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function GameCard({ game }: { game: GameProfile }): ReactNode {
+  const { data, status, run, go } = useApp()
+  const running = status.runningGames.find((r) => r.gameId === game.id)
+  const save = (patch: Partial<GameProfile>): void => {
+    void run('Save game', () => invoke('games:save', { ...game, ...patch }))
+  }
+  const b = game.boost
+  const boostSummary = b.enabled
+    ? [b.closeApps.length ? `close ${b.closeApps.length}` : null, b.suspendApps.length ? `suspend ${b.suspendApps.length}` : null, b.raisePriority ? 'high priority' : null, b.powerPlan !== 'none' ? `${b.powerPlan} power` : null]
+        .filter(Boolean)
+        .join(', ') || 'on, nothing selected'
+    : 'off'
+  return (
+    <Card
+      title={game.name}
+      icon={Gamepad2}
+      actions={
+        <>
+          {running ? (
+            <Badge tone="ok" live>
+              Running
+            </Badge>
+          ) : (
+            <Badge>Not running</Badge>
+          )}
+          <AsyncButton size="small" variant="ghost" iconOnly icon={Trash} aria-label={`Delete ${game.name}`} onRun={() => run('Delete game', () => invoke('games:delete', game.id))} />
+        </>
+      }
+    >
+      <div className="stack">
+        <span className="mono small faint">{game.exe}</span>
+        <div className="grid cols-2">
+          <Field label="Bypass when it starts" htmlFor={`gb-${game.id}`}>
+            <select id={`gb-${game.id}`} className="input" value={game.bypassProfileId ?? ''} onChange={(e) => save({ bypassProfileId: e.target.value === '' ? null : e.target.value })}>
+              <option value="">None</option>
+              {data.bypassProfiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Gamma while playing" htmlFor={`gg-${game.id}`}>
+            <select id={`gg-${game.id}`} className="input" value={game.gammaPreset} onChange={(e) => save({ gammaPreset: e.target.value as GammaPresetId })}>
+              <option value="off">Off</option>
+              <option value="light">Light</option>
+              <option value="strong">Strong</option>
+              <option value="custom">Custom</option>
+            </select>
+          </Field>
+        </div>
+        <div className="switch-row">
+          <div className="text">
+            <span>Show the overlay while playing</span>
+          </div>
+          <Switch label={`Overlay for ${game.name}`} checked={game.overlay} onChange={(v) => save({ overlay: v })} />
+        </div>
+        <div className="row between">
+          <span className="small muted">
+            Boost: <strong style={{ color: 'var(--text)' }}>{boostSummary}</strong>
+            {b.enabled && (b.auto ? ' (automatic)' : ' (asks first)')}
+          </span>
+          <Button size="small" icon={Rocket} onClick={() => go('boost', game.id)}>
+            Edit boost
+          </Button>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+export function GamesPage(): ReactNode {
+  const { data } = useApp()
+  const [adding, setAdding] = useState(false)
+  return (
+    <div className="page">
+      <PageHead
+        title="Games"
+        sub="Each game decides what happens when its exe starts: which bypass profile to run, the boost, gamma and overlay. All of it is undone when the game exits."
+        actions={
+          <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>
+            Add game
+          </Button>
+        }
+      />
+      {data.games.length === 0 ? (
+        <div className="empty">No games yet. Add one to get started.</div>
+      ) : (
+        <div className="grid cols-2">
+          {data.games.map((g) => (
+            <GameCard key={g.id} game={g} />
+          ))}
+        </div>
+      )}
+      {adding && <AddGameModal onClose={() => setAdding(false)} />}
+    </div>
+  )
+}

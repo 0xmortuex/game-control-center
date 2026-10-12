@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-invalid-void-type -- `void` here means "this call returns nothing", which is what the rule wants for return positions. */
 /**
  * The IPC contract. The preload exposes exactly these channels; the main
  * process registers exactly these handlers and validates every argument

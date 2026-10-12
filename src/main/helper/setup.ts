@@ -148,8 +148,10 @@ export async function runElevated(elevatedScript: string): Promise<void> {
   } catch (err) {
     if (err instanceof ExecError) {
       const detail = (err.stderr || err.stdout).trim()
-      if (/canceled by the user|cancelled by the user/i.test(detail)) throw new Error('The Windows admin prompt was cancelled; nothing was changed.')
-      throw new Error(`Elevated step failed (exit code ${err.exitCode ?? 'unknown'}). ${detail}`.trim())
+      if (/canceled by the user|cancelled by the user/i.test(detail)) {
+        throw new Error('The Windows admin prompt was cancelled; nothing was changed.', { cause: err })
+      }
+      throw new Error(`Elevated step failed (exit code ${err.exitCode ?? 'unknown'}). ${detail}`.trim(), { cause: err })
     }
     throw err
   }

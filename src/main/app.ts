@@ -14,7 +14,7 @@ import type { EventChannel, EventMap } from '../shared/ipc'
 import type { AppData } from '../shared/schemas'
 import { identityRamp } from '../shared/gamma-curve'
 import { BypassManager } from './bypass/manager'
-import { parseBatPreset } from './bypass/winws-args'
+import { parseBatPreset, validateWinwsArgs } from './bypass/winws-args'
 import { createRealBoostOps, createSafeModeBoostOps } from './boost/real-ops'
 import { AppController } from './controller'
 import { GammaController, gammaRestoreSchema, type GammaDevice } from './gamma/controller'
@@ -225,6 +225,11 @@ export async function startApp(): Promise<void> {
     ownPids: new Set([process.pid]),
     ui: {
       notify: (title, body, onClick) => {
+        if (safeMode) {
+          // Safe mode shows nothing outside the app window.
+          console.log(`[safe mode] notification: ${title} - ${body}`)
+          return
+        }
         const n = new Notification({ title, body, icon: iconPath })
         if (onClick) n.on('click', onClick)
         n.show()
@@ -315,7 +320,10 @@ export async function startApp(): Promise<void> {
     },
     'games:save': (game) => commit(store.update((d) => upsertGame(d, game))),
     'games:delete': (id) => commit(store.update((d) => removeGame(d, id))),
-    'bypass:saveProfile': (p) => commit(store.update((d) => upsertBypassProfile(d, p))),
+    'bypass:saveProfile': (p) => {
+      validateWinwsArgs(p.args, store.get().settings.zapretDir) // same allow-list the helper enforces
+      return commit(store.update((d) => upsertBypassProfile(d, p)))
+    },
     'bypass:deleteProfile': (id) => commit(store.update((d) => removeBypassProfile(d, id))),
     'bypass:readBat': (name) => parseBatPreset(fs.readFileSync(path.join(store.get().settings.zapretDir, name), 'utf8')),
     'bypass:start': (id) => bypass.start(id),

@@ -94,6 +94,9 @@ export function buildBoostPlan(
     if (!active) warnings.push('Could not tell which power plan is active; the power plan will not change.')
     else if (choice.plan && choice.plan.guid !== active.guid) {
       powerPlan = { fromGuid: active.guid, fromName: active.name, toGuid: choice.plan.guid, toName: choice.plan.name }
+      if (/performance|ultimate|highest|bitsum|gaming/i.test(active.name)) {
+        warnings.push(`Your current plan "${active.name}" already looks like a performance plan; switching to "${choice.plan.name}" may not help. Choose "Keep" to leave it alone.`)
+      }
     } else if (choice.plan) {
       warnings.push(`${choice.plan.name} is already the active power plan.`)
     }

@@ -1,0 +1,38 @@
+/* The in-game overlay card (also used as a preview inside the app). */
+.ov-card {
+  display: inline-grid;
+  gap: 3px;
+  min-width: 196px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(8, 10, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  color: #f2f4fa;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.ov-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ov-k {
+  color: #9be9f7;
+  font-weight: 700;
+}
+
+.ov-v {
+  font-weight: 600;
+}
+
+body.overlay-body {
+  background: transparent;
+  overflow: hidden;
+  margin: 0;
+  padding: 2px;
+}

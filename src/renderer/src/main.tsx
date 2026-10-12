@@ -1,0 +1,70 @@
+import { StrictMode, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './styles.css'
+import { AppProvider, useApp } from './state'
+import { Sidebar, TitleBar } from './components/Shell'
+import { Spinner, Toasts } from './components/ui'
+import { Dashboard } from './pages/Dashboard'
+import { BypassPage } from './pages/Bypass'
+import { BoostPage } from './pages/Boost'
+import { NetworkPage } from './pages/Network'
+import { OverlayPage } from './pages/Overlay'
+import { GammaPage } from './pages/Gamma'
+import { GamesPage } from './pages/Games'
+import { SettingsPage } from './pages/Settings'
+
+function Page(): ReactNode {
+  const { page } = useApp()
+  switch (page) {
+    case 'dashboard':
+      return <Dashboard />
+    case 'bypass':
+      return <BypassPage />
+    case 'boost':
+      return <BoostPage />
+    case 'network':
+      return <NetworkPage />
+    case 'overlay':
+      return <OverlayPage />
+    case 'gamma':
+      return <GammaPage />
+    case 'games':
+      return <GamesPage />
+    case 'settings':
+      return <SettingsPage />
+  }
+}
+
+function App(): ReactNode {
+  const { page } = useApp()
+  return (
+    <div className="shell">
+      <TitleBar />
+      <div className="body">
+        <Sidebar />
+        <main className="content" key={page}>
+          <Page />
+        </main>
+      </div>
+      <Toasts />
+    </div>
+  )
+}
+
+const root = document.getElementById('root')
+if (!root) throw new Error('#root missing')
+createRoot(root).render(
+  <StrictMode>
+    <AppProvider>
+      {(ready) =>
+        ready ? (
+          <App />
+        ) : (
+          <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
+            <Spinner label="Loading" />
+          </div>
+        )
+      }
+    </AppProvider>
+  </StrictMode>
+)

@@ -91,6 +91,16 @@ describe('buildBoostPlan (preview)', () => {
     expect(notRunning.warnings.join('\n')).toMatch(/not running/)
   })
 
+  it('warns before swapping an existing performance plan for a different one', () => {
+    const owner: PowerPlan[] = [
+      { guid: '0e7fd6ac-0a22-412e-aaa8-8633019a3f84', name: 'Bitsum Highest Performance', active: true },
+      { guid: HIGH_PERFORMANCE_GUID, name: 'High performance', active: false }
+    ]
+    const plan = buildBoostPlan(roblox, procs, owner, new Set())
+    expect(plan.powerPlan?.toName).toBe('High performance')
+    expect(plan.warnings.join('\n')).toMatch(/already looks like a performance plan/)
+  })
+
   it('does not switch when the target plan is already active', () => {
     const active = plans.map((p) => ({ ...p, active: p.guid === HIGH_PERFORMANCE_GUID }))
     const plan = buildBoostPlan(roblox, procs, active, new Set())

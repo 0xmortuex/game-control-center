@@ -55,7 +55,7 @@ export function createDefaultData(robloxArgs: readonly string[] = ROBLOX_PRESET_
           closeApps: [],
           suspendApps: [],
           raisePriority: true,
-          powerPlan: 'high',
+          powerPlan: 'none',
           relaunchClosed: true
         },
         gammaPreset: 'off',

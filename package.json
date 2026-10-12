@@ -15,7 +15,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
-    "screenshots": "electron-vite build && node scripts/screenshots.mjs"
+    "screenshots": "electron-vite build && node scripts/screenshots.mjs",
+    "contrast": "node scripts/check-contrast.mjs",
+    "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "koffi": "^3.3.3",
