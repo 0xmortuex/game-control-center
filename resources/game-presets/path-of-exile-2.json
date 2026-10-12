@@ -1,0 +1,186 @@
+{
+  "id": "path-of-exile-2",
+  "name": "Path of Exile 2",
+  "genre": "rpg",
+  "platforms": [
+    "steam",
+    "standalone",
+    "epic"
+  ],
+  "steamAppId": 2694490,
+  "exes": [
+    {
+      "name": "PathOfExileSteam.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "PathOfExile.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "PathOfExile_x64.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "PathOfExileLauncher.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Not documented in sources",
+    "kernel": null,
+    "notes": "No source found naming an anti-cheat for PoE2. GGG historically relies on server-side detection. No known issue documented for gamma ramp changes or an external overlay window; not documented either way, so treat as untested.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Path of Exile site",
+        "host": "www.pathofexile.com",
+        "why": "Official site; gateway hostnames not found in a source.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "The in-game performance graph in Options shows network latency and packet loss in real time; use it to compare with GCC ping.",
+      "EU gateway packet loss near the datacenter was reported by players in March 2026 (Frankfurt, Amsterdam, Milan, London); those reports blamed the backend, not the local line."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that says Path of Exile 2 is blocked or throttled in Turkey. Not tested here.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source says PoE hosts are blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can use disk and network during play; it restarts later."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client with background network and CPU use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync traffic and disk scanning."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync traffic and disk scanning."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Many background tabs use CPU and RAM; suspending stops them without closing tabs."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as chrome.exe for Edge background tabs and startup boost."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Always previewed and reversible. Raising priority on a game protected by a kernel anti-cheat may be refused by Windows or the anti-cheat; GCC should report that and not retry."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Very dark scenes in the campaign and dungeons; light gamma helps readability.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate always-on-top click-through window, no injection and no hooks into the game. No known issue documented for external overlay windows with this game; FPS needs PresentMon installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It reduces background update activity while a game is in the foreground.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops or PCs with an iGPU and a dGPU, set the game exe to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Xbox Game Bar captures",
+      "advice": "If you do not record clips, turn off background recording and Game Bar to remove a small capture overhead.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Plug in the laptop and set the power mode to Best performance while playing.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows Graphics settings: Variable refresh rate and windowed optimizations",
+      "advice": "Optimizations for windowed games can help borderless modes present with lower latency. Test on and off; keep what feels better.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Reduce effects density",
+      "detail": "Graphics > Lighting/Particles: lower particle quality and shadow quality for high-density maps; this has the biggest effect on frame time during large fights.",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Choose the closest gateway",
+      "detail": "At login choose a gateway; the game shows latency to each. Pick the lowest stable one, not just the lowest number.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Rubberbanding and packet loss on EU gateways in 2026 (player reports)",
+      "workaround": "Try a different gateway; local fixes do not help if the loss is at the datacenter.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Gateway latency/packet loss visibility",
+    "FPS in dense maps",
+    "Shader cache/stutter fixes"
+  ],
+  "sources": [
+    {
+      "url": "https://web.poecdn.com/forum/view-thread/3913063",
+      "title": "PoE forum: EU gateways rubberbanding and packet loss (player report)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

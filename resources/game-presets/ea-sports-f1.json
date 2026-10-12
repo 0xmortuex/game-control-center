@@ -1,0 +1,204 @@
+{
+  "id": "ea-sports-f1",
+  "name": "F1 (latest EA title, F1 25)",
+  "genre": "racing",
+  "platforms": [
+    "steam",
+    "epic",
+    "ea"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "F1_25.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "EADesktop.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": "EA Javelin Anticheat",
+    "kernel": true,
+    "notes": "EA names F1 among Javelin games; user reports of Javelin failing at launch exist (F1 25 forum).",
+    "gccConcerns": [
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "EA main",
+        "host": "www.ea.com",
+        "why": "EA web endpoint only.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Wired connection recommended; races use peer/dedicated session logic and packet loss shows as car teleporting. Not confirmed from an official page."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that F1 25 or the EA app is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "steam.exe",
+        "why": "Steam client is not needed for a game that is not on Steam."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Epic launcher is not needed unless the game runs through it."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Battle.net is not needed unless a Blizzard game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Keep EADesktop.exe running. Javelin: no known issue with priority changes, not documented."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. No known issue, not documented by the anti-cheat vendor."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use upscaling and lower crowd/shadow detail",
+      "detail": "Crowd and shadow settings are CPU/GPU heavy on full grids.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Update GPU drivers before blaming Javelin",
+      "detail": "EA FC and F1 forum threads link anticheat errors to driver conflicts (user reports).",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Anti-cheat failure on game launch.",
+      "workaround": "Repair the game in the EA app, update GPU drivers, reboot (user forum). Low confidence.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Smooth FPS on full grids",
+    "Fixing Javelin launch failures (guidance)",
+    "Wheel/FFB latency"
+  ],
+  "sources": [
+    {
+      "url": "https://forums.ea.com/idea/f1-25-bug-reports-en/f1-25-anti-cheat-failure-on-game-launch/12250679",
+      "title": "F1 25 anti-cheat failure on game launch (EA forum, user report)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.ea.com/ea-studios/ea-sports/news/introducing-ea-javelin-anticheat",
+      "title": "Introducing EA Javelin Anticheat (EA)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "Latest EA F1 title assumed to be F1 25 (released 2025); confirm if a 2026 title exists. Exe name and Steam app id not verified."
+}

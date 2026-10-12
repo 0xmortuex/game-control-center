@@ -1,0 +1,188 @@
+{
+  "id": "escape-from-tarkov",
+  "name": "Escape from Tarkov",
+  "genre": "fps",
+  "platforms": [
+    "standalone",
+    "steam"
+  ],
+  "steamAppId": 3932890,
+  "exes": [
+    {
+      "name": "EscapeFromTarkov.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "BEService.exe",
+      "role": "anti-cheat service (BattlEye)",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "BsgLauncher.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "BattlEye",
+    "kernel": true,
+    "notes": "BattlEye service must be installed and updated; permission blocks on the folder cause update failures (GearUP, secondary). Kernel mode is general BattlEye knowledge. Steam page lists no anti-cheat.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Steam store host (listed on Steam)",
+        "host": "store.steampowered.com",
+        "why": "Weak route indicator only. Battlestate backend host names were searched but not verified, so none are listed.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Backend errors are commonly firewall or DNS related; flushing the DNS cache is the usual first step in guides (secondary).",
+      "A VPN or proxy can interfere with authentication."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found reporting this game or its launcher as blocked or throttled in Turkey. A search for a Turkey-specific block returned only generic launcher outage articles.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey, so no bypass profile is recommended. A DPI-bypass running during play can also add problems (anecdotal reports); only start one if a service you need is actually unreachable."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Sync scans use disk and network while you play. It resumes when restarted. Generic suggestion, not game-specific."
+      },
+      {
+        "exe": "Spotify.exe",
+        "why": "Close only if you do not want music; it is a background audio and web-helper process. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Suspending keeps all tabs open but stops their CPU use while you play. Generic suggestion."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as Chrome: suspend instead of closing to keep tabs. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Never close the launcher or the anti-cheat service this game needs. The exe names above are generic Windows apps, not verified per game. Raising priority: anti-cheats often strip handle access to the game process, so the change may be refused; treat a refusal as non-fatal (technical reasoning, not a sourced claim). On laptops keep the power plan on battery-aware settings if heat is a problem."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Night and indoor scenes are dark; the game has its own brightness slider, use that first.",
+    "concern": "No source documents BattlEye reaction to an external gamma change; not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way. FPS only via PresentMon when installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It limits some background activity (for example Windows Update driver installs and restart prompts) while a game runs. Open the page to check it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Graphics settings: windowed-game optimizations, VRR, hardware-accelerated GPU scheduling",
+      "advice": "Settings > System > Display > Graphics > Change default graphics settings. \"Optimizations for windowed games\" only applies to DX10/DX11 games in windowed or borderless mode. VRR appears only with a capable monitor and driver; GPU scheduling appears only on supported GPUs. Change one at a time and compare; the effect varies by system.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "low",
+      "source": 2
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or a PC with two GPUs, add the game exe here and set it to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": 2
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Make sure the display is actually running at its highest refresh rate (Advanced display), otherwise a high FPS cap gives no benefit.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Plan for RAM",
+      "detail": "Steam lists 16 GB minimum and 64 GB recommended. Close browsers and other heavy apps before a raid.",
+      "impact": "high",
+      "risk": "none",
+      "source": 3
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Backend error / launcher cannot connect",
+      "workaround": "Allow launcher and EscapeFromTarkov.exe through the firewall, ipconfig /flushdns, try a different DNS (Cloudflare, Google, Quad9 via GCC with restore). Secondary sources.",
+      "source": 4
+    },
+    {
+      "issue": "BattlEye update fails with a permission error",
+      "workaround": "Run the BattlEye installer as administrator; check folder permissions; do not disable Windows security (GearUP).",
+      "source": 5
+    }
+  ],
+  "whatPlayersNeed": [
+    "RAM pressure and long load times",
+    "Backend / launcher connectivity",
+    "Dark scene visibility",
+    "Ping and packet loss"
+  ],
+  "sources": [
+    {
+      "url": "https://www.keengamer.com/articles/features/troubleshooting/6-ways-to-fix-the-escape-from-tarkov-1000-backend-error/",
+      "title": "KeenGamer: Tarkov 1000 backend error (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.kingston.com/en/blog/gaming/windows-11-pc-performance-features-for-gamers",
+      "title": "Kingston: Windows 11 PC performance features for gamers (Game Mode; secondary source)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page",
+      "title": "Microsoft DirectX blog: Navigating the redesigned Graphics settings page (windowed-game optimizations, VRR, HAGS)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=3932890&l=english",
+      "title": "Steam store API: Escape from Tarkov",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://windowsreport.com/backend-error-tarkov/",
+      "title": "Windows Report: Tarkov backend error (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.gearupbooster.com/blog/how-to-fix-tarkov-battleye-error.html",
+      "title": "GearUP: Tarkov BattlEye error (vendor; secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

@@ -1,0 +1,183 @@
+{
+  "id": "call-of-duty-battlenet",
+  "name": "Call of Duty (Battle.net)",
+  "genre": "fps",
+  "platforms": [
+    "battle-net"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "cod.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "Battle.net.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Ricochet",
+    "kernel": true,
+    "notes": "TechRadar describes Ricochet as kernel-level. Black Ops 7 requires TPM 2.0 and Secure Boot, and checks started in Black Ops 6 Season 5 and Warzone with in-game notices. Verification is done through Windows at startup and on Activision servers.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Battle.net",
+        "host": "battle.net",
+        "why": "Route indicator only; no verified game-server hostname.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "No verified game-server hostnames."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No block found; Battle.net added Turkish lira support (Webtekno).",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey, so no bypass profile is recommended. A DPI-bypass running during play can also add problems (anecdotal reports); only start one if a service you need is actually unreachable."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Sync scans use disk and network while you play. It resumes when restarted. Generic suggestion, not game-specific."
+      },
+      {
+        "exe": "Spotify.exe",
+        "why": "Close only if you do not want music; it is a background audio and web-helper process. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Suspending keeps all tabs open but stops their CPU use while you play. Generic suggestion."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as Chrome: suspend instead of closing to keep tabs. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Never close the launcher or the anti-cheat service this game needs. The exe names above are generic Windows apps, not verified per game. Raising priority: anti-cheats often strip handle access to the game process, so the change may be refused; treat a refusal as non-fatal (technical reasoning, not a sourced claim). On laptops keep the power plan on battery-aware settings if heat is a problem."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "No need for a brightness curve in this game; use the in-game brightness setting first.",
+    "concern": "No source documents how this game or its anti-cheat treats an external gamma change. Not documented, so not claimed safe."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way. FPS only via PresentMon when installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It limits some background activity (for example Windows Update driver installs and restart prompts) while a game runs. Open the page to check it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Graphics settings: windowed-game optimizations, VRR, hardware-accelerated GPU scheduling",
+      "advice": "Settings > System > Display > Graphics > Change default graphics settings. \"Optimizations for windowed games\" only applies to DX10/DX11 games in windowed or borderless mode. VRR appears only with a capable monitor and driver; GPU scheduling appears only on supported GPUs. Change one at a time and compare; the effect varies by system.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "low",
+      "source": 2
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or a PC with two GPUs, add the game exe here and set it to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": 2
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Make sure the display is actually running at its highest refresh rate (Advanced display), otherwise a high FPS cap gives no benefit.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Prepare Secure Boot and TPM 2.0",
+      "detail": "In-game notices appear if the system is not ready. Check msinfo32 and tpm.msc.",
+      "impact": "high",
+      "risk": "low",
+      "source": 3
+    },
+    {
+      "title": "SSD and space",
+      "detail": "Steam lists SSD with 161 GB at launch.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 4
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Not launching on Steam",
+      "workaround": "Find cod.exe via Steam > Properties > Installed Files > Browse; disable fullscreen optimizations and run as administrator (guide).",
+      "source": 5
+    }
+  ],
+  "whatPlayersNeed": [
+    "Secure Boot / TPM enforcement",
+    "Disk space and shader load times",
+    "FPS stability",
+    "Ping checks"
+  ],
+  "sources": [
+    {
+      "url": "https://www.guru3d.com/story/call-of-duty-black-ops-7-system-requirements-tpm-20-and-secure-boot",
+      "title": "Guru3D: Black Ops 7 requirements, TPM 2.0 and Secure Boot",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.kingston.com/en/blog/gaming/windows-11-pc-performance-features-for-gamers",
+      "title": "Kingston: Windows 11 PC performance features for gamers (Game Mode; secondary source)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page",
+      "title": "Microsoft DirectX blog: Navigating the redesigned Graphics settings page (windowed-game optimizations, VRR, HAGS)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.techradar.com/gaming/pc-gaming/activisions-call-of-duty-black-ops-7-also-has-tpm-2-0-and-secure-boot-requirements-and-kernel-level-anti-cheat-shows-no-signs-of-slowing-down",
+      "title": "TechRadar: Black Ops 7 TPM 2.0 / Secure Boot and kernel-level Ricochet",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=1938090&l=english",
+      "title": "Steam store API: Call of Duty",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://afkgaming.com/esports/guide/heres-how-you-can-fix-cod-mw3-and-warzone-not-launching-on-steam",
+      "title": "AFK Gaming: fix COD MW3 / Warzone not launching on Steam (names cod.exe)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

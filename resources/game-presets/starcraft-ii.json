@@ -1,0 +1,204 @@
+{
+  "id": "starcraft-ii",
+  "name": "StarCraft II",
+  "genre": "strategy",
+  "platforms": [
+    "battle-net"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "SC2_x64.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "SC2Switcher_x64.exe",
+      "role": "launcher-ui",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "Battle.net.exe",
+      "verified": false
+    },
+    {
+      "name": "Agent.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "No kernel anti-cheat documented in sources found; Blizzard does server-side detection (not verified).",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Battle.net web",
+        "host": "www.battle.net",
+        "why": "Web endpoint only; not the game server.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Blizzard region servers are chosen by the Battle.net account region.",
+      "A Blizzard forum thread reports Agent.exe causing high WMI activity until Battle.net and Agent processes were closed."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that StarCraft II or Battle.net is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "steam.exe",
+        "why": "Steam client is not needed for a game that is not on Steam."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Epic launcher is not needed unless the game runs through it."
+      },
+      {
+        "exe": "EADesktop.exe",
+        "why": "EA app is not needed unless an EA game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Keep Battle.net.exe running while playing; Agent.exe is the updater and is closed only by exiting Battle.net."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. No known issue, not documented by the anti-cheat vendor."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Lower Effects and Models in late game",
+      "detail": "Heavy zerg unit counts are single-thread bound.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Use a frame cap",
+      "detail": "Cap at 60-144 to avoid GPU load in menus.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Agent.exe high CPU or WMI activity.",
+      "workaround": "Close Battle.net and all Agent.exe processes (per Blizzard forum user report).",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Single-thread late-game performance",
+    "Battle.net background load",
+    "Closing background apps"
+  ],
+  "sources": [
+    {
+      "url": "https://us.forums.blizzard.com/en/blizzard/t/agent-exe-is-causing-high-wmi-activity/58513",
+      "title": "Agent.exe is causing high WMI activity (Blizzard forum, user report)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "SC2_x64.exe is general knowledge; the search returned only an old SC2.exe record."
+}

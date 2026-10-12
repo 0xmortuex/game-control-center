@@ -1,0 +1,118 @@
+{
+  "id": "launcher-battle-net",
+  "name": "Battle.net",
+  "genre": "other",
+  "platforms": [
+    "battle-net"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "Battle.net.exe",
+      "role": "launcher",
+      "verified": false
+    },
+    {
+      "name": "Agent.exe",
+      "role": "updater",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "Battle.net.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "Launcher entry; anti-cheat belongs to the games, not the launcher.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Battle.net web",
+        "host": "www.battle.net",
+        "why": "Web endpoint.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Use a wired connection; Wi-Fi jitter shows up as rubber-banding long before average ping changes.",
+      "Pause large downloads (launcher updates, cloud sync) while playing online."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that Battle.net is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [],
+    "suspendSuggestions": [
+      {
+        "exe": "Agent.exe",
+        "why": "Updater agent; user reports of high CPU/WMI. Suspending may stall updates."
+      }
+    ],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Agent.exe can show high CPU or WMI activity; closing Battle.net fully ends it (per a Blizzard forum user report)."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Launcher entry; overlay setting is per game."
+  },
+  "windowsSettings": [
+    {
+      "title": "Startup apps",
+      "advice": "Disable launchers and sync clients you do not need at sign-in, so they are not competing for disk and CPU when you start playing.",
+      "settingsUri": "ms-settings:startupapps",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Keep Battle.net closed when not playing Blizzard games",
+      "detail": "Exit via the tray icon so Agent.exe ends too.",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Agent.exe high WMI activity.",
+      "workaround": "Close Battle.net and all Agent.exe processes.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Background updater load",
+    "Autostart"
+  ],
+  "sources": [
+    {
+      "url": "https://us.forums.blizzard.com/en/blizzard/t/agent-exe-is-causing-high-wmi-activity/58513",
+      "title": "Agent.exe is causing high WMI activity (Blizzard forum, user report)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

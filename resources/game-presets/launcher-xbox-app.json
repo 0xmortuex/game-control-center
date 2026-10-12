@@ -1,0 +1,123 @@
+{
+  "id": "launcher-xbox-app",
+  "name": "Xbox app",
+  "genre": "other",
+  "platforms": [
+    "microsoft-store"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "XboxPcApp.exe",
+      "role": "launcher",
+      "verified": false
+    },
+    {
+      "name": "GameBar.exe",
+      "role": "overlay",
+      "verified": false
+    },
+    {
+      "name": "GameBarFTServer.exe",
+      "role": "helper",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "XboxPcApp.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "Launcher entry; anti-cheat belongs to the games, not the launcher.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Xbox web",
+        "host": "www.xbox.com",
+        "why": "Web endpoint.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Use a wired connection; Wi-Fi jitter shows up as rubber-banding long before average ping changes.",
+      "Pause large downloads (launcher updates, cloud sync) while playing online."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that the Xbox app is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Game Bar and Gaming Services are Windows components; GCC does not close them."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Launcher entry; overlay setting is per game."
+  },
+  "windowsSettings": [
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Startup apps",
+      "advice": "Disable launchers and sync clients you do not need at sign-in, so they are not competing for disk and CPU when you start playing.",
+      "settingsUri": "ms-settings:startupapps",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Turn off Game Bar capture if unused",
+      "detail": "Settings, Gaming, Captures and Xbox Game Bar.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Background capture load",
+    "Store game launch problems (guidance)"
+  ],
+  "sources": [],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "No source fetched; process names are general knowledge."
+}

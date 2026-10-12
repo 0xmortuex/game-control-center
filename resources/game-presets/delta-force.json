@@ -1,0 +1,182 @@
+{
+  "id": "delta-force",
+  "name": "Delta Force",
+  "genre": "fps",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 2507950,
+  "exes": [
+    {
+      "name": "DeltaForceClient-Win64-Shipping.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Tencent Anti-Cheat Expert (ACE)",
+    "kernel": true,
+    "notes": "Reported to keep a service running after the game closes and to be flagged by antivirus (forum). A privilege-escalation CVE (CVE-2024-22830) for an older ACE driver is cited in a forum post. Use only the installer inside the official game folder.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Delta Force site",
+        "host": "playdeltaforce.com",
+        "why": "Publisher web host (named on Steam page); route indicator only.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "No verified game-server hostnames."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No block found. Reporting from early 2026 describes a draft rule requiring Steam and Epic to appoint a local representative, with possible bandwidth throttling for non-compliance; the minister said no access ban was being prepared. Not in force as far as sources show. Tencent / Level Infinite title; no Turkey-specific report found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey, so no bypass profile is recommended. A DPI-bypass running during play can also add problems (anecdotal reports); only start one if a service you need is actually unreachable."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Sync scans use disk and network while you play. It resumes when restarted. Generic suggestion, not game-specific."
+      },
+      {
+        "exe": "Spotify.exe",
+        "why": "Close only if you do not want music; it is a background audio and web-helper process. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Suspending keeps all tabs open but stops their CPU use while you play. Generic suggestion."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as Chrome: suspend instead of closing to keep tabs. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Never close the launcher or the anti-cheat service this game needs. The exe names above are generic Windows apps, not verified per game. Raising priority: anti-cheats often strip handle access to the game process, so the change may be refused; treat a refusal as non-fatal (technical reasoning, not a sourced claim). On laptops keep the power plan on battery-aware settings if heat is a problem."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "No need for a brightness curve in this game; use the in-game brightness setting first.",
+    "concern": "No source documents how this game or its anti-cheat treats an external gamma change. Not documented, so not claimed safe."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way. FPS only via PresentMon when installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It limits some background activity (for example Windows Update driver installs and restart prompts) while a game runs. Open the page to check it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 2
+    },
+    {
+      "title": "Graphics settings: windowed-game optimizations, VRR, hardware-accelerated GPU scheduling",
+      "advice": "Settings > System > Display > Graphics > Change default graphics settings. \"Optimizations for windowed games\" only applies to DX10/DX11 games in windowed or borderless mode. VRR appears only with a capable monitor and driver; GPU scheduling appears only on supported GPUs. Change one at a time and compare; the effect varies by system.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "low",
+      "source": 3
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or a PC with two GPUs, add the game exe here and set it to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": 3
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Make sure the display is actually running at its highest refresh rate (Advanced display), otherwise a high FPS cap gives no benefit.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Keep ACE healthy",
+      "detail": "If \"Anti-Cheat Not Installed\" or ACE Center exception appears, verify files and run ACE-Setup64.exe from the game's own AntiCheatExpert folder; restore the ACE service to Manual if it was disabled (guides).",
+      "impact": "low",
+      "risk": "low",
+      "source": 4
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Antivirus flags DeltaForceClient-Win64-Shipping.exe / ACE-DFS64.dll",
+      "workaround": "Players report kernel-level anti-cheat behaviour triggering heuristics; not confirmed as false positive. Check with your antivirus vendor.",
+      "source": 5
+    },
+    {
+      "issue": "ACE service keeps running after the game exits",
+      "workaround": "Reported by reviewers; GCC cannot and should not stop it.",
+      "source": 6
+    }
+  ],
+  "whatPlayersNeed": [
+    "Anti-cheat install errors",
+    "FPS stability",
+    "Ping and region",
+    "Disk space (88 GB)"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2507950&l=english",
+      "title": "Steam store API: Delta Force",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://appuals.com/delta-force-anti-cheat-not-installed-on-pc/",
+      "title": "Appuals: Delta Force Anti-Cheat Not Installed",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.kingston.com/en/blog/gaming/windows-11-pc-performance-features-for-gamers",
+      "title": "Kingston: Windows 11 PC performance features for gamers (Game Mode; secondary source)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page",
+      "title": "Microsoft DirectX blog: Navigating the redesigned Graphics settings page (windowed-game optimizations, VRR, HAGS)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://primagames.com/?p=294345",
+      "title": "Prima Games: Delta Force ACE Center exception error",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/2507950/discussions/0/510695968495128732",
+      "title": "Steam Community: Delta Force AV flags DeltaForceClient-Win64-Shipping.exe (community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://80.lv/articles/delta-force-installs-kernel-level-spyware-anti-cheat-on-your-pc/",
+      "title": "80.lv: Delta Force installs kernel-level anti-cheat",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

@@ -1,0 +1,208 @@
+{
+  "id": "smite-2",
+  "name": "SMITE 2",
+  "genre": "moba",
+  "platforms": [
+    "steam",
+    "epic"
+  ],
+  "steamAppId": 2437170,
+  "exes": [
+    {
+      "name": "Hemingway.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "SMITE2.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "steam.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat (EOS)",
+    "kernel": true,
+    "notes": "EAC setup executable EasyAntiCheat_EOS_Setup.exe lives in the game folder per a community guide written for the playtest build. EAC uses a kernel driver (general knowledge).",
+    "gccConcerns": [
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "SMITE 2 lets you choose a region in the client; pick the nearest. No public ping hostnames were found.",
+      "Wired connection; avoid VPNs that add hops."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that SMITE 2 is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Epic launcher is not needed unless the game runs through it."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Battle.net is not needed unless a Blizzard game is running."
+      },
+      {
+        "exe": "EADesktop.exe",
+        "why": "EA app is not needed unless an EA game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "EAC: no known issue with priority changes, not documented. Do not suspend steam.exe."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. No known issue, not documented by the anti-cheat vendor."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use the upscaler instead of lowering resolution",
+      "detail": "Use the in-game upscaling option (DLSS/FSR as available) before lowering resolution; Unreal Engine 5 titles scale well with it.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Cap FPS",
+      "detail": "Set a cap slightly under your average to keep frame pacing steady.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Game will not launch or EAC error.",
+      "workaround": "Verify files in Steam, run EasyAntiCheat_EOS_Setup.exe from the game folder (repair), add the folder to antivirus exceptions. Community sources, low confidence.",
+      "source": 0
+    },
+    {
+      "issue": "Community advises running Hemingway.exe as administrator for launch failures.",
+      "workaround": "Try only if a plain launch fails; do not make it permanent.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Fixing EAC launch errors",
+    "Stable FPS on UE5 with mid-range GPUs",
+    "Region latency check",
+    "Closing launchers"
+  ],
+  "sources": [
+    {
+      "url": "https://www.gamewatcher.com/Smite-2/guides/how-do-you-install-easy-anti-cheat-for-smite-2",
+      "title": "How do you install Easy Anti-Cheat for Smite 2 (GameWatcher)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/2437170/discussions/0/594013679434918357",
+      "title": "SMITE 2 Steam troubleshooting thread (community)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "Real shipping exe name unverified: community thread mentions SMITE 2\\Windows\\Hemingway.exe. Steam app id 2437170 appears in Steam URLs. No official Hi-Rez page was fetched."
+}

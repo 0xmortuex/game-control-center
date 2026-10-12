@@ -1,0 +1,213 @@
+{
+  "id": "dota-2",
+  "name": "Dota 2",
+  "genre": "moba",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": 570,
+  "exes": [
+    {
+      "name": "dota2.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "steam.exe",
+      "verified": false
+    },
+    {
+      "name": "steamwebhelper.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Valve Anti-Cheat (VAC) and server-side Overwatch/behavior systems",
+    "kernel": false,
+    "notes": "VAC is user-mode. Not a kernel driver as far as known; not confirmed on a fetched Valve page.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Steam store",
+        "host": "store.steampowered.com",
+        "why": "Web endpoint of Steam; shows route to Valve network, not the match relay.",
+        "verified": false
+      },
+      {
+        "label": "Steam community",
+        "host": "steamcommunity.com",
+        "why": "Second Steam web endpoint for comparison.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Dota 2 shows ping in the top bar (Settings, Options, Advanced, Display Network Information) and the console command net_graph shows loss. Use the in-game number.",
+      "Choose a closer region in the Find Match screen (Game Modes, Server selection) rather than relying on Auto if Auto picks a distant region."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that Dota 2 or Steam is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Epic launcher is not needed unless the game runs through it."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Battle.net is not needed unless a Blizzard game is running."
+      },
+      {
+        "exe": "EADesktop.exe",
+        "why": "EA app is not needed unless an EA game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Keep steam.exe running. VAC: no known issue with priority changes, not documented."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. No known issue, not documented by the anti-cheat vendor."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Launch options",
+      "detail": "Steam, Dota 2, Properties, Launch Options. Community thread notes old options such as -dx9 do nothing in current builds; avoid copying old lists.",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Cap FPS",
+      "detail": "Settings, Video, Advanced, set a frame rate cap near your monitor refresh to avoid fan noise and thermal throttling.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Vulkan vs DirectX 11",
+      "detail": "Try the other API (launch option -vulkan or -dx11) if you get stutter; keep whichever is smoother on your GPU.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Game will not launch after update.",
+      "workaround": "Verify integrity of game files in Steam, then try launch options one at a time (community guides, low confidence).",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Stable FPS in team fights",
+    "Choosing and checking server region latency",
+    "Closing launchers",
+    "Laptop GPU selection"
+  ],
+  "sources": [
+    {
+      "url": "https://steamcommunity.com/app/570/discussions/0/2333276539612434180",
+      "title": "Dota 2 launch options (Steam community)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "Exe name dota2.exe and game\\bin\\win64 path come from general knowledge; PCGamingWiki and SteamDB returned HTTP 403 / no result. Steam app id 570 appears in Steam community URLs."
+}

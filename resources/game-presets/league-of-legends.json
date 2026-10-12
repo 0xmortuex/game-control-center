@@ -1,0 +1,266 @@
+{
+  "id": "league-of-legends",
+  "name": "League of Legends",
+  "genre": "moba",
+  "platforms": [
+    "riot-client"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "League of Legends.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "LeagueClient.exe",
+      "role": "launcher-ui",
+      "verified": false
+    },
+    {
+      "name": "LeagueClientUx.exe",
+      "role": "launcher-ui",
+      "verified": false
+    },
+    {
+      "name": "LeagueClientUxRender.exe",
+      "role": "launcher-ui",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "RiotClientServices.exe",
+      "verified": false
+    },
+    {
+      "name": "RiotClientUx.exe",
+      "verified": false
+    },
+    {
+      "name": "vgc.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Riot Vanguard",
+    "kernel": true,
+    "notes": "Riot says Vanguard has a client that runs while League is active plus a kernel-mode driver, and must be running to play. Community wiki lists TPM 2.0, UEFI, Secure Boot (Windows 11) and IOMMU as dependencies; hardware requirements were not confirmed on Riot pages. League of Legends.exe is the in-match process; the client processes stay open in the lobby. vgc.exe and vgk.sys names are common knowledge but were not confirmed on a fetched Riot page.",
+    "gccConcerns": [
+      "priority",
+      "suspend",
+      "gamma",
+      "overlay"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Riot web",
+        "host": "www.riotgames.com",
+        "why": "Web endpoint only; shows route to Riot, not to the match server. In-client ping display (Settings, Interface, Show FPS/Ping) is the accurate number.",
+        "verified": false
+      }
+    ],
+    "ports": "A vendor blog (secondary) lists UDP 5000-5500, TCP 2099, 5223, 8393-8400 for League, plus HTTPS 443 for Vanguard. Check against Riot support before using in a firewall rule.",
+    "tips": [
+      "Read ping in the client (Ctrl+F in match) rather than from a generic host test: match servers are not the same hosts as Riot web sites.",
+      "Antivirus or router firewall blocking the Vanguard driver or League ports is the most common connection fault Turkish guides list; check these before blaming the ISP.",
+      "Pause the Riot client patcher and other downloads during a match."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found showing Riot or League blocked or throttled by a Turkish ISP. A vendor blog (secondary, low quality) attributes Turkish connection faults to modem firewalls and antivirus rather than ISP blocking.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "steam.exe",
+        "why": "Steam client is not needed for a game that is not on Steam."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Epic launcher is not needed unless the game runs through it."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Battle.net is not needed unless a Blizzard game is running."
+      },
+      {
+        "exe": "EADesktop.exe",
+        "why": "EA app is not needed unless an EA game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Keep RiotClientServices.exe and vgc.exe running; the match needs them. Raising process priority or suspending other apps from an external tool: no known issue, not documented by Riot. Vanguard restricts handles to the game process, so a priority raise may simply be refused; treat refusal as non-fatal. Gamma ramp changes and a separate overlay window: not documented either way."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Map is bright and readable; gamma shifts can hide minion and ward visuals.",
+    "concern": "Not documented by Riot."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate window, no injection. Riot does not document an issue; Vanguard is strict about code in the game process, which GCC does not do."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Startup apps",
+      "advice": "Disable launchers and sync clients you do not need at sign-in, so they are not competing for disk and CPU when you start playing.",
+      "settingsUri": "ms-settings:startupapps",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Cap FPS to a stable value",
+      "detail": "Settings, Video, Frame Rate Cap: pick a value your CPU holds in team fights (for example 144 or monitor refresh). A stable 144 feels smoother than 240 with dips.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Show FPS and ping",
+      "detail": "Settings, Interface, enable Show FPS and Ping Display. Use it to tell a network problem from a PC problem.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Lower shadows and character quality first",
+      "detail": "Shadows and Effects are the heaviest settings on integrated GPUs. Keep Character Quality low in large fights.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Make sure Vanguard prerequisites are met",
+      "detail": "Enable TPM 2.0 and Secure Boot in firmware if the client reports Vanguard errors. This is a firmware setting, not something GCC changes.",
+      "impact": "high",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Vanguard fails to start, VAN errors in the client.",
+      "workaround": "Reboot (the driver starts at boot), reinstall Vanguard from the Riot client, check TPM and Secure Boot requirements.",
+      "source": 0
+    },
+    {
+      "issue": "Disabling or uninstalling Vanguard prevents playing.",
+      "workaround": "Riot states Vanguard must be running to play League; do not try to stop it.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Stable FPS in team fights on mid-range PCs",
+    "Telling lag spikes (network) from stutter (PC)",
+    "Closing launchers and sync clients before a ranked match",
+    "Fixing Vanguard start-up errors (guidance only)"
+  ],
+  "sources": [
+    {
+      "url": "https://support-leagueoflegends.riotgames.com/hc/articles/24169857932435",
+      "title": "Riot Vanguard FAQ (League of Legends)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://wiki.leagueoflegends.com/en-us/Riot_Vanguard",
+      "title": "Riot Vanguard (League of Legends Wiki, community)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://noping.com/tr/blog/lol-turkiye-ping-lag",
+      "title": "LoL Turkiye ping and lag (NoPing, vendor blog, secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12",
+  "notes": "Ping hostnames for match servers were not found on a fetchable official page, so none are listed. Exe names other than League of Legends.exe are not verified from a fetched source."
+}

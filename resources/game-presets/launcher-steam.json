@@ -1,0 +1,120 @@
+{
+  "id": "launcher-steam",
+  "name": "Steam",
+  "genre": "other",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "steam.exe",
+      "role": "launcher",
+      "verified": false
+    },
+    {
+      "name": "steamwebhelper.exe",
+      "role": "helper",
+      "verified": false
+    },
+    {
+      "name": "steamservice.exe",
+      "role": "service",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "steam.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "Launcher entry; anti-cheat belongs to the games, not the launcher.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Steam store",
+        "host": "store.steampowered.com",
+        "why": "Web endpoint; shows route to Steam.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Use a wired connection; Wi-Fi jitter shows up as rubber-banding long before average ping changes.",
+      "Pause large downloads (launcher updates, cloud sync) while playing online."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that Steam is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [],
+    "suspendSuggestions": [
+      {
+        "exe": "steamwebhelper.exe",
+        "why": "Chromium helper of the Steam UI; high CPU in the background. Closing it is optional; Steam restarts it."
+      }
+    ],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Do not close steam.exe while a Steam game runs; most Steam games need it for DRM and overlay."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Launcher entry; overlay setting is per game."
+  },
+  "windowsSettings": [
+    {
+      "title": "Startup apps",
+      "advice": "Disable launchers and sync clients you do not need at sign-in, so they are not competing for disk and CPU when you start playing.",
+      "settingsUri": "ms-settings:startupapps",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Disable Steam from running at Windows startup unless needed",
+      "detail": "Steam, Settings, Interface: Run Steam when my computer starts; or ms-settings Startup apps.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Limit download bandwidth while playing",
+      "detail": "Steam, Settings, Downloads, Allow downloads during gameplay off.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Background downloads during play",
+    "steamwebhelper CPU use",
+    "Startup time"
+  ],
+  "sources": [],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "Process names are general knowledge; Steam help pages not fetched."
+}

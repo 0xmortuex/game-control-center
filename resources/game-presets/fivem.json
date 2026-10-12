@@ -1,0 +1,184 @@
+{
+  "id": "fivem",
+  "name": "FiveM (GTA V multiplayer modification)",
+  "genre": "other",
+  "platforms": [
+    "standalone"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "FiveM.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "FiveM_GTAProcess.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "GTAVLauncher.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": "Cfx.re / server-side anti-cheat resources",
+    "kernel": false,
+    "notes": "FiveM runs its own client; BattlEye is not used by FiveM. Individual servers may add their own anti-cheat resources. No known issue documented for gamma ramp changes or an external overlay window; not documented either way, so treat as untested.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "FiveM runtime",
+        "host": "runtime.fivem.net",
+        "why": "Client updates host.",
+        "verified": false
+      },
+      {
+        "label": "FiveM server list API",
+        "host": "servers-frontend.fivem.net",
+        "why": "Server browser API.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "FiveM needs a legal GTA V copy. Large resource downloads on join are cached; clear cache only when asked by the server."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that says FiveM is blocked or throttled in Turkey. Not tested here.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No block documented."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can use disk and network during play; it restarts later."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client with background network and CPU use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync traffic and disk scanning."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync traffic and disk scanning."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Many background tabs use CPU and RAM; suspending stops them without closing tabs."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as chrome.exe for Edge background tabs and startup boost."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Always previewed and reversible. Raising priority on a game protected by a kernel anti-cheat may be refused by Windows or the anti-cheat; GCC should report that and not retry."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Servers change timecycles and visual packs; leave gamma alone.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate always-on-top click-through window, no injection and no hooks into the game. No known issue documented for external overlay windows with this game; FPS needs PresentMon installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It reduces background update activity while a game is in the foreground.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops or PCs with an iGPU and a dGPU, set the game exe to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Xbox Game Bar captures",
+      "advice": "If you do not record clips, turn off background recording and Game Bar to remove a small capture overhead.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Plug in the laptop and set the power mode to Best performance while playing.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows Graphics settings: Variable refresh rate and windowed optimizations",
+      "advice": "Optimizations for windowed games can help borderless modes present with lower latency. Test on and off; keep what feels better.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Reduce graphics for heavy servers",
+      "detail": "Lower population, shadows and grass quality; large RP servers add many scripts and props.",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "GTA V path must be found",
+      "detail": "FiveM needs the registry/GTA folder to be correct; an error such as could not find game executable usually points to a moved game folder (secondary source).",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "FiveM could not find game executable",
+      "workaround": "Point FiveM to the GTA V folder containing GTA5.exe and PlayGTAV.exe.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "FPS on heavy RP servers",
+    "Stable connection to the server",
+    "Closing background apps"
+  ],
+  "sources": [
+    {
+      "url": "https://fivemx.com/fivem-could-not-find-game-executable-resolution-guide/",
+      "title": "FiveMX: FiveM could not find game executable (secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

@@ -1,0 +1,249 @@
+{
+  "id": "ea-sports-fc",
+  "name": "EA SPORTS FC (FC 26)",
+  "genre": "sports",
+  "platforms": [
+    "steam",
+    "epic",
+    "ea"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "FC26.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "EADesktop.exe",
+      "verified": true
+    },
+    {
+      "name": "EABackgroundService.exe",
+      "verified": true
+    },
+    {
+      "name": "EALauncher.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": "EA Javelin Anticheat",
+    "kernel": true,
+    "notes": "EA states Javelin runs at kernel level and is only active while FC 26 is running; driver is removed when the game is uninstalled. User reports show launch failures (exit code 0x186A6, error 95, NVIDIA driver conflict) not confirmed by EA.",
+    "gccConcerns": [
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "EA help",
+        "host": "help.ea.com",
+        "why": "EA web endpoint only; not the Ultimate Team or match server.",
+        "verified": false
+      },
+      {
+        "label": "EA main",
+        "host": "www.ea.com",
+        "why": "EA web endpoint for comparison.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Online modes use EA servers; use a wired connection, since packet loss shows as input delay in matches.",
+      "Pause EA app downloads and other updates before online matches."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that EA FC or the EA app is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "steam.exe",
+        "why": "Steam client is not needed for a game that is not on Steam."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Epic launcher is not needed unless the game runs through it."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Battle.net is not needed unless a Blizzard game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "EA lists closing background apps for the EA app; keep EADesktop.exe and EABackgroundService.exe running. Javelin: no known issue with priority changes, not documented. Do not suspend anything related to EA."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. No known issue, not documented by the anti-cheat vendor."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Start from a preset, then lower the heavy settings",
+      "detail": "EA says Rendering Quality, Ambient Occlusion and Strand Based Hair and Cloth Quality are the heaviest; Grass Quality and Motion Blur are cheap.",
+      "impact": "high",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Use Render Scale or Dynamic Resolution",
+      "detail": "In Borderless the resolution follows Windows; Render Scale trades sharpness for FPS. Dynamic Resolution Scaling with a target (for example 90) holds frame rate when GPU limited.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Match VSync to your monitor",
+      "detail": "Fractional VSync (50%, 33%, 25%) caps FPS to a fraction of refresh; on 240 Hz that gives 120, 80 or 60. Frame limits include 144, 165 and 240.",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Restart after graphics changes",
+      "detail": "EA recommends restarting the game after changing graphics settings.",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Game closes silently on launch with Javelin exit code 0x186A6 and a cipher mismatch in the activation log.",
+      "workaround": "EA support called it a known issue under investigation (per the poster). Repair the game in the EA app and update GPU drivers.",
+      "source": 2
+    },
+    {
+      "issue": "Javelin conflicts with some NVIDIA driver versions (user analysis).",
+      "workaround": "Update or roll back the display driver; low confidence.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Smooth FPS on mid-range PCs",
+    "Fixing Javelin anti-cheat launch failures (guidance)",
+    "Online match latency check",
+    "Closing background apps for the EA app"
+  ],
+  "sources": [
+    {
+      "url": "https://www.ea.com/games/ea-sports-fc/fc-26/news/pitch-notes-fc26-pc-deep-dive",
+      "title": "EA SPORTS FC 26 PC deep dive (EA)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.ea.com/ea-studios/ea-sports/news/introducing-ea-javelin-anticheat",
+      "title": "Introducing EA Javelin Anticheat (EA)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://forums.ea.com/idea/fc-26-bug-reports-en/fc-26-closes-silently-on-launch-%E2%80%94-cipher-mismatch-exit-code-0x186a6/13593742",
+      "title": "FC 26 closes silently on launch (EA forum, user report)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://help.ea.com/en/help/ea/ea-app/close-background-apps/",
+      "title": "How to close background applications to run the EA app (EA Help)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12",
+  "notes": "FC26.exe appears only in a user forum title. Steam app id not verified (SteamDB not reachable). Platforms per EA PC article."
+}

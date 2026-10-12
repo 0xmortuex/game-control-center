@@ -2,6 +2,7 @@
  * Plain data shapes shared by the main process and the renderer.
  * No runtime code here, so the renderer bundle stays free of Node modules.
  */
+import type { GamePreset } from './preset-schema'
 import type { GammaPresetId } from './schemas'
 
 export interface ProcessInfo {
@@ -195,3 +196,67 @@ export interface OverlayMetrics {
 /** Editing commands the renderer may ask the main process to run on the focused field. */
 export const EDIT_COMMANDS = ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'] as const
 export type EditCommand = (typeof EDIT_COMMANDS)[number]
+
+// ---- game library -----------------------------------------------------------
+
+export type LauncherId = 'steam' | 'epic' | 'riot' | 'battle-net' | 'ea' | 'ubisoft' | 'roblox' | 'minecraft'
+
+export type DetectionMethod = 'steam-app-id' | 'steam-install-folder' | 'epic-manifest' | 'install-folder' | 'roblox-versions' | 'minecraft-launcher'
+
+/** A library game found installed on this PC (read from launcher manifests and standard folders only). */
+export interface DetectedGame {
+  presetId: string
+  launcher: LauncherId
+  /** Full path of the game's install folder. */
+  installDir: string
+  matchedBy: DetectionMethod
+  /** The name found on disk (manifest name or folder name), shown so the owner can see what was matched. */
+  foundAs: string
+  /** A program name the launcher manifest gives (Epic LaunchExecutable). Only a hint: it is never used without confirmation. */
+  exeHint: string | null
+}
+
+export interface LauncherReport {
+  launcher: LauncherId
+  found: boolean
+  /** Plain-words detail: where it looked, how many games it saw. */
+  detail: string
+}
+
+export interface DetectionResult {
+  at: string
+  steam: { path: string | null; source: 'registry' | 'default' | 'none'; libraries: string[]; installedApps: number }
+  launchers: LauncherReport[]
+  games: DetectedGame[]
+  /** Things that went wrong while reading (unreadable manifest, ...). Never hidden. */
+  problems: string[]
+}
+
+/** A program file found in a game's install folder. */
+export interface ExeCandidate {
+  name: string
+  /** Path relative to the install folder. */
+  relPath: string
+  sizeBytes: number
+  /** True when the name equals one of the preset's listed program names (verified or not). */
+  listedByPreset: boolean
+}
+
+export interface PresetLoadProblem {
+  file: string
+  reason: string
+}
+
+export interface LibrarySnapshot {
+  presets: GamePreset[]
+  /** Files that were skipped because they are not valid presets. */
+  skipped: PresetLoadProblem[]
+  /** Set when index.json disagrees with the files that were found. */
+  indexNote: string | null
+  presetsDir: string
+}
+
+export interface AddPingTargetsResult {
+  added: string[]
+  skipped: { host: string; reason: string }[]
+}

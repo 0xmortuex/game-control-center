@@ -1,0 +1,184 @@
+{
+  "id": "battlefield-6",
+  "name": "Battlefield 6",
+  "genre": "fps",
+  "platforms": [
+    "steam",
+    "ea"
+  ],
+  "steamAppId": 2807960,
+  "exes": [
+    {
+      "name": "bf6.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "EADesktop.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "EA Javelin",
+    "kernel": true,
+    "notes": "Press reports require TPM 2.0 and UEFI Secure Boot; the Steam page lists TPM 2.0, Secure Boot, HVCI-capable and VBS-capable. \"Capable\" means the hardware must support it, not that you must turn on extra features beyond what the game checks.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "EA Help",
+        "host": "help.ea.com",
+        "why": "Publisher web host; route indicator only.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "No verified game-server hostnames."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found reporting this game or its launcher as blocked or throttled in Turkey. EA account linking to Steam is required; no block found.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey, so no bypass profile is recommended. A DPI-bypass running during play can also add problems (anecdotal reports); only start one if a service you need is actually unreachable."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Sync scans use disk and network while you play. It resumes when restarted. Generic suggestion, not game-specific."
+      },
+      {
+        "exe": "Spotify.exe",
+        "why": "Close only if you do not want music; it is a background audio and web-helper process. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Suspending keeps all tabs open but stops their CPU use while you play. Generic suggestion."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as Chrome: suspend instead of closing to keep tabs. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Never close the launcher or the anti-cheat service this game needs. The exe names above are generic Windows apps, not verified per game. Raising priority: anti-cheats often strip handle access to the game process, so the change may be refused; treat a refusal as non-fatal (technical reasoning, not a sourced claim). On laptops keep the power plan on battery-aware settings if heat is a problem."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "No need for a brightness curve in this game; use the in-game brightness setting first.",
+    "concern": "No source documents how this game or its anti-cheat treats an external gamma change. Not documented, so not claimed safe."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way. FPS only via PresentMon when installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It limits some background activity (for example Windows Update driver installs and restart prompts) while a game runs. Open the page to check it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 2
+    },
+    {
+      "title": "Graphics settings: windowed-game optimizations, VRR, hardware-accelerated GPU scheduling",
+      "advice": "Settings > System > Display > Graphics > Change default graphics settings. \"Optimizations for windowed games\" only applies to DX10/DX11 games in windowed or borderless mode. VRR appears only with a capable monitor and driver; GPU scheduling appears only on supported GPUs. Change one at a time and compare; the effect varies by system.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "low",
+      "source": 3
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or a PC with two GPUs, add the game exe here and set it to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": 3
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Make sure the display is actually running at its highest refresh rate (Advanced display), otherwise a high FPS cap gives no benefit.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Check Secure Boot and TPM before launch day",
+      "detail": "msinfo32 shows Secure Boot State and BIOS Mode; tpm.msc shows the TPM. The Windows drive must be GPT with UEFI mode.",
+      "impact": "high",
+      "risk": "low",
+      "source": 4
+    },
+    {
+      "title": "Hardware floor",
+      "detail": "Steam lists 16 GB RAM, RTX 2060 / RX 5600 XT, 55 GB (80 GB recommended).",
+      "impact": "medium",
+      "risk": "none",
+      "source": 5
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "\"Secure Boot enabled but not active\"",
+      "workaround": "Often a BIOS reporting problem; reset BIOS to defaults and re-enable, enroll factory keys if required. Guidance only; GCC does not change firmware.",
+      "source": 4
+    }
+  ],
+  "whatPlayersNeed": [
+    "Secure Boot / TPM start errors",
+    "FPS stability at 16 GB RAM",
+    "Ping checks",
+    "EA / Steam account link troubles"
+  ],
+  "sources": [
+    {
+      "url": "https://www.thesixthaxis.com/2025/08/07/battlefield-6-and-black-ops-7-both-need-secure-boot-and-tpm-2-0-for-pc-anti-cheat/",
+      "title": "The Sixth Axis: Battlefield 6 and Black Ops 7 need Secure Boot and TPM 2.0",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.techradar.com/gaming/battlefield-6-enable-secure-boot",
+      "title": "TechRadar: Battlefield 6 Secure Boot how-to",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.kingston.com/en/blog/gaming/windows-11-pc-performance-features-for-gamers",
+      "title": "Kingston: Windows 11 PC performance features for gamers (Game Mode; secondary source)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page",
+      "title": "Microsoft DirectX blog: Navigating the redesigned Graphics settings page (windowed-game optimizations, VRR, HAGS)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://deltiasgaming.com/?p=309250",
+      "title": "Deltias Gaming: Battlefield 6 \"Secure Boot Enabled but Not Active\" fixes (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2807960&l=english",
+      "title": "Steam store API: Battlefield 6",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

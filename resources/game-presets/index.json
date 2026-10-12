@@ -1,0 +1,756 @@
+{
+  "version": 1,
+  "count": 75,
+  "presets": [
+    {
+      "id": "age-of-empires-ii-de",
+      "file": "age-of-empires-ii-de.json",
+      "name": "Age of Empires II: Definitive Edition",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "age-of-empires-iv",
+      "file": "age-of-empires-iv.json",
+      "name": "Age of Empires IV",
+      "genre": "strategy",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "albion-online",
+      "file": "albion-online.json",
+      "name": "Albion Online",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "apex-legends",
+      "file": "apex-legends.json",
+      "name": "Apex Legends",
+      "genre": "battle-royale",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "assetto-corsa-competizione",
+      "file": "assetto-corsa-competizione.json",
+      "name": "Assetto Corsa Competizione",
+      "genre": "racing",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "assetto-corsa",
+      "file": "assetto-corsa.json",
+      "name": "Assetto Corsa",
+      "genre": "racing",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "battlefield-6",
+      "file": "battlefield-6.json",
+      "name": "Battlefield 6",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "call-of-duty-battlenet",
+      "file": "call-of-duty-battlenet.json",
+      "name": "Call of Duty (Battle.net)",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "call-of-duty-steam",
+      "file": "call-of-duty-steam.json",
+      "name": "Call of Duty (Steam)",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "civilization-vi",
+      "file": "civilization-vi.json",
+      "name": "Civilization VI",
+      "genre": "strategy",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "civilization-vii",
+      "file": "civilization-vii.json",
+      "name": "Civilization VII",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "counter-strike-2",
+      "file": "counter-strike-2.json",
+      "name": "Counter-Strike 2",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "deadlock",
+      "file": "deadlock.json",
+      "name": "Deadlock",
+      "genre": "moba",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "delta-force",
+      "file": "delta-force.json",
+      "name": "Delta Force",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "destiny-2",
+      "file": "destiny-2.json",
+      "name": "Destiny 2",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "diablo-4",
+      "file": "diablo-4.json",
+      "name": "Diablo IV",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "dota-2",
+      "file": "dota-2.json",
+      "name": "Dota 2",
+      "genre": "moba",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "ea-sports-f1",
+      "file": "ea-sports-f1.json",
+      "name": "F1 (latest EA title, F1 25)",
+      "genre": "racing",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "ea-sports-fc",
+      "file": "ea-sports-fc.json",
+      "name": "EA SPORTS FC (FC 26)",
+      "genre": "sports",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "efootball",
+      "file": "efootball.json",
+      "name": "eFootball",
+      "genre": "sports",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "escape-from-tarkov",
+      "file": "escape-from-tarkov.json",
+      "name": "Escape from Tarkov",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "final-fantasy-xiv",
+      "file": "final-fantasy-xiv.json",
+      "name": "Final Fantasy XIV",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "fivem",
+      "file": "fivem.json",
+      "name": "FiveM (GTA V multiplayer modification)",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 2
+    },
+    {
+      "id": "football-manager",
+      "file": "football-manager.json",
+      "name": "Football Manager (latest, FM26)",
+      "genre": "sim",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "fortnite",
+      "file": "fortnite.json",
+      "name": "Fortnite",
+      "genre": "battle-royale",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "forza-horizon-5",
+      "file": "forza-horizon-5.json",
+      "name": "Forza Horizon 5",
+      "genre": "racing",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "generic-any-game",
+      "file": "generic-any-game.json",
+      "name": "Generic PC game (any)",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": true,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "generic-fps",
+      "file": "generic-fps.json",
+      "name": "Generic shooter (fallback)",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": true,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "generic-mmo",
+      "file": "generic-mmo.json",
+      "name": "Generic MMO",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": true,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "generic-moba",
+      "file": "generic-moba.json",
+      "name": "Generic MOBA",
+      "genre": "moba",
+      "confidence": "medium",
+      "generic": true,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "generic-rpg",
+      "file": "generic-rpg.json",
+      "name": "Generic RPG",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": true,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "generic-sandbox",
+      "file": "generic-sandbox.json",
+      "name": "Generic sandbox game",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": true,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "generic-sports-racing",
+      "file": "generic-sports-racing.json",
+      "name": "Generic sports and racing",
+      "genre": "sports",
+      "confidence": "medium",
+      "generic": true,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "generic-strategy",
+      "file": "generic-strategy.json",
+      "name": "Generic strategy",
+      "genre": "strategy",
+      "confidence": "medium",
+      "generic": true,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "genshin-impact",
+      "file": "genshin-impact.json",
+      "name": "Genshin Impact",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 2
+    },
+    {
+      "id": "gta-v",
+      "file": "gta-v.json",
+      "name": "Grand Theft Auto V (single player and GTA Online)",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "halo-infinite",
+      "file": "halo-infinite.json",
+      "name": "Halo Infinite",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "hearthstone",
+      "file": "hearthstone.json",
+      "name": "Hearthstone",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "honkai-star-rail",
+      "file": "honkai-star-rail.json",
+      "name": "Honkai: Star Rail",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "iracing",
+      "file": "iracing.json",
+      "name": "iRacing",
+      "genre": "racing",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "knight-online",
+      "file": "knight-online.json",
+      "name": "Knight Online",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "launcher-battle-net",
+      "file": "launcher-battle-net.json",
+      "name": "Battle.net",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "launcher-ea-app",
+      "file": "launcher-ea-app.json",
+      "name": "EA app",
+      "genre": "other",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "launcher-epic-games",
+      "file": "launcher-epic-games.json",
+      "name": "Epic Games Launcher",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "launcher-steam",
+      "file": "launcher-steam.json",
+      "name": "Steam",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "launcher-ubisoft-connect",
+      "file": "launcher-ubisoft-connect.json",
+      "name": "Ubisoft Connect",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "launcher-xbox-app",
+      "file": "launcher-xbox-app.json",
+      "name": "Xbox app",
+      "genre": "other",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 0
+    },
+    {
+      "id": "league-of-legends",
+      "file": "league-of-legends.json",
+      "name": "League of Legends",
+      "genre": "moba",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "lost-ark",
+      "file": "lost-ark.json",
+      "name": "Lost Ark",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "marvel-rivals",
+      "file": "marvel-rivals.json",
+      "name": "Marvel Rivals",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "metin2",
+      "file": "metin2.json",
+      "name": "Metin2 (Turkiye)",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "minecraft-bedrock",
+      "file": "minecraft-bedrock.json",
+      "name": "Minecraft: Bedrock Edition (Windows)",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "minecraft-java",
+      "file": "minecraft-java.json",
+      "name": "Minecraft: Java Edition",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 2
+    },
+    {
+      "id": "nba-2k",
+      "file": "nba-2k.json",
+      "name": "NBA 2K (latest, 2K26)",
+      "genre": "sports",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "old-school-runescape",
+      "file": "old-school-runescape.json",
+      "name": "Old School RuneScape (official client and RuneLite)",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 3
+    },
+    {
+      "id": "overwatch-2",
+      "file": "overwatch-2.json",
+      "name": "Overwatch 2",
+      "genre": "fps",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "palworld",
+      "file": "palworld.json",
+      "name": "Palworld",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "path-of-exile-2",
+      "file": "path-of-exile-2.json",
+      "name": "Path of Exile 2",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 3
+    },
+    {
+      "id": "pubg-battlegrounds",
+      "file": "pubg-battlegrounds.json",
+      "name": "PUBG: Battlegrounds",
+      "genre": "battle-royale",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "rainbow-six-siege",
+      "file": "rainbow-six-siege.json",
+      "name": "Tom Clancy's Rainbow Six Siege",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "roblox-microsoft-store",
+      "file": "roblox-microsoft-store.json",
+      "name": "Roblox (Microsoft Store / UWP)",
+      "genre": "social",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "roblox",
+      "file": "roblox.json",
+      "name": "Roblox (Roblox Player)",
+      "genre": "social",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "rocket-league",
+      "file": "rocket-league.json",
+      "name": "Rocket League",
+      "genre": "sports",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "runescape-3",
+      "file": "runescape-3.json",
+      "name": "RuneScape 3",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 2
+    },
+    {
+      "id": "rust",
+      "file": "rust.json",
+      "name": "Rust",
+      "genre": "sandbox",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "smite-2",
+      "file": "smite-2.json",
+      "name": "SMITE 2",
+      "genre": "moba",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 2
+    },
+    {
+      "id": "starcraft-ii",
+      "file": "starcraft-ii.json",
+      "name": "StarCraft II",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "team-fortress-2",
+      "file": "team-fortress-2.json",
+      "name": "Team Fortress 2",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 2,
+      "exesTotal": 2
+    },
+    {
+      "id": "teamfight-tactics",
+      "file": "teamfight-tactics.json",
+      "name": "Teamfight Tactics",
+      "genre": "strategy",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "terraria",
+      "file": "terraria.json",
+      "name": "Terraria",
+      "genre": "sandbox",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "the-finals",
+      "file": "the-finals.json",
+      "name": "THE FINALS",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "throne-and-liberty",
+      "file": "throne-and-liberty.json",
+      "name": "Throne and Liberty",
+      "genre": "mmo",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    },
+    {
+      "id": "valorant",
+      "file": "valorant.json",
+      "name": "VALORANT",
+      "genre": "fps",
+      "confidence": "medium",
+      "generic": false,
+      "exesVerified": 1,
+      "exesTotal": 1
+    },
+    {
+      "id": "world-of-warcraft",
+      "file": "world-of-warcraft.json",
+      "name": "World of Warcraft",
+      "genre": "mmo",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 2
+    },
+    {
+      "id": "zenless-zone-zero",
+      "file": "zenless-zone-zero.json",
+      "name": "Zenless Zone Zero",
+      "genre": "rpg",
+      "confidence": "low",
+      "generic": false,
+      "exesVerified": 0,
+      "exesTotal": 1
+    }
+  ]
+}

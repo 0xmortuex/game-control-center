@@ -1,0 +1,253 @@
+{
+  "id": "roblox",
+  "name": "Roblox (Roblox Player)",
+  "genre": "social",
+  "platforms": [
+    "roblox"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "RobloxPlayerBeta.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "RobloxPlayerLauncher.exe",
+      "verified": false
+    },
+    {
+      "name": "RobloxPlayerInstaller.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Hyperion (Byfron)",
+    "kernel": false,
+    "notes": "Roblox anti-tamper built into the 64-bit client since May 2023; it crashes the client when it detects tampering software. Not described as a kernel driver in the source. No known issue documented for gamma ramp changes or an external overlay window; not documented either way, so treat as untested.",
+    "gccConcerns": [
+      "overlay",
+      "priority"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Roblox web",
+        "host": "www.roblox.com",
+        "why": "Website and login; the host that is blocked in Turkey, so it shows whether the bypass works.",
+        "verified": true
+      },
+      {
+        "label": "Roblox API",
+        "host": "apis.roblox.com",
+        "why": "API host the client talks to before joining a place.",
+        "verified": false
+      },
+      {
+        "label": "Roblox CDN setup",
+        "host": "setup.rbxcdn.com",
+        "why": "Client download and update host (listed in third-party allowlists).",
+        "verified": true
+      },
+      {
+        "label": "Roblox CDN static",
+        "host": "static.rbxcdn.com",
+        "why": "Static asset host (listed in third-party allowlists).",
+        "verified": true
+      }
+    ],
+    "ports": "Third-party guides: after an experience launches it uses UDP 49152-65535; sign-in and website traffic is TCP 443. Not confirmed from an official Roblox page.",
+    "tips": [
+      "Zapret on TCP/443 only covers the website, API and CDN traffic. Game-server traffic is UDP; a UDP join failure (error 279 and similar) is a separate problem from the block.",
+      "Test join by watching ping to www.roblox.com with the bypass on and off before starting the game.",
+      "A DNS preset change (1.1.1.1 / 8.8.8.8) alone does not fix a block that works on the TLS handshake; it only helps if the ISP DNS is returning bad answers. No source says which method the ISPs use."
+    ],
+    "turkey": {
+      "status": "blocked",
+      "evidence": "Blocked in Turkiye since 7 August 2024 by court order (Adana 6th Criminal Court of Peace), enforced by BTK at ISPs. On 18 June 2026 outlets and a minister claimed it was unblocked; follow-up reporting (23 June 2026) says there is no official unblock and the claims were unverified. Blocking method (DNS/IP/SNI) is not stated in the sources. Evidence quality: news reports, medium. A Turkish forum thread describes Zapret with a hostlist working on a TTNET line with a large speed drop.",
+      "bypassHint": "Zapret profile roblox. The owner already uses it on TCP/443. Hosts to include in the hostlist: roblox.com and rbxcdn.com (plus subdomains such as www, apis, setup, static). Limiting the hostlist to these hosts avoids the speed loss seen in the forum report."
+    }
+  },
+  "bypass": {
+    "recommended": true,
+    "profile": "roblox",
+    "reason": "Roblox is blocked at Turkish ISPs and no official unblock is confirmed as of 2026-06-24; a hostlist-limited Zapret profile is the community workaround."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can use disk and network during play; it restarts later."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client with background network and CPU use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync traffic and disk scanning."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync traffic and disk scanning."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Many background tabs use CPU and RAM; suspending stops them without closing tabs."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as chrome.exe for Edge background tabs and startup boost."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Always previewed and reversible. Raising priority on a game protected by a kernel anti-cheat may be refused by Windows or the anti-cheat; GCC should report that and not retry."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Most Roblox experiences are bright; a gamma curve rarely helps. Use light only for dark horror experiences.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate always-on-top click-through window, no injection and no hooks into the game. No known issue documented for external overlay windows with this game; FPS needs PresentMon installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It reduces background update activity while a game is in the foreground.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops or PCs with an iGPU and a dGPU, set the game exe to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Xbox Game Bar captures",
+      "advice": "If you do not record clips, turn off background recording and Game Bar to remove a small capture overhead.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Plug in the laptop and set the power mode to Best performance while playing.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows Graphics settings: Variable refresh rate and windowed optimizations",
+      "advice": "Optimizations for windowed games can help borderless modes present with lower latency. Test on and off; keep what feels better.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Lower graphics quality and set a frame cap",
+      "detail": "Roblox Settings > Graphics: set Graphics Mode to Manual and lower quality for 60+ FPS on weak GPUs. Set the FPS cap to your monitor refresh rate in the same menu or experience settings.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Use the 64-bit client",
+      "detail": "The Player is 64-bit only since 2023; no action needed except keeping Windows 64-bit and updating GPU drivers.",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Wired network for stable UDP",
+      "detail": "Roblox sessions fail mostly on unstable UDP; Ethernet and keeping VPN/proxy off while testing reduces error 279 type failures.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Error 279 / failed to connect to the game server",
+      "workaround": "Allow RobloxPlayerBeta.exe through the firewall, ensure UDP 49152-65535 is not blocked, turn off VPN or proxy while testing.",
+      "source": 1
+    },
+    {
+      "issue": "Roblox crashes when third-party injectors or modification tools are present",
+      "workaround": "Hyperion closes the client on tampering; remove any injector, overlay hook or modification tool.",
+      "source": 0
+    },
+    {
+      "issue": "Speed drop when a broad Zapret strategy is used",
+      "workaround": "Limit the hostlist to roblox.com and rbxcdn.com instead of all traffic.",
+      "source": 2
+    }
+  ],
+  "whatPlayersNeed": [
+    "Access from Turkey (bypass for roblox.com and rbxcdn.com)",
+    "Stable connection and low packet loss (UDP)",
+    "Higher FPS on low-end PCs",
+    "Closing background apps to reduce stutter"
+  ],
+  "sources": [
+    {
+      "url": "https://roblox.fandom.com/wiki/Roblox_Player",
+      "title": "Roblox Player / Hyperion (community wiki)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://help.codehs.com/en/articles/8274380-codehs-roblox-client-tech-guide",
+      "title": "CodeHS Roblox client tech guide (domains and UDP port range, third party)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://techolay.net/sosyal/konu/turk-telekomda-openwrt-icin-guncel-zapret-nfqws-kodu.189137/?amp=1",
+      "title": "Techolay: Zapret for Roblox on Turk Telekom (forum, hostlist, speed loss)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Censorship_of_Roblox",
+      "title": "Censorship of Roblox (Wikipedia)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.gzt.com/gundem/roblox-ne-zaman-acilacak-2026-erisim-yasagi-kalkti-mi-roblox-turkiyede-ne-zaman-acilacak-son-dakika-4235059",
+      "title": "GZT: Roblox ne zaman acilacak (2026-06-23, no official unblock)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.cnnturk.com/turkiye/roblox-acildi-mi-roblox-erisim-engeli-kalkti-mi-roblox-turkiyede-acildi-mi-roblox-icin-gozler-btk-aciklamasinda-3432626",
+      "title": "CNN Turk: Roblox acildi mi (unverified reopening claims)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://about.roblox.com/zh-hans/newsroom/2024/08/update-on-the-roblox-ban-in-turkiye",
+      "title": "Roblox newsroom: Update on the Roblox ban in Turkiye",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://earlygame.com/guides/mobile-gaming/roblox-unblocked-access-play-now-roblox-blocked-devices",
+      "title": "EarlyGame: Roblox access guide (domain list, third party)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

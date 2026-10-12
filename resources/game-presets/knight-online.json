@@ -1,0 +1,177 @@
+{
+  "id": "knight-online",
+  "name": "Knight Online",
+  "genre": "mmo",
+  "platforms": [
+    "steam",
+    "standalone"
+  ],
+  "steamAppId": 389430,
+  "exes": [
+    {
+      "name": "KnightOnline.exe",
+      "role": "game",
+      "verified": true
+    }
+  ],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "XIGNCODE3",
+    "kernel": true,
+    "notes": "Player threads describe XIGNCODE3 errors and an xhunter1 service; antivirus flags KnightOnline.exe as false positive because of it. Kernel nature is inferred from the xhunter1 driver service mention. No known issue documented for gamma ramp changes or an external overlay window; not documented either way, so treat as untested.",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Knight Online site",
+        "host": "knightonline.com",
+        "why": "Publisher site; host not verified.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "No ping hosts verified; use the in-game ping and overlay."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that says Knight Online is blocked or throttled in Turkey. Not tested here.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No block documented."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can use disk and network during play; it restarts later."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client with background network and CPU use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync traffic and disk scanning."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync traffic and disk scanning."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Many background tabs use CPU and RAM; suspending stops them without closing tabs."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as chrome.exe for Edge background tabs and startup boost."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "keep",
+    "notes": "Always previewed and reversible. Raising priority on a game protected by a kernel anti-cheat may be refused by Windows or the anti-cheat; GCC should report that and not retry."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": "XIGNCODE3: gamma not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate always-on-top click-through window, no injection and no hooks into the game. No known issue documented for external overlay windows with this game; FPS needs PresentMon installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It reduces background update activity while a game is in the foreground.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops or PCs with an iGPU and a dGPU, set the game exe to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Xbox Game Bar captures",
+      "advice": "If you do not record clips, turn off background recording and Game Bar to remove a small capture overhead.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Plug in the laptop and set the power mode to Best performance while playing.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows Graphics settings: Variable refresh rate and windowed optimizations",
+      "advice": "Optimizations for windowed games can help borderless modes present with lower latency. Test on and off; keep what feels better.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Close leftover client processes",
+      "detail": "XIGNCODE3 can report the client as running multiple times; end old KnightOnline.exe in Task Manager before launching.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Antivirus deletes or flags KnightOnline.exe",
+      "workaround": "Restore the file and add an exclusion for the game folder; false positive due to XIGNCODE (player report).",
+      "source": 1
+    },
+    {
+      "issue": "XIGNCODE3 detects the client as executed multiple times",
+      "workaround": "End leftover processes before launching.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Anti-cheat launch errors",
+    "Antivirus conflicts",
+    "Low-end PC performance"
+  ],
+  "sources": [
+    {
+      "url": "https://steamcommunity.com/app/389430/discussions/3/368542844484020502",
+      "title": "Steam discussion: XIGNCODE3 errors in Knight Online",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/389430/discussions/3/2245552086109638696",
+      "title": "Steam discussion: KnightOnline.exe flagged, XIGNCODE",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

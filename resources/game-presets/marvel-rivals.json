@@ -1,0 +1,201 @@
+{
+  "id": "marvel-rivals",
+  "name": "Marvel Rivals",
+  "genre": "fps",
+  "platforms": [
+    "steam",
+    "epic"
+  ],
+  "steamAppId": 2767030,
+  "exes": [
+    {
+      "name": "Marvel-Win64-Shipping.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "MarvelRivals_Launcher.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": "NetEase in-house anti-cheat",
+    "kernel": null,
+    "notes": "NetEase says the anti-cheat starts with the game client and cannot be disabled separately. Whether it is kernel-level is not confirmed by NetEase. Epic platform listing and exact anti-cheat file names were not verified.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Steam store host",
+        "host": "store.steampowered.com",
+        "why": "Weak route indicator only. No verified Marvel Rivals server or status hostname was found.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "No verified game-server hostnames; use the in-game ping display and pick the region manually if the game offers it."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No block found. Reporting from early 2026 describes a draft rule requiring Steam and Epic to appoint a local representative, with possible bandwidth throttling for non-compliance; the minister said no access ban was being prepared. Not in force as far as sources show. No Marvel Rivals specific report either.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey, so no bypass profile is recommended. A DPI-bypass running during play can also add problems (anecdotal reports); only start one if a service you need is actually unreachable."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Sync scans use disk and network while you play. It resumes when restarted. Generic suggestion, not game-specific."
+      },
+      {
+        "exe": "Spotify.exe",
+        "why": "Close only if you do not want music; it is a background audio and web-helper process. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Suspending keeps all tabs open but stops their CPU use while you play. Generic suggestion."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as Chrome: suspend instead of closing to keep tabs. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Never close the launcher or the anti-cheat service this game needs. The exe names above are generic Windows apps, not verified per game. Raising priority: anti-cheats often strip handle access to the game process, so the change may be refused; treat a refusal as non-fatal (technical reasoning, not a sourced claim). On laptops keep the power plan on battery-aware settings if heat is a problem."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "No need for a brightness curve in this game; use the in-game brightness setting first.",
+    "concern": "No source documents how this game or its anti-cheat treats an external gamma change. Not documented, so not claimed safe."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way. FPS only via PresentMon when installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It limits some background activity (for example Windows Update driver installs and restart prompts) while a game runs. Open the page to check it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 3
+    },
+    {
+      "title": "Graphics settings: windowed-game optimizations, VRR, hardware-accelerated GPU scheduling",
+      "advice": "Settings > System > Display > Graphics > Change default graphics settings. \"Optimizations for windowed games\" only applies to DX10/DX11 games in windowed or borderless mode. VRR appears only with a capable monitor and driver; GPU scheduling appears only on supported GPUs. Change one at a time and compare; the effect varies by system.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "low",
+      "source": 4
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or a PC with two GPUs, add the game exe here and set it to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": 4
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Make sure the display is actually running at its highest refresh rate (Advanced display), otherwise a high FPS cap gives no benefit.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "NVIDIA Reflex plus DLSS",
+      "detail": "Nvidia reports up to 55% lower PC latency with Reflex and DLSS Super Resolution in Season 3 on RTX 50 series. Enable Reflex in the video settings; numbers vary by GPU.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 5
+    },
+    {
+      "title": "Frame Generation off for competitive play",
+      "detail": "Retail guides say frame generation adds 10-20 ms of input lag; secondary source, so verify yourself.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 6
+    },
+    {
+      "title": "Lower shadows and effects",
+      "detail": "Guides recommend low shadows, ambient occlusion off and low effects for FPS; the game wants 16 GB RAM and an SSD (Steam).",
+      "impact": "medium",
+      "risk": "none",
+      "source": 6
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "\"Requires elevation\" error (0x2E4) reported by SEO pages when launching",
+      "workaround": "Run the launcher as administrator; low-quality sources, treat as unverified. Steam post shows MarvelRivals_Launcher.exe can be set to run as invoker.",
+      "source": 7
+    }
+  ],
+  "whatPlayersNeed": [
+    "FPS stability with 16 GB RAM systems",
+    "Low-latency settings guidance",
+    "Ping and packet-loss checks",
+    "Closing background apps"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2767030&l=english",
+      "title": "Steam store API: Marvel Rivals",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.digitalcitizen.life/netease-permanently-bans-nearly-500-marvel-rivals-cheaters-and-warns-repeat-offenders-could-face-hardware-bans/",
+      "title": "Digital Citizen: NetEase bans Marvel Rivals cheaters (anti-cheat starts with the game client)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.exitlag.com/blog/es/marvel-rivals-anti-cheat/",
+      "title": "ExitLag: Marvel Rivals anti-cheat analysis (vendor; kernel level not confirmed)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.kingston.com/en/blog/gaming/windows-11-pc-performance-features-for-gamers",
+      "title": "Kingston: Windows 11 PC performance features for gamers (Game Mode; secondary source)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page",
+      "title": "Microsoft DirectX blog: Navigating the redesigned Graphics settings page (windowed-game optimizations, VRR, HAGS)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.nvidia.com/en-au/geforce/news/reflex-marvel-rivals-3-season-3-coming-soon-to-more-games/",
+      "title": "NVIDIA: Reflex in Marvel Rivals Season 3",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://evezone.evetech.co.za/game-desk/best-marvel-rivals-pc-settings-for-maximum-fps-in-2026",
+      "title": "Evetech: best Marvel Rivals PC settings (retailer; secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://steamcommunity.com/app/2767030/discussions/0/596260472619131921",
+      "title": "Steam Community: names MarvelRivals_Launcher.exe in the install folder",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

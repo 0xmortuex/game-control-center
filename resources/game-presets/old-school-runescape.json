@@ -1,0 +1,180 @@
+{
+  "id": "old-school-runescape",
+  "name": "Old School RuneScape (official client and RuneLite)",
+  "genre": "mmo",
+  "platforms": [
+    "standalone",
+    "steam"
+  ],
+  "steamAppId": 1343370,
+  "exes": [
+    {
+      "name": "RuneLite.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "osclient.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "OldSchool.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "JagexLauncher.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Server-side bot detection; approved client list",
+    "kernel": false,
+    "notes": "Only the official client and clients on Jagex Approved Client List (RuneLite, HDOS) are allowed. Using GCC next to RuneLite is fine as GCC does not touch it; do not add plugins from outside the Plugin Hub.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "OSRS site",
+        "host": "oldschool.runescape.com",
+        "why": "Publisher site; world hosts not verified.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "World list shows latency; pick a close world. RuneLite can show the latency in an overlay plugin; GCC overlay is separate."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that says OSRS is blocked or throttled in Turkey. Not tested here.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No block documented."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can use disk and network during play; it restarts later."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client with background network and CPU use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync traffic and disk scanning."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync traffic and disk scanning."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Many background tabs use CPU and RAM; suspending stops them without closing tabs."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as chrome.exe for Edge background tabs and startup boost."
+      }
+    ],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Always previewed and reversible. Raising priority on a game protected by a kernel anti-cheat may be refused by Windows or the anti-cheat; GCC should report that and not retry."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is an external window with no injection. Jagex only permits approved third-party clients (RuneLite, HDOS); GCC is not a client and does not interact with the game."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It reduces background update activity while a game is in the foreground.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops or PCs with an iGPU and a dGPU, set the game exe to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Xbox Game Bar captures",
+      "advice": "If you do not record clips, turn off background recording and Game Bar to remove a small capture overhead.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Plug in the laptop and set the power mode to Best performance while playing.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows Graphics settings: Variable refresh rate and windowed optimizations",
+      "advice": "Optimizations for windowed games can help borderless modes present with lower latency. Test on and off; keep what feels better.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use RuneLite GPU plugin only from the Plugin Hub",
+      "detail": "Official RuneLite plugins are allowed; GCC does not alter them.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 0
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Low power usage while idling",
+    "Safe use next to RuneLite"
+  ],
+  "sources": [
+    {
+      "url": "https://oldschool.runescape.wiki/w/RuneLite",
+      "title": "OSRS Wiki: RuneLite",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://oldschool.runescape.wiki/w/Update:Third_Party_Clients_Update",
+      "title": "OSRS Wiki: Third Party Clients Update",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://secure.runescape.com/m=news/2022-account-services-and-player-security-improvements",
+      "title": "Jagex: 2022 Account Services and Player Security Improvements",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

@@ -1,0 +1,178 @@
+{
+  "id": "overwatch-2",
+  "name": "Overwatch 2",
+  "genre": "fps",
+  "platforms": [
+    "battle-net",
+    "steam"
+  ],
+  "steamAppId": 2357570,
+  "exes": [
+    {
+      "name": "Overwatch.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "Battle.net.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Not documented in sources found",
+    "kernel": null,
+    "notes": "Neither the Steam page nor the guides found name an anti-cheat. Do not assume none exists.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Battle.net",
+        "host": "battle.net",
+        "why": "Publisher host; route indicator only. No verified game-server host.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Blizzard region/server selection is automatic in most cases; use the in-game network graph for ping and packet loss."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No block found. Battle.net added Turkish lira pricing (Webtekno), which suggests normal availability; a Battle.net block was not reported.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing this game or its launcher is blocked or throttled in Turkey, so no bypass profile is recommended. A DPI-bypass running during play can also add problems (anecdotal reports); only start one if a service you need is actually unreachable."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Sync scans use disk and network while you play. It resumes when restarted. Generic suggestion, not game-specific."
+      },
+      {
+        "exe": "Spotify.exe",
+        "why": "Close only if you do not want music; it is a background audio and web-helper process. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Suspending keeps all tabs open but stops their CPU use while you play. Generic suggestion."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as Chrome: suspend instead of closing to keep tabs. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Never close the launcher or the anti-cheat service this game needs. The exe names above are generic Windows apps, not verified per game. Raising priority: anti-cheats often strip handle access to the game process, so the change may be refused; treat a refusal as non-fatal (technical reasoning, not a sourced claim). On laptops keep the power plan on battery-aware settings if heat is a problem."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "No need for a brightness curve in this game; use the in-game brightness setting first.",
+    "concern": "No source documents how this game or its anti-cheat treats an external gamma change. Not documented, so not claimed safe."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection or hooks. No known issue with this anti-cheat, not documented either way. FPS only via PresentMon when installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It limits some background activity (for example Windows Update driver installs and restart prompts) while a game runs. Open the page to check it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 2
+    },
+    {
+      "title": "Graphics settings: windowed-game optimizations, VRR, hardware-accelerated GPU scheduling",
+      "advice": "Settings > System > Display > Graphics > Change default graphics settings. \"Optimizations for windowed games\" only applies to DX10/DX11 games in windowed or borderless mode. VRR appears only with a capable monitor and driver; GPU scheduling appears only on supported GPUs. Change one at a time and compare; the effect varies by system.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "low",
+      "source": 3
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or a PC with two GPUs, add the game exe here and set it to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": 3
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Make sure the display is actually running at its highest refresh rate (Advanced display), otherwise a high FPS cap gives no benefit.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Exclusive fullscreen, V-Sync off, Reduce Buffering on",
+      "detail": "Guides recommend Fullscreen, V-Sync off, Triple Buffering off and Reduce Buffering on, with a frame limit set to refresh rate.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 4
+    },
+    {
+      "title": "Dynamic render scale off when above 60 FPS",
+      "detail": "Guide advice: keep native resolution and turn the dynamic render scale off if already above 60 FPS.",
+      "impact": "low",
+      "risk": "none",
+      "source": 5
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Low latency and stable FPS",
+    "Ping and loss checks",
+    "Closing background apps",
+    "Dark-scene brightness"
+  ],
+  "sources": [
+    {
+      "url": "https://store.steampowered.com/api/appdetails?appids=2357570&l=english",
+      "title": "Steam store API: Overwatch (Overwatch 2)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.webtekno.com/battle-net-turk-lirasi-destegi-acikladi-h123241.html",
+      "title": "Webtekno: Battle.net Turkish lira support (no block reported)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.kingston.com/en/blog/gaming/windows-11-pc-performance-features-for-gamers",
+      "title": "Kingston: Windows 11 PC performance features for gamers (Game Mode; secondary source)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page",
+      "title": "Microsoft DirectX blog: Navigating the redesigned Graphics settings page (windowed-game optimizations, VRR, HAGS)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://afkgaming.com/esports/guide/the-best-overwatch-2-settings-for-pc",
+      "title": "AFK Gaming: best Overwatch 2 settings for PC (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.ggrecon.com/guides/best-overwatch-2-settings/",
+      "title": "GGRecon: best Overwatch 2 settings (secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

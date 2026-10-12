@@ -1,0 +1,217 @@
+{
+  "id": "generic-sports-racing",
+  "name": "Generic sports and racing",
+  "genre": "sports",
+  "steamAppId": null,
+  "platforms": [],
+  "exes": [],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "Varies by game; see per-game files.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Online sports and racing games are packet-loss sensitive; wired connection.",
+      "Check NAT type in the Xbox/PlayStation-style network tests where the game provides it."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "Generic file; see per-game files.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "Generic file: bypass is only recommended where a source supports it for that specific game or launcher."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Epic launcher is not needed unless the game runs through it."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Battle.net is not needed unless a Blizzard game is running."
+      },
+      {
+        "exe": "EADesktop.exe",
+        "why": "EA app is not needed unless an EA game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "These games often run at a fixed 60 Hz logic rate; stable frame time matters more than max FPS."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Only helps dark games; turn on per game.",
+    "concern": "Gamma ramp changes are not documented for any specific anti-cheat in the sources found."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate click-through window, no injection. No known issue with anti-cheat, not documented by vendors."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Startup apps",
+      "advice": "Disable launchers and sync clients you do not need at sign-in, so they are not competing for disk and CPU when you start playing.",
+      "settingsUri": "ms-settings:startupapps",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Storage and shader cache",
+      "advice": "Keep at least 15 percent of the game drive free. Let the GPU driver shader cache rebuild after a driver update (first launch stutters briefly); do not clear it routinely.",
+      "settingsUri": "ms-settings:storagesense",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Optimizations for windowed games",
+      "advice": "On Windows 11, Graphics settings has \"Optimizations for windowed games\". It helps borderless/windowed latency on DirectX 10/11 games; leave on unless a game misbehaves.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Fullscreen optimizations (per exe)",
+      "advice": "Right-click game exe, Properties, Compatibility, Disable fullscreen optimizations is a per-game compatibility flag. Only try it for a game with a known flip-model or overlay problem; GCC does not set it.",
+      "settingsUri": null,
+      "impact": "low",
+      "risk": "low",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Update the GPU driver from the vendor",
+      "detail": "Install the latest Game Ready/Adrenalin/Arc driver from the GPU vendor, not through a third-party updater.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Check thermals before blaming the game",
+      "detail": "Watch CPU/GPU temperature and clocks in the GCC overlay. Falling clocks with high temperature means throttling; clean fans, raise laptop, lower FPS cap.",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Cap FPS just under what the PC holds",
+      "detail": "A steady cap gives smoother frame pacing and lower heat than an uncapped, fluctuating FPS.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Prefer wired network",
+      "detail": "Ethernet removes Wi-Fi jitter. Pause downloads and cloud sync during online play.",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Use V-sync or a cap that matches the game logic rate",
+      "detail": "Many sports titles tie animation to 60; use a 60 or 120 cap rather than uncapped.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Stable frame time",
+    "Fixing anti-cheat start-up errors (guidance)",
+    "Closing hardware control software conflicts",
+    "Wheel/controller input latency"
+  ],
+  "sources": [],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12",
+  "notes": "Fallback for sports/racing exes. Some titles in this family use kernel anti-cheat (EA Javelin, EAC); see per-game files."
+}

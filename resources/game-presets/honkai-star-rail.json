@@ -1,0 +1,178 @@
+{
+  "id": "honkai-star-rail",
+  "name": "Honkai: Star Rail",
+  "genre": "rpg",
+  "platforms": [
+    "standalone"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "StarRail.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "HoYoPlay.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "HoYoverse anti-cheat (mhyprot2 / HoYoProtect / HoYoKProtect)",
+    "kernel": true,
+    "notes": "A secondary source names the service as HoYoProtect. Close overlay and tuning tools if the game reports an anti-cheat error. No known issue documented for gamma ramp changes or an external overlay window; not documented either way, so treat as untested.",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "HoYoverse site",
+        "host": "hoyoverse.com",
+        "why": "Publisher site; game server hostnames not found in sources.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Turn-based: latency matters less than for action games, but packet loss still causes login/connection errors."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that says Honkai: Star Rail or HoYoverse is blocked or throttled in Turkey. Not tested here.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source says HoYoverse services are blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can use disk and network during play; it restarts later."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client with background network and CPU use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync traffic and disk scanning."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync traffic and disk scanning."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Many background tabs use CPU and RAM; suspending stops them without closing tabs."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as chrome.exe for Edge background tabs and startup boost."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Always previewed and reversible. Raising priority on a game protected by a kernel anti-cheat may be refused by Windows or the anti-cheat; GCC should report that and not retry."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not needed.",
+    "concern": "Kernel anti-cheat; gamma not documented either way."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate always-on-top click-through window, no injection and no hooks into the game. No known issue documented for external overlay windows with this game; FPS needs PresentMon installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It reduces background update activity while a game is in the foreground.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops or PCs with an iGPU and a dGPU, set the game exe to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Xbox Game Bar captures",
+      "advice": "If you do not record clips, turn off background recording and Game Bar to remove a small capture overhead.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Plug in the laptop and set the power mode to Best performance while playing.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows Graphics settings: Variable refresh rate and windowed optimizations",
+      "advice": "Optimizations for windowed games can help borderless modes present with lower latency. Test on and off; keep what feels better.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "FPS limit",
+      "detail": "Settings > Graphics: FPS 60 is the standard; 120 may be available on some builds. Lower Resolution Scale and Shadow Quality for weaker GPUs.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Memory Integrity",
+      "detail": "Windows Memory Integrity can block kernel anti-cheat from loading according to a secondary source; check Windows Security > Core isolation only if the game fails to start. Do not disable it without need; GCC does not change it.",
+      "impact": "low",
+      "risk": "low",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Anti-cheat error at launch",
+      "workaround": "Run HoYoPlay as administrator, repair game files in the launcher, close overlay and tuning tools.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Anti-cheat error fixes",
+    "Stable FPS and lower GPU load",
+    "Connection stability"
+  ],
+  "sources": [
+    {
+      "url": "https://evezone.evetech.co.za/build-lab/honkai-star-rail-anti-cheat-error-on-rtx-5060-fix",
+      "title": "Evetech: HSR anti-cheat error (HoYoProtect service, secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

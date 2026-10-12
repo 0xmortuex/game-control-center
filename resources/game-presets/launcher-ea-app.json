@@ -1,0 +1,125 @@
+{
+  "id": "launcher-ea-app",
+  "name": "EA app",
+  "genre": "other",
+  "platforms": [
+    "ea"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "EADesktop.exe",
+      "role": "launcher",
+      "verified": true
+    },
+    {
+      "name": "EABackgroundService.exe",
+      "role": "service",
+      "verified": true
+    },
+    {
+      "name": "EALauncher.exe",
+      "role": "helper",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "EADesktop.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "Launcher entry; anti-cheat belongs to the games, not the launcher.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "EA help",
+        "host": "help.ea.com",
+        "why": "Web endpoint.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Use a wired connection; Wi-Fi jitter shows up as rubber-banding long before average ping changes.",
+      "Pause large downloads (launcher updates, cloud sync) while playing online."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that the EA app is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "EA publishes a help page about closing background apps to run the EA app; EABackgroundService.exe handles updates, notifications and cloud saves per a third-party source and can be removed from startup. Do not close it during an EA game."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Launcher entry; overlay setting is per game."
+  },
+  "windowsSettings": [
+    {
+      "title": "Startup apps",
+      "advice": "Disable launchers and sync clients you do not need at sign-in, so they are not competing for disk and CPU when you start playing.",
+      "settingsUri": "ms-settings:startupapps",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Close other apps if the EA app is slow",
+      "detail": "EA Help page about closing background applications.",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Remove EABackgroundService from startup only if you do not use cloud saves",
+      "detail": "Task Manager Startup tab; third-party source.",
+      "impact": "low",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Slow EA app",
+    "Javelin launch issues (see game entries)",
+    "Background service load"
+  ],
+  "sources": [
+    {
+      "url": "https://help.ea.com/en/help/ea/ea-app/close-background-apps/",
+      "title": "How to close background applications to run the EA app (EA Help)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://malwaretips.com/blogs/?p=188548",
+      "title": "EABackgroundService.exe (MalwareTips, third party)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

@@ -1,0 +1,249 @@
+{
+  "id": "minecraft-java",
+  "name": "Minecraft: Java Edition",
+  "genre": "sandbox",
+  "platforms": [
+    "standalone"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "javaw.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "java.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "MinecraftLauncher.exe",
+      "verified": false
+    },
+    {
+      "name": "Minecraft.exe",
+      "verified": false
+    },
+    {
+      "name": "PrismLauncher.exe",
+      "verified": false
+    },
+    {
+      "name": "ATLauncher.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "None (vanilla client)",
+    "kernel": false,
+    "notes": "No client anti-cheat in vanilla. Some servers use plugin or mod based checks; no kernel driver. The game process is a generic javaw.exe, so GCC must match the window title or command line (Minecraft / net.minecraft) not only the exe name, or it will also trigger for other Java apps.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Mojang session server",
+        "host": "sessionserver.mojang.com",
+        "why": "Used to verify joins on online-mode servers.",
+        "verified": false
+      },
+      {
+        "label": "Minecraft services",
+        "host": "api.minecraftservices.com",
+        "why": "Login and profile services.",
+        "verified": false
+      },
+      {
+        "label": "playit.gg latency probe",
+        "host": "ping.gl.ply.gg",
+        "why": "playit.gg support suggests players visit this host to see which datacenter they are routed to.",
+        "verified": true
+      }
+    ],
+    "ports": "Java server default TCP 25565. With playit.gg the public side is the tunnel address; local server stays on 25565 (guide uses target port 25565).",
+    "tips": [
+      "Hosting at home through playit.gg: install the playit agent, create a Minecraft Java tunnel pointing to local port 25565, give friends the tunnel address (source: community guide and playit docs).",
+      "Choose the playit tunnel region closest to most players; players can open ping.gl.ply.gg to see which datacenter they reach.",
+      "Timeouts from home hosting are usually server tick lag or upstream bandwidth, not the tunnel: check server TPS first. playit lists a dedicated guide for timeout errors.",
+      "If the server needs the real player IP (bans, whitelists), playit offers the Proxy Protocol with Velocity, GeyserMC and PaperMC.",
+      "Bedrock players on a Java server: GeyserMC works with playit (UDP tunnel); see the GeyserMC wiki page.",
+      "Keep the playit agent and the server on the same PC; run the agent as a service on Linux, on Windows keep its window open or start it with the server."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that says Minecraft or Mojang services is blocked or throttled in Turkey. Not tested here.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source says Minecraft or Mojang hosts are blocked in Turkey. Do not enable the Zapret profile by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can use disk and network during play; it restarts later."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client with background network and CPU use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync traffic and disk scanning."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync traffic and disk scanning."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Many background tabs use CPU and RAM; suspending stops them without closing tabs."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as chrome.exe for Edge background tabs and startup boost."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "javaw.exe is shared by many Java apps: apply boost only when the Minecraft window is detected. Priority raise on javaw.exe is low risk. Do not suspend the playit.gg agent or the server console while friends are connected."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Caves and the Nether are dark; light gamma helps, though Minecraft has its own Brightness slider (Options > Video Settings) that does the same job without any external tool.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate always-on-top click-through window, no injection and no hooks into the game. No known issue documented for external overlay windows with this game; FPS needs PresentMon installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It reduces background update activity while a game is in the foreground.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops or PCs with an iGPU and a dGPU, set the game exe to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Xbox Game Bar captures",
+      "advice": "If you do not record clips, turn off background recording and Game Bar to remove a small capture overhead.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Plug in the laptop and set the power mode to Best performance while playing.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows Graphics settings: Variable refresh rate and windowed optimizations",
+      "advice": "Optimizations for windowed games can help borderless modes present with lower latency. Test on and off; keep what feels better.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "JVM memory (Xmx)",
+      "detail": "In the launcher: Installations > Edit > More options > JVM arguments, change -Xmx2G to a value such as -Xmx4G for vanilla and light mods, 6G to 8G for large modpacks. Do not give more than about half of system RAM; too much causes longer garbage-collection pauses. Prism Launcher has a Memory slider in Settings > Java.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Render distance and simulation distance",
+      "detail": "Video Settings: render distance 10 to 12 is a good balance; a lower simulation distance reduces CPU load on integrated servers.",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Use Sodium/Lithium-style optimization mods (Fabric) if modding is acceptable on your server",
+      "detail": "These are community mods, not GCC features; on multiplayer servers check the server rules first.",
+      "impact": "high",
+      "risk": "low",
+      "source": null
+    },
+    {
+      "title": "Server tuning for a playit.gg host",
+      "detail": "In server.properties lower view-distance and simulation-distance (for example 8 and 6) and use Paper for better tick performance; allocate -Xms equal to -Xmx on the server.",
+      "impact": "high",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Allow Java through Windows Firewall",
+      "detail": "When prompted the first time the server starts, allow Java on private networks so local LAN joins work.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Disconnect: Timed out while hosting from home",
+      "workaround": "Check server TPS, lower view-distance, make sure upload bandwidth is not saturated; see the playit timeout guide.",
+      "source": 1
+    },
+    {
+      "issue": "Unknown host error after setting up a tunnel",
+      "workaround": "Use the exact tunnel address shown in the playit dashboard; playit has a dedicated guide.",
+      "source": 1
+    },
+    {
+      "issue": "VCRUNTIME140.dll not found on first run of the playit agent on Windows",
+      "workaround": "Install the Microsoft Visual C++ Redistributable (x64); playit has a dedicated fix article.",
+      "source": 1
+    }
+  ],
+  "whatPlayersNeed": [
+    "Right memory allocation for the JVM",
+    "Server hosting through a tunnel (playit.gg) with low latency",
+    "Higher FPS with shaders or modpacks",
+    "Close background apps while hosting and playing on one PC"
+  ],
+  "sources": [
+    {
+      "url": "https://discuss.playit.gg/t/how-to-host-minecraft-server-java/725",
+      "title": "playit.gg forum: how to host Minecraft Java server",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://playit.gg/support",
+      "title": "playit.gg support index",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://wiki.geysermc.org/geyser/playit-gg",
+      "title": "GeyserMC wiki: playit.gg",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

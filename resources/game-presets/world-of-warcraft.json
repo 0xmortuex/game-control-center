@@ -1,0 +1,203 @@
+{
+  "id": "world-of-warcraft",
+  "name": "World of Warcraft",
+  "genre": "mmo",
+  "platforms": [
+    "battle-net"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "Wow.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "WowClassic.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "Battle.net.exe",
+      "verified": false
+    },
+    {
+      "name": "Agent.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Warden",
+    "kernel": false,
+    "notes": "Warden collects data about open programs and compares hashes on Blizzard servers. Blizzard forum commenters claim packet-inspection tools can lead to bans; treat that as a user claim. Warden is user-mode (not a kernel driver) per the wiki description. No known issue documented for gamma ramp changes or an external overlay window; not documented either way, so treat as untested.",
+    "gccConcerns": [
+      "overlay"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Battle.net",
+        "host": "battle.net",
+        "why": "Launcher and login service.",
+        "verified": true
+      },
+      {
+        "label": "Blizzard EU latency",
+        "host": "eu.actual.battle.net",
+        "why": "Likely EU patch/content host; unverified.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "WoW shows Home and World latency in the game tooltip (System menu). Home is the character/chat connection, World is the realm. A high World latency in cities is usually server load, not the line.",
+      "Evening high latency is widely reported on Blizzard forums; compare your ping to battle.net with in-game World latency before blaming the line."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that says Battle.net or WoW is blocked or throttled in Turkey. Not tested here.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source says Battle.net or WoW is blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can use disk and network during play; it restarts later."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client with background network and CPU use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync traffic and disk scanning."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync traffic and disk scanning."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Many background tabs use CPU and RAM; suspending stops them without closing tabs."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as chrome.exe for Edge background tabs and startup boost."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Always previewed and reversible. Raising priority on a game protected by a kernel anti-cheat may be refused by Windows or the anti-cheat; GCC should report that and not retry."
+  },
+  "gamma": {
+    "recommended": "light",
+    "why": "Dark dungeons and night zones; light gamma helps visibility.",
+    "concern": "Warden checks running programs; GCC gamma is a display change, no known issue documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate always-on-top click-through window, no injection and no hooks into the game. No known issue documented for external overlay windows with this game; FPS needs PresentMon installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It reduces background update activity while a game is in the foreground.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops or PCs with an iGPU and a dGPU, set the game exe to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Xbox Game Bar captures",
+      "advice": "If you do not record clips, turn off background recording and Game Bar to remove a small capture overhead.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Plug in the laptop and set the power mode to Best performance while playing.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows Graphics settings: Variable refresh rate and windowed optimizations",
+      "advice": "Optimizations for windowed games can help borderless modes present with lower latency. Test on and off; keep what feels better.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use DirectX 12 and set Graphics API per GPU",
+      "detail": "System > Graphics: try DX12 vs DX11 Legacy; keep whichever has the better frame-time on your GPU.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Lower Particle density and View distance for raids",
+      "detail": "Raid frames drop most in effects-heavy fights; lower Particle Density and Environment Detail in System > Graphics.",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Clear stale cache only when needed",
+      "detail": "Deleting Cache/Interface/WTF folders is a manual troubleshooting step; GCC will not do it.",
+      "impact": "low",
+      "risk": "low",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "High world latency in the evening",
+      "workaround": "Not a local fix; check realm status and try another connection to compare.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Raid FPS",
+    "Latency/packet loss visibility",
+    "Closing background apps that spike frame time"
+  ],
+  "sources": [
+    {
+      "url": "https://eu.forums.blizzard.com/en/wow/t/high-latency-every-evening/74159",
+      "title": "Blizzard EU forum: WoW high latency (player reports)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://wowpedia.fandom.com/wiki/Warden_(software)",
+      "title": "Wowpedia: Warden (software)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12"
+}

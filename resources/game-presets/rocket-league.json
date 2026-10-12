@@ -1,0 +1,214 @@
+{
+  "id": "rocket-league",
+  "name": "Rocket League",
+  "genre": "sports",
+  "platforms": [
+    "epic",
+    "steam"
+  ],
+  "steamAppId": 252950,
+  "exes": [
+    {
+      "name": "RocketLeague.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "EpicGamesLauncher.exe",
+      "verified": true
+    }
+  ],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat",
+    "kernel": true,
+    "notes": "Epic documents installing EAC from the game Binaries\\Win64 folder and a Launch without EAC option (for offline/training). EAC uses a kernel driver (general knowledge).",
+    "gccConcerns": [
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Rocket League web",
+        "host": "www.rocketleague.com",
+        "why": "Web endpoint only; not the match server. In-game Ping and Packet loss display is accurate.",
+        "verified": false
+      },
+      {
+        "label": "Epic web",
+        "host": "www.epicgames.com",
+        "why": "Epic web endpoint for comparison.",
+        "verified": true
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Settings, Interface, Show Ping and Packet Loss (in-game) and use that, not a web host test.",
+      "Pick the nearest Matchmaking Region in Online Play settings; changing region changes ping a lot.",
+      "Packet loss over 1 percent hurts more than 20 ms extra ping in this game."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that Rocket League or Epic services is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Battle.net is not needed unless a Blizzard game is running."
+      },
+      {
+        "exe": "EADesktop.exe",
+        "why": "EA app is not needed unless an EA game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      },
+      {
+        "exe": "steam.exe",
+        "why": "Not needed if Rocket League is launched through Epic."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Keep EpicGamesLauncher.exe if launched through Epic. EAC: no known issue with priority changes, not documented."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. No known issue, not documented by the anti-cheat vendor."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Cap FPS to a multiple of refresh rate",
+      "detail": "Physics tick is fixed; a steady 120/144/240 cap with V-sync off gives the lowest input delay. Avoid uncapped FPS that spikes GPU load.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Lower effects, keep clarity",
+      "detail": "Set Render Quality and Effects Quality low; Ball Camera clarity and High Quality Shaders off if GPU limited.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Use fullscreen, not borderless, when chasing latency",
+      "detail": "Fullscreen reduces compositor delay on most systems; test borderless if alt-tab matters more.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "EAC error or game will not start.",
+      "workaround": "Run the EAC repair from the game Binaries\\Win64 folder per Epic guide, then launch from Epic.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Latency and packet-loss visibility",
+    "Stable high FPS with low input delay",
+    "Fixing EAC errors",
+    "Closing launchers"
+  ],
+  "sources": [
+    {
+      "url": "https://www.epicgames.com/help/c-202300000001622/c-202300000001679/how-do-i-install-easy-anti-cheat-on-my-computer-to-play-rocket-league-a202300000084725",
+      "title": "How do I install Easy Anti-Cheat to play Rocket League (Epic Help)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12",
+  "notes": "RocketLeague.exe name is general knowledge, not seen in the fetched Epic text. Steam app id 252950 is general knowledge (Steam sales ended after the Epic move; existing owners keep access)."
+}

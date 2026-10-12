@@ -1,0 +1,192 @@
+{
+  "id": "generic-fps",
+  "name": "Generic shooter (fallback)",
+  "genre": "fps",
+  "platforms": [],
+  "steamAppId": null,
+  "exes": [],
+  "launcherExes": [],
+  "antiCheat": {
+    "name": "Varies by game",
+    "kernel": null,
+    "notes": "Many modern shooters use kernel-level anti-cheats (Vanguard, Ricochet, Javelin, EAC, BattlEye). GCC uses no injection, so the overlay window and gamma curve are not hooks, but no anti-cheat documents them as accepted: not documented.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Pick the nearest server region; check ping, jitter and packet loss before ranked.",
+      "Use the DNS presets only if a service is slow to resolve; restore afterwards.",
+      "Wired Ethernet beats Wi-Fi for jitter."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No general Turkey block of shooter games found in sources. Steam and Epic are named in an early-2026 draft rule (local representative; possible throttling for non-compliance), not in force per sources.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "Only start a DPI-bypass profile if a service you need (launcher, login, patcher) is unreachable. No source shows shooters in general need one."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Sync scans use disk and network while you play. It resumes when restarted. Generic suggestion, not game-specific."
+      },
+      {
+        "exe": "Spotify.exe",
+        "why": "Close only if you do not want music; it is a background audio and web-helper process. Generic suggestion."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Suspending keeps all tabs open but stops their CPU use while you play. Generic suggestion."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as Chrome: suspend instead of closing to keep tabs. Generic suggestion."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Keep the launcher and anti-cheat service. A priority raise may be refused by anti-cheat handle protection; treat as non-fatal. Everything is previewed and reversible."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Use in-game brightness first; a light curve is for dark games only.",
+    "concern": "Anti-cheat treatment of external gamma changes is not documented."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Separate click-through window, no injection. FPS only via PresentMon when installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It limits some background activity (for example Windows Update driver installs and restart prompts) while a game runs. Open the page to check it.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Graphics settings: windowed-game optimizations, VRR, hardware-accelerated GPU scheduling",
+      "advice": "Settings > System > Display > Graphics > Change default graphics settings. \"Optimizations for windowed games\" only applies to DX10/DX11 games in windowed or borderless mode. VRR appears only with a capable monitor and driver; GPU scheduling appears only on supported GPUs. Change one at a time and compare; the effect varies by system.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "low",
+      "source": 1
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop or a PC with two GPUs, add the game exe here and set it to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": 1
+    },
+    {
+      "title": "Xbox Game Bar",
+      "advice": "If you do not use Game Bar capture, turn the Game Bar shortcut and background recording off to remove one more overlay and recorder.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": 2
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Make sure the display is actually running at its highest refresh rate (Advanced display), otherwise a high FPS cap gives no benefit.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Reflex / low-latency mode on Nvidia",
+      "detail": "If the game offers NVIDIA Reflex, turn it on; Boost lowers latency a little more at a small FPS and power cost (Nvidia, CS2 article).",
+      "impact": "medium",
+      "risk": "none",
+      "source": 3
+    },
+    {
+      "title": "Fullscreen, V-Sync off, cap FPS",
+      "detail": "Use exclusive or true fullscreen where offered, V-Sync off, and cap the frame rate slightly under what your system sustains or at refresh rate; common across guides.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 4
+    },
+    {
+      "title": "Lower shadows and effects first",
+      "detail": "Shadows, ambient occlusion and effects cost the most FPS in most shooters; leave texture quality to your VRAM.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 5
+    },
+    {
+      "title": "Avoid frame generation in competitive play",
+      "detail": "Retail guides report 10-20 ms added input lag; treat as secondary evidence.",
+      "impact": "medium",
+      "risk": "none",
+      "source": 5
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Anti-cheat refuses to start",
+      "workaround": "Check Secure Boot / TPM, update Windows and drivers, allow the anti-cheat in antivirus; never disable Windows security features. Game-specific files are listed in each game preset.",
+      "source": 6
+    }
+  ],
+  "whatPlayersNeed": [
+    "Low latency and consistent frame times",
+    "Server / ping / loss checks",
+    "Anti-cheat requirement errors (Secure Boot, TPM)",
+    "Closing background apps before matches"
+  ],
+  "sources": [
+    {
+      "url": "https://www.kingston.com/en/blog/gaming/windows-11-pc-performance-features-for-gamers",
+      "title": "Kingston: Windows 11 PC performance features for gamers (Game Mode; secondary source)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page",
+      "title": "Microsoft DirectX blog: Navigating the redesigned Graphics settings page (windowed-game optimizations, VRR, HAGS)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.windowscentral.com/halo-infinite-pc-issues",
+      "title": "Windows Central: Halo Infinite PC issues and workarounds (older; secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.nvidia.com/en-us/geforce/news/counter-strike-2-released-featuring-nvidia-reflex",
+      "title": "NVIDIA: Counter-Strike 2 with NVIDIA Reflex (how to enable, Boost note)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://www.pcgamesn.com/valorant/best-settings-for-fps",
+      "title": "PCGamesN: best VALORANT settings for FPS (secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://evezone.evetech.co.za/game-desk/best-marvel-rivals-pc-settings-for-maximum-fps-in-2026",
+      "title": "Evetech: best Marvel Rivals PC settings (retailer; secondary)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://deltiasgaming.com/?p=309250",
+      "title": "Deltias Gaming: Battlefield 6 \"Secure Boot Enabled but Not Active\" fixes (secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

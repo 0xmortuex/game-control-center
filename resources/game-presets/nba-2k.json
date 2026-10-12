@@ -1,0 +1,191 @@
+{
+  "id": "nba-2k",
+  "name": "NBA 2K (latest, 2K26)",
+  "genre": "sports",
+  "platforms": [
+    "steam"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "NBA2K26.exe",
+      "role": "game",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "steam.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat",
+    "kernel": true,
+    "notes": "2K support page (titled for 2K25) says EAC is used on PC and a message appears at start while it initialises; recommends updating Windows, GPU drivers and hardware control software. EAC uses a kernel driver (general knowledge).",
+    "gccConcerns": [
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [],
+    "ports": null,
+    "tips": [
+      "Online modes use 2K servers; wired connection recommended. No public ping hostnames found.",
+      "Close bandwidth-heavy apps; the game is sensitive to packet loss in shot timing."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that NBA 2K is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Epic launcher is not needed unless the game runs through it."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Battle.net is not needed unless a Blizzard game is running."
+      },
+      {
+        "exe": "EADesktop.exe",
+        "why": "EA app is not needed unless an EA game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "EAC: no known issue with priority changes, not documented. 2K support also names hardware control software (RGB/fan utilities) as a conflict source; closing it is a user choice."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. No known issue, not documented by the anti-cheat vendor."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Update GPU drivers and Windows first",
+      "detail": "2K support names outdated Windows and drivers as the first step for EAC errors.",
+      "impact": "high",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Cap FPS and use V-sync",
+      "detail": "Animation timing is locked to 60; a steady 60 cap avoids stutter. General knowledge.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "EAC initialisation errors at launch.",
+      "workaround": "Update Windows, GPU driver and hardware control software; verify files in Steam (per 2K support).",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Fixing EAC launch errors",
+    "Stable FPS and shot timing",
+    "Closing hardware control software conflicts"
+  ],
+  "sources": [
+    {
+      "url": "https://support.nba2k.com/hc/en-us/articles/42216723600659-NBA-2K25-Anti-Cheat-on-PC",
+      "title": "NBA 2K Anti-Cheat on PC (2K support; page titled 2K25)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "Exe name NBA2K26.exe and Steam app id not verified. The support page fetched was titled for NBA 2K25."
+}

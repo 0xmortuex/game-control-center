@@ -1,0 +1,212 @@
+{
+  "id": "teamfight-tactics",
+  "name": "Teamfight Tactics",
+  "genre": "strategy",
+  "platforms": [
+    "riot-client"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "League of Legends.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "LeagueClientUx.exe",
+      "role": "launcher-ui",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "RiotClientServices.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Riot Vanguard",
+    "kernel": true,
+    "notes": "Riot says Vanguard has a client that runs while League is active plus a kernel-mode driver, and must be running to play. Community wiki lists TPM 2.0, UEFI, Secure Boot (Windows 11) and IOMMU as dependencies; hardware requirements were not confirmed on Riot pages. TFT starts from the same League client; the in-match process is believed to be the same exe but this was not verified.",
+    "gccConcerns": [
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Riot web",
+        "host": "www.riotgames.com",
+        "why": "Web endpoint only, not the match server.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Same client and network behaviour as League of Legends; see league-of-legends.json.",
+      "TFT is turn-based inside rounds, so jitter and disconnects matter more than average ping."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that Teamfight Tactics is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "steam.exe",
+        "why": "Steam client is not needed for a game that is not on Steam."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Epic launcher is not needed unless the game runs through it."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Battle.net is not needed unless a Blizzard game is running."
+      },
+      {
+        "exe": "EADesktop.exe",
+        "why": "EA app is not needed unless an EA game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Raising process priority or suspending other apps from an external tool: no known issue, not documented by Riot. Vanguard restricts handles to the game process, so a priority raise may simply be refused; treat refusal as non-fatal. Gamma ramp changes and a separate overlay window: not documented either way."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. No known issue, not documented by the anti-cheat vendor."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Lower particle effects and animations",
+      "detail": "Large late-game boards are CPU and GPU heavy; reduce effects quality and cap FPS to 60-120 to cut heat on laptops.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Same prerequisites as League",
+      "detail": "Vanguard needs TPM 2.0 and Secure Boot (community wiki); firmware settings, not changed by GCC.",
+      "impact": "high",
+      "risk": "low",
+      "source": 1
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Client shows Vanguard error before queueing.",
+      "workaround": "See League of Legends entry; reboot and reinstall Vanguard through the Riot client.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Smooth client and match on low-end laptops",
+    "Closing background launchers",
+    "Vanguard start-up guidance"
+  ],
+  "sources": [
+    {
+      "url": "https://support-leagueoflegends.riotgames.com/hc/articles/24169857932435",
+      "title": "Riot Vanguard FAQ (League of Legends)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://wiki.leagueoflegends.com/en-us/Riot_Vanguard",
+      "title": "Riot Vanguard (League of Legends Wiki, community)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "Short entry by design. Process name for the TFT match not verified separately."
+}

@@ -1,0 +1,204 @@
+{
+  "id": "gta-v",
+  "name": "Grand Theft Auto V (single player and GTA Online)",
+  "genre": "other",
+  "platforms": [
+    "steam",
+    "epic",
+    "standalone"
+  ],
+  "steamAppId": 271590,
+  "exes": [
+    {
+      "name": "GTA5.exe",
+      "role": "game",
+      "verified": true
+    },
+    {
+      "name": "PlayGTAV.exe",
+      "role": "launcher",
+      "verified": true
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "GTAVLauncher.exe",
+      "verified": true
+    },
+    {
+      "name": "Launcher.exe",
+      "verified": false
+    },
+    {
+      "name": "RockstarService.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "BattlEye (GTA Online)",
+    "kernel": true,
+    "notes": "BattlEye was added to GTA V and GTA Online; it can be disabled in the Rockstar Launcher settings or with -nobattleye for single player only (source: GTAboom summary of patch notes). No known issue documented for gamma ramp changes or an external overlay window; not documented either way, so treat as untested.",
+    "gccConcerns": [
+      "gamma",
+      "overlay",
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Rockstar Social Club",
+        "host": "socialclub.rockstargames.com",
+        "why": "Required for login and Online.",
+        "verified": false
+      },
+      {
+        "label": "Rockstar site",
+        "host": "www.rockstargames.com",
+        "why": "Publisher site.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "GTA Online sessions use peer-to-peer traffic; NAT type matters. The in-game network stats can show packet loss."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that says GTA V or Rockstar services is blocked or throttled in Turkey. Not tested here.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source says Rockstar services are blocked in Turkey."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "Cloud sync can use disk and network during play; it restarts later."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client with background network and CPU use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync traffic and disk scanning."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync traffic and disk scanning."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Many background tabs use CPU and RAM; suspending stops them without closing tabs."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Same as chrome.exe for Edge background tabs and startup boost."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Always previewed and reversible. Raising priority on a game protected by a kernel anti-cheat may be refused by Windows or the anti-cheat; GCC should report that and not retry."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Game has its own brightness/gamma calibration.",
+    "concern": "BattlEye: gamma ramp changes not documented; avoid in GTA Online until tested."
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate always-on-top click-through window, no injection and no hooks into the game. No known issue documented for external overlay windows with this game; FPS needs PresentMon installed."
+  },
+  "windowsSettings": [
+    {
+      "title": "Game Mode",
+      "advice": "Leave Game Mode on. It reduces background update activity while a game is in the foreground.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On laptops or PCs with an iGPU and a dGPU, set the game exe to High performance so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Xbox Game Bar captures",
+      "advice": "If you do not record clips, turn off background recording and Game Bar to remove a small capture overhead.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Plug in the laptop and set the power mode to Best performance while playing.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Windows Graphics settings: Variable refresh rate and windowed optimizations",
+      "advice": "Optimizations for windowed games can help borderless modes present with lower latency. Test on and off; keep what feels better.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Advanced Graphics: lower population and distance scaling",
+      "detail": "Graphics > Advanced: lower Population Density, Population Variety and Distance Scaling; these cost CPU and help most.",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Use -nobattleye only for offline single player",
+      "detail": "Adding -nobattleye (Steam launch option) disables BattlEye for single player; it will not let you into GTA Online.",
+      "impact": "low",
+      "risk": "low",
+      "source": 0
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "BattlEye blocks the Steam Deck / Linux",
+      "workaround": "Not relevant to Windows 11.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Mods and FPS tuning for single player",
+    "Stable Online connection",
+    "Safe launching with BattlEye"
+  ],
+  "sources": [
+    {
+      "url": "https://www.gtaboom.com/battleye-and-grand-theft-auto-v-are-trending-on-google-be23",
+      "title": "GTAboom: BattlEye in GTA V and GTA Online",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://fivemx.com/fivem-could-not-find-game-executable-resolution-guide/",
+      "title": "FiveMX: FiveM could not find game executable (secondary)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12"
+}

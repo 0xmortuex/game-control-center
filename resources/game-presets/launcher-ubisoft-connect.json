@@ -1,0 +1,107 @@
+{
+  "id": "launcher-ubisoft-connect",
+  "name": "Ubisoft Connect",
+  "genre": "other",
+  "platforms": [
+    "ubisoft"
+  ],
+  "steamAppId": null,
+  "exes": [
+    {
+      "name": "UbisoftConnect.exe",
+      "role": "launcher",
+      "verified": false
+    },
+    {
+      "name": "UplayWebCore.exe",
+      "role": "helper",
+      "verified": false
+    },
+    {
+      "name": "upc.exe",
+      "role": "launcher",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "UbisoftConnect.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": null,
+    "kernel": null,
+    "notes": "Launcher entry; anti-cheat belongs to the games, not the launcher.",
+    "gccConcerns": []
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "Ubisoft web",
+        "host": "www.ubisoft.com",
+        "why": "Web endpoint.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "Use a wired connection; Wi-Fi jitter shows up as rubber-banding long before average ping changes.",
+      "Pause large downloads (launcher updates, cloud sync) while playing online."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that Ubisoft Connect is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [],
+    "suspendSuggestions": [],
+    "raisePriority": false,
+    "powerPlan": "keep",
+    "notes": "Do not close it while a Ubisoft game runs; most need it running."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "Launcher entry; overlay setting is per game."
+  },
+  "windowsSettings": [
+    {
+      "title": "Startup apps",
+      "advice": "Disable launchers and sync clients you do not need at sign-in, so they are not competing for disk and CPU when you start playing.",
+      "settingsUri": "ms-settings:startupapps",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Disable overlay and autostart if unused",
+      "detail": "Ubisoft Connect, Settings, General.",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [],
+  "whatPlayersNeed": [
+    "Autostart",
+    "Launcher update load"
+  ],
+  "sources": [],
+  "confidence": "low",
+  "lastVerified": "2026-10-12",
+  "notes": "No source fetched; process names are general knowledge."
+}

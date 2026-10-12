@@ -1,0 +1,228 @@
+{
+  "id": "iracing",
+  "name": "iRacing",
+  "genre": "racing",
+  "platforms": [
+    "standalone",
+    "steam"
+  ],
+  "steamAppId": 266410,
+  "exes": [
+    {
+      "name": "iRacingSim64DX11.exe",
+      "role": "game",
+      "verified": false
+    },
+    {
+      "name": "iRacingUI.exe",
+      "role": "launcher-ui",
+      "verified": false
+    },
+    {
+      "name": "iRacingService.exe",
+      "role": "service",
+      "verified": false
+    }
+  ],
+  "launcherExes": [
+    {
+      "name": "iRacingUI.exe",
+      "verified": false
+    }
+  ],
+  "antiCheat": {
+    "name": "Easy Anti-Cheat via Epic Online Services (EOS)",
+    "kernel": true,
+    "notes": "iRacing support: EAC replaced by EOS anti-cheat from 2024 Season 2; install via InstallEOSAntiCheat.bat in the EasyAntiCheat folder of the install if the anticheat is not installed. Kernel driver per EAC design (general knowledge).",
+    "gccConcerns": [
+      "priority",
+      "suspend"
+    ]
+  },
+  "network": {
+    "pingTargets": [
+      {
+        "label": "iRacing support",
+        "host": "support.iracing.com",
+        "why": "Web host only; not a race server.",
+        "verified": true
+      },
+      {
+        "label": "iRacing members",
+        "host": "members.iracing.com",
+        "why": "Web host for the members site; approximates routing to iRacing infrastructure only.",
+        "verified": false
+      }
+    ],
+    "ports": null,
+    "tips": [
+      "iRacing is sensitive to packet loss and jitter during races; use wired and check loss over several minutes, not a single ping.",
+      "Replay and telemetry uploads can compete with live traffic; schedule them outside races."
+    ],
+    "turkey": {
+      "status": "unknown",
+      "evidence": "No source found that iRacing is blocked or throttled in Turkey. Not tested from a Turkish ISP in this research. Evidence quality: none.",
+      "bypassHint": null
+    }
+  },
+  "bypass": {
+    "recommended": false,
+    "profile": null,
+    "reason": "No source found showing that this game or its launcher needs a DPI bypass. Do not enable one by default."
+  },
+  "boost": {
+    "closeSuggestions": [
+      {
+        "exe": "OneDrive.exe",
+        "why": "File sync can read and write the disk during play."
+      },
+      {
+        "exe": "ms-teams.exe",
+        "why": "Chat client; CPU and RAM use while idle."
+      },
+      {
+        "exe": "GoogleDriveFS.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "Dropbox.exe",
+        "why": "File sync client; disk and network use."
+      },
+      {
+        "exe": "wallpaper64.exe",
+        "why": "Animated wallpaper engine costs GPU time (only if installed)."
+      },
+      {
+        "exe": "EpicGamesLauncher.exe",
+        "why": "Epic launcher is not needed unless the game runs through it."
+      },
+      {
+        "exe": "Battle.net.exe",
+        "why": "Battle.net is not needed unless a Blizzard game is running."
+      },
+      {
+        "exe": "EADesktop.exe",
+        "why": "EA app is not needed unless an EA game is running."
+      },
+      {
+        "exe": "UbisoftConnect.exe",
+        "why": "Ubisoft Connect is not needed unless a Ubisoft game is running."
+      }
+    ],
+    "suspendSuggestions": [
+      {
+        "exe": "chrome.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      },
+      {
+        "exe": "msedge.exe",
+        "why": "Browser with many tabs; suspend while playing, resume afterwards."
+      }
+    ],
+    "raisePriority": true,
+    "powerPlan": "high",
+    "notes": "Closing apps before a race session is the main use. Many sim racers run telemetry or wheel software (SimHub, fan/wheel utilities); do not close those unless the user chose it. EOS/EAC: no known issue with priority changes, not documented."
+  },
+  "gamma": {
+    "recommended": "off",
+    "why": "Not a dark-scene game; gamma changes are not needed.",
+    "concern": null
+  },
+  "overlay": {
+    "ok": true,
+    "notes": "GCC overlay is a separate click-through window with no injection. No known issue, not documented by the anti-cheat vendor."
+  },
+  "windowsSettings": [
+    {
+      "title": "Windows Game Mode",
+      "advice": "Leave Game Mode on. It tells Windows to favour the game over background work such as Windows Update restarts.",
+      "settingsUri": "ms-settings:gaming-gamemode",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Per-app GPU preference",
+      "advice": "On a laptop with an integrated and a dedicated GPU, add the game exe under Graphics and set it to High performance, so it does not run on the integrated GPU.",
+      "settingsUri": "ms-settings:display-advanced-graphics",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Monitor refresh rate",
+      "advice": "Check that Windows is set to the monitor maximum refresh rate. A 144 Hz monitor left at 60 Hz is the most common cause of a game that feels slow.",
+      "settingsUri": "ms-settings:display-advanced",
+      "impact": "high",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Power mode",
+      "advice": "Laptop: play plugged in and use the Best performance power mode. Desktop: Balanced is fine; High performance only avoids rare clock-ramp stutter.",
+      "settingsUri": "ms-settings:powersleep",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Background recording",
+      "advice": "Turn off Xbox Game Bar background recording and captures if you do not use them; they cost GPU encode time and disk writes.",
+      "settingsUri": "ms-settings:gaming-gamebar",
+      "impact": "low",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "inGameTips": [
+    {
+      "title": "Use iRacing graphics Auto-Configuration then fix the FPS target",
+      "detail": "Set a target frame rate in the Graphics options and let Auto-Config set the rest; stable frame time beats highest FPS.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    },
+    {
+      "title": "Reinstall anti-cheat when it fails",
+      "detail": "Run InstallEOSAntiCheat.bat from the EasyAntiCheat folder in the install directory; make sure iRacing is not installed in two places.",
+      "impact": "high",
+      "risk": "none",
+      "source": 0
+    },
+    {
+      "title": "Mirror and shadow resolution cost the most",
+      "detail": "Reduce mirror and shadow detail in multi-class fields.",
+      "impact": "medium",
+      "risk": "none",
+      "source": null
+    }
+  ],
+  "knownIssues": [
+    {
+      "issue": "Anticheat not installed error when launching.",
+      "workaround": "Run InstallEOSAntiCheat.bat in the EasyAntiCheat folder (paths: Program Files (x86)\\iRacing\\EasyAntiCheat or steamapps\\common\\iRacing\\EasyAntiCheat); contact support if it persists.",
+      "source": 0
+    }
+  ],
+  "whatPlayersNeed": [
+    "Stable frame time with big fields",
+    "Fixing anti-cheat install errors",
+    "Packet loss visibility",
+    "Closing background apps before sessions"
+  ],
+  "sources": [
+    {
+      "url": "https://support.iracing.com/support/solutions/articles/31000173103-anticheat-not-installed-uninstalling-eac-and-installing-eos-",
+      "title": "Anticheat not installed, uninstalling EAC and installing EOS (iRacing support)",
+      "retrieved": "2026-10-12"
+    },
+    {
+      "url": "https://support.iracing.com/support/solutions/articles/31000172747-2024-season-2-patch-1-hotfix-1-release-notes-2024-03-18-01-",
+      "title": "2024 Season 2 Patch 1 Hotfix 1 release notes (iRacing)",
+      "retrieved": "2026-10-12"
+    }
+  ],
+  "confidence": "medium",
+  "lastVerified": "2026-10-12",
+  "notes": "iRacingSim64DX11.exe and iRacingService.exe are general knowledge; iRacingUI.exe came from a third-party guide. Steam app id 266410 from a Steam URL."
+}
