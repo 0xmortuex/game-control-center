@@ -40,6 +40,7 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `pnpm contrast` | Checks that the theme colours meet a 4.5:1 contrast ratio, including the Library's cards, badges and links. |
 | `pnpm presets:index` | Validates `resources/game-presets/*.json` and rewrites `index.json`. `pnpm presets:check` only checks. |
 | `pnpm library:shots` | Takes `docs/screenshots/library-*.png` from a dev run in safe mode against a fixture Steam library (does not build the app). |
+| `node scripts/tools-probe.mjs` | Drives the Tools page in a dev run in safe mode against a throwaway fixture tree, checks what it does (counts in the confirmation, only ticked files removed, cookies untouched, drill-down, Recycle Bin action, protected processes disabled) and takes `docs/screenshots/tools-*.png`. Does not build the app. |
 | `pnpm screenshots` | Builds the app, then retakes `docs/screenshots` in safe mode. |
 | `pnpm crosshair:shots` | Builds the bundles (`electron-vite build`, into `out\` only), then runs `scripts/crosshair-probe.mjs`: checks the crosshair window in a safe-mode run and takes `docs/screenshots/crosshair-*.png`. |
 | `pnpm smoke:helper` | Starts the real helper process unelevated, plays the app side of the pipe, and tests the token handshake, the allow-list and the exit on `bye`. |
@@ -293,6 +294,41 @@ Controls the micboost sound engine (`micboost-engine.exe`, the window-less build
 - **One at a time.** If `micboost.exe` (or another engine) is already running, two programs would fight over the cable, so the engine is not started and the page names the process. In safe mode the engine runs on its synthetic microphone, so this is shown but does not block.
 - **Page.** Presets (Natural, Clear, Loud, Broadcast, Max), the main sliders with plain names, Steady volume, Noise gate, Call safe, an Advanced section, device pickers with a clear "VB-Audio Virtual Cable not found" state, Hear yourself (headphones only, off during calls), live meters, a waveform and a clipping counter. Moving a slider switches the preset to Custom, as micboost does. The tray menu has Start/Stop and a preset submenu.
 - **Screenshots** come from `node scripts/mic-screenshots.mjs` (safe mode, a fake engine, no audio device).
+### Tools
+
+The **Tools** page (wrench icon) has three built-in tools and three launcher cards. It runs in the normal app, without admin rights, and has its own data file (`tools.json`, version 1, holding only the clean-up log), so it does not touch `data.json`.
+
+![Disk cleaner](docs/screenshots/tools-cleaner.png)
+
+| | |
+|---|---|
+| ![Space viewer](docs/screenshots/tools-space-treemap.png) | ![Memory](docs/screenshots/tools-memory.png) |
+| ![Confirm dialog](docs/screenshots/tools-cleaner-confirm.png) | ![Installed tools](docs/screenshots/tools-launchers.png) |
+
+**Disk cleaner.** It looks at a fixed list of junk locations and nothing else:
+
+| Place | Notes |
+|---|---|
+| Your Temp folder | Split into "older than 7 days" (the only thing ticked by default) and "last 7 days". |
+| `C:\Windows\Temp`, Windows Update download cache, system error reports | Listed for size only. Cleaning them needs administrator rights, so the page says "Needs admin" and does not offer them. |
+| Windows internet cache, Explorer thumbnail cache (`thumbcache_*.db`), your error reports, `%LOCALAPPDATA%\CrashDumps` | Per-user, cleanable. |
+| DirectX, NVIDIA and AMD shader caches | Labelled "rebuilt when games start". |
+| Chrome, Edge and Firefox | Only the `Cache`, `Code Cache`, `GPUCache` (Chrome/Edge) and `cache2` (Firefox) folders of each profile. Cookies, history and logins are never read. |
+| Recycle Bin | Size is read with `SHQueryRecycleBin`; it is emptied only by its own button and its own confirmation. |
+
+- Nothing is deleted until you tick it, click **Clean ticked** and confirm a dialog that states the exact file count and size. The main process re-checks that the count and size still match the scan and refuses otherwise.
+- Files go to the Recycle Bin (`shell.trashItem`). A file of 2 GB or more cannot be treated that way sensibly, so it is deleted for good, and the dialog says how many such files there are. If Windows refuses to move a smaller file, it is skipped and reported; it is never deleted permanently as a fallback.
+- Files in use are skipped and listed with the reason. Every deletion is logged to `tools.json`, and **What was removed** shows it.
+- The allow-list (`src/main/tools/allowlist.ts`) accepts a path only when it is strictly inside one of the folders above. It refuses `..`, UNC and device paths, alternate data streams, trailing dots and spaces, reserved device names and look-alike sibling folders, folds case for ASCII only, and asks Windows for the real path of each file right before touching it: a short name, junction or symbolic link that leads outside the folder is refused. The scan never enters a link, and this app's own data folder is never listed.
+- Never touched: the registry, Program Files, documents, downloads, desktop, system folders outside the list.
+
+**Space viewer.** Pick a drive or folder and scan. It reads folders with an asynchronous pool, skips junctions and links, counts folders Windows will not open instead of failing, and keeps memory bounded: one record per folder, individual records only for files of 1 MB or more (the rest of a folder is aggregated into one "smaller files" entry that keeps its count and size). A scan of 1.2 million files retains about 5 MB in the unit test. You get a squarified treemap, a sortable table (name, size, % of the folder, file count), breadcrumbs and Back, a file-type legend, the largest files, **Open in Explorer** and **Move to Recycle Bin** (confirmed). Sizes are file sizes, not allocated space, and a hard-linked file is counted at each name. A raw NTFS master-file-table scan (what WizTree does) needs administrator rights and is not done here; the page says so.
+
+**Memory.** A live (every 3 seconds, only while the tab is open) list of programs with working set and private bytes, plus total, available and committed memory and the system cache, read with `GetPerformanceInfo`, `GetProcessMemoryInfo` and a process snapshot through koffi (already a dependency, no new native code). **Trim selected apps** calls `EmptyWorkingSet` for the programs you ticked, on that click only. Windows already manages memory: trimming frees RAM now, but the apps may be slower for a moment while they reload; it does not raise FPS. There is no schedule, no automatic trimming and no standby-list purge, and no "boost" percentage. Never offered for trimming: Windows components and anything under the Windows folder, security and driver services, anti-cheat services (EasyAntiCheat*, BEService*, vgc, FACEIT*, ...), this app, `winws`, any game in your profiles, and any process Windows will not let a normal user inspect. The request is checked again in the main process against the live process (same PID and name) before anything is trimmed.
+
+**Installed tools.** Cards for Wise Disk Cleaner, WizTree and Wise Memory Optimizer. Each is found through its usual folder, the Windows installed-programs registry keys, or a Start menu shortcut. Only a file whose name is exactly one of `WiseDiskCleaner.exe`, `WizTree64.exe`, `WizTree.exe`, `WiseMemoryOptimzer.exe` or `WiseMemoryOptimizer.exe`, with an absolute path that exists, is ever started, with `shell: false`, detached and without arguments. The page only sends a tool id; the path is looked up again in the main process. A tool that is not installed shows "Not installed" with its vendor.
+
+**Safe mode.** Scanning, the space viewer, the memory list and the launcher detection read this PC; cleaning, trimming, the Recycle Bin, Explorer and launching all refuse. `GCC_TOOLS_FIXTURE=<folder>` (safe mode only) points the cleaner and the space viewer at a throwaway tree (`Local\Temp`, `Local\CrashDumps`, `Space\...` and so on) and lets them delete there directly, which is how `node scripts/tools-probe.mjs` drives the page and takes `docs/screenshots/tools-*.png`.
 
 ## Limits and honesty notes
 
@@ -328,6 +364,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `src/main` | The app's main process: `controller.ts` (what happens when games start and exit), the managers (bypass, helper connection, ping), `ipc.ts` (allow-list, trusted-sender check, argument validation), windows, tray and hotkeys. |
 | `src/main/crosshair` | The crosshair service: what shows, on which display, and when (tested with a fake window and displays). |
 | `src/main/library` | Loads the presets, reads Steam's VDF/ACF files and the other launchers' manifests, lists program files, and builds profiles from ticked choices. |
+| `src/main/tools` | The Tools page: the path allow-list, the cleaner, the space scanner and tree, the memory list and trim, the launcher detection, the `tools.json` store, and the `tools:*` IPC handlers. `src/shared/tools.ts` and `src/shared/treemap.ts` hold its types and the squarified treemap. |
 | `resources/game-presets` | One JSON file per game and `index.json` (see [Game library](#game-library)). |
 | `src/helper` | The elevated helper: its argument parsing and command handlers, and `standalone.ts` (the `--start-bypass` sign-in mode). |
 | `src/main/zapret` | Zapret in the app: `bundle.ts` (import with hash confirmation), `hostlist.ts` (editor and undo), `autostart.ts` (the sign-in task), `legacy.ts` (the read-only other-starters scan), `extra-store.ts` (`bypass-extra.json`), `service.ts` (the IPC glue). |

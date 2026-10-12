@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, RefreshCw, Trash2 } from 'lucide-react'
 import type { CleanCategory, CleanCategoryId, CleanFileRow, CleanLogEntry, CleanResult, CleanScanResult, ToolsProgress } from '../../../shared/tools'
 import { errorMessage, invoke, on } from '../api'
@@ -145,17 +145,21 @@ export function CleanerTool(): ReactNode {
   const [log, setLog] = useState<CleanLogEntry[]>([])
   const [progress, setProgress] = useState<ToolsProgress | null>(null)
 
+  // A newer scan replaces an older one (the main process cancels the older); only the newest may report.
+  const seq = useRef(0)
   const load = useCallback(async () => {
+    const mine = ++seq.current
     setScanning(true)
     setError(null)
     try {
       const r = await invoke('tools:cleanScan')
+      if (mine !== seq.current) return
       setScan(r)
       setSelected(new Set(r.categories.filter((c) => c.selectedByDefault && c.fileCount > 0).map((c) => c.id)))
     } catch (e) {
-      setError(errorMessage(e))
+      if (mine === seq.current) setError(errorMessage(e))
     } finally {
-      setScanning(false)
+      if (mine === seq.current) setScanning(false)
     }
   }, [])
 
@@ -196,7 +200,7 @@ export function CleanerTool(): ReactNode {
       <Notice tone="info">
         Only a fixed list of junk folders is looked at: your Temp folder, Windows caches, crash dumps, shader caches and the cache folders of Chrome, Edge and Firefox. Nothing in your documents, downloads, desktop or
         browser logins is ever read. Nothing is deleted until you tick it, click Clean and confirm the exact count.
-        {info.safeMode && ' Safe mode: you can scan, but cleaning is switched off.'}
+        {info.safeMode && ' Safe mode: cleaning does not run on this PC.'}
       </Notice>
       {error && <Notice tone="danger">{error}</Notice>}
       <Card
