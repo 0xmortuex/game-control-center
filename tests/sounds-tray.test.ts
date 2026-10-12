@@ -10,13 +10,14 @@ const status: AppStatus = {
   boost: { active: null, last: null, pendingGameId: null },
   gamma: { active: 'off', restoredOnStartup: false, error: null },
   overlay: { visible: false, fps: 'unavailable', fpsNote: '' },
-  hotkeys: { overlay: null, gamma: null },
+  crosshair: { visible: false, source: null, presetName: null, gameName: null, displayLabel: null, displayHow: null, error: null },
+  hotkeys: { overlay: null, gamma: null, crosshair: null },
   runningGames: [],
   dnsSnapshotAt: null,
   lastError: null
 }
 const noop = (): void => undefined
-const base: TrayActions = { show: noop, startBypass: noop, stopBypass: noop, toggleOverlay: noop, toggleGamma: noop, restoreBoost: noop, quit: noop }
+const base: TrayActions = { show: noop, startBypass: noop, stopBypass: noop, toggleOverlay: noop, toggleGamma: noop, toggleCrosshair: noop, restoreBoost: noop, quit: noop }
 
 describe('tray: sound items', () => {
   const data = createDefaultData()
