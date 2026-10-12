@@ -44,7 +44,70 @@ import type {
   RestoreResult
 } from './types'
 
-export interface InvokeMap {
+// tools: begin (types)
+import type {
+  CleanCategoryId,
+  CleanFileList,
+  CleanLogEntry,
+  CleanResult,
+  CleanScanResult,
+  LargestFile,
+  LauncherId,
+  LauncherInfo,
+  MemorySnapshot,
+  SpaceDrive,
+  SpaceSummary,
+  SpaceView,
+  ToolsProgress,
+  TrimRequestItem,
+  TrimResult
+} from './tools'
+
+export interface ToolsInvokeMap {
+  'tools:launchers': { args: []; result: LauncherInfo[] }
+  /** Start an installed tool by id (the path is found again in the main process, never sent). */
+  'tools:launch': { args: [LauncherId]; result: void }
+  'tools:cleanScan': { args: []; result: CleanScanResult }
+  'tools:cleanCancel': { args: []; result: void }
+  'tools:cleanFiles': { args: [string, CleanCategoryId]; result: CleanFileList }
+  /** scan id, ticked categories, and the count and bytes the confirmation dialog showed. */
+  'tools:cleanRun': { args: [string, CleanCategoryId[], number, number]; result: CleanResult }
+  'tools:cleanLog': { args: []; result: CleanLogEntry[] }
+  'tools:recycleEmpty': { args: []; result: { bytes: number; items: number } }
+  'tools:spaceDrives': { args: []; result: SpaceDrive[] }
+  'tools:spacePick': { args: []; result: string | null }
+  'tools:spaceScan': { args: [string]; result: SpaceSummary }
+  'tools:spaceView': { args: [number]; result: SpaceView }
+  'tools:spaceLargest': { args: []; result: LargestFile[] }
+  'tools:spaceTrash': { args: [number]; result: SpaceView }
+  'tools:spaceReveal': { args: [number]; result: void }
+  'tools:memory': { args: []; result: MemorySnapshot }
+  'tools:trim': { args: [TrimRequestItem[]]; result: TrimResult }
+}
+
+export const TOOLS_INVOKE_CHANNELS = [
+  'tools:launchers',
+  'tools:launch',
+  'tools:cleanScan',
+  'tools:cleanCancel',
+  'tools:cleanFiles',
+  'tools:cleanRun',
+  'tools:cleanLog',
+  'tools:recycleEmpty',
+  'tools:spaceDrives',
+  'tools:spacePick',
+  'tools:spaceScan',
+  'tools:spaceView',
+  'tools:spaceLargest',
+  'tools:spaceTrash',
+  'tools:spaceReveal',
+  'tools:memory',
+  'tools:trim'
+] as const satisfies readonly (keyof ToolsInvokeMap)[]
+export type ToolsChannel = (typeof TOOLS_INVOKE_CHANNELS)[number]
+// tools: end (types)
+
+export interface InvokeMap extends ToolsInvokeMap {
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -247,8 +310,9 @@ export const INVOKE_CHANNELS = [
   'zapret:autostartSet',
   'zapret:legacyScan',
   'zapret:readClipboard',
-  'zapret:copyText'
+  'zapret:copyText',
   // zapret: end
+  ...TOOLS_INVOKE_CHANNELS // tools: registered here
 ] as const satisfies readonly InvokeChannel[]
 
 export interface EventMap {
@@ -264,8 +328,9 @@ export interface EventMap {
   navigate: { page: string; gameId?: string }
   // mic: begin
   'mic:state': MicSnapshot
-  'mic:meters': MicMeters
+  'mic:meters': MicMeters,
   // mic: end
+  'tools:progress': ToolsProgress // tools: event
 }
 
 export type EventChannel = keyof EventMap
@@ -281,8 +346,9 @@ export const EVENT_CHANNELS = [
   'navigate',
   // mic: begin
   'mic:state',
-  'mic:meters'
+  'mic:meters',
   // mic: end
+  'tools:progress' // tools: event
 ] as const satisfies readonly EventChannel[]
 
 /** What the preload puts on window.gcc. */

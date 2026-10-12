@@ -84,6 +84,8 @@ export interface CleanResult {
   /** Files of 2 GB or more (or when Windows would not trash them), deleted for good. */
   permanentCount: number
   skippedCount: number
+  /** Safe mode with a fixture folder: files were deleted directly, nothing went to the real Recycle Bin. */
+  directInSafeMode: boolean
   /** The first skipped files, with the reason (in use, no permission ...). */
   skipped: CleanSkipped[]
 }

@@ -67,6 +67,8 @@ export interface ProtectionContext {
   /** Windows directory, e.g. C:\Windows */
   systemRoot: string
   ownPids: ReadonlySet<number>
+  /** This app's own exe: its renderer and GPU processes are the same program. */
+  ownExePath: string | null
   /** Program names (lower case, with .exe) of the games in the profiles. */
   gameExes: ReadonlySet<string>
   /** PIDs of games running right now. */
@@ -78,6 +80,7 @@ export function protectionReason(p: Pick<RawProcess, 'pid' | 'name' | 'path'>, c
   const base = baseName(p.name)
   if (p.pid <= 4) return 'Windows itself'
   if (ctx.ownPids.has(p.pid)) return 'this app'
+  if (ctx.ownExePath !== null && p.path !== null && foldAscii(win.normalize(p.path)) === foldAscii(win.normalize(ctx.ownExePath))) return 'this app'
   if (ctx.gamePids.has(p.pid)) return 'a game that is running'
   if (ctx.gameExes.has(foldAscii(p.name)) || ctx.gameExes.has(`${base}.exe`)) return 'a game from your profiles'
   if (DENY_NAMES.has(base)) return 'a Windows, security or driver component'

@@ -65,6 +65,13 @@ import { ZapretService } from './zapret/service'
 import { DEFAULT_ZAPRET_DIR } from './store'
 import { randomNonce } from './helper/setup'
 // zapret: end
+// tools: begin (imports)
+import { spawn } from 'node:child_process'
+import { createToolsHandlers } from './tools/handlers'
+import { ToolsService } from './tools/service'
+import { emptyWorkingSet, readMemoryInfo, readProcesses } from './tools/win32-tools'
+import { readUninstallEntries } from './tools/uninstall'
+// tools: end (imports)
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
@@ -525,8 +532,45 @@ export async function startApp(): Promise<void> {
     log: (line) => helperLog.info(line)
   })
   // zapret: end
+  // tools: begin (service)
+  const tools = new ToolsService({
+    safeMode,
+    dataDir,
+    fixtureDir: process.env['GCC_TOOLS_FIXTURE'] ?? null,
+    env: process.env,
+    tempDir: os.tmpdir(),
+    ownFolders: [dataDir],
+    ownPids: () => [process.pid],
+    ownExePath: process.execPath,
+    gameExes: () => store.get().games.map((g) => g.exe),
+    gamePids: () => controller.getStatus().runningGames.flatMap((g) => g.pids),
+    send: (progress) => send(mainWindow, 'tools:progress', progress),
+    trashItem: (p) => shell.trashItem(p),
+    showInFolder: (p) => shell.showItemInFolder(p),
+    pickFolder: async () => {
+      const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
+      const opts = { title: 'Choose a folder to scan', properties: ['openDirectory' as const] }
+      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+      return r.canceled || r.filePaths.length === 0 ? null : (r.filePaths[0] ?? null)
+    },
+    spawn,
+    readShortcut: (lnk) => {
+      try {
+        return shell.readShortcutLink(lnk).target || null
+      } catch (err) {
+        // A shortcut Windows cannot read is not a candidate; it is logged and the other detection sources still run.
+        helperLog.info(`tools: could not read the shortcut ${lnk}: ${(err as Error).message}`)
+        return null
+      }
+    },
+    detect: { readUninstallEntries },
+    memory: { readProcesses, readMemoryInfo, emptyWorkingSet },
+    log: (line) => helperLog.info(line)
+  })
+  // tools: end (service)
 
   const handlers: IpcHandlers = {
+    ...createToolsHandlers(tools), // tools: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),
     'window:toggleMaximize': () => {

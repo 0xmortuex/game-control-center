@@ -364,6 +364,11 @@ export class SpaceTree {
       })
   }
 
+  parentId(id: number): number {
+    if (id <= 0 || !this.has(id)) throw new Error('that item is not in the scan')
+    return (this.recs[id] as Rec).parent
+  }
+
   /** A file or folder record's path, for the Explorer and Recycle Bin actions. Never the synthetic small-files entry. */
   actionPath(id: number): string {
     if (id <= 0 || !this.has(id)) throw new Error('that item is not in the scan (or it is the scanned folder itself)')

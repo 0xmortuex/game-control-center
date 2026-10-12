@@ -27,6 +27,7 @@ import { MIC_PRESET_NAMES, micAppOptionsPatchSchema, micSettingsPatchSchema } fr
 // zapret: begin
 import { zapretIpcArgSchemas } from './zapret/ipc-schemas'
 // zapret: end
+import { toolsIpcArgSchemas } from './tools/ipc-schemas' // tools: import
 
 const none = z.tuple([])
 
@@ -101,8 +102,9 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'mic:browse': z.tuple([z.enum(['import', 'engine'])]),
   // mic: end
   // zapret: begin
-  ...zapretIpcArgSchemas
+  ...zapretIpcArgSchemas,
   // zapret: end
+  ...toolsIpcArgSchemas // tools: registered here
 }
 
 export class IpcValidationError extends Error {

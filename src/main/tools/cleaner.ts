@@ -507,5 +507,5 @@ export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[],
     else trashedCount++
     deps.onProgress?.(removedCount + skippedCount, removedBytes, f.path)
   })
-  return { at: Date.now(), removedCount, removedBytes, trashedCount, permanentCount, skippedCount, skipped }
+  return { at: Date.now(), removedCount, removedBytes, trashedCount, permanentCount, skippedCount, directInSafeMode: false, skipped }
 }

@@ -8,6 +8,7 @@ const GB = 1024 * 1024 * 1024
 const ctx: ProtectionContext = {
   systemRoot: 'C:\\Windows',
   ownPids: new Set([500]),
+  ownExePath: 'C:\\Apps\\gcc\\Game Control Center.exe',
   gameExes: new Set(['arcraiders.exe']),
   gamePids: new Set([900])
 }
@@ -33,6 +34,10 @@ describe('memory protection deny-list', () => {
     [710, 'Something.exe', 'c:\\WINDOWS\\system32\\Something.exe']
   ])('refuses pid %i %s', (pid, name, path) => {
     expect(protectionReason({ pid, name, path }, ctx)).not.toBeNull()
+  })
+
+  it('refuses another process of this app by its exe path', () => {
+    expect(protectionReason({ pid: 777, name: 'Game Control Center.exe', path: 'c:\\apps\\GCC\\game control center.exe' }, ctx)).toBe('this app')
   })
 
   it('allows an ordinary user app', () => {
