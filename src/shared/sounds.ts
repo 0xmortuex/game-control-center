@@ -203,6 +203,12 @@ export interface AddSoundsResult {
   skipped: { path: string; reason: string }[]
 }
 
+export interface SoundsOutputs {
+  devices: { deviceId: string; label: string }[]
+  /** Device names are empty: the player window was not allowed to see them. */
+  labelsHidden: boolean
+}
+
 export interface SoundPeaks {
   peaks: number[]
   durationMs: number

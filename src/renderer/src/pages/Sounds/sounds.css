@@ -1,0 +1,247 @@
+/* Sounds page. Uses the app's tokens only; the pad colours are decoration (never text on colour). */
+.snd-board {
+  position: relative;
+  display: grid;
+  gap: 14px;
+}
+
+.snd-board.is-dropping {
+  outline: 2px dashed var(--accent);
+  outline-offset: 6px;
+  border-radius: var(--radius);
+}
+
+.snd-dropveil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 650;
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+
+.snd-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.snd-catbar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px 14px;
+  padding: 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--panel-border);
+  background: var(--panel);
+}
+
+.snd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.snd-pad {
+  --pad: var(--accent-strong);
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  border-radius: var(--radius);
+  border: 1px solid var(--panel-border-strong);
+  border-left: 6px solid var(--pad);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow);
+  min-height: 104px;
+  transition: border-color 140ms var(--ease), transform 140ms var(--ease);
+}
+
+.snd-pad.is-playing {
+  border-color: var(--ok);
+  border-left-color: var(--pad);
+  box-shadow: 0 0 0 1px var(--ok), var(--shadow);
+}
+
+.snd-pad.is-over {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.snd-pad.is-missing {
+  border-style: dashed;
+  border-color: var(--warn);
+  border-left-color: var(--pad);
+}
+
+.snd-pad-main {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  text-align: left;
+  padding: 12px 12px 4px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+
+.snd-pad-main:disabled {
+  cursor: not-allowed;
+}
+
+.snd-pad-name {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.snd-pad-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.snd-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-border-strong);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.snd-tag.bad {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.snd-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.snd-pad-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 8px 8px;
+}
+
+.snd-violet { --pad: #7c6cff; }
+.snd-cyan { --pad: #22d3ee; }
+.snd-green { --pad: #34d399; }
+.snd-amber { --pad: #f5a524; }
+.snd-red { --pad: #f4506a; }
+.snd-pink { --pad: #ec6fd1; }
+.snd-blue { --pad: #3b82f6; }
+.snd-slate { --pad: #8b93a8; }
+
+.snd-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid var(--panel-border-strong);
+  background: var(--pad);
+  cursor: pointer;
+}
+
+.snd-swatch[aria-checked='true'] {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.snd-empty {
+  padding: 40px 20px;
+  border: 2px dashed var(--panel-border-strong);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+/* waveform */
+.wave {
+  position: relative;
+  height: 96px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--panel-border-strong);
+  background: var(--input);
+  touch-action: none;
+  overflow: hidden;
+}
+
+.wave svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wave rect.on {
+  fill: var(--accent);
+}
+
+.wave rect.off {
+  fill: var(--text-faint);
+  opacity: 0.45;
+}
+
+.wave-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  margin-left: -6px;
+  cursor: ew-resize;
+}
+
+.wave-handle::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--text);
+}
+
+/* Soundpad */
+.sp-list {
+  display: grid;
+  gap: 4px;
+  max-height: 360px;
+  overflow: auto;
+}
+
+.sp-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(0, 160px) 60px auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+
+.sp-row:hover {
+  background: var(--accent-soft);
+}
+
+.sp-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-index {
+  text-align: right;
+}

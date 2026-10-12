@@ -2,7 +2,7 @@
  * Sandboxed preload: exposes window.gcc with an allow-list of channels.
  * Arguments are validated again in the main process; this is only the door.
  */
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { EVENT_CHANNELS, INVOKE_CHANNELS, type EventChannel, type EventMap, type GccApi, type InvokeChannel } from '../shared/ipc'
 
 const invokeAllowed = new Set<string>(INVOKE_CHANNELS)
@@ -20,7 +20,12 @@ const api: GccApi = {
     return () => {
       ipcRenderer.removeListener(channel, wrapped)
     }
+  },
+  // sounds: begin
+  pathForFile(file: unknown) {
+    return webUtils.getPathForFile(file as File)
   }
+  // sounds: end
 } as GccApi
 
 contextBridge.exposeInMainWorld('gcc', api)

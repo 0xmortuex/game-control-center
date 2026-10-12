@@ -12,6 +12,10 @@ export interface TrayActions {
   toggleCrosshair: () => void
   toggleGamma: () => void
   restoreBoost: () => void
+  // sounds: begin
+  /** Sound hotkeys switch and Stop all (absent in tests of the older menu). */
+  sounds?: { hotkeysEnabled: boolean; toggleHotkeys: () => void; stopAll: () => void }
+  // sounds: end
   quit: () => void
 }
 
@@ -48,6 +52,14 @@ export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions, 
     { label: 'Crosshair', type: 'checkbox', checked: status.crosshair.visible, click: a.toggleCrosshair },
     { label: 'Gamma light', type: 'checkbox', checked: status.gamma.active !== 'off', click: a.toggleGamma },
     { label: 'Restore boost now', enabled: status.boost.active !== null, click: a.restoreBoost },
+    // sounds: begin
+    ...(a.sounds
+      ? ([
+          { label: 'Sound hotkeys', type: 'checkbox', checked: a.sounds.hotkeysEnabled, click: a.sounds.toggleHotkeys },
+          { label: 'Stop all sounds', click: a.sounds.stopAll }
+        ] satisfies MenuItemConstructorOptions[])
+      : []),
+    // sounds: end
     { type: 'separator' },
     // mic: begin (entries come from src/main/mic/tray-items.ts; empty when the feature has none)
     ...(extra.length > 0 ? [...extra, { type: 'separator' } as MenuItemConstructorOptions] : []),

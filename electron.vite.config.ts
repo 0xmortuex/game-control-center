@@ -16,7 +16,12 @@ export default defineConfig({
     // nothing is externalized and everything it imports is bundled in.
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/preload/index.ts') },
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          // sounds: begin
+          'sounds-engine': resolve(__dirname, 'src/preload/sounds-engine.ts')
+          // sounds: end
+        },
         output: { format: 'cjs' }
       }
     }
@@ -29,7 +34,10 @@ export default defineConfig({
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           overlay: resolve(__dirname, 'src/renderer/overlay.html'),
-          crosshair: resolve(__dirname, 'src/renderer/crosshair.html')
+          crosshair: resolve(__dirname, 'src/renderer/crosshair.html'),
+          // sounds: begin
+          'sounds-engine': resolve(__dirname, 'src/renderer/sounds-engine.html')
+          // sounds: end
         }
       }
     }

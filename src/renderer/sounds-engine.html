@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws://localhost:*; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Game Control Center sound player</title>
+  </head>
+  <body>
+    <!-- Hidden window: plays sounds and decodes files. Nothing is drawn here. -->
+    <script type="module" src="./src/sounds-engine.ts"></script>
+  </body>
+</html>

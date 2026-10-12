@@ -72,6 +72,9 @@ import { ToolsService } from './tools/service'
 import { emptyWorkingSet, readMemoryInfo, readProcesses } from './tools/win32-tools'
 import { readUninstallEntries } from './tools/uninstall'
 // tools: end (imports)
+// sounds: begin
+import { startSounds } from './sounds'
+// sounds: end
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
@@ -409,6 +412,21 @@ export async function startApp(): Promise<void> {
       }
     },
     restoreBoost: () => void controller.restoreBoostNow().catch((e: unknown) => showError('Restore boost', e)),
+    // sounds: begin
+    get sounds() {
+      return {
+        hotkeysEnabled: sounds.service.snapshot().file.settings.hotkeysEnabled,
+        toggleHotkeys: () => {
+          try {
+            sounds.service.updateSettings({ hotkeysEnabled: !sounds.service.snapshot().file.settings.hotkeysEnabled })
+          } catch (e) {
+            showError('Sound hotkeys', e)
+          }
+        },
+        stopAll: () => void sounds.service.stop(null).catch((e: unknown) => showError('Stop all sounds', e))
+      }
+    },
+    // sounds: end
     quit: () => app.quit()
   }
   const toggleCrosshair = (): void => {
@@ -428,6 +446,9 @@ export async function startApp(): Promise<void> {
       { overlay: () => controller.toggleOverlay(), gamma: trayActions.toggleGamma, crosshair: toggleCrosshair },
       safeMode ? 'Hotkeys are off in safe mode.' : null
     )
+    // sounds: begin
+    sounds.service.applyHotkeys() // registerHotkeys clears every global shortcut; put the sound hotkeys back
+    // sounds: end
   }
 
   const commit = (next: AppData): AppData => {
@@ -568,6 +589,31 @@ export async function startApp(): Promise<void> {
     log: (line) => helperLog.info(line)
   })
   // tools: end (service)
+  // sounds: begin
+  const sounds = startSounds({
+    dataDir,
+    safeMode,
+    preloadDir: path.join(__dirname, '../preload'),
+    loc,
+    session: session.defaultSession,
+    mainWindow: () => mainWindow,
+    sendSnapshot: (snapshot) => {
+      send(mainWindow, 'sounds:snapshot', snapshot)
+      if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions)
+    },
+    sendError: (message) => send(mainWindow, 'sounds:error', { message }),
+    reportError: (message) => controller.reportError(message),
+    appHotkeys: () => [
+      { name: 'the overlay hotkey', accelerator: store.get().settings.overlay.hotkey },
+      { name: 'the gamma hotkey', accelerator: store.get().settings.gamma.hotkey }
+    ],
+    isGameActive: () => controller.runningGames().length > 0,
+    isProcessRunning: async (exe) => (await listProcesses()).some((p) => p.name.toLowerCase() === exe.toLowerCase())
+  })
+  // "Only while a configured game runs" follows the process watcher, which has no hook for this.
+  setInterval(() => sounds.service.syncGate(), 2000).unref()
+  app.once('will-quit', () => sounds.shutdown())
+  // sounds: end
 
   const handlers: IpcHandlers = {
     ...createToolsHandlers(tools), // tools: handlers
@@ -734,8 +780,11 @@ export async function startApp(): Promise<void> {
     'zapret:autostartSet': (enable, profileId) => zapret.setAutostart(enable, profileId),
     'zapret:legacyScan': () => zapret.legacyScan(),
     'zapret:readClipboard': () => zapret.readClipboard(),
-    'zapret:copyText': (text) => zapret.copyText(text)
+    'zapret:copyText': (text) => zapret.copyText(text),
     // zapret: end
+    // sounds: begin
+    ...sounds.handlers
+    // sounds: end
   }
   registerIpc(handlers, { devServerUrl, rendererIndexUrl: pageUrl(loc, 'index') }, () => mainWindow)
 

@@ -7,7 +7,7 @@ import type { AppData } from '../../shared/schemas'
 import type { AppInfo, AppStatus } from '../../shared/types'
 import { errorMessage, invoke, on } from './api'
 
-export type PageId = 'dashboard' | 'bypass' | 'boost' | 'network' | 'overlay' | 'crosshair' | 'gamma' | 'games' | 'library' | 'settings' | 'microphone' | 'tools' // mic: 'microphone'; tools: 'tools'
+export type PageId = 'dashboard' | 'bypass' | 'boost' | 'network' | 'overlay' | 'crosshair' | 'gamma' | 'games' | 'library' | 'settings' | 'microphone' | 'tools' | 'sounds' // mic: 'microphone'; tools: 'tools'; sounds: 'sounds'
 export interface Toast {
   id: number
   kind: 'error' | 'ok'

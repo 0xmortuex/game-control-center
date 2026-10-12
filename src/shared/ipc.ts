@@ -25,6 +25,10 @@ import type {
   ZapretOverview
 } from './zapret'
 // zapret: end
+// sounds: begin
+import type { SoundpadCommand, SoundpadState } from './soundpad'
+import type { AddOptions, AddSoundsResult, CategoryPatch, PlayInCategory, SoundPatch, SoundPeaks, SoundsOutputs, SoundsSettingsPatch, SoundsSnapshot } from './sounds'
+// sounds: end
 import type {
   AdapterDns,
   AddPingTargetsResult,
@@ -221,8 +225,35 @@ export interface InvokeMap extends ToolsInvokeMap {
   'zapret:legacyScan': { args: []; result: LegacyReport }
   'zapret:readClipboard': { args: []; result: string }
   /** Put the panel's schtasks /delete commands on the clipboard. */
-  'zapret:copyText': { args: [string]; result: void }
+  'zapret:copyText': { args: [string]; result: void },
   // zapret: end
+  // sounds: begin
+  /** The Sounds page: library, settings, what plays, hotkey status, player window state. */
+  'sounds:get': { args: []; result: SoundsSnapshot }
+  /** Opens the file picker (main process) and adds the chosen files. */
+  'sounds:pickFiles': { args: [AddOptions]; result: { snapshot: SoundsSnapshot; report: AddSoundsResult } }
+  /** Add files by path (drag and drop). Each is checked; the report says what was skipped and why. */
+  'sounds:addFiles': { args: [string[], AddOptions]; result: { snapshot: SoundsSnapshot; report: AddSoundsResult } }
+  'sounds:update': { args: [string, SoundPatch]; result: SoundsSnapshot }
+  'sounds:remove': { args: [string]; result: SoundsSnapshot }
+  'sounds:reorder': { args: [string[]]; result: SoundsSnapshot }
+  'sounds:copyIn': { args: [string]; result: SoundsSnapshot }
+  'sounds:categoryAdd': { args: [string]; result: SoundsSnapshot }
+  'sounds:categoryUpdate': { args: [string, CategoryPatch]; result: SoundsSnapshot }
+  'sounds:categoryDelete': { args: [string]; result: SoundsSnapshot }
+  'sounds:settings': { args: [SoundsSettingsPatch]; result: SoundsSnapshot }
+  'sounds:play': { args: [string]; result: { warnings: string[] } }
+  'sounds:playInCategory': { args: [string | null, PlayInCategory]; result: { soundId: string; warnings: string[] } }
+  /** A sound id, or null = stop everything. */
+  'sounds:stop': { args: [string | null]; result: void }
+  /** The output devices the player window can see (starts the player window if needed). */
+  'sounds:outputs': { args: []; result: SoundsOutputs }
+  'sounds:peaks': { args: [string]; result: SoundPeaks }
+  'sounds:resetBroken': { args: []; result: SoundsSnapshot }
+  'sounds:soundpad': { args: [SoundpadCommand]; result: SoundpadState }
+  /** Starts the detected Soundpad.exe (no shell, no arguments). */
+  'sounds:soundpadOpen': { args: []; result: void }
+  // sounds: end
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -312,7 +343,28 @@ export const INVOKE_CHANNELS = [
   'zapret:readClipboard',
   'zapret:copyText',
   // zapret: end
-  ...TOOLS_INVOKE_CHANNELS // tools: registered here
+  ...TOOLS_INVOKE_CHANNELS, // tools: registered here
+  // sounds: begin
+  'sounds:get',
+  'sounds:pickFiles',
+  'sounds:addFiles',
+  'sounds:update',
+  'sounds:remove',
+  'sounds:reorder',
+  'sounds:copyIn',
+  'sounds:categoryAdd',
+  'sounds:categoryUpdate',
+  'sounds:categoryDelete',
+  'sounds:settings',
+  'sounds:play',
+  'sounds:playInCategory',
+  'sounds:stop',
+  'sounds:outputs',
+  'sounds:peaks',
+  'sounds:resetBroken',
+  'sounds:soundpad',
+  'sounds:soundpadOpen'
+  // sounds: end
 ] as const satisfies readonly InvokeChannel[]
 
 export interface EventMap {
@@ -330,7 +382,12 @@ export interface EventMap {
   'mic:state': MicSnapshot
   'mic:meters': MicMeters,
   // mic: end
-  'tools:progress': ToolsProgress // tools: event
+  'tools:progress': ToolsProgress, // tools: event
+  // sounds: begin
+  'sounds:snapshot': SoundsSnapshot
+  /** Something failed in the background (a hotkey press, the player window). */
+  'sounds:error': { message: string }
+  // sounds: end
 }
 
 export type EventChannel = keyof EventMap
@@ -348,11 +405,19 @@ export const EVENT_CHANNELS = [
   'mic:state',
   'mic:meters',
   // mic: end
-  'tools:progress' // tools: event
+  'tools:progress', // tools: event
+  // sounds: begin
+  'sounds:snapshot',
+  'sounds:error'
+  // sounds: end
 ] as const satisfies readonly EventChannel[]
 
 /** What the preload puts on window.gcc. */
 export interface GccApi {
   invoke<C extends InvokeChannel>(channel: C, ...args: InvokeMap[C]['args']): Promise<InvokeMap[C]['result']>
   on<E extends EventChannel>(channel: E, listener: (payload: EventMap[E]) => void): () => void
+  // sounds: begin
+  /** The full path of a dropped file (Electron's webUtils.getPathForFile); '' when it is not a file on disk. */
+  pathForFile(file: unknown): string
+  // sounds: end
 }

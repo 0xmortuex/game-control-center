@@ -28,6 +28,10 @@ import { MIC_PRESET_NAMES, micAppOptionsPatchSchema, micSettingsPatchSchema } fr
 import { zapretIpcArgSchemas } from './zapret/ipc-schemas'
 // zapret: end
 import { toolsIpcArgSchemas } from './tools/ipc-schemas' // tools: import
+// sounds: begin
+import { soundpadCommandSchema } from '../shared/soundpad'
+import { addOptionsSchema, categoryPatchSchema, playInCategorySchema, soundPatchSchema, soundsSettingsPatchSchema } from '../shared/sounds'
+// sounds: end
 
 const none = z.tuple([])
 
@@ -104,7 +108,28 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   // zapret: begin
   ...zapretIpcArgSchemas,
   // zapret: end
-  ...toolsIpcArgSchemas // tools: registered here
+  ...toolsIpcArgSchemas, // tools: registered here
+  // sounds: begin
+  'sounds:get': none,
+  'sounds:pickFiles': z.tuple([addOptionsSchema]),
+  'sounds:addFiles': z.tuple([z.array(z.string().min(1).max(520)).min(1).max(200), addOptionsSchema]),
+  'sounds:update': z.tuple([idSchema, soundPatchSchema]),
+  'sounds:remove': z.tuple([idSchema]),
+  'sounds:reorder': z.tuple([z.array(idSchema).max(500)]),
+  'sounds:copyIn': z.tuple([idSchema]),
+  'sounds:categoryAdd': z.tuple([z.string().trim().min(1).max(40)]),
+  'sounds:categoryUpdate': z.tuple([idSchema, categoryPatchSchema]),
+  'sounds:categoryDelete': z.tuple([idSchema]),
+  'sounds:settings': z.tuple([soundsSettingsPatchSchema]),
+  'sounds:play': z.tuple([idSchema]),
+  'sounds:playInCategory': z.tuple([idSchema.nullable(), playInCategorySchema]),
+  'sounds:stop': z.tuple([idSchema.nullable()]),
+  'sounds:outputs': none,
+  'sounds:peaks': z.tuple([idSchema]),
+  'sounds:resetBroken': none,
+  'sounds:soundpad': z.tuple([soundpadCommandSchema]),
+  'sounds:soundpadOpen': none
+  // sounds: end
 }
 
 export class IpcValidationError extends Error {
