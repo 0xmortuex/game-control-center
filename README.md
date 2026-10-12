@@ -39,6 +39,7 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `pnpm typecheck` | Runs strict TypeScript on the main, preload and renderer code. |
 | `pnpm contrast` | Checks that the theme colours meet a 4.5:1 contrast ratio, including the Library's cards, badges and links. |
 | `pnpm presets:index` | Validates `resources/game-presets/*.json` and rewrites `index.json`. `pnpm presets:check` only checks. |
+| `node scripts/sounds-probe.mjs` | Drives the Sounds page in a safe-mode dev run against fixture sound files and a **fake** Soundpad pipe, asserts the controls and saves `docs/screenshots/sounds-*.png`. It plays only digital silence, keeps the cable output off, and closes what it started by PID. Does not build the app. |
 | `pnpm library:shots` | Takes `docs/screenshots/library-*.png` from a dev run in safe mode against a fixture Steam library (does not build the app). |
 | `node scripts/tools-probe.mjs` | Drives the Tools page in a dev run in safe mode against a throwaway fixture tree, checks what it does (counts in the confirmation, only ticked files removed, cookies untouched, drill-down, Recycle Bin action, protected processes disabled) and takes `docs/screenshots/tools-*.png`. Does not build the app. |
 | `pnpm screenshots` | Builds the app, then retakes `docs/screenshots` in safe mode. |
@@ -329,6 +330,35 @@ The **Tools** page (wrench icon) has three built-in tools and three launcher car
 **Installed tools.** Cards for Wise Disk Cleaner, WizTree and Wise Memory Optimizer. Each is found through its usual folder, the Windows installed-programs registry keys, or a Start menu shortcut. Only a file whose name is exactly one of `WiseDiskCleaner.exe`, `WizTree64.exe`, `WizTree.exe`, `WiseMemoryOptimzer.exe` or `WiseMemoryOptimizer.exe`, with an absolute path that exists, is ever started, with `shell: false`, detached and without arguments. The page only sends a tool id; the path is looked up again in the main process. A tool that is not installed shows "Not installed" with its vendor.
 
 **Safe mode.** Scanning, the space viewer, the memory list and the launcher detection read this PC; cleaning, trimming, the Recycle Bin, Explorer and launching all refuse. `GCC_TOOLS_FIXTURE=<folder>` (safe mode only) points the cleaner and the space viewer at a throwaway tree (`Local\Temp`, `Local\CrashDumps`, `Space\...` and so on) and lets them delete there directly, which is how `node scripts/tools-probe.mjs` drives the page and takes `docs/screenshots/tools-*.png`.
+### Sounds
+
+A soundboard that plays your own sound files into your **virtual microphone cable** (so Discord and games hear them mixed with your voice) and into your **headphones** (so you hear them too), with global hotkeys and a bridge to **Soundpad**.
+
+![Soundboard](docs/screenshots/sounds-board.png)
+
+| | |
+|---|---|
+| ![Editor](docs/screenshots/sounds-editor.png) | ![Outputs and hotkeys](docs/screenshots/sounds-outputs.png) |
+| ![Soundpad bridge](docs/screenshots/sounds-soundpad.png) | ![Soundpad not reachable](docs/screenshots/sounds-soundpad-missing.png) |
+
+- **Adding sounds.** Drag files onto the page or press **Add sounds**. mp3, wav, ogg, flac, m4a, aac and opus work. By default a sound is kept **by reference** (the file stays where it is); tick "Copy files into the app's data folder" to make the app keep its own copy in `sounds\files`. A file that is missing is shown as missing (and cannot be played) instead of breaking the page. Removing a sound deletes only the app's own copy, never your original.
+- **Each sound** has a name, a category (a tab), a volume (0 to 200%), an optional hotkey, optional loop, an optional **trim** (start and end, set on a waveform or in seconds) and a colour. Drag a pad onto another to reorder, or use Move earlier / Move later in the editor. Search and categories narrow the list. Each category can have a **play next** and a **play random** hotkey, and buttons on the page.
+- **Two outputs at once.** The hidden player window opens one audio output per device (Web Audio with a separate output device for each). Output 1 is the virtual cable: by default the app picks the device whose name contains "CABLE Input" or "VB-Audio Virtual Cable"; you can choose another. Output 2 is your headphones (default: the Windows default device). Each output has an on/off switch and its own volume, and there is a master volume. If an output cannot be used the page says why, and the other still plays. The headphones output refuses the virtual cable itself (you would hear nothing), and one device is never played twice.
+- **Overlap.** "Stop the previous" (default) or "Play on top". **Stop all** is a button, an optional hotkey and a tray item.
+- **Hotkeys** use the same Windows global-shortcut mechanism as the overlay and gamma hotkeys. The app refuses a key another sound or the overlay/gamma hotkey already uses, refuses combinations Windows or every program owns (Alt+F4, Ctrl+C/V/X/A/Z/Y, anything with the Windows key), and says "already taken by another app" when Windows refuses a key. Hotkeys are saved. A master **Sound hotkeys** switch (page and tray menu) unregisters all of them. "Always" (default on) can be turned off so they only work while a game from the Games page is running.
+- **No push-to-play.** Windows reports that a global shortcut was pressed, not that it was released, so "play while the key is held" is not possible this way. It is not faked: a hotkey starts a sound and Stop all stops it.
+- **Lower my voice while a sound plays** only sends an internal event (`src/main/sounds/ducking.ts`: `DuckingBus.subscribe({ setDucked })`) when the first sound starts and when the last one ends. There is no microphone engine in this feature; a later integration connects to that event.
+- **Soundpad bridge.** See below.
+
+**Soundpad bridge.** Soundpad (leppsoft.com) has a documented remote-control interface: a named pipe, `\\.\pipe\sp_remote_control`, with text commands such as `DoPlaySound(3)`, `DoStopSound()`, `DoTogglePause()`, `GetSoundlist()`, `GetCategories(true, false)`, `GetVolume()` and `SetVolume(70)`, and replies that start with `R-200` for success (source: Leppsoft's official Java client, `https://www.leppsoft.com/soundpad/files/rc/SoundpadRemoteControl.java`, remote control 1.1.2, and `https://www.leppsoft.com/soundpad/rc`). The Soundpad tab connects to it for each action and closes the connection again, lists Soundpad's sounds and categories, plays by number, plays a random sound of a category, stops, pauses, mutes, sets Soundpad's volume, and shows its state. If the pipe is missing it says "Soundpad is not running" (with steps) or that the remote-control pipe cannot be reached. **Open Soundpad** starts exactly the detected `Soundpad.exe` (`C:\Program Files\Soundpad\Soundpad.exe` or the Steam copy), with no shell and no arguments. Soundpad's documentation describes no setting that switches the remote-control interface on or off, so the app does not tell you to look for one.
+
+**Limits.**
+
+- The sounds are **your own files**. The app does not ship, download or search for sound clips.
+- The virtual cable device (for example VB-Audio Virtual Cable) must already be installed; the app does not install it. In Discord or a game, choose "CABLE Output (VB-Audio Virtual Cable)" as the microphone to let the cable carry your voice and the sounds.
+- A file is decoded to raw samples in memory when it first plays: files over 150 MB are refused, and the player keeps about 600 MB of decoded audio at most.
+- Playback and device routing were covered by tests against a fake audio backend and by a safe-mode run that plays silence; how it sounds on your real cable and headphones is for you to hear.
+- Safe mode: hotkeys are not registered, Soundpad is not contacted and **Open Soundpad** is refused.
 
 ## Limits and honesty notes
 
@@ -352,6 +382,8 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `data.json.v1.bak`, `data.json.v2.bak` | The older file, copied byte for byte the first time a newer app upgraded `data.json` (version 1 before the library, version 2 before the crosshair section). A second backup of the same version is kept as `data.json.v<N>-<time>.bak`. Going back to an older app means putting that file back as `data.json`. |
 | `bypass-extra.json` | The Zapret-in-the-app data, in its own file and version (1): what was imported (files, SHA-256, where from), the last 10 hostlist edits for undo, and the profile chosen for sign-in autostart. |
 | `zapret\` | The app's own copy of winws.exe, WinDivert, cygwin1.dll and the hostlists (`binaries\windows-x86_64`), plus `NOTICE.txt`. |
+| `sounds.json` | The Sounds page: the sound list (with each sound's path, volume, hotkey, trim and colour), categories and the sound settings. It has its **own version** (1) and its own validation and never touches `data.json`. If it cannot be read, or was written by a newer app, the page says so, nothing is overwritten, and you can choose "Keep a copy and start fresh" (the old file is renamed `sounds.json.broken-<time>`). |
+| `sounds\files\` | The app's own copies of sounds you chose to copy in. |
 | `gamma-restore.json`, `boost-session.json`, `dns-snapshot.json` | Restore records. They exist only while something is changed. |
 | `helper.log`, `helper.log.1` | What the helper and the app's helper connection did, with error codes. The helper has no window, so this is where its failures go. |
 | `electron\` | Chromium caches. |
@@ -368,6 +400,8 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `resources/game-presets` | One JSON file per game and `index.json` (see [Game library](#game-library)). |
 | `src/helper` | The elevated helper: its argument parsing and command handlers, and `standalone.ts` (the `--start-bypass` sign-in mode). |
 | `src/main/zapret` | Zapret in the app: `bundle.ts` (import with hash confirmation), `hostlist.ts` (editor and undo), `autostart.ts` (the sign-in task), `legacy.ts` (the read-only other-starters scan), `extra-store.ts` (`bypass-extra.json`), `service.ts` (the IPC glue). |
+| `src/main/sounds`, `src/shared/sound*.ts`, `src/shared/soundpad.ts`, `src/renderer/src/pages/Sounds` | The Sounds feature: library file, hotkeys, hidden player window, Soundpad bridge, and the page. Registered in the app at the places marked `// sounds: begin` / `// sounds: end`. |
+| `src/helper` | The elevated helper: its argument parsing and command handlers. |
 | `src/preload` | The sandboxed preload. It exposes `window.gcc.invoke/on` for the allowed channels only. |
 | `src/renderer` | The React UI and the overlay page. |
 | `tests` | Unit tests. `boost-real-dummies.test.ts` runs the real close, suspend, resume and priority code, but only on dummy `ping.exe`/`node` processes that the test starts and kills by PID. |

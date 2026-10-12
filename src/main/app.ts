@@ -73,7 +73,7 @@ import { emptyWorkingSet, readMemoryInfo, readProcesses } from './tools/win32-to
 import { readUninstallEntries } from './tools/uninstall'
 // tools: end (imports)
 // sounds: begin
-import { startSounds } from './sounds'
+import { startSounds, type SoundsRuntime } from './sounds'
 // sounds: end
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
@@ -398,6 +398,9 @@ export async function startApp(): Promise<void> {
   const showError = (title: string, err: unknown): void => {
     controller.reportError(`${title}: ${(err as Error).message}`)
   }
+  // sounds: begin
+  let sounds: SoundsRuntime | null = null // set below; the tray and hotkey code runs before and after it
+  // sounds: end
   const trayActions = {
     show: showMain,
     startBypass: (id: string) => void bypass.start(id).catch((e: unknown) => showError('Start bypass', e)),
@@ -414,16 +417,18 @@ export async function startApp(): Promise<void> {
     restoreBoost: () => void controller.restoreBoostNow().catch((e: unknown) => showError('Restore boost', e)),
     // sounds: begin
     get sounds() {
+      const s = sounds
+      if (!s) return undefined
       return {
-        hotkeysEnabled: sounds.service.snapshot().file.settings.hotkeysEnabled,
+        hotkeysEnabled: s.service.snapshot().file.settings.hotkeysEnabled,
         toggleHotkeys: () => {
           try {
-            sounds.service.updateSettings({ hotkeysEnabled: !sounds.service.snapshot().file.settings.hotkeysEnabled })
+            s.service.updateSettings({ hotkeysEnabled: !s.service.snapshot().file.settings.hotkeysEnabled })
           } catch (e) {
             showError('Sound hotkeys', e)
           }
         },
-        stopAll: () => void sounds.service.stop(null).catch((e: unknown) => showError('Stop all sounds', e))
+        stopAll: () => void s.service.stop(null).catch((e: unknown) => showError('Stop all sounds', e))
       }
     },
     // sounds: end
@@ -447,7 +452,7 @@ export async function startApp(): Promise<void> {
       safeMode ? 'Hotkeys are off in safe mode.' : null
     )
     // sounds: begin
-    sounds.service.applyHotkeys() // registerHotkeys clears every global shortcut; put the sound hotkeys back
+    sounds?.service.applyHotkeys() // registerHotkeys clears every global shortcut; put the sound hotkeys back
     // sounds: end
   }
 
@@ -590,7 +595,7 @@ export async function startApp(): Promise<void> {
   })
   // tools: end (service)
   // sounds: begin
-  const sounds = startSounds({
+  const soundsRuntime = startSounds({
     dataDir,
     safeMode,
     preloadDir: path.join(__dirname, '../preload'),
@@ -610,9 +615,10 @@ export async function startApp(): Promise<void> {
     isGameActive: () => controller.runningGames().length > 0,
     isProcessRunning: async (exe) => (await listProcesses()).some((p) => p.name.toLowerCase() === exe.toLowerCase())
   })
+  sounds = soundsRuntime
   // "Only while a configured game runs" follows the process watcher, which has no hook for this.
-  setInterval(() => sounds.service.syncGate(), 2000).unref()
-  app.once('will-quit', () => sounds.shutdown())
+  setInterval(() => soundsRuntime.service.syncGate(), 2000).unref()
+  app.once('will-quit', () => soundsRuntime.shutdown())
   // sounds: end
 
   const handlers: IpcHandlers = {
@@ -783,7 +789,7 @@ export async function startApp(): Promise<void> {
     'zapret:copyText': (text) => zapret.copyText(text),
     // zapret: end
     // sounds: begin
-    ...sounds.handlers
+    ...soundsRuntime.handlers
     // sounds: end
   }
   registerIpc(handlers, { devServerUrl, rendererIndexUrl: pageUrl(loc, 'index') }, () => mainWindow)
