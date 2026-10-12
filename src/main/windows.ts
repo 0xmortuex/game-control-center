@@ -127,7 +127,6 @@ export function createOverlayWindow(opts: { preload: string; loc: RendererLocati
 export function createCrosshairWindow(opts: { preload: string; loc: RendererLocation; bounds: Rect }): BrowserWindow {
   const win = new BrowserWindow({
     ...opts.bounds,
-    useContentSize: true,
     transparent: true,
     frame: false,
     resizable: false,

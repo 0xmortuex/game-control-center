@@ -5,6 +5,7 @@ import type { ProcessGroup } from '../../../shared/types'
 import { invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, Field, Modal, PageHead, Spinner, Switch } from '../components/ui'
+import { CrosshairGameChoice } from '../components/CrosshairGame'
 import { slug } from '../format'
 
 function newGame(name: string, exe: string): GameProfile {
@@ -153,6 +154,13 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
           </div>
           <Switch label={`Overlay for ${game.name}`} checked={game.overlay} onChange={(v) => save({ overlay: v })} />
         </div>
+        <details className="xh-gamerow">
+          <summary>
+            <span className="xh-gamerow-name">Crosshair</span>
+            <span className="small muted">{game.crosshair ? (game.crosshair.show ? 'shows when it runs' : 'chosen, does not show by itself') : 'none'}</span>
+          </summary>
+          <CrosshairGameChoice game={game} />
+        </details>
         <div className="row between">
           <span className="small muted">
             Boost: <strong style={{ color: 'var(--text)' }}>{boostSummary}</strong>

@@ -156,6 +156,13 @@ export interface DisplayGeometry {
 export const WINDOW_PAD = 2
 
 /**
+ * Smallest window, in DIPs. Windows would not make this window smaller than about 32 x 39 (measured
+ * with Electron 44: a 28 x 28 request came back 32 x 39), which would put the drawing off centre,
+ * so the window is never asked to be smaller than this and the drawing sits in the middle of it.
+ */
+export const MIN_WINDOW_DIP = 48
+
+/**
  * Window bounds (DIP) that put the drawing's centre at the display centre plus the offset.
  * The window's width and height get the same parity as the display's, so the centre is exact
  * for whole-number scale factors. Offsets are physical pixels, rounded to whole DIPs
@@ -166,7 +173,7 @@ export function crosshairWindowBounds(display: DisplayGeometry, halfExtent: numb
   const { bounds, scaleFactor: s } = display
   const phys = 2 * (Math.max(0, Math.ceil(halfExtent)) + WINDOW_PAD)
   const fit = (total: number): number => {
-    let size = Math.max(2, Math.ceil(phys / s))
+    let size = Math.max(MIN_WINDOW_DIP, Math.ceil(phys / s))
     if ((total - size) % 2 !== 0) size += 1
     return size
   }

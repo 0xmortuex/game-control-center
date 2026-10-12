@@ -121,3 +121,38 @@ export const COLOR_PALETTE: readonly { name: string; hex: string }[] = [
 export function findCrosshair(saved: readonly { id: string; name: string; spec: CrosshairSpec }[], id: string): { id: string; name: string; spec: CrosshairSpec } | null {
   return stockCrosshair(id) ?? saved.find((c) => c.id === id) ?? null
 }
+
+/** A grid resized to `size` x `size`; the old cells stay centred and anything that no longer fits is dropped. */
+export function resizeGrid(grid: { size: number; cells: string }, size: number): { size: number; cells: string } {
+  if (size < 3 || size > 15 || !Number.isInteger(size)) throw new Error('a crosshair grid is 3x3 to 15x15')
+  const out: string[] = Array.from({ length: size * size }, () => '0')
+  const shift = Math.floor((size - grid.size) / 2)
+  for (let r = 0; r < grid.size; r++) {
+    for (let c = 0; c < grid.size; c++) {
+      const rr = r + shift
+      const cc = c + shift
+      if (rr < 0 || cc < 0 || rr >= size || cc >= size) continue
+      out[rr * size + cc] = grid.cells[r * grid.size + c] ?? '0'
+    }
+  }
+  return { size, cells: out.join('') }
+}
+
+/** Flip one cell. */
+export function toggleCell(grid: { size: number; cells: string }, row: number, col: number): { size: number; cells: string } {
+  if (row < 0 || col < 0 || row >= grid.size || col >= grid.size) throw new Error('that cell is outside the grid')
+  const i = row * grid.size + col
+  return { size: grid.size, cells: `${grid.cells.slice(0, i)}${grid.cells[i] === '1' ? '0' : '1'}${grid.cells.slice(i + 1)}` }
+}
+
+/** Plain names of the styles, for lists and menus. */
+export const CROSSHAIR_STYLE_LABELS: Record<CrosshairSpec['style'], string> = {
+  cross: 'Cross',
+  'gap-cross': 'Cross with a gap in the centre',
+  dot: 'Dot',
+  ring: 'Circle / ring',
+  't-shape': 'T-shape',
+  chevron: 'Chevron',
+  square: 'Square',
+  grid: 'Custom pixel grid'
+}

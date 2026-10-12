@@ -95,6 +95,10 @@ export function SettingsPage(): ReactNode {
               <HotkeyInput label="Gamma hotkey" value={s.gamma.hotkey} onChange={(hotkey) => void run('Save hotkey', () => invoke('settings:update', { gamma: { ...s.gamma, hotkey } }))} />
             </Field>
             {status.hotkeys.gamma && <Notice tone="warn">{status.hotkeys.gamma}</Notice>}
+            <Field label="Crosshair on/off">
+              <HotkeyInput label="Crosshair hotkey" value={s.crosshair.hotkey} onChange={(hotkey) => void run('Save hotkey', () => invoke('settings:update', { crosshair: { ...s.crosshair, hotkey } }))} />
+            </Field>
+            {status.hotkeys.crosshair && <Notice tone="warn">{status.hotkeys.crosshair}</Notice>}
           </div>
         </Card>
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildLayout, chooseDisplay, crosshairWindowBounds, WINDOW_PAD, type DisplayGeometry, type Shape } from '../src/shared/crosshair-geometry'
+import { buildLayout, chooseDisplay, crosshairWindowBounds, MIN_WINDOW_DIP, WINDOW_PAD, type DisplayGeometry, type Shape } from '../src/shared/crosshair-geometry'
 import { DEFAULT_CROSSHAIR_SPEC, STOCK_CROSSHAIRS } from '../src/shared/crosshair-presets'
 import type { CrosshairSpec } from '../src/shared/schemas'
 
@@ -126,6 +126,16 @@ describe('overlay window bounds', () => {
     expect(Number.isInteger(b.width)).toBe(true)
     // big enough for the drawing plus the margin
     expect(b.width * d.scaleFactor).toBeGreaterThanOrEqual(2 * (11 + WINDOW_PAD))
+  })
+
+  it('never asks for a window smaller than Windows will give, and the centre stays exact', () => {
+    for (const d of [display(1920, 1080, 1), display(1920, 1080, 2), display(1281, 721, 1), display(1536, 864, 1.25)]) {
+      const b = crosshairWindowBounds(d, 3, 0, 0)
+      expect(b.width).toBeGreaterThanOrEqual(MIN_WINDOW_DIP)
+      expect(b.height).toBeGreaterThanOrEqual(MIN_WINDOW_DIP)
+      expect(b.x + b.width / 2).toBe(d.bounds.x + d.bounds.width / 2)
+      expect(b.y + b.height / 2).toBe(d.bounds.y + d.bounds.height / 2)
+    }
   })
 
   it('works on a second monitor that is left of or below the primary', () => {

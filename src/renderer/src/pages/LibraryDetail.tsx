@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Activity, ArrowLeft, BookOpen, CircleAlert, ExternalLink, Gauge, Lightbulb, ListChecks, MonitorCog, Rocket, ShieldCheck, Sparkles, SunMedium, Undo2, Wand2 } from 'lucide-react'
+import { Activity, ArrowLeft, BookOpen, CircleAlert, Crosshair, ExternalLink, Gauge, Lightbulb, ListChecks, MonitorCog, Rocket, ShieldCheck, Sparkles, SunMedium, Undo2, Wand2 } from 'lucide-react'
 import type { GamePreset } from '../../../shared/preset-schema'
 import {
   antiCheatLabel,
@@ -24,6 +24,9 @@ import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, CheckRow, Modal, Notice, PageHead, Segmented, Spinner } from '../components/ui'
 import { LIBRARY_HEADER } from './Library'
+import { CrosshairGameChoice, CrosshairNote } from '../components/CrosshairGame'
+import { GameNativeHelper } from './crosshair/NativeHelpers'
+import { DEFAULT_CROSSHAIR_SPEC, findCrosshair } from '../../../shared/crosshair-presets'
 
 type Ticks = Omit<PresetSelection, 'presetId' | 'exe'>
 
@@ -537,6 +540,25 @@ export function LibraryDetail({
             />
             {preset.overlay.notes && <p className="small muted">{preset.overlay.notes}</p>}
             {(concerns.has('overlay') || !preset.overlay.ok) && <Notice tone="warn">The sources flag overlay windows as a concern for this game.</Notice>}
+          </div>
+        </Card>
+
+        <Card title="Crosshair" icon={Crosshair} className="span-all">
+          <div className="stack">
+            {existing ? (
+              <CrosshairGameChoice game={existing} />
+            ) : (
+              <>
+                <p className="small" style={{ margin: 0 }}>
+                  Create the profile first (the button at the bottom of this page). Then you can choose a crosshair for {preset.name} here. It is never switched on by itself.
+                </p>
+                <CrosshairNote presetId={preset.id} gameName={preset.name} />
+              </>
+            )}
+            <GameNativeHelper
+              presetId={preset.id}
+              spec={(existing?.crosshair ? findCrosshair(data.crosshairs, existing.crosshair.presetId)?.spec : undefined) ?? DEFAULT_CROSSHAIR_SPEC}
+            />
           </div>
         </Card>
 

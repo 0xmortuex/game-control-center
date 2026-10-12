@@ -1454,3 +1454,242 @@ input[type='range'] {
   gap: 4px;
   max-width: 360px;
 }
+
+/* ------------------------------------------------------------------------
+   Crosshair page
+   ------------------------------------------------------------------------ */
+.xh-designer {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) minmax(300px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .xh-designer {
+    grid-template-columns: 1fr;
+  }
+}
+
+.xh-controls {
+  min-width: 0;
+}
+
+.xh-preview {
+  display: grid;
+  place-items: center;
+  height: 300px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--panel-border-strong);
+}
+
+.xh-bg-dark {
+  background: #10131c;
+}
+
+.xh-bg-light {
+  background: #e8ebf2;
+}
+
+.xh-bg-game {
+  background:
+    linear-gradient(90deg, transparent 0 44%, rgba(40, 46, 58, 0.85) 44% 47%, transparent 47% 100%),
+    linear-gradient(180deg, #5f8fc4 0%, #a9c6e2 46%, #7c8a68 46%, #4f5a43 100%);
+}
+
+.xh-thumb {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #10131c;
+  border: 1px solid var(--panel-border-strong);
+}
+
+.xh-num {
+  gap: 10px;
+}
+
+.xh-num input[type='range'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.xh-number {
+  width: 84px;
+  flex: none;
+}
+
+.xh-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.xh-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 2px solid var(--panel-border-strong);
+  cursor: pointer;
+}
+
+.xh-swatch[aria-pressed='true'] {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.xh-hex {
+  width: 110px;
+}
+
+.xh-picker {
+  width: 44px;
+  height: 36px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--panel-border-strong);
+  background: var(--input);
+  cursor: pointer;
+}
+
+.xh-error {
+  color: var(--danger);
+}
+
+.xh-grid {
+  display: grid;
+  gap: 2px;
+  width: min(100%, 330px);
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--input);
+  border: 1px solid var(--panel-border-strong);
+}
+
+.xh-cell {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--panel-border-strong);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.xh-cell[aria-pressed='true'] {
+  background: var(--accent-strong);
+  border-color: var(--accent);
+}
+
+.xh-h {
+  margin: 4px 0 0;
+  font-size: 15px;
+}
+
+.xh-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xh-item {
+  display: flex;
+  gap: 12px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--panel-border);
+  background: var(--panel-raised);
+}
+
+.xh-item-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.xh-item-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.xh-item-actions {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.xh-code {
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--input);
+  border: 1px solid var(--panel-border-strong);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  white-space: pre;
+}
+
+.xh-notes {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+
+.xh-note {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--panel-border);
+  background: var(--panel-raised);
+}
+
+.xh-dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--input);
+  border: 1px solid var(--panel-border-strong);
+}
+
+.xh-dl-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.xh-dl dt {
+  color: var(--text-muted);
+}
+
+.xh-dl dd {
+  margin: 0;
+}
+
+.xh-gamerow {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  padding: 8px 12px;
+}
+
+.xh-gamerow > summary {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.xh-gamerow[open] > summary {
+  margin-bottom: 10px;
+}
+
+.xh-gamerow-name {
+  font-weight: 600;
+}

@@ -443,3 +443,14 @@ export function crosshairGameNote(preset: GamePreset | null): CrosshairGameNote 
   if (undocumented) return { antiCheat, overlayConcern: 'not-documented', overlayLine: 'Overlay concerns: not documented.', dataNote, rules }
   return { antiCheat, overlayConcern: 'none-listed', overlayLine: 'Overlay concerns: none listed in the research data.', dataNote, rules }
 }
+
+/** The games the owner named as having their own crosshair editor (general knowledge, not in the bundled data). */
+export const IN_GAME_EDITOR_GAMES: readonly { id: string; name: string }[] = [
+  { id: 'overwatch-2', name: 'Overwatch 2' },
+  { id: 'apex-legends', name: 'Apex Legends' },
+  { id: 'marvel-rivals', name: 'Marvel Rivals' },
+  { id: 'the-finals', name: 'The Finals' },
+  { id: 'deadlock', name: 'Deadlock' },
+  { id: 'destiny-2', name: 'Destiny 2' },
+  { id: 'halo-infinite', name: 'Halo Infinite' }
+]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CROSSHAIR_SPEC, STOCK_CROSSHAIRS, stockCrosshair } from '../src/shared/crosshair-presets'
+import { blankGrid, DEFAULT_CROSSHAIR_SPEC, gridFromRows, resizeGrid, STOCK_CROSSHAIRS, stockCrosshair, toggleCell } from '../src/shared/crosshair-presets'
 import { appDataSchema, crosshairSpecSchema, gameProfileSchema, userCrosshairSchema } from '../src/shared/schemas'
 import { applySettingsPatch, createDefaultData } from '../src/main/store'
 
@@ -75,5 +75,29 @@ describe('crosshairs in the app data', () => {
     for (const word of ['Open cross', 'Classic cross', 'Ring', 'T-shape', 'Small dot', 'Chevron', 'Square']) expect(names).toContain(word)
     // every style is covered by at least one preset
     expect(new Set(STOCK_CROSSHAIRS.map((c) => c.spec.style)).size).toBe(8)
+  })
+})
+
+describe('pixel grid helpers', () => {
+  it('toggle flips one cell and refuses cells outside the grid', () => {
+    const g = blankGrid(3)
+    expect(toggleCell(g, 1, 1).cells).toBe('000010000')
+    expect(toggleCell(toggleCell(g, 1, 1), 1, 1)).toEqual(g)
+    expect(() => toggleCell(g, 3, 0)).toThrow(/outside/)
+  })
+
+  it('resize keeps the old picture centred, grows with empty cells and shrinks by cutting the edges', () => {
+    const plus = gridFromRows(['010', '111', '010'])
+    expect(resizeGrid(plus, 5)).toEqual({ size: 5, cells: '0000000100011100010000000' })
+    expect(resizeGrid(resizeGrid(plus, 5), 3)).toEqual(plus)
+    expect(resizeGrid(plus, 15).cells).toHaveLength(225)
+    expect(() => resizeGrid(plus, 16)).toThrow()
+    expect(() => resizeGrid(plus, 2)).toThrow()
+  })
+
+  it('gridFromRows refuses ragged or non 0/1 input', () => {
+    expect(() => gridFromRows(['01', '10'])).toThrow()
+    expect(() => gridFromRows(['010', '11', '010'])).toThrow()
+    expect(() => gridFromRows(['010', '1x1', '010'])).toThrow()
   })
 })

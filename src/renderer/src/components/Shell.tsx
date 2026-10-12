@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Activity, Gamepad2, Gauge, LayoutDashboard, Library, Minus, Rocket, Settings, ShieldCheck, Square, SunMedium, X, type LucideIcon } from 'lucide-react'
+import { Activity, Crosshair, Gamepad2, Gauge, LayoutDashboard, Library, Minus, Rocket, Settings, ShieldCheck, Square, SunMedium, X, type LucideIcon } from 'lucide-react'
 import { APP_NAME } from '../../../shared/app'
 import { useApp, type PageId } from '../state'
 import { HelperBadge } from './status'
@@ -55,6 +55,7 @@ const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'boost', label: 'Game boost', icon: Rocket },
   { id: 'network', label: 'Network', icon: Activity },
   { id: 'overlay', label: 'Overlay', icon: Gauge },
+  { id: 'crosshair', label: 'Crosshair', icon: Crosshair },
   { id: 'gamma', label: 'Gamma light', icon: SunMedium },
   { id: 'settings', label: 'Settings', icon: Settings }
 ]
@@ -65,6 +66,7 @@ export function Sidebar(): ReactNode {
     bypass: status.bypass.state === 'running',
     boost: status.boost.active !== null,
     overlay: status.overlay.visible,
+    crosshair: status.crosshair.visible,
     gamma: status.gamma.active !== 'off',
     games: status.runningGames.length > 0
   }

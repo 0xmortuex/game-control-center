@@ -53,6 +53,10 @@ const themes = {
   }
 }
 
+// The input surface (--input) blended over the panel it sits on.
+themes.dark.inputOnPanel = blend([8, 10, 16], 0.6, themes.dark.panel)
+themes.light.inputOnPanel = blend([255, 255, 255], 0.9, themes.light.panel)
+
 let failed = false
 for (const [name, t] of Object.entries(themes)) {
   const pairs = [
@@ -86,13 +90,29 @@ for (const [name, t] of Object.entries(themes)) {
     ['warn badge on card', t.warn, blend(t.warn, t.softAlpha.warn, t.raised)],
     ['danger badge on card', t.danger, blend(t.danger, t.softAlpha.danger, t.raised)],
     ['accent badge on card', t.accent, blend(t.accentSoft, t.softAlpha.accent, t.raised)],
-    ['text on warn notice over card', t.text, blend(t.warn, t.softAlpha.warn, t.raised)]
+    ['text on warn notice over card', t.text, blend(t.warn, t.softAlpha.warn, t.raised)],
+    // crosshair page: command block and value lists sit on the input surface, notes on the raised one
+    ['crosshair code text on input', t.text, t.inputOnPanel],
+    ['crosshair value label (muted) on input', t.muted, t.inputOnPanel],
+    ['crosshair hint (faint) on panel', t.faint, t.panel],
+    ['crosshair "Default" badge on card', t.accent, blend(t.accentSoft, t.softAlpha.accent, t.raised)],
+    ['crosshair error text on panel', t.danger, t.panel],
+    ['crosshair note text on raised', t.text, t.raised],
+    ['crosshair note text (muted) on raised', t.muted, t.raised]
   ]
   for (const [label, fg, bg] of pairs) {
     const r = ratio(fg, bg)
     const ok = r >= 4.5
     if (!ok) failed = true
     console.log(`${name.padEnd(5)} ${label.padEnd(26)} ${r.toFixed(2)}:1 ${ok ? 'ok' : 'FAIL'}`)
+  }
+  // Non-text parts of the crosshair page (WCAG 1.4.11 asks 3:1): a switched-on pixel against an empty one.
+  const nonText = [['crosshair pixel grid: cell on vs off', t.primaryBg, t.inputOnPanel]]
+  for (const [label, fg, bg] of nonText) {
+    const r = ratio(fg, bg)
+    const ok = r >= 3
+    if (!ok) failed = true
+    console.log(`${name.padEnd(5)} ${label.padEnd(26)} ${r.toFixed(2)}:1 ${ok ? 'ok (3:1)' : 'FAIL (3:1)'}`)
   }
 }
 process.exit(failed ? 1 : 0)

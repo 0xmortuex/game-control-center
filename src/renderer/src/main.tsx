@@ -10,6 +10,7 @@ import { BypassPage } from './pages/Bypass'
 import { BoostPage } from './pages/Boost'
 import { NetworkPage } from './pages/Network'
 import { OverlayPage } from './pages/Overlay'
+import { CrosshairPage } from './pages/Crosshair'
 import { GammaPage } from './pages/Gamma'
 import { GamesPage } from './pages/Games'
 import { LibraryPage } from './pages/Library'
@@ -28,6 +29,8 @@ function Page(): ReactNode {
       return <NetworkPage />
     case 'overlay':
       return <OverlayPage />
+    case 'crosshair':
+      return <CrosshairPage />
     case 'gamma':
       return <GammaPage />
     case 'games':
