@@ -1,0 +1,121 @@
+/**
+ * Data schemas. Everything stored on disk and everything that crosses the
+ * IPC boundary is described here once; TypeScript types are inferred from it.
+ * The renderer imports these with `import type` only, so zod never ships there.
+ */
+import { z } from 'zod'
+
+export const idSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'id: lowercase letters, digits and dashes')
+
+/** A bare Windows executable file name such as "RobloxPlayerBeta.exe". */
+export const exeNameSchema = z
+  .string()
+  .max(128)
+  .regex(/^[^\\/:*?"<>|\r\n]+\.exe$/i, 'must be an .exe file name without a folder')
+
+const hostnameRe = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i
+export const hostSchema = z.string().regex(hostnameRe, 'must be a host name or IPv4 address')
+
+export const ipv4Schema = z.ipv4()
+
+/** Electron accelerator limited to modifier(s) + one key. */
+export const acceleratorSchema = z
+  .string()
+  .regex(
+    /^((CommandOrControl|Control|Ctrl|Alt|Shift|Super)\+){1,3}([A-Z0-9]|F([1-9]|1[0-2]))$/,
+    'use e.g. CommandOrControl+Shift+O'
+  )
+
+export const bypassProfileSchema = z.object({
+  id: idSchema,
+  name: z.string().min(1).max(60),
+  /** winws arguments, one per entry, e.g. "--dpi-desync=fake,split2". */
+  args: z.array(z.string().min(2).max(300)).min(1).max(60),
+  builtIn: z.boolean()
+})
+export type BypassProfile = z.infer<typeof bypassProfileSchema>
+
+export const gammaSettingsSchema = z.object({
+  /** Exponent applied as x^(1/gamma). 1 = unchanged, >1 brightens shadows. */
+  gamma: z.number().min(0.5).max(2.5),
+  /** Added after the curve, -0.3 .. 0.3 of full scale. */
+  brightness: z.number().min(-0.3).max(0.3),
+  /** Stretch around mid grey. 1 = unchanged. */
+  contrast: z.number().min(0.5).max(1.5)
+})
+export type GammaSettings = z.infer<typeof gammaSettingsSchema>
+
+export const gammaPresetIdSchema = z.enum(['off', 'light', 'strong', 'custom'])
+export type GammaPresetId = z.infer<typeof gammaPresetIdSchema>
+
+export const powerPlanChoiceSchema = z.enum(['none', 'high', 'ultimate'])
+export type PowerPlanChoice = z.infer<typeof powerPlanChoiceSchema>
+
+export const boostConfigSchema = z.object({
+  enabled: z.boolean(),
+  /** Apply without asking when the game starts (only after the owner reviewed the preview). */
+  auto: z.boolean(),
+  closeApps: z.array(exeNameSchema).max(40),
+  suspendApps: z.array(exeNameSchema).max(40),
+  raisePriority: z.boolean(),
+  powerPlan: powerPlanChoiceSchema,
+  relaunchClosed: z.boolean()
+})
+export type BoostConfig = z.infer<typeof boostConfigSchema>
+
+export const gameProfileSchema = z.object({
+  id: idSchema,
+  name: z.string().min(1).max(60),
+  exe: exeNameSchema,
+  bypassProfileId: idSchema.nullable(),
+  boost: boostConfigSchema,
+  gammaPreset: gammaPresetIdSchema,
+  overlay: z.boolean()
+})
+export type GameProfile = z.infer<typeof gameProfileSchema>
+
+export const overlayPositionSchema = z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right'])
+export type OverlayPosition = z.infer<typeof overlayPositionSchema>
+
+export const pingTargetSchema = z.object({
+  id: idSchema,
+  label: z.string().min(1).max(40),
+  host: hostSchema
+})
+export type PingTarget = z.infer<typeof pingTargetSchema>
+
+export const settingsSchema = z.object({
+  theme: z.enum(['dark', 'light']),
+  startMinimized: z.boolean(),
+  zapretDir: z.string().min(3).max(260),
+  overlay: z.object({
+    hotkey: acceleratorSchema,
+    position: overlayPositionSchema,
+    opacity: z.number().min(0.3).max(1),
+    showFps: z.boolean(),
+    showPing: z.boolean(),
+    showCpu: z.boolean(),
+    showGpu: z.boolean(),
+    showClock: z.boolean()
+  }),
+  gamma: z.object({
+    hotkey: acceleratorSchema,
+    /** Preset the hotkey toggles. */
+    hotkeyPreset: gammaPresetIdSchema.exclude(['off']),
+    custom: gammaSettingsSchema
+  }),
+  pingTargets: z.array(pingTargetSchema).min(1).max(8)
+})
+export type Settings = z.infer<typeof settingsSchema>
+
+export const appDataSchema = z.object({
+  version: z.literal(1),
+  settings: settingsSchema,
+  bypassProfiles: z.array(bypassProfileSchema).max(30),
+  games: z.array(gameProfileSchema).max(50)
+})
+export type AppData = z.infer<typeof appDataSchema>
+
+/** Partial settings update sent from the Settings page. */
+export const settingsPatchSchema = settingsSchema.partial()
+export type SettingsPatch = z.infer<typeof settingsPatchSchema>
