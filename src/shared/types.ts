@@ -191,3 +191,7 @@ export interface OverlayMetrics {
   ping: { label: string; ms: number | null } | null
   sensors: SensorReading
 }
+
+/** Editing commands the renderer may ask the main process to run on the focused field. */
+export const EDIT_COMMANDS = ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'] as const
+export type EditCommand = (typeof EDIT_COMMANDS)[number]

@@ -37,6 +37,7 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `pnpm contrast` | Checks that the theme colours meet a 4.5:1 contrast ratio. |
 | `pnpm screenshots` | Builds the app, then retakes `docs/screenshots` in safe mode. |
 | `pnpm smoke:helper` | Starts the real helper process unelevated, plays the app side of the pipe, and tests the token handshake, the allow-list and the exit on `bye`. |
+| `node scripts/paste-probe.mjs` | Runs the built app in safe mode and checks Ctrl+V, Ctrl+C, Ctrl+X, Ctrl+A, Ctrl+Z, Ctrl+Y, Shift+Insert and the right-click menu in a real window. It saves the clipboard first and restores it afterwards. Takes `--shots <dir>` and `--exe <path>`. |
 
 To run either script against the installed or unpacked build, call it directly with `--exe`. For example:
 

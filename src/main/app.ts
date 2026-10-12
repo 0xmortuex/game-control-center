@@ -17,6 +17,7 @@ import { BypassManager } from './bypass/manager'
 import { parseBatPreset, validateWinwsArgs } from './bypass/winws-args'
 import { createRealBoostOps, createSafeModeBoostOps } from './boost/real-ops'
 import { AppController } from './controller'
+import { runEditCommand } from './edit'
 import { GammaController, gammaRestoreSchema, type GammaDevice } from './gamma/controller'
 import { listenForHelper } from './helper/host'
 import { HelperLog } from './helper/log'
@@ -349,6 +350,9 @@ export async function startApp(): Promise<void> {
       // A real round trip, so "Test connection" proves the helper answers, not just that it connected.
       const client = await helper.ensure()
       await client.request({ type: 'hello' })
+    },
+    'edit:run': async (command) => {
+      if (mainWindow && !mainWindow.isDestroyed()) await runEditCommand(mainWindow.webContents, command)
     },
     'helper:openLog': async () => {
       if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')

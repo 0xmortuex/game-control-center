@@ -3,6 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BrowserWindow, screen, shell, type WebPreferences } from 'electron'
 import { APP_NAME } from '../shared/app'
+import { installContextMenu } from './edit'
 import type { OverlayPosition } from '../shared/schemas'
 
 export interface RendererLocation {
@@ -52,6 +53,7 @@ export function createMainWindow(opts: { preload: string; loc: RendererLocation;
   })
   const url = pageUrl(opts.loc, 'index')
   lockDown(win, url)
+  installContextMenu(win.webContents, win)
   if (opts.show) win.once('ready-to-show', () => win.show())
   void win.loadURL(url)
   return win

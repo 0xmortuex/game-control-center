@@ -4,6 +4,7 @@ import './styles.css'
 import { AppProvider, useApp } from './state'
 import { Sidebar, TitleBar } from './components/Shell'
 import { Spinner, Toasts } from './components/ui'
+import { installEditShortcuts } from './edit-shortcuts'
 import { Dashboard } from './pages/Dashboard'
 import { BypassPage } from './pages/Bypass'
 import { BoostPage } from './pages/Boost'
@@ -50,6 +51,8 @@ function App(): ReactNode {
     </div>
   )
 }
+
+installEditShortcuts(window)
 
 const root = document.getElementById('root')
 if (!root) throw new Error('#root missing')

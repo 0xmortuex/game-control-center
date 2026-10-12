@@ -11,6 +11,7 @@ import type {
   AppStatus,
   BoostPlan,
   DnsPresetId,
+  EditCommand,
   LogLine,
   NetworkTargetData,
   OverlayMetrics,
@@ -41,6 +42,8 @@ export interface InvokeMap {
   'helper:connect': { args: []; result: void }
   /** Opens helper.log in the default text editor (a fixed path; no argument). */
   'helper:openLog': { args: []; result: void }
+  /** Run an editing command on the focused field of the app window (the Ctrl+V/C/X/A/Z/Y shortcuts). */
+  'edit:run': { args: [EditCommand]; result: void }
   'processes:list': { args: []; result: ProcessGroup[] }
   'boost:preview': { args: [string]; result: BoostPlan }
   'boost:apply': { args: [string]; result: void }
@@ -78,6 +81,7 @@ export const INVOKE_CHANNELS = [
   'helper:uninstall',
   'helper:connect',
   'helper:openLog',
+  'edit:run',
   'processes:list',
   'boost:preview',
   'boost:apply',

@@ -12,6 +12,7 @@ import {
   idSchema,
   settingsSchema
 } from '../shared/schemas'
+import { EDIT_COMMANDS } from '../shared/types'
 import { dnsPresetIds } from './network/dns'
 
 const none = z.tuple([])
@@ -36,6 +37,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'helper:uninstall': none,
   'helper:connect': none,
   'helper:openLog': none,
+  'edit:run': z.tuple([z.enum(EDIT_COMMANDS)]),
   'processes:list': none,
   'boost:preview': z.tuple([idSchema]),
   'boost:apply': z.tuple([idSchema]),
