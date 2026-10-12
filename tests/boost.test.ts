@@ -131,7 +131,7 @@ class FakeOps implements BoostOps {
   isAlive(pid: number): boolean {
     return this.alive.has(pid)
   }
-  launch(p: string): void {
+  async launch(p: string): Promise<void> {
     this.log.push(`launch ${p}`)
   }
 }

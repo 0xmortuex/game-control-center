@@ -4,6 +4,7 @@
  * Pure: nothing here touches the system.
  */
 import type { GameProfile } from '../../shared/schemas'
+import type { AppAction, BoostPlan, PowerPlanChange } from '../../shared/types'
 import type { ProcessInfo } from '../processes/list'
 import { groupByName } from '../processes/list'
 import { choosePlan, type PowerPlan } from '../power/powercfg'
@@ -36,32 +37,7 @@ export const PROTECTED_EXES: ReadonlySet<string> = new Set(
   ].map((s) => s.toLowerCase())
 )
 
-export interface AppAction {
-  name: string
-  pids: number[]
-}
-
-export interface PowerPlanChange {
-  fromGuid: string
-  fromName: string
-  toGuid: string
-  toName: string
-}
-
-export interface BoostPlan {
-  gameId: string
-  gameName: string
-  gameExe: string
-  gamePids: number[]
-  close: AppAction[]
-  suspend: AppAction[]
-  /** Configured apps that are not running right now (nothing to do for them). */
-  notRunning: string[]
-  priority: { pids: number[]; to: 'high' } | null
-  powerPlan: PowerPlanChange | null
-  relaunchClosed: boolean
-  warnings: string[]
-}
+export type { BoostPlan }
 
 export function buildBoostPlan(
   game: GameProfile,

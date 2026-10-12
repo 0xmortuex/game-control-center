@@ -1,0 +1,64 @@
+/** Tray icon with quick toggles. Rebuilt whenever status or data change. */
+import { Menu, Tray, type MenuItemConstructorOptions } from 'electron'
+import { APP_NAME } from '../shared/app'
+import type { AppData } from '../shared/schemas'
+import type { AppStatus } from '../shared/types'
+
+export interface TrayActions {
+  show: () => void
+  startBypass: (profileId: string) => void
+  stopBypass: () => void
+  toggleOverlay: () => void
+  toggleGamma: () => void
+  restoreBoost: () => void
+  quit: () => void
+}
+
+export function bypassLabel(status: AppStatus, data: AppData): string {
+  const b = status.bypass
+  const name = data.bypassProfiles.find((p) => p.id === b.profileId)?.name
+  switch (b.state) {
+    case 'running':
+      return `Bypass: ${name ?? 'running'} (PID ${b.pid ?? '?'})`
+    case 'external':
+      return `Bypass: running outside the app (PID ${b.externalPids.join(', ')})`
+    case 'starting':
+      return 'Bypass: starting'
+    case 'stopping':
+      return 'Bypass: stopping'
+    case 'error':
+      return 'Bypass: error (open the app)'
+    case 'stopped':
+      return 'Bypass: off'
+  }
+}
+
+export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions): MenuItemConstructorOptions[] {
+  const b = status.bypass
+  const canStart = (b.state === 'stopped' || b.state === 'error') && !status.safeMode
+  return [
+    { label: `Open ${APP_NAME}`, click: a.show },
+    { type: 'separator' },
+    { label: bypassLabel(status, data), enabled: false },
+    ...data.bypassProfiles.map<MenuItemConstructorOptions>((p) => ({ label: `Start ${p.name}`, enabled: canStart, click: () => a.startBypass(p.id) })),
+    { label: 'Stop bypass', enabled: b.state === 'running', click: a.stopBypass },
+    { type: 'separator' },
+    { label: 'Overlay', type: 'checkbox', checked: status.overlay.visible, click: a.toggleOverlay },
+    { label: 'Gamma light', type: 'checkbox', checked: status.gamma.active !== 'off', click: a.toggleGamma },
+    { label: 'Restore boost now', enabled: status.boost.active !== null, click: a.restoreBoost },
+    { type: 'separator' },
+    { label: 'Quit (restores everything)', click: a.quit }
+  ]
+}
+
+export function createTray(iconPath: string, onClick: () => void): Tray {
+  const tray = new Tray(iconPath)
+  tray.setToolTip(APP_NAME)
+  tray.on('click', onClick)
+  return tray
+}
+
+export function updateTray(tray: Tray, status: AppStatus, data: AppData, a: TrayActions): void {
+  tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenu(status, data, a)))
+  tray.setToolTip(`${APP_NAME}\n${bypassLabel(status, data)}`)
+}

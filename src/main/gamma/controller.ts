@@ -6,7 +6,7 @@
  */
 import { z } from 'zod'
 import type { GammaPresetId, GammaSettings } from '../../shared/schemas'
-import { buildRamp, rampFromArray, rampToArray, RAMP_LENGTH } from './curve'
+import { buildRamp, rampFromArray, rampToArray, RAMP_LENGTH } from '../../shared/gamma-curve'
 
 export interface GammaDevice {
   read(): Uint16Array

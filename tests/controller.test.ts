@@ -1,0 +1,223 @@
+/**
+ * Game start/exit orchestration with every system call faked:
+ * bypass auto-start/stop, gamma per game, boost prompt/auto + restore,
+ * crash leftovers restored at startup, and full undo on shutdown.
+ */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { AppController, type ControllerUi } from '../src/main/controller'
+import { BypassManager } from '../src/main/bypass/manager'
+import { GammaController, type GammaRestoreFile } from '../src/main/gamma/controller'
+import { HelperConnection } from '../src/main/helper/connection'
+import { PingMonitor } from '../src/main/network/monitor'
+import { createDefaultData, DataStore, upsertGame } from '../src/main/store'
+import { identityRamp, buildRamp, GAMMA_PRESETS, rampToArray } from '../src/shared/gamma-curve'
+import { BOOST_SESSION_FILE } from '../src/shared/app'
+import type { BoostOps, BoostSession, PriorityLevel } from '../src/main/boost/executor'
+import type { HelperCommand, HelperResults } from '../src/main/helper/protocol'
+import type { ProcessInfo } from '../src/main/processes/list'
+import type { Scheduler } from '../src/main/processes/watcher'
+
+const dirs: string[] = []
+afterEach(() => {
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
+})
+
+const noopScheduler: Scheduler = { setInterval: () => 1, clearInterval: () => undefined }
+
+function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?: boolean } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-ctl-'))
+  dirs.push(dir)
+  const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
+  const base = store.get().games[0]
+  if (!base) throw new Error('no default game')
+  store.update((d) =>
+    upsertGame(d, {
+      ...base,
+      gammaPreset: 'light',
+      overlay: false,
+      boost: { ...base.boost, enabled: true, auto: opts.autoBoost ?? false, closeApps: ['Discord.exe'], powerPlan: 'none', raisePriority: false }
+    })
+  )
+  if (opts.preSession) fs.writeFileSync(path.join(dir, BOOST_SESSION_FILE), JSON.stringify(opts.preSession))
+
+  const log: string[] = []
+  let processes: ProcessInfo[] = [{ name: 'Discord.exe', pid: 200 }]
+  const helperCalls: HelperCommand[] = []
+  const request = (async (cmd: HelperCommand) => {
+    helperCalls.push(cmd)
+    if (cmd.type === 'winws.start') return { pid: 5000 }
+    return { stopped: true }
+  }) as <C extends HelperCommand>(c: C) => Promise<HelperResults[C['type']]>
+
+  let ramp = opts.preGamma ? buildRamp(GAMMA_PRESETS.strong) : identityRamp()
+  let gammaFile: GammaRestoreFile | null = opts.preGamma ? { ramp: rampToArray(identityRamp()), savedAt: '' } : null
+  const gamma = new GammaController(
+    { read: () => ramp, write: (r) => void (ramp = Uint16Array.from(r)) },
+    { load: () => gammaFile, save: (d) => void (gammaFile = d), clear: () => void (gammaFile = null) }
+  )
+  const boostOps: BoostOps = {
+    getProcessPaths: async (pids) => new Map(pids.map((p) => [p, 'C:\\Discord\\Discord.exe'])),
+    getPriority: (): PriorityLevel => 'normal',
+    setPriority: async (pid, l) => void log.push(`priority ${pid} ${l}`),
+    setPowerPlan: async (g) => void log.push(`plan ${g}`),
+    closeProcess: async (pid) => void log.push(`close ${pid}`),
+    suspendProcess: (pid) => void log.push(`suspend ${pid}`),
+    resumeProcess: (pid) => void log.push(`resume ${pid}`),
+    isAlive: () => true,
+    launch: async (p) => void log.push(`launch ${p}`)
+  }
+  const ui: ControllerUi & { notes: string[]; overlay: boolean[] } = {
+    notes: [],
+    overlay: [],
+    notify(title) {
+      this.notes.push(title)
+    },
+    setOverlayVisible(v) {
+      this.overlay.push(v)
+    },
+    statusChanged: () => undefined,
+    navigate: () => undefined
+  }
+  const helper = new HelperConnection({
+    safeMode: true,
+    isInstalled: async () => false,
+    writeSession: () => undefined,
+    runTask: async () => undefined,
+    connect: async () => {
+      throw new Error('no')
+    },
+    sleep: async () => undefined
+  })
+  const bypass = new BypassManager({ request, profiles: () => ({ profiles: store.get().bypassProfiles, zapretDir: store.get().settings.zapretDir }) })
+  const ctl = new AppController({
+    store,
+    dataDir: dir,
+    safeMode: true,
+    helper,
+    bypass,
+    gamma,
+    boostOps,
+    ping: new PingMonitor({ ping: async () => 5, scheduler: noopScheduler }),
+    listProcesses: async () => processes,
+    listPowerPlans: async () => [{ guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced', active: true }],
+    readDns: async () => [],
+    scheduler: noopScheduler,
+    ownPids: new Set(),
+    ui
+  })
+  return {
+    ctl,
+    log,
+    ui,
+    helperCalls,
+    dir,
+    gammaRamp: () => ramp,
+    setProcesses: (p: ProcessInfo[]) => {
+      processes = p
+    }
+  }
+}
+
+describe('AppController game start/exit', () => {
+  it('on start: auto-starts the bypass, applies gamma, offers the boost; on exit: undoes it all', async () => {
+    const t = setup()
+    await t.ctl.init()
+    t.setProcesses([{ name: 'Discord.exe', pid: 200 }, { name: 'RobloxPlayerBeta.exe', pid: 100 }])
+    await t.ctl.watcher.tick()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(t.helperCalls[0]).toMatchObject({ type: 'winws.start' })
+    expect(t.ctl.getStatus().bypass).toMatchObject({ state: 'running', autoStartedFor: 'RobloxPlayerBeta.exe' })
+    expect(t.ctl.getStatus().gamma.active).toBe('light')
+    expect(t.ctl.getStatus().boost.pendingGameId).toBe('roblox')
+    expect(t.ui.notes).toContain('Roblox started')
+    expect(t.log).toEqual([]) // nothing closed without the owner's OK
+
+    await t.ctl.applyBoost('roblox')
+    expect(t.log).toEqual(['close 200'])
+    expect(fs.existsSync(path.join(t.dir, BOOST_SESSION_FILE))).toBe(true)
+
+    t.setProcesses([{ name: 'Discord.exe', pid: 201 }])
+    await t.ctl.watcher.tick()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(t.helperCalls.map((c) => c.type)).toEqual(['winws.start', 'winws.stop'])
+    expect(t.ctl.getStatus().gamma.active).toBe('off')
+    expect(t.gammaRamp()).toEqual(identityRamp())
+    expect(t.log).toEqual(['close 200', 'launch C:\\Discord\\Discord.exe'])
+    expect(t.ctl.getStatus().boost.active).toBeNull()
+    expect(fs.existsSync(path.join(t.dir, BOOST_SESSION_FILE))).toBe(false)
+  })
+
+  it('applies the boost straight away when the game is set to auto', async () => {
+    const t = setup({ autoBoost: true })
+    await t.ctl.init()
+    t.setProcesses([{ name: 'Discord.exe', pid: 200 }, { name: 'RobloxPlayerBeta.exe', pid: 100 }])
+    await t.ctl.watcher.tick()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(t.log).toEqual(['close 200'])
+    expect(t.ctl.getStatus().boost.active?.gameName).toBe('Roblox')
+  })
+
+  it('restores a boost and gamma left over from a crash at startup', async () => {
+    const leftover: BoostSession = {
+      gameId: 'roblox',
+      gameName: 'Roblox',
+      startedAt: '',
+      closed: [],
+      suspended: [{ name: 'Steam.exe', pid: 300 }],
+      priorities: [],
+      previousPowerPlan: { guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced' },
+      relaunchClosed: false,
+      errors: []
+    }
+    const t = setup({ preSession: leftover, preGamma: true })
+    await t.ctl.init()
+    expect(t.log).toEqual(['resume 300', 'plan 381b4222-f694-41f0-9685-ff5bb260df2e'])
+    expect(t.gammaRamp()).toEqual(identityRamp())
+    const s = t.ctl.getStatus()
+    expect(s.gamma.restoredOnStartup).toBe(true)
+    expect(s.boost.last?.gameName).toMatch(/left over/)
+    expect(fs.existsSync(path.join(t.dir, BOOST_SESSION_FILE))).toBe(false)
+  })
+
+  it('refuses a second boost and an empty boost', async () => {
+    const t = setup()
+    await t.ctl.init()
+    t.setProcesses([])
+    await expect(t.ctl.applyBoost('roblox')).rejects.toThrow(/Nothing to do/)
+    t.setProcesses([{ name: 'Discord.exe', pid: 200 }])
+    await t.ctl.applyBoost('roblox')
+    await expect(t.ctl.applyBoost('roblox')).rejects.toThrow(/already active/)
+  })
+
+  it('shutdown undoes gamma, boost and the bypass', async () => {
+    const t = setup()
+    await t.ctl.init()
+    t.setProcesses([{ name: 'Discord.exe', pid: 200 }, { name: 'RobloxPlayerBeta.exe', pid: 100 }])
+    await t.ctl.watcher.tick()
+    await new Promise((r) => setTimeout(r, 0))
+    await t.ctl.applyBoost('roblox')
+    const problems = await t.ctl.shutdown()
+    expect(problems).toEqual([])
+    expect(t.ctl.getStatus().gamma.active).toBe('off')
+    expect(t.ctl.getStatus().bypass.state).toBe('stopped')
+    expect(t.log.at(-1)).toBe('launch C:\\Discord\\Discord.exe')
+  })
+
+  it('gamma hotkey toggles the configured preset', async () => {
+    const t = setup()
+    await t.ctl.init()
+    t.ctl.toggleGamma()
+    expect(t.ctl.getStatus().gamma.active).toBe('light')
+    t.ctl.toggleGamma()
+    expect(t.ctl.getStatus().gamma.active).toBe('off')
+  })
+
+  it('DNS restore without a snapshot explains itself', async () => {
+    const t = setup()
+    await t.ctl.init()
+    await expect(t.ctl.restoreDns()).rejects.toThrow(/no saved DNS state/)
+  })
+})

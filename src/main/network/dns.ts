@@ -5,10 +5,11 @@
  */
 import { z } from 'zod'
 import { ipv4Schema } from '../../shared/schemas'
+import type { DnsPresetId } from '../../shared/types'
 import { runPowerShell } from '../exec'
 
-export const dnsPresetIds = ['cloudflare', 'google', 'quad9', 'isp'] as const
-export type DnsPresetId = (typeof dnsPresetIds)[number]
+export const dnsPresetIds = ['cloudflare', 'google', 'quad9', 'isp'] as const satisfies readonly DnsPresetId[]
+export type { DnsPresetId }
 
 export const DNS_PRESETS: Record<DnsPresetId, { label: string; servers: string[] }> = {
   cloudflare: { label: 'Cloudflare', servers: ['1.1.1.1', '1.0.0.1'] },

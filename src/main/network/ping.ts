@@ -3,13 +3,10 @@
  * Hosts are validated before they reach the command line.
  */
 import { hostSchema } from '../../shared/schemas'
+import type { PingSample, PingStats } from '../../shared/types'
 import { ExecError, runFile } from '../exec'
 
-export interface PingSample {
-  at: number
-  /** Round-trip time in ms, or null when the echo was lost. */
-  ms: number | null
-}
+export type { PingSample, PingStats }
 
 /**
  * Parse ping.exe output for one echo. Language independent: a reply line
@@ -34,18 +31,6 @@ export async function pingOnce(host: string, timeoutMs = 1000): Promise<number |
     if (err instanceof ExecError && err.exitCode === 1) return parsePingOutput(err.stdout)
     throw err
   }
-}
-
-export interface PingStats {
-  last: number | null
-  avg: number | null
-  min: number | null
-  max: number | null
-  /** Mean absolute difference between consecutive successful samples. */
-  jitter: number | null
-  /** 0..100 */
-  lossPercent: number
-  count: number
 }
 
 export function computeStats(samples: readonly PingSample[]): PingStats {

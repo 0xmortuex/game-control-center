@@ -6,20 +6,10 @@
  */
 import fs from 'node:fs'
 import si from 'systeminformation'
+import type { Metric, SensorReading } from '../../shared/types'
 import { runFile, runPowerShell } from '../exec'
 
-export interface Metric {
-  value: number | null
-  /** Why value is null (shown in the UI). */
-  unavailable: string | null
-}
-
-export interface SensorReading {
-  cpuLoad: Metric
-  cpuTemp: Metric
-  gpuLoad: Metric
-  gpuTemp: Metric
-}
+export type { Metric, SensorReading }
 
 const ok = (value: number): Metric => ({ value, unavailable: null })
 const missing = (why: string): Metric => ({ value: null, unavailable: why })

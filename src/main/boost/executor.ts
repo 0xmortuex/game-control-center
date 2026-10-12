@@ -5,7 +5,7 @@
  * the next start can still restore what was changed.
  */
 import { z } from 'zod'
-import type { BoostPlan } from './plan'
+import type { BoostPlan, RestoreResult } from '../../shared/types'
 
 export const priorityLevels = ['idle', 'belowNormal', 'normal', 'aboveNormal', 'high'] as const
 export type PriorityLevel = (typeof priorityLevels)[number]
@@ -19,7 +19,7 @@ export interface BoostOps {
   suspendProcess(pid: number): void
   resumeProcess(pid: number): void
   isAlive(pid: number): boolean
-  launch(exePath: string): void
+  launch(exePath: string): Promise<void>
 }
 
 export const boostSessionSchema = z.object({
@@ -119,10 +119,7 @@ export async function executeBoost(
   return session
 }
 
-export interface RestoreResult {
-  errors: string[]
-  notes: string[]
-}
+export type { RestoreResult }
 
 /** Undo a boost session. Every step is attempted; failures are returned, not hidden. */
 export async function restoreBoost(session: BoostSession, ops: BoostOps): Promise<RestoreResult> {
@@ -165,7 +162,7 @@ export async function restoreBoost(session: BoostSession, ops: BoostOps): Promis
         continue
       }
       try {
-        ops.launch(c.path)
+        await ops.launch(c.path)
       } catch (err) {
         errors.push(`Relaunch ${c.name}: ${message(err)}`)
       }

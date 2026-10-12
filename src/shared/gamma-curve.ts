@@ -2,7 +2,7 @@
  * Gamma ramp math. A Windows gamma ramp is 3 x 256 16-bit values (R, G, B).
  * Pure functions only; the device that applies a ramp lives in device.ts.
  */
-import type { GammaPresetId, GammaSettings } from '../../shared/schemas'
+import type { GammaPresetId, GammaSettings } from './schemas'
 
 export const RAMP_SIZE = 256
 export const RAMP_LENGTH = RAMP_SIZE * 3

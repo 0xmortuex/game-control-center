@@ -1,9 +1,7 @@
+import type { ProcessGroup, ProcessInfo } from '../../shared/types'
 import { runFile, runPowerShell } from '../exec'
 
-export interface ProcessInfo {
-  pid: number
-  name: string
-}
+export type { ProcessGroup, ProcessInfo }
 
 /** Parse one CSV line with quoted fields ("a","b","c"). */
 export function parseCsvLine(line: string): string[] {
@@ -54,11 +52,6 @@ export function parseTasklistCsv(text: string): ProcessInfo[] {
 export async function listProcesses(): Promise<ProcessInfo[]> {
   const { stdout } = await runFile('tasklist.exe', ['/fo', 'csv', '/nh'])
   return parseTasklistCsv(stdout)
-}
-
-export interface ProcessGroup {
-  name: string
-  pids: number[]
 }
 
 /** Group processes by exe name (case-insensitive), sorted by name. */

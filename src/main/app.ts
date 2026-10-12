@@ -1,0 +1,386 @@
+/**
+ * Normal (non-elevated) app: windows, tray, hotkeys, IPC, and the controller.
+ *
+ * Environment switches:
+ *   GCC_SAFE_MODE=1  every system change is replaced by a log line (gamma,
+ *                    boost, helper, hotkeys). Used for screenshots/demos.
+ *   GCC_DATA_DIR=..  use another data folder instead of %APPDATA%\game-control-center.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { app, BrowserWindow, dialog, Notification, session, type Tray } from 'electron'
+import { APP_ID, APP_NAME, DATA_FILE, GAMMA_RESTORE_FILE } from '../shared/app'
+import type { EventChannel, EventMap } from '../shared/ipc'
+import type { AppData } from '../shared/schemas'
+import { identityRamp } from '../shared/gamma-curve'
+import { BypassManager } from './bypass/manager'
+import { parseBatPreset } from './bypass/winws-args'
+import { createRealBoostOps, createSafeModeBoostOps } from './boost/real-ops'
+import { AppController } from './controller'
+import { GammaController, gammaRestoreSchema, type GammaDevice } from './gamma/controller'
+import { HelperClient } from './helper/client'
+import { HelperConnection } from './helper/connection'
+import { installHelper, uninstallHelper } from './helper/install'
+import { writeSession } from './helper/session'
+import { isHelperTaskInstalled, runHelperTask } from './helper/setup'
+import { registerHotkeys } from './hotkeys'
+import { registerIpc, type IpcHandlers } from './ipc'
+import { InvalidDataFileError, readJsonFile, removeFile, writeJsonFile } from './json-file'
+import { readGammaRamp, writeGammaRamp } from './native/win32'
+import { readDns } from './network/dns'
+import { PingMonitor } from './network/monitor'
+import { pingOnce } from './network/ping'
+import { SensorReader } from './overlay/sensors'
+import { listPowerPlans } from './power/powercfg'
+import { groupByName, listProcesses } from './processes/list'
+import { realScheduler } from './processes/watcher'
+import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeGame, upsertBypassProfile, upsertGame } from './store'
+import { createMainWindow, createOverlayWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
+import { createTray, updateTray } from './tray'
+
+function openStore(dataDir: string): DataStore | null {
+  const file = path.join(dataDir, DATA_FILE)
+  try {
+    return DataStore.open(file, () => createDefaultData())
+  } catch (err) {
+    if (!(err instanceof InvalidDataFileError)) throw err
+    const choice = dialog.showMessageBoxSync({
+      type: 'error',
+      title: APP_NAME,
+      message: 'The settings file could not be read.',
+      detail: `${err.message}\n\nYou can quit and fix the file, or keep a copy of it and start with default settings.`,
+      buttons: ['Quit', 'Keep a copy and start fresh'],
+      defaultId: 0,
+      cancelId: 0
+    })
+    if (choice !== 1) return null
+    fs.renameSync(file, `${file}.broken-${Date.now()}`)
+    return DataStore.open(file, () => createDefaultData())
+  }
+}
+
+/** In safe mode the "screen" is an in-memory ramp: nothing touches the real display. */
+function memoryGammaDevice(): GammaDevice {
+  let ramp = identityRamp()
+  return { read: () => Uint16Array.from(ramp), write: (r) => void (ramp = Uint16Array.from(r)) }
+}
+
+export async function startApp(): Promise<void> {
+  const safeMode = process.env['GCC_SAFE_MODE'] === '1'
+  const dataDir = process.env['GCC_DATA_DIR'] ?? path.join(app.getPath('appData'), APP_ID)
+  fs.mkdirSync(dataDir, { recursive: true })
+  app.setPath('userData', path.join(dataDir, 'electron'))
+  app.setAppUserModelId('com.fadiraad.gamecontrolcenter')
+  if (!app.requestSingleInstanceLock()) {
+    app.quit()
+    return
+  }
+  await app.whenReady()
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+  session.defaultSession.setPermissionCheckHandler(() => false)
+
+  const store = openStore(dataDir)
+  if (!store) {
+    app.exit(0)
+    return
+  }
+
+  // ---- system pieces (real or safe-mode) -----------------------------------
+  const gammaFile = path.join(dataDir, GAMMA_RESTORE_FILE)
+  const gamma = new GammaController(safeMode ? memoryGammaDevice() : { read: readGammaRamp, write: writeGammaRamp }, {
+    load: () => readJsonFile(gammaFile, gammaRestoreSchema),
+    save: (d) => writeJsonFile(gammaFile, d),
+    clear: () => removeFile(gammaFile)
+  })
+
+  // Last line of defence: put the screen back even if the app crashes.
+  process.on('uncaughtException', (err) => {
+    const problems: string[] = []
+    try {
+      gamma.restore()
+    } catch (restoreErr) {
+      problems.push(`Restoring gamma also failed: ${(restoreErr as Error).message}`)
+    }
+    dialog.showErrorBox(`${APP_NAME} crashed`, [err.stack ?? String(err), ...problems].join('\n\n'))
+    app.exit(1)
+  })
+
+  const helper = new HelperConnection({
+    safeMode,
+    isInstalled: isHelperTaskInstalled,
+    writeSession: (s) => writeSession(dataDir, s),
+    runTask: runHelperTask,
+    connect: (pipe, token) => HelperClient.connect(pipe, token),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms))
+  })
+  const bypass = new BypassManager({
+    request: (cmd) => helper.request(cmd),
+    profiles: () => ({ profiles: store.get().bypassProfiles, zapretDir: store.get().settings.zapretDir })
+  })
+  const boostOps = safeMode
+    ? createSafeModeBoostOps((line) => console.log(line))
+    : createRealBoostOps({
+        setPriority: async (pid, level) => {
+          await helper.request({ type: 'process.setPriority', pid, level })
+        },
+        setPowerPlan: async (guid) => {
+          await helper.request({ type: 'power.setActive', guid })
+        }
+      })
+  const ping = new PingMonitor({ ping: (host) => pingOnce(host), scheduler: realScheduler })
+
+  // ---- windows -------------------------------------------------------------
+  const devServerUrl = !app.isPackaged ? (process.env['ELECTRON_RENDERER_URL'] ?? null) : null
+  const loc: RendererLocation = { devServerUrl, rendererDir: path.join(__dirname, '../renderer') }
+  const preload = path.join(__dirname, '../preload/index.js')
+  const iconPath = path.join(app.getAppPath(), 'resources', 'icon.png')
+  const trayIconPath = path.join(app.getAppPath(), 'resources', 'tray.png')
+  const settings = store.get().settings
+  let mainWindow: BrowserWindow | null = createMainWindow({ preload, loc, icon: iconPath, show: !settings.startMinimized, dark: settings.theme === 'dark' })
+  let overlayWindow: BrowserWindow | null = null
+  let quitting = false
+  let cleanedUp = false
+
+  const send = <E extends EventChannel>(win: BrowserWindow | null, channel: E, payload: EventMap[E]): void => {
+    if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+  }
+  const showMain = (): void => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      mainWindow = createMainWindow({ preload, loc, icon: iconPath, show: true, dark: store.get().settings.theme === 'dark' })
+      hookMainWindow(mainWindow)
+      return
+    }
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+  }
+  const hookMainWindow = (win: BrowserWindow): void => {
+    win.on('close', (e) => {
+      if (!quitting) {
+        e.preventDefault()
+        win.hide()
+      }
+    })
+  }
+  hookMainWindow(mainWindow)
+
+  // ---- overlay -------------------------------------------------------------
+  const sensors = new SensorReader()
+  let metricsTimer: NodeJS.Timeout | null = null
+  let reading = false
+  const pushMetrics = async (): Promise<void> => {
+    if (reading || !overlayWindow) return
+    reading = true
+    try {
+      const sensorsNow = await sensors.read()
+      const first = ping.data()[0]
+      const fps = controller.currentFps()
+      send(overlayWindow, 'overlay:metrics', {
+        at: Date.now(),
+        fps: fps.fps,
+        fpsNote: fps.note,
+        ping: first ? { label: first.label, ms: first.stats.last } : null,
+        sensors: sensorsNow
+      })
+    } catch (err) {
+      controller.reportError(`Overlay sensors: ${(err as Error).message}`)
+    } finally {
+      reading = false
+    }
+  }
+  const setOverlayVisible = (visible: boolean): void => {
+    const o = store.get().settings.overlay
+    if (visible) {
+      if (!overlayWindow || overlayWindow.isDestroyed()) {
+        overlayWindow = createOverlayWindow({ preload, loc, position: o.position, opacity: o.opacity })
+        const w = overlayWindow
+        w.webContents.once('did-finish-load', () => send(w, 'overlay:settings', store.get().settings.overlay))
+      }
+      overlayWindow.showInactive()
+      if (!metricsTimer) metricsTimer = setInterval(() => void pushMetrics(), 1000)
+      void pushMetrics()
+    } else {
+      if (metricsTimer) clearInterval(metricsTimer)
+      metricsTimer = null
+      overlayWindow?.hide()
+    }
+  }
+
+  // ---- controller ----------------------------------------------------------
+  let tray: Tray | null = null
+  let statusTimer: NodeJS.Timeout | null = null
+  const controller = new AppController({
+    store,
+    dataDir,
+    safeMode,
+    helper,
+    bypass,
+    gamma,
+    boostOps,
+    ping,
+    listProcesses,
+    listPowerPlans,
+    readDns,
+    scheduler: realScheduler,
+    ownPids: new Set([process.pid]),
+    ui: {
+      notify: (title, body, onClick) => {
+        const n = new Notification({ title, body, icon: iconPath })
+        if (onClick) n.on('click', onClick)
+        n.show()
+      },
+      setOverlayVisible,
+      statusChanged: () => {
+        if (statusTimer) return
+        statusTimer = setTimeout(() => {
+          statusTimer = null
+          const status = controller.getStatus()
+          send(mainWindow, 'status', status)
+          if (tray) updateTray(tray, status, store.get(), trayActions)
+        }, 80)
+      },
+      navigate: (page, gameId) => {
+        showMain()
+        send(mainWindow, 'navigate', gameId ? { page, gameId } : { page })
+      }
+    }
+  })
+  bypass.on('log', (line) => send(mainWindow, 'bypass:log', line))
+
+  const showError = (title: string, err: unknown): void => {
+    controller.reportError(`${title}: ${(err as Error).message}`)
+  }
+  const trayActions = {
+    show: showMain,
+    startBypass: (id: string) => void bypass.start(id).catch((e: unknown) => showError('Start bypass', e)),
+    stopBypass: () => void bypass.stop().catch((e: unknown) => showError('Stop bypass', e)),
+    toggleOverlay: () => controller.toggleOverlay(),
+    toggleGamma: () => {
+      try {
+        controller.toggleGamma()
+      } catch (e) {
+        showError('Gamma', e)
+      }
+    },
+    restoreBoost: () => void controller.restoreBoostNow().catch((e: unknown) => showError('Restore boost', e)),
+    quit: () => app.quit()
+  }
+  tray = createTray(trayIconPath, showMain)
+
+  const applyHotkeys = (): void => {
+    const s = store.get().settings
+    controller.hotkeyProblems = registerHotkeys(
+      { overlay: s.overlay.hotkey, gamma: s.gamma.hotkey },
+      { overlay: () => controller.toggleOverlay(), gamma: trayActions.toggleGamma },
+      safeMode ? 'Hotkeys are off in safe mode.' : null
+    )
+  }
+
+  const commit = (next: AppData): AppData => {
+    controller.dataChanged()
+    send(mainWindow, 'data', next)
+    send(overlayWindow, 'overlay:settings', next.settings.overlay)
+    return next
+  }
+
+  // ---- IPC -----------------------------------------------------------------
+  let networkSubscribed = false
+  ping.on('samples', (data) => {
+    if (networkSubscribed) send(mainWindow, 'network:samples', data)
+  })
+
+  const handlers: IpcHandlers = {
+    'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
+    'window:minimize': () => mainWindow?.minimize(),
+    'window:toggleMaximize': () => {
+      if (!mainWindow) return
+      if (mainWindow.isMaximized()) mainWindow.unmaximize()
+      else mainWindow.maximize()
+    },
+    'window:hide': () => mainWindow?.hide(),
+    'data:get': () => store.get(),
+    'status:get': () => controller.getStatus(),
+    'settings:update': (patch) => {
+      const before = store.get().settings
+      const next = store.update((d) => applySettingsPatch(d, patch))
+      const s = next.settings
+      if (before.overlay.hotkey !== s.overlay.hotkey || before.gamma.hotkey !== s.gamma.hotkey) applyHotkeys()
+      if (overlayWindow && !overlayWindow.isDestroyed()) {
+        const { x, y } = overlayBounds(s.overlay.position)
+        overlayWindow.setPosition(x, y)
+        overlayWindow.setOpacity(s.overlay.opacity)
+      }
+      if (before.theme !== s.theme) mainWindow?.setBackgroundColor(s.theme === 'dark' ? '#0a0c12' : '#eef1f7')
+      return commit(next)
+    },
+    'games:save': (game) => commit(store.update((d) => upsertGame(d, game))),
+    'games:delete': (id) => commit(store.update((d) => removeGame(d, id))),
+    'bypass:saveProfile': (p) => commit(store.update((d) => upsertBypassProfile(d, p))),
+    'bypass:deleteProfile': (id) => commit(store.update((d) => removeBypassProfile(d, id))),
+    'bypass:readBat': (name) => parseBatPreset(fs.readFileSync(path.join(store.get().settings.zapretDir, name), 'utf8')),
+    'bypass:start': (id) => bypass.start(id),
+    'bypass:stop': () => bypass.stop(),
+    'bypass:logs': () => bypass.logs(),
+    'helper:install': async () => {
+      if (safeMode) throw new Error('Safe mode: helper setup is disabled.')
+      await installHelper({ isPackaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath(), dataDir, zapretDir: store.get().settings.zapretDir })
+      await helper.refresh()
+    },
+    'helper:uninstall': async () => {
+      if (safeMode) throw new Error('Safe mode: helper removal is disabled.')
+      if (bypass.status.state === 'running') await bypass.stop()
+      helper.disconnect()
+      await uninstallHelper()
+      await helper.refresh()
+    },
+    'helper:connect': async () => {
+      await helper.ensure()
+    },
+    'processes:list': async () => groupByName((await listProcesses()).filter((p) => p.pid > 4 && p.pid !== process.pid)),
+    'boost:preview': (id) => controller.previewBoost(id),
+    'boost:apply': (id) => controller.applyBoost(id),
+    'boost:restore': () => controller.restoreBoostNow(),
+    'boost:dismiss': () => controller.dismissBoostPrompt(),
+    'network:subscribe': (on) => {
+      if (on && !networkSubscribed) ping.subscribe()
+      if (!on && networkSubscribed) ping.unsubscribe()
+      networkSubscribed = on
+      return ping.data()
+    },
+    'network:dns': () => readDns(),
+    'network:setDns': (idx, preset) => controller.setDns(idx, preset),
+    'network:restoreDns': () => controller.restoreDns(),
+    'power:plans': () => listPowerPlans(),
+    'gamma:apply': (preset) => controller.applyGamma(preset),
+    'gamma:saveCustom': (custom) => {
+      const next = store.update((d) => applySettingsPatch(d, { gamma: { ...d.settings.gamma, custom } }))
+      if (gamma.getStatus().active === 'custom') controller.applyGamma('custom')
+      return commit(next)
+    },
+    'overlay:toggle': () => controller.toggleOverlay()
+  }
+  registerIpc(handlers, { devServerUrl, rendererIndexUrl: pageUrl(loc, 'index') }, () => mainWindow)
+
+  // ---- lifecycle -----------------------------------------------------------
+  app.on('second-instance', showMain)
+  app.on('window-all-closed', () => {
+    // Tray app: keep running until Quit.
+  })
+  app.on('before-quit', (e) => {
+    if (cleanedUp) return
+    e.preventDefault()
+    if (quitting) return
+    quitting = true
+    void controller.shutdown().then((problems) => {
+      if (problems.length > 0) {
+        dialog.showMessageBoxSync({ type: 'warning', title: APP_NAME, message: 'Some changes could not be undone on exit.', detail: problems.join('\n') })
+      }
+      cleanedUp = true
+      app.quit()
+    })
+  })
+
+  applyHotkeys()
+  await controller.init()
+  if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions)
+}

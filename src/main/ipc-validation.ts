@@ -1,0 +1,81 @@
+/**
+ * Argument validation for every IPC channel. A channel without a schema
+ * here cannot be registered (the mapped type forces one per channel).
+ */
+import { z } from 'zod'
+import type { InvokeChannel, InvokeMap } from '../shared/ipc'
+import {
+  bypassProfileSchema,
+  gameProfileSchema,
+  gammaPresetIdSchema,
+  gammaSettingsSchema,
+  idSchema,
+  settingsSchema
+} from '../shared/schemas'
+import { dnsPresetIds } from './network/dns'
+
+const none = z.tuple([])
+
+export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args']> } = {
+  'app:info': none,
+  'window:minimize': none,
+  'window:toggleMaximize': none,
+  'window:hide': none,
+  'data:get': none,
+  'status:get': none,
+  'settings:update': z.tuple([settingsSchema.partial().strict()]),
+  'games:save': z.tuple([gameProfileSchema.strict()]),
+  'games:delete': z.tuple([idSchema]),
+  'bypass:saveProfile': z.tuple([bypassProfileSchema.strict()]),
+  'bypass:deleteProfile': z.tuple([idSchema]),
+  'bypass:readBat': z.tuple([z.string().regex(/^[A-Za-z0-9 _.-]{1,64}\.bat$/i, 'a .bat file name inside the Zapret folder')]),
+  'bypass:start': z.tuple([idSchema]),
+  'bypass:stop': none,
+  'bypass:logs': none,
+  'helper:install': none,
+  'helper:uninstall': none,
+  'helper:connect': none,
+  'processes:list': none,
+  'boost:preview': z.tuple([idSchema]),
+  'boost:apply': z.tuple([idSchema]),
+  'boost:restore': none,
+  'boost:dismiss': none,
+  'network:subscribe': z.tuple([z.boolean()]),
+  'network:dns': none,
+  'network:setDns': z.tuple([z.number().int().positive().max(100000), z.enum(dnsPresetIds)]),
+  'network:restoreDns': none,
+  'power:plans': none,
+  'gamma:apply': z.tuple([gammaPresetIdSchema]),
+  'gamma:saveCustom': z.tuple([gammaSettingsSchema.strict()]),
+  'overlay:toggle': none
+}
+
+export class IpcValidationError extends Error {
+  override name = 'IpcValidationError'
+}
+
+export function validateIpcArgs<C extends InvokeChannel>(channel: C, args: unknown[]): InvokeMap[C]['args'] {
+  const schema = (ipcArgSchemas as Record<string, z.ZodType | undefined>)[channel]
+  if (!schema) throw new IpcValidationError(`unknown IPC channel: ${String(channel)}`)
+  const r = schema.safeParse(args)
+  if (!r.success) {
+    const issue = r.error.issues[0]
+    throw new IpcValidationError(`invalid arguments for ${channel}: ${issue ? `${issue.path.join('.')} ${issue.message}` : 'rejected'}`)
+  }
+  return r.data as InvokeMap[C]['args']
+}
+
+/** Only our own page may call IPC: the dev server origin, or the bundled index.html. */
+export function isTrustedSenderUrl(url: string, trusted: { devServerUrl: string | null; rendererIndexUrl: string }): boolean {
+  if (trusted.devServerUrl) {
+    const dev = new URL(trusted.devServerUrl)
+    let u: URL
+    try {
+      u = new URL(url)
+    } catch {
+      return false
+    }
+    return u.origin === dev.origin && (u.pathname === '/' || u.pathname === '/index.html')
+  }
+  return url.split('#')[0] === trusted.rendererIndexUrl
+}

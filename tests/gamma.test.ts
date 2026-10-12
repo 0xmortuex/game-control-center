@@ -11,7 +11,7 @@ import {
   rampFromArray,
   rampToArray,
   settingsForPreset
-} from '../src/main/gamma/curve'
+} from '../src/shared/gamma-curve'
 import { GammaController, type GammaDevice, type GammaRestoreFile, type RestoreStore } from '../src/main/gamma/controller'
 
 describe('gamma curve math', () => {

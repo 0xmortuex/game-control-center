@@ -3,13 +3,10 @@
  * Switching is done by the elevated helper (see helper/handlers.ts).
  */
 import type { PowerPlanChoice } from '../../shared/schemas'
+import type { PowerPlan } from '../../shared/types'
 import { runFile } from '../exec'
 
-export interface PowerPlan {
-  guid: string
-  name: string
-  active: boolean
-}
+export type { PowerPlan }
 
 export const HIGH_PERFORMANCE_GUID = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
 /** Template GUID of "Ultimate Performance" (copies get new GUIDs but keep the name). */

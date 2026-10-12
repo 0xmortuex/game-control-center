@@ -1,0 +1,193 @@
+/**
+ * Plain data shapes shared by the main process and the renderer.
+ * No runtime code here, so the renderer bundle stays free of Node modules.
+ */
+import type { GammaPresetId } from './schemas'
+
+export interface ProcessInfo {
+  pid: number
+  name: string
+}
+
+export interface ProcessGroup {
+  name: string
+  pids: number[]
+}
+
+export interface PowerPlan {
+  guid: string
+  name: string
+  active: boolean
+}
+
+export interface AppAction {
+  name: string
+  pids: number[]
+}
+
+export interface PowerPlanChange {
+  fromGuid: string
+  fromName: string
+  toGuid: string
+  toName: string
+}
+
+export interface BoostPlan {
+  gameId: string
+  gameName: string
+  gameExe: string
+  gamePids: number[]
+  close: AppAction[]
+  suspend: AppAction[]
+  /** Configured apps that are not running right now (nothing to do for them). */
+  notRunning: string[]
+  priority: { pids: number[]; to: 'high' } | null
+  powerPlan: PowerPlanChange | null
+  relaunchClosed: boolean
+  warnings: string[]
+}
+
+export interface RestoreResult {
+  errors: string[]
+  notes: string[]
+}
+
+export interface PingSample {
+  at: number
+  /** Round-trip time in ms, or null when the echo was lost. */
+  ms: number | null
+}
+
+export interface PingStats {
+  last: number | null
+  avg: number | null
+  min: number | null
+  max: number | null
+  /** Mean absolute difference between consecutive successful samples. */
+  jitter: number | null
+  /** 0..100 */
+  lossPercent: number
+  count: number
+}
+
+export interface Metric {
+  value: number | null
+  /** Why value is null (shown in the UI). */
+  unavailable: string | null
+}
+
+export interface SensorReading {
+  cpuLoad: Metric
+  cpuTemp: Metric
+  gpuLoad: Metric
+  gpuTemp: Metric
+}
+
+export type DnsPresetId = 'cloudflare' | 'google' | 'quad9' | 'isp'
+
+export interface AdapterDns {
+  interfaceIndex: number
+  alias: string
+  description: string
+  servers: string[]
+  isStatic: boolean
+}
+
+export interface LogLine {
+  at: number
+  stream: 'stdout' | 'stderr' | 'app'
+  text: string
+}
+
+export type HelperState = 'safe-mode' | 'not-installed' | 'installed' | 'starting' | 'connected' | 'error'
+
+export interface HelperStatus {
+  state: HelperState
+  message: string | null
+  elevated: boolean | null
+  presentMon: string | null
+}
+
+export type BypassState = 'stopped' | 'starting' | 'running' | 'external' | 'stopping' | 'error'
+
+export interface BypassStatus {
+  state: BypassState
+  profileId: string | null
+  pid: number | null
+  startedAt: string | null
+  /** winws.exe processes the app did not start (e.g. the owner's scheduled task). */
+  externalPids: number[]
+  /** Game exe that auto-started the current run. */
+  autoStartedFor: string | null
+  message: string | null
+}
+
+export interface BoostStatus {
+  active: { gameId: string; gameName: string; startedAt: string; errors: string[] } | null
+  last: { at: string; gameName: string; errors: string[]; notes: string[] } | null
+  /** A game started whose boost waits for the owner to review the preview. */
+  pendingGameId: string | null
+}
+
+export interface GammaStatusView {
+  active: GammaPresetId
+  restoredOnStartup: boolean
+  error: string | null
+}
+
+export interface OverlayStatus {
+  visible: boolean
+  fps: 'presentmon' | 'unavailable'
+  fpsNote: string
+}
+
+export interface HotkeyStatus {
+  overlay: string | null
+  gamma: string | null
+}
+
+export interface RunningGame {
+  gameId: string
+  name: string
+  exe: string
+  pids: number[]
+}
+
+export interface AppStatus {
+  safeMode: boolean
+  helper: HelperStatus
+  bypass: BypassStatus
+  boost: BoostStatus
+  gamma: GammaStatusView
+  overlay: OverlayStatus
+  /** Hotkey problems, e.g. "taken by another app". null = registered fine. */
+  hotkeys: HotkeyStatus
+  runningGames: RunningGame[]
+  dnsSnapshotAt: string | null
+  /** Last background error (process watcher etc.), shown on the dashboard. */
+  lastError: string | null
+}
+
+export interface AppInfo {
+  appName: string
+  version: string
+  safeMode: boolean
+  dataDir: string
+  isDev: boolean
+}
+
+export interface NetworkTargetData {
+  id: string
+  label: string
+  host: string
+  samples: PingSample[]
+  stats: PingStats
+}
+
+export interface OverlayMetrics {
+  at: number
+  fps: number | null
+  fpsNote: string
+  ping: { label: string; ms: number | null } | null
+  sensors: SensorReading
+}

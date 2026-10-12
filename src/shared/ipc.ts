@@ -1,0 +1,119 @@
+/**
+ * The IPC contract. The preload exposes exactly these channels; the main
+ * process registers exactly these handlers and validates every argument
+ * (see src/main/ipc.ts). No zod here: the preload must stay tiny.
+ */
+import type { AppData, BypassProfile, GameProfile, GammaPresetId, GammaSettings, SettingsPatch } from './schemas'
+import type {
+  AdapterDns,
+  AppInfo,
+  AppStatus,
+  BoostPlan,
+  DnsPresetId,
+  LogLine,
+  NetworkTargetData,
+  OverlayMetrics,
+  PowerPlan,
+  ProcessGroup,
+  RestoreResult
+} from './types'
+
+export interface InvokeMap {
+  'app:info': { args: []; result: AppInfo }
+  'window:minimize': { args: []; result: void }
+  'window:toggleMaximize': { args: []; result: void }
+  'window:hide': { args: []; result: void }
+  'data:get': { args: []; result: AppData }
+  'status:get': { args: []; result: AppStatus }
+  'settings:update': { args: [SettingsPatch]; result: AppData }
+  'games:save': { args: [GameProfile]; result: AppData }
+  'games:delete': { args: [string]; result: AppData }
+  'bypass:saveProfile': { args: [BypassProfile]; result: AppData }
+  'bypass:deleteProfile': { args: [string]; result: AppData }
+  /** Read the winws arguments out of a .bat file in the Zapret folder (e.g. roblox.bat). */
+  'bypass:readBat': { args: [string]; result: string[] }
+  'bypass:start': { args: [string]; result: void }
+  'bypass:stop': { args: []; result: void }
+  'bypass:logs': { args: []; result: LogLine[] }
+  'helper:install': { args: []; result: void }
+  'helper:uninstall': { args: []; result: void }
+  'helper:connect': { args: []; result: void }
+  'processes:list': { args: []; result: ProcessGroup[] }
+  'boost:preview': { args: [string]; result: BoostPlan }
+  'boost:apply': { args: [string]; result: void }
+  'boost:restore': { args: []; result: RestoreResult }
+  'boost:dismiss': { args: []; result: void }
+  'network:subscribe': { args: [boolean]; result: NetworkTargetData[] }
+  'network:dns': { args: []; result: AdapterDns[] }
+  'network:setDns': { args: [number, DnsPresetId]; result: void }
+  'network:restoreDns': { args: []; result: void }
+  'power:plans': { args: []; result: PowerPlan[] }
+  'gamma:apply': { args: [GammaPresetId]; result: void }
+  'gamma:saveCustom': { args: [GammaSettings]; result: AppData }
+  'overlay:toggle': { args: []; result: void }
+}
+
+export type InvokeChannel = keyof InvokeMap
+
+export const INVOKE_CHANNELS = [
+  'app:info',
+  'window:minimize',
+  'window:toggleMaximize',
+  'window:hide',
+  'data:get',
+  'status:get',
+  'settings:update',
+  'games:save',
+  'games:delete',
+  'bypass:saveProfile',
+  'bypass:deleteProfile',
+  'bypass:readBat',
+  'bypass:start',
+  'bypass:stop',
+  'bypass:logs',
+  'helper:install',
+  'helper:uninstall',
+  'helper:connect',
+  'processes:list',
+  'boost:preview',
+  'boost:apply',
+  'boost:restore',
+  'boost:dismiss',
+  'network:subscribe',
+  'network:dns',
+  'network:setDns',
+  'network:restoreDns',
+  'power:plans',
+  'gamma:apply',
+  'gamma:saveCustom',
+  'overlay:toggle'
+] as const satisfies readonly InvokeChannel[]
+
+export interface EventMap {
+  status: AppStatus
+  data: AppData
+  'bypass:log': LogLine
+  'network:samples': NetworkTargetData[]
+  'overlay:metrics': OverlayMetrics
+  'overlay:settings': AppData['settings']['overlay']
+  /** Main asks the window to open a page, e.g. the boost preview after a tray click. */
+  navigate: { page: string; gameId?: string }
+}
+
+export type EventChannel = keyof EventMap
+
+export const EVENT_CHANNELS = [
+  'status',
+  'data',
+  'bypass:log',
+  'network:samples',
+  'overlay:metrics',
+  'overlay:settings',
+  'navigate'
+] as const satisfies readonly EventChannel[]
+
+/** What the preload puts on window.gcc. */
+export interface GccApi {
+  invoke<C extends InvokeChannel>(channel: C, ...args: InvokeMap[C]['args']): Promise<InvokeMap[C]['result']>
+  on<E extends EventChannel>(channel: E, listener: (payload: EventMap[E]) => void): () => void
+}
