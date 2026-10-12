@@ -1,0 +1,242 @@
+/**
+ * Types shared by the Tools page (disk cleaner, space viewer, memory, launcher
+ * cards). Plain data only: the preload and the renderer import this file, so no
+ * zod and no Node here. The main process validates every IPC argument itself
+ * (src/main/tools/ipc-schemas.ts).
+ */
+
+/** The junk locations the cleaner knows. Nothing outside these is ever scanned or deleted. */
+export const CLEAN_CATEGORY_IDS = [
+  'user-temp-old',
+  'user-temp-recent',
+  'windows-temp',
+  'inet-cache',
+  'thumbnails',
+  'wer-user',
+  'wer-system',
+  'crash-dumps',
+  'shader-d3d',
+  'shader-nvidia',
+  'shader-amd',
+  'browser-chrome',
+  'browser-edge',
+  'browser-firefox',
+  'windows-update'
+] as const
+export type CleanCategoryId = (typeof CLEAN_CATEGORY_IDS)[number]
+
+export interface CleanCategory {
+  id: CleanCategoryId
+  label: string
+  description: string
+  /** An honest extra line, e.g. "rebuilt when games start" or "close the browser first". */
+  note: string | null
+  /** 'needs-admin': listed read-only; this page cannot delete it. */
+  access: 'user' | 'needs-admin'
+  selectedByDefault: boolean
+  fileCount: number
+  bytes: number
+  /** Folders inside the location that Windows would not let us read. */
+  unreadable: number
+  /** Files beyond the per-category list limit: counted in neither fileCount nor bytes, never deleted. */
+  notListed: number
+  /** The folders this category covers (after resolving the real location). */
+  roots: string[]
+  /** Set when the location was refused or could not be read; the category is then empty and says why. */
+  problem: string | null
+}
+
+export type RecycleBinInfo = { ok: true; bytes: number; items: number } | { ok: false; error: string }
+
+export interface CleanScanResult {
+  scanId: string
+  at: number
+  categories: CleanCategory[]
+  recycleBin: RecycleBinInfo
+  /** Files from the own data folder of this app are never offered. */
+  excludedOwnFolder: string | null
+}
+
+export interface CleanFileRow {
+  path: string
+  size: number
+  mtimeMs: number
+}
+
+export interface CleanFileList {
+  categoryId: CleanCategoryId
+  total: number
+  /** The largest files first; `total` says how many exist. */
+  files: CleanFileRow[]
+}
+
+export interface CleanSkipped {
+  path: string
+  reason: string
+}
+
+export interface CleanResult {
+  at: number
+  removedCount: number
+  removedBytes: number
+  /** Files moved to the Recycle Bin. */
+  trashedCount: number
+  /** Files of 2 GB or more (or when Windows would not trash them), deleted for good. */
+  permanentCount: number
+  skippedCount: number
+  /** The first skipped files, with the reason (in use, no permission ...). */
+  skipped: CleanSkipped[]
+}
+
+export interface CleanLogEntry {
+  at: number
+  categories: CleanCategoryId[]
+  removedCount: number
+  removedBytes: number
+  trashedCount: number
+  permanentCount: number
+  skippedCount: number
+}
+
+export type FileTypeId = 'video' | 'audio' | 'image' | 'archive' | 'document' | 'code' | 'program' | 'disc' | 'other'
+export const FILE_TYPE_IDS: readonly FileTypeId[] = ['video', 'audio', 'image', 'archive', 'document', 'code', 'program', 'disc', 'other']
+export const FILE_TYPE_LABELS: Record<FileTypeId, string> = {
+  video: 'Video',
+  audio: 'Audio',
+  image: 'Images',
+  archive: 'Archives',
+  document: 'Documents',
+  code: 'Code and data',
+  program: 'Programs and libraries',
+  disc: 'Disc images and virtual disks',
+  other: 'Other'
+}
+
+export interface SpaceDrive {
+  path: string
+  totalBytes: number
+  freeBytes: number
+}
+
+/** What the viewer is told about one folder or file. */
+export interface SpaceNode {
+  id: number
+  name: string
+  path: string
+  kind: 'dir' | 'file' | 'small-files' | 'unreadable'
+  size: number
+  files: number
+  /** Share of the parent's size, 0..100. */
+  percent: number
+  type: FileTypeId
+  /** How many entries this folder lists (for the drill-down arrow). */
+  childCount: number
+}
+
+export interface SpaceSummary {
+  rootId: number
+  root: SpaceNode
+  scannedFiles: number
+  scannedDirs: number
+  /** Junctions and symbolic links, not followed. */
+  skippedLinks: number
+  /** Folders Windows would not let us read (counted, never fatal). */
+  unreadableDirs: number
+  unreadableSample: string[]
+  elapsedMs: number
+}
+
+export interface SpaceView {
+  node: SpaceNode
+  /** From the scanned folder down to this one. */
+  trail: { id: number; name: string }[]
+  children: SpaceNode[]
+  /** Bytes per file type inside this folder. */
+  typeBytes: Record<FileTypeId, number>
+}
+
+export interface LargestFile {
+  id: number
+  name: string
+  path: string
+  size: number
+  type: FileTypeId
+}
+
+export interface MemoryProcess {
+  pid: number
+  name: string
+  /** null when Windows will not let a normal user read it. */
+  workingSetBytes: number | null
+  /** Private bytes (commit charge of the process), null when Windows will not tell. */
+  privateBytes: number | null
+  /** Why this process cannot be trimmed from here; null means it can be selected. */
+  protectedReason: string | null
+}
+
+export interface MemorySnapshot {
+  at: number
+  totalBytes: number
+  availableBytes: number
+  committedBytes: number
+  commitLimitBytes: number
+  /** System file cache (standby and modified pages Windows keeps for reuse). */
+  cacheBytes: number
+  processCount: number
+  /** The biggest processes by working set; `processCount` says how many exist. */
+  processes: MemoryProcess[]
+}
+
+export interface TrimRequestItem {
+  pid: number
+  name: string
+}
+
+export interface TrimItemResult {
+  pid: number
+  name: string
+  ok: boolean
+  beforeBytes: number
+  afterBytes: number
+  error: string | null
+}
+
+export interface TrimResult {
+  at: number
+  freedBytes: number
+  items: TrimItemResult[]
+}
+
+export const LAUNCHER_IDS = ['wise-disk-cleaner', 'wiztree', 'wise-memory-optimizer'] as const
+export type LauncherId = (typeof LAUNCHER_IDS)[number]
+
+export interface LauncherInfo {
+  id: LauncherId
+  name: string
+  vendor: string
+  what: string
+  installed: boolean
+  path: string | null
+  /** Where the exe was found. */
+  source: 'fixed-path' | 'registry' | 'start-menu' | null
+}
+
+export interface ToolsProgress {
+  job: 'clean-scan' | 'clean-run' | 'space-scan'
+  done: number
+  bytes: number
+  label: string
+}
+
+/** Rows used by the treemap. Pure geometry, shared so both the tests and the renderer use one algorithm. */
+export interface TreemapInput {
+  id: number
+  value: number
+}
+export interface TreemapRect {
+  id: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
