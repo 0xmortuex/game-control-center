@@ -8,7 +8,7 @@
 import path from 'node:path'
 import { BOOST_SESSION_FILE, DNS_SNAPSHOT_FILE } from '../shared/app'
 import { settingsForPreset } from '../shared/gamma-curve'
-import type { AppData, GameProfile, GammaPresetId } from '../shared/schemas'
+import type { AppData, CrosshairStatus, GameProfile, GammaPresetId } from '../shared/schemas'
 import type { AdapterDns, AppStatus, BoostPlan, BoostStatus, DnsPresetId, PowerPlan, ProcessInfo, RestoreResult, RunningGame } from '../shared/types'
 import type { BypassManager } from './bypass/manager'
 import { boostSessionSchema, executeBoost, restoreBoost, type BoostOps, type BoostSession } from './boost/executor'
@@ -41,6 +41,20 @@ export interface WeakGuard {
   insideOwnFolder(game: GameProfile, pids: number[]): Promise<boolean>
 }
 
+/**
+ * The crosshair overlay as the controller sees it: it is told when a game with a STRONG
+ * program-name match starts or exits (weak matches never reach it), and when the app shuts down.
+ * `gameStarted` raises when the crosshair cannot be shown.
+ */
+export interface CrosshairHooks {
+  gameStarted(game: GameProfile): void
+  gameExited(game: GameProfile): void
+  status(): CrosshairStatus
+  shutdown(): void
+}
+
+const IDLE_CROSSHAIR: CrosshairStatus = { visible: false, source: null, presetName: null, gameName: null, displayLabel: null, displayHow: null, error: null }
+
 export interface ControllerDeps {
   store: DataStore
   dataDir: string
@@ -52,6 +66,7 @@ export interface ControllerDeps {
   ping: PingMonitor
   listProcesses: () => Promise<ProcessInfo[]>
   weakGuard?: WeakGuard
+  crosshair?: CrosshairHooks
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -80,7 +95,7 @@ export class AppController {
   private frametimes: number[] = []
   private fpsNote = 'FPS needs PresentMon and the admin helper (see README).'
   private fpsPid: number | null = null
-  hotkeyProblems: AppStatus['hotkeys'] = { overlay: null, gamma: null }
+  hotkeyProblems: AppStatus['hotkeys'] = { overlay: null, gamma: null, crosshair: null }
 
   constructor(private readonly d: ControllerDeps) {
     this.watcher = new ProcessWatcher({
@@ -119,6 +134,11 @@ export class AppController {
 
   private path(file: string): string {
     return path.join(this.d.dataDir, file)
+  }
+
+  /** Something the status shows changed outside the controller (the crosshair window). */
+  notifyChanged(): void {
+    this.d.ui.statusChanged()
   }
 
   /** Record a background problem; it shows on the dashboard. */
@@ -181,6 +201,7 @@ export class AppController {
       boost: this.boost,
       gamma: { active: this.d.gamma.getStatus().active, restoredOnStartup: this.gammaRestoredOnStartup, error: this.gammaError },
       overlay: { visible: this.overlayVisible, fps: this.fpsPid !== null ? 'presentmon' : 'unavailable', fpsNote: this.fpsNote },
+      crosshair: this.d.crosshair?.status() ?? IDLE_CROSSHAIR,
       hotkeys: this.hotkeyProblems,
       runningGames: this.runningGames(),
       dnsSnapshotAt: readJsonFile(this.path(DNS_SNAPSHOT_FILE), dnsSnapshotSchema)?.takenAt ?? null,
@@ -252,6 +273,12 @@ export class AppController {
     } else if (this.overlayVisible) {
       void this.startFps(pids[0])
     }
+    try {
+      this.d.crosshair?.gameStarted(game)
+    } catch (err) {
+      this.reportError(`Crosshair for ${game.name}: ${msg(err)}`)
+      this.d.ui.notify(`The crosshair did not show for ${game.name}`, msg(err))
+    }
     if (game.boost.enabled && !this.boost.active) {
       if (game.boost.auto) {
         await this.applyBoost(game.id).catch((err: unknown) => this.reportError(`Boost for ${game.name}: ${msg(err)}`))
@@ -281,6 +308,11 @@ export class AppController {
     if (this.overlayForExe?.toLowerCase() === game.exe.toLowerCase()) {
       this.overlayForExe = null
       this.setOverlay(false)
+    }
+    try {
+      this.d.crosshair?.gameExited(game)
+    } catch (err) {
+      this.reportError(`Hide the crosshair after ${game.name}: ${msg(err)}`)
     }
   }
 
@@ -453,6 +485,11 @@ export class AppController {
       await this.d.bypass.stop().catch((err: unknown) => problems.push(`bypass: ${msg(err)}`))
     }
     this.stopFps()
+    try {
+      this.d.crosshair?.shutdown()
+    } catch (err) {
+      problems.push(`crosshair: ${msg(err)}`)
+    }
     this.d.helper.disconnect()
     return problems
   }

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { BrowserWindow, screen, shell, type WebPreferences } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { installContextMenu } from './edit'
+import type { Rect } from '../shared/crosshair-geometry'
 import type { OverlayPosition } from '../shared/schemas'
 
 export interface RendererLocation {
@@ -11,8 +12,8 @@ export interface RendererLocation {
   rendererDir: string
 }
 
-export function pageUrl(loc: RendererLocation, page: 'index' | 'overlay'): string {
-  if (loc.devServerUrl) return page === 'index' ? `${loc.devServerUrl}/` : `${loc.devServerUrl}/overlay.html`
+export function pageUrl(loc: RendererLocation, page: 'index' | 'overlay' | 'crosshair'): string {
+  if (loc.devServerUrl) return page === 'index' ? `${loc.devServerUrl}/` : `${loc.devServerUrl}/${page}.html`
   return pathToFileURL(path.join(loc.rendererDir, `${page}.html`)).href
 }
 
@@ -112,6 +113,40 @@ export function createOverlayWindow(opts: { preload: string; loc: RendererLocati
   win.setIgnoreMouseEvents(true)
   win.setOpacity(opts.opacity)
   const url = pageUrl(opts.loc, 'overlay')
+  lockDown(win, url)
+  void win.loadURL(url)
+  return win
+}
+
+/**
+ * The crosshair window: transparent, frameless, always on top at the screen-saver level,
+ * click-through (mouse events are not even forwarded), not focusable, not in the taskbar.
+ * It only draws a few pixels at the display centre; it is created hidden at `bounds` (DIP).
+ * Nothing is injected into any game.
+ */
+export function createCrosshairWindow(opts: { preload: string; loc: RendererLocation; bounds: Rect }): BrowserWindow {
+  const win = new BrowserWindow({
+    ...opts.bounds,
+    useContentSize: true,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    focusable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    title: `${APP_NAME} crosshair`,
+    backgroundColor: '#00000000',
+    webPreferences: { ...securePrefs(opts.preload), backgroundThrottling: false }
+  })
+  win.setAlwaysOnTop(true, 'screen-saver')
+  win.setIgnoreMouseEvents(true, { forward: false })
+  const url = pageUrl(opts.loc, 'crosshair')
   lockDown(win, url)
   void win.loadURL(url)
   return win

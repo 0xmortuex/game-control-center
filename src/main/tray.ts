@@ -9,6 +9,7 @@ export interface TrayActions {
   startBypass: (profileId: string) => void
   stopBypass: () => void
   toggleOverlay: () => void
+  toggleCrosshair: () => void
   toggleGamma: () => void
   restoreBoost: () => void
   quit: () => void
@@ -44,6 +45,7 @@ export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions):
     { label: 'Stop bypass', enabled: b.state === 'running', click: a.stopBypass },
     { type: 'separator' },
     { label: 'Overlay', type: 'checkbox', checked: status.overlay.visible, click: a.toggleOverlay },
+    { label: 'Crosshair', type: 'checkbox', checked: status.crosshair.visible, click: a.toggleCrosshair },
     { label: 'Gamma light', type: 'checkbox', checked: status.gamma.active !== 'off', click: a.toggleGamma },
     { label: 'Restore boost now', enabled: status.boost.active !== null, click: a.restoreBoost },
     { type: 'separator' },

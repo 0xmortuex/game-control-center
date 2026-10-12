@@ -10,15 +10,19 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, dialog, Notification, session, shell, type Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, Notification, screen, session, shell, type Tray } from 'electron'
 import { APP_ID, APP_NAME, DATA_FILE, GAMMA_RESTORE_FILE, HELPER_LOG_FILE, HELPER_SESSION_FILE } from '../shared/app'
 import type { EventChannel, EventMap } from '../shared/ipc'
 import { APP_DATA_VERSION, type AppData } from '../shared/schemas'
 import { identityRamp } from '../shared/gamma-curve'
+import { crosshairToFileText, encodeShareCode, parseCrosshairFileText, parseCrosshairText } from '../shared/crosshair-codes'
+import type { Rect } from '../shared/crosshair-geometry'
+import type { CrosshairSpec, DisplayInfo } from '../shared/schemas'
 import { BypassManager } from './bypass/manager'
 import { parseBatPreset, validateWinwsArgs } from './bypass/winws-args'
 import { createRealBoostOps, createSafeModeBoostOps } from './boost/real-ops'
 import { AppController } from './controller'
+import { CrosshairService, type CrosshairDriver, type DisplayProvider } from './crosshair/service'
 import { runEditCommand } from './edit'
 import { GammaController, gammaRestoreSchema, type GammaDevice } from './gamma/controller'
 import { listenForHelper } from './helper/host'
@@ -34,7 +38,7 @@ import { realDetectFs } from './library/detect'
 import { fixtureDetectContext } from './library/fixture'
 import { LibraryService } from './library/service'
 import { readSteamPathFromRegistry } from './library/steam-registry'
-import { readGammaRamp, writeGammaRamp } from './native/win32'
+import { readForegroundWindow, readGammaRamp, writeGammaRamp } from './native/win32'
 import { readDns } from './network/dns'
 import { PingMonitor } from './network/monitor'
 import { pingOnce } from './network/ping'
@@ -42,8 +46,8 @@ import { SensorReader } from './overlay/sensors'
 import { listPowerPlans } from './power/powercfg'
 import { getProcessPaths, groupByName, listProcesses } from './processes/list'
 import { realScheduler } from './processes/watcher'
-import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeGame, upsertBypassProfile, upsertGame } from './store'
-import { createMainWindow, createOverlayWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
+import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
+import { createCrosshairWindow, createMainWindow, createOverlayWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
@@ -224,10 +228,91 @@ export async function startApp(): Promise<void> {
     }
   }
 
+  // ---- crosshair -----------------------------------------------------------
+  // A separate transparent, click-through, non-focusable window (not the stats overlay). It is
+  // only a window on the desktop: nothing is injected into a game, and it ends with the process.
+  let crosshairWindow: BrowserWindow | null = null
+  let crosshairSpec: CrosshairSpec | null = null
+  const setCrosshairBounds = (win: BrowserWindow, bounds: Rect): void => {
+    win.setBounds(bounds)
+    // Moving to a display with another scale factor can resize a window once; applying it again settles it.
+    const got = win.getBounds()
+    if (got.x !== bounds.x || got.y !== bounds.y || got.width !== bounds.width || got.height !== bounds.height) win.setBounds(bounds)
+  }
+  const crosshairDriver: CrosshairDriver = {
+    show(spec, bounds) {
+      crosshairSpec = spec
+      if (!crosshairWindow || crosshairWindow.isDestroyed()) {
+        const win = createCrosshairWindow({ preload, loc, bounds })
+        crosshairWindow = win
+        win.webContents.on('did-finish-load', () => send(win, 'crosshair:spec', { spec: crosshairSpec }))
+        win.on('closed', () => {
+          if (crosshairWindow === win) {
+            crosshairWindow = null
+            crosshairService.windowLost()
+          }
+        })
+      } else {
+        setCrosshairBounds(crosshairWindow, bounds)
+        send(crosshairWindow, 'crosshair:spec', { spec })
+      }
+      if (!crosshairWindow.isVisible()) crosshairWindow.showInactive()
+    },
+    hide() {
+      crosshairWindow?.hide()
+    },
+    destroy() {
+      const win = crosshairWindow
+      crosshairWindow = null
+      if (win && !win.isDestroyed()) win.destroy()
+    }
+  }
+  let lastForegroundProblem: string | null = null
+  const displayProvider: DisplayProvider = {
+    list: (): DisplayInfo[] => {
+      const primary = screen.getPrimaryDisplay().id
+      return screen.getAllDisplays().map((d, i) => ({
+        id: d.id,
+        label: `Display ${i + 1}${d.id === primary ? ' (main)' : ''}, ${Math.round(d.size.width * d.scaleFactor)}x${Math.round(d.size.height * d.scaleFactor)} at ${Math.round(d.scaleFactor * 100)}%`,
+        primary: d.id === primary,
+        bounds: d.bounds,
+        scaleFactor: d.scaleFactor
+      }))
+    },
+    gameWindowDip: (pids): Rect | null => {
+      try {
+        const fg = readForegroundWindow()
+        lastForegroundProblem = null
+        if (!fg || fg.pid === process.pid) return null
+        if (pids.length > 0 && !pids.includes(fg.pid)) return null
+        const r = fg.rect
+        if (r.right <= r.left || r.bottom <= r.top) return null
+        return screen.screenToDipRect(null, { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top })
+      } catch (err) {
+        // Reading the window in front is optional (the main display is used without it), but the reason is not hidden.
+        const text = `Could not read which window is in front, so the crosshair uses the main display: ${(err as Error).message}`
+        if (lastForegroundProblem !== text) {
+          lastForegroundProblem = text
+          controller.reportError(text)
+        }
+        return null
+      }
+    }
+  }
+  const crosshairService: CrosshairService = new CrosshairService({
+    data: () => store.get(),
+    driver: crosshairDriver,
+    displays: displayProvider,
+    scheduler: realScheduler,
+    reportError: (m) => controller.reportError(m),
+    changed: () => controller.notifyChanged(),
+    runningPids: () => controller.runningGames().flatMap((g) => g.pids)
+  })
+
   // ---- controller ----------------------------------------------------------
   let tray: Tray | null = null
   let statusTimer: NodeJS.Timeout | null = null
-  const controller = new AppController({
+  const controller: AppController = new AppController({
     store,
     dataDir,
     safeMode,
@@ -239,6 +324,7 @@ export async function startApp(): Promise<void> {
     listProcesses,
     listPowerPlans,
     readDns,
+    crosshair: crosshairService,
     weakGuard: {
       weakReason: (game) => library.weakReasonFor(game),
       insideOwnFolder: (game, pids) => library.runsInsideOwnFolder(game, pids)
@@ -282,6 +368,7 @@ export async function startApp(): Promise<void> {
     startBypass: (id: string) => void bypass.start(id).catch((e: unknown) => showError('Start bypass', e)),
     stopBypass: () => void bypass.stop().catch((e: unknown) => showError('Stop bypass', e)),
     toggleOverlay: () => controller.toggleOverlay(),
+    toggleCrosshair: () => toggleCrosshair(),
     toggleGamma: () => {
       try {
         controller.toggleGamma()
@@ -292,13 +379,21 @@ export async function startApp(): Promise<void> {
     restoreBoost: () => void controller.restoreBoostNow().catch((e: unknown) => showError('Restore boost', e)),
     quit: () => app.quit()
   }
+  const toggleCrosshair = (): void => {
+    try {
+      crosshairService.toggle()
+    } catch (e) {
+      showError('Crosshair', e)
+      if (!safeMode) new Notification({ title: 'The crosshair did not show', body: (e as Error).message, icon: iconPath }).show()
+    }
+  }
   tray = createTray(trayIconPath, showMain)
 
   const applyHotkeys = (): void => {
     const s = store.get().settings
     controller.hotkeyProblems = registerHotkeys(
-      { overlay: s.overlay.hotkey, gamma: s.gamma.hotkey },
-      { overlay: () => controller.toggleOverlay(), gamma: trayActions.toggleGamma },
+      { overlay: s.overlay.hotkey, gamma: s.gamma.hotkey, crosshair: s.crosshair.hotkey },
+      { overlay: () => controller.toggleOverlay(), gamma: trayActions.toggleGamma, crosshair: toggleCrosshair },
       safeMode ? 'Hotkeys are off in safe mode.' : null
     )
   }
@@ -307,6 +402,7 @@ export async function startApp(): Promise<void> {
     controller.dataChanged()
     send(mainWindow, 'data', next)
     send(overlayWindow, 'overlay:settings', next.settings.overlay)
+    crosshairService.refresh()
     return next
   }
 
@@ -345,7 +441,7 @@ export async function startApp(): Promise<void> {
       const before = store.get().settings
       const next = store.update((d) => applySettingsPatch(d, patch))
       const s = next.settings
-      if (before.overlay.hotkey !== s.overlay.hotkey || before.gamma.hotkey !== s.gamma.hotkey) applyHotkeys()
+      if (before.overlay.hotkey !== s.overlay.hotkey || before.gamma.hotkey !== s.gamma.hotkey || before.crosshair.hotkey !== s.crosshair.hotkey) applyHotkeys()
       if (overlayWindow && !overlayWindow.isDestroyed()) {
         const { x, y } = overlayBounds(s.overlay.position)
         overlayWindow.setPosition(x, y)
@@ -413,6 +509,38 @@ export async function startApp(): Promise<void> {
       return commit(next)
     },
     'overlay:toggle': () => controller.toggleOverlay(),
+    'crosshair:toggle': () => crosshairService.toggle(),
+    'crosshair:show': (id) => crosshairService.showPreset(id, 'manual'),
+    'crosshair:preview': (spec) => crosshairService.preview(spec),
+    'crosshair:hide': () => crosshairService.hide(),
+    'crosshair:save': (c) => commit(store.update((d) => upsertCrosshair(d, c))),
+    'crosshair:delete': (id) => commit(store.update((d) => removeCrosshair(d, id))),
+    'crosshair:displays': () => displayProvider.list(),
+    'crosshair:encode': (spec) => encodeShareCode(spec),
+    'crosshair:decode': (text) => parseCrosshairText(text),
+    'crosshair:copy': (text) => clipboard.writeText(text),
+    'crosshair:exportFile': async (name, spec) => {
+      if (safeMode) throw new Error('Safe mode: file dialogs are disabled.')
+      const options = {
+        title: 'Save crosshair',
+        defaultPath: `${name.replace(/[\\/:*?"<>|]+/g, '-')}.gcc-crosshair.json`,
+        filters: [{ name: 'Crosshair file', extensions: ['json'] }]
+      }
+      const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+      if (r.canceled || !r.filePath) return null
+      fs.writeFileSync(r.filePath, crosshairToFileText(name, spec), 'utf8')
+      return r.filePath
+    },
+    'crosshair:importFile': async () => {
+      if (safeMode) throw new Error('Safe mode: file dialogs are disabled.')
+      const options = { title: 'Open crosshair file', properties: ['openFile' as const], filters: [{ name: 'Crosshair file', extensions: ['json'] }] }
+      const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+      const file = r.filePaths[0]
+      if (r.canceled || !file) return null
+      if (fs.statSync(file).size > 20000) throw new Error('That file is too big to be a crosshair file (over 20 KB).')
+      const parsed = parseCrosshairFileText(fs.readFileSync(file, 'utf8'))
+      return { name: parsed.name, spec: parsed.spec }
+    },
     'library:get': () => library.snapshot(),
     'library:detect': () => library.detect(),
     'library:candidates': (presetId) => library.candidates(presetId),

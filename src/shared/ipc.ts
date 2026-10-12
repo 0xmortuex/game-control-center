@@ -5,7 +5,7 @@
  * (see src/main/ipc.ts). No zod here: the preload must stay tiny.
  */
 import type { PresetSelection } from './library'
-import type { AppData, BypassProfile, GameProfile, GammaPresetId, GammaSettings, SettingsPatch } from './schemas'
+import type { AppData, BypassProfile, CrosshairSpec, DisplayInfo, GameProfile, GammaPresetId, GammaSettings, SettingsPatch, UserCrosshair } from './schemas'
 import type {
   AdapterDns,
   AddPingTargetsResult,
@@ -62,6 +62,27 @@ export interface InvokeMap {
   'gamma:apply': { args: [GammaPresetId]; result: void }
   'gamma:saveCustom': { args: [GammaSettings]; result: AppData }
   'overlay:toggle': { args: []; result: void }
+  /** The crosshair overlay: show the default crosshair, or hide it (same as the hotkey). */
+  'crosshair:toggle': { args: []; result: void }
+  /** Show a stock or saved crosshair on the screen by id (manual; it stays until hidden). */
+  'crosshair:show': { args: [string]; result: void }
+  /** Show an unsaved design on the screen (the designer's "Show on screen"). */
+  'crosshair:preview': { args: [CrosshairSpec]; result: void }
+  'crosshair:hide': { args: []; result: void }
+  /** Save a new crosshair or replace the one with the same id (rename, duplicate, undo of a delete). */
+  'crosshair:save': { args: [UserCrosshair]; result: AppData }
+  'crosshair:delete': { args: [string]; result: AppData }
+  'crosshair:displays': { args: []; result: DisplayInfo[] }
+  /** Share code (GCC-XH1-...) for a design. */
+  'crosshair:encode': { args: [CrosshairSpec]; result: string }
+  /** Read pasted text: a share code or an exported file's JSON. Raises a sentence on bad input. */
+  'crosshair:decode': { args: [string]; result: { name: string; spec: CrosshairSpec } }
+  /** Put text on the clipboard (the renderer has no clipboard permission). */
+  'crosshair:copy': { args: [string]; result: void }
+  /** Ask where to save and write a crosshair file; resolves to the path, or null when cancelled. */
+  'crosshair:exportFile': { args: [string, CrosshairSpec]; result: string | null }
+  /** Ask for a crosshair file and read it; resolves to null when cancelled. */
+  'crosshair:importFile': { args: []; result: { name: string; spec: CrosshairSpec } | null }
   /** The shipped game presets, validated at startup, plus the files that were skipped and why. */
   'library:get': { args: []; result: LibrarySnapshot }
   /** Read-only scan of launcher manifests and standard install folders. No network. */
@@ -119,6 +140,18 @@ export const INVOKE_CHANNELS = [
   'gamma:apply',
   'gamma:saveCustom',
   'overlay:toggle',
+  'crosshair:toggle',
+  'crosshair:show',
+  'crosshair:preview',
+  'crosshair:hide',
+  'crosshair:save',
+  'crosshair:delete',
+  'crosshair:displays',
+  'crosshair:encode',
+  'crosshair:decode',
+  'crosshair:copy',
+  'crosshair:exportFile',
+  'crosshair:importFile',
   'library:get',
   'library:detect',
   'library:candidates',
@@ -139,6 +172,8 @@ export interface EventMap {
   'network:samples': NetworkTargetData[]
   'overlay:metrics': OverlayMetrics
   'overlay:settings': AppData['settings']['overlay']
+  /** To the crosshair window: what to draw (null = nothing). */
+  'crosshair:spec': { spec: CrosshairSpec | null }
   /** Main asks the window to open a page, e.g. the boost preview after a tray click. */
   navigate: { page: string; gameId?: string }
 }
@@ -152,6 +187,7 @@ export const EVENT_CHANNELS = [
   'network:samples',
   'overlay:metrics',
   'overlay:settings',
+  'crosshair:spec',
   'navigate'
 ] as const satisfies readonly EventChannel[]
 

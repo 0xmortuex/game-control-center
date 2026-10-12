@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AppController, type ControllerUi, type WeakGuard } from '../src/main/controller'
+import { CrosshairService } from '../src/main/crosshair/service'
 import { BypassManager } from '../src/main/bypass/manager'
 import { GammaController, type GammaRestoreFile } from '../src/main/gamma/controller'
 import { HelperConnection } from '../src/main/helper/connection'
@@ -28,7 +29,7 @@ afterEach(() => {
 
 const noopScheduler: Scheduler = { setInterval: () => 1, clearInterval: () => undefined }
 
-function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?: boolean; weakGuard?: WeakGuard } = {}) {
+function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?: boolean; weakGuard?: WeakGuard; crosshair?: { show: boolean; failWith?: string } } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-ctl-'))
   dirs.push(dir)
   const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
@@ -39,6 +40,7 @@ function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?
       ...base,
       gammaPreset: 'light',
       overlay: false,
+      ...(opts.crosshair ? { crosshair: { presetId: 'stock-ring-white', show: opts.crosshair.show } } : {}),
       boost: { ...base.boost, enabled: true, auto: opts.autoBoost ?? false, closeApps: ['Discord.exe'], powerPlan: 'none', raisePriority: false }
     })
   )
@@ -94,7 +96,28 @@ function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?
     logPath: 'C:/test/helper.log'
   })
   const bypass = new BypassManager({ request, profiles: () => ({ profiles: store.get().bypassProfiles, zapretDir: store.get().settings.zapretDir }) })
+  const crosshairLog: string[] = []
+  const crosshairService = new CrosshairService({
+    data: () => store.get(),
+    driver: {
+      show: (spec) => {
+        if (opts.crosshair?.failWith) throw new Error(opts.crosshair.failWith)
+        crosshairLog.push(`show ${spec.style}`)
+      },
+      hide: () => void crosshairLog.push('hide'),
+      destroy: () => void crosshairLog.push('destroy')
+    },
+    displays: {
+      list: () => [{ id: 1, label: 'Display 1', primary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 }],
+      gameWindowDip: () => null
+    },
+    scheduler: noopScheduler,
+    reportError: (m) => void crosshairLog.push(`error ${m}`),
+    changed: () => undefined,
+    runningPids: () => []
+  })
   const ctl = new AppController({
+    crosshair: opts.crosshair ? crosshairService : undefined,
     store,
     dataDir: dir,
     safeMode: true,
@@ -113,6 +136,7 @@ function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?
   })
   return {
     ctl,
+    crosshairLog,
     log,
     ui,
     helperCalls,
@@ -178,6 +202,66 @@ describe('weak (shared or generic) program names', () => {
     await start(t)
     expect(t.helperCalls[0]).toMatchObject({ type: 'winws.start' })
     expect(t.ctl.getStatus().runningGames).toEqual([{ gameId: 'roblox', name: 'Roblox', exe: 'RobloxPlayerBeta.exe', pids: [100] }])
+  })
+})
+
+describe('crosshair with a game profile', () => {
+  const run = async (t: ReturnType<typeof setup>, procs: { name: string; pid: number }[]): Promise<void> => {
+    t.setProcesses(procs)
+    await t.ctl.watcher.tick()
+    await new Promise((r) => setTimeout(r, 0))
+  }
+
+  it('shows when the game starts, hides when it exits, and the status says so', async () => {
+    const t = setup({ crosshair: { show: true } })
+    await t.ctl.init()
+    await run(t, [{ name: 'RobloxPlayerBeta.exe', pid: 100 }])
+    expect(t.crosshairLog).toEqual(['show ring'])
+    expect(t.ctl.getStatus().crosshair).toMatchObject({ visible: true, source: 'game', gameName: 'Roblox', presetName: 'Ring, white' })
+    await run(t, [])
+    expect(t.crosshairLog).toEqual(['show ring', 'hide'])
+    expect(t.ctl.getStatus().crosshair.visible).toBe(false)
+  })
+
+  it('does nothing when "show when this game runs" is off', async () => {
+    const t = setup({ crosshair: { show: false } })
+    await t.ctl.init()
+    await run(t, [{ name: 'RobloxPlayerBeta.exe', pid: 100 }])
+    expect(t.crosshairLog).toEqual([])
+    expect(t.ctl.getStatus().crosshair.visible).toBe(false)
+  })
+
+  it('never shows for a weak program-name match, even inside the game folder, and says nothing was applied', async () => {
+    for (const inside of [true, false]) {
+      const t = setup({ crosshair: { show: true }, weakGuard: { weakReason: () => ({ kind: 'generic' }), insideOwnFolder: async () => inside } })
+      await t.ctl.init()
+      await run(t, [{ name: 'RobloxPlayerBeta.exe', pid: 100 }])
+      expect(t.crosshairLog, `inside=${inside}`).toEqual([])
+      expect(t.ctl.getStatus().crosshair.visible).toBe(false)
+      await run(t, [])
+      expect(t.crosshairLog).toEqual([])
+    }
+  })
+
+  it('a crosshair that cannot be shown is reported in words and the other automatic things still happen', async () => {
+    const t = setup({ crosshair: { show: true, failWith: 'GPU process crashed' } })
+    await t.ctl.init()
+    await run(t, [{ name: 'RobloxPlayerBeta.exe', pid: 100 }])
+    expect(t.ctl.getStatus().lastError).toMatch(/Crosshair for Roblox.*GPU process crashed/)
+    expect(t.ui.notes).toContain('The crosshair did not show for Roblox')
+    expect(t.ctl.getStatus().crosshair).toMatchObject({ visible: false })
+    expect(t.ctl.getStatus().crosshair.error).toMatch(/GPU process crashed/)
+    expect(t.ctl.getStatus().gamma.active).toBe('light')
+    expect(t.helperCalls[0]).toMatchObject({ type: 'winws.start' })
+  })
+
+  it('quitting hides and destroys the crosshair window', async () => {
+    const t = setup({ crosshair: { show: true } })
+    await t.ctl.init()
+    await run(t, [{ name: 'RobloxPlayerBeta.exe', pid: 100 }])
+    await t.ctl.shutdown()
+    expect(t.crosshairLog).toContain('destroy')
+    expect(t.ctl.getStatus().crosshair.visible).toBe(false)
   })
 })
 

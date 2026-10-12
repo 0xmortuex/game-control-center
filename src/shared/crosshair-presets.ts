@@ -116,3 +116,8 @@ export const COLOR_PALETTE: readonly { name: string; hex: string }[] = [
   { name: 'Blue', hex: '#3b82f6' },
   { name: 'Black', hex: '#000000' }
 ]
+
+/** A crosshair by id: a stock one, or one of the owner's saved ones. */
+export function findCrosshair(saved: readonly { id: string; name: string; spec: CrosshairSpec }[], id: string): { id: string; name: string; spec: CrosshairSpec } | null {
+  return stockCrosshair(id) ?? saved.find((c) => c.id === id) ?? null
+}

@@ -10,7 +10,8 @@ const status = (over: Partial<AppStatus['bypass']> = {}, extra: Partial<AppStatu
   boost: { active: null, last: null, pendingGameId: null },
   gamma: { active: 'off', restoredOnStartup: false, error: null },
   overlay: { visible: false, fps: 'unavailable', fpsNote: '' },
-  hotkeys: { overlay: null, gamma: null },
+  hotkeys: { overlay: null, gamma: null, crosshair: null },
+  crosshair: { visible: false, source: null, presetName: null, gameName: null, displayLabel: null, displayHow: null, error: null },
   runningGames: [],
   dnsSnapshotAt: null,
   lastError: null,
@@ -18,7 +19,7 @@ const status = (over: Partial<AppStatus['bypass']> = {}, extra: Partial<AppStatu
 })
 
 const noop = (): void => undefined
-const actions: TrayActions = { show: noop, startBypass: noop, stopBypass: noop, toggleOverlay: noop, toggleGamma: noop, restoreBoost: noop, quit: noop }
+const actions: TrayActions = { show: noop, startBypass: noop, stopBypass: noop, toggleOverlay: noop, toggleCrosshair: noop, toggleGamma: noop, restoreBoost: noop, quit: noop }
 
 describe('tray menu', () => {
   const data = createDefaultData()

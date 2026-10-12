@@ -4,7 +4,8 @@
  * schema before it is written. The operations are pure functions so they are
  * unit tested without touching disk.
  */
-import { APP_DATA_VERSION, appDataSchema, DEFAULT_CROSSHAIR_SETTINGS, type AppData, type BypassProfile, type GameProfile, type SettingsPatch } from '../shared/schemas'
+import { findCrosshair } from '../shared/crosshair-presets'
+import { APP_DATA_VERSION, appDataSchema, DEFAULT_CROSSHAIR_SETTINGS, type AppData, type BypassProfile, type GameProfile, type SettingsPatch, type UserCrosshair } from '../shared/schemas'
 import { DISCORD_PRESET_ARGS, ROBLOX_PRESET_ARGS } from './bypass/winws-args'
 import { loadAppData } from './data-migration'
 import { writeJsonFile } from './json-file'
@@ -74,12 +75,17 @@ function validated(data: AppData): AppData {
 }
 
 export function applySettingsPatch(data: AppData, patch: SettingsPatch): AppData {
+  const wanted = patch.crosshair?.defaultPresetId
+  if (wanted && !findCrosshair(data.crosshairs, wanted)) throw new Error(`The default crosshair "${wanted}" does not exist.`)
   return validated({ ...data, settings: { ...data.settings, ...patch } })
 }
 
 export function upsertGame(data: AppData, game: GameProfile): AppData {
   if (game.bypassProfileId && !data.bypassProfiles.some((p) => p.id === game.bypassProfileId)) {
     throw new Error(`bypass profile "${game.bypassProfileId}" does not exist`)
+  }
+  if (game.crosshair?.show && !findCrosshair(data.crosshairs, game.crosshair.presetId)) {
+    throw new Error(`The crosshair "${game.crosshair.presetId}" for ${game.name} does not exist. Choose one that is in the Crosshair library.`)
   }
   const clash = data.games.find((g) => g.id !== game.id && g.exe.toLowerCase() === game.exe.toLowerCase())
   if (clash) throw new Error(`${game.exe} is already used by the game "${clash.name}"`)
@@ -110,6 +116,23 @@ export function removeBypassProfile(data: AppData, id: string): AppData {
   const user = data.games.find((g) => g.bypassProfileId === id)
   if (user) throw new Error(`"${profile.name}" is used by the game "${user.name}"; change that game first`)
   return validated({ ...data, bypassProfiles: data.bypassProfiles.filter((p) => p.id !== id) })
+}
+
+export const MAX_USER_CROSSHAIRS = 100
+
+/** Add a saved crosshair, or replace the one with the same id (used for create, rename, duplicate and undo of a delete). */
+export function upsertCrosshair(data: AppData, c: UserCrosshair): AppData {
+  const exists = data.crosshairs.some((x) => x.id === c.id)
+  if (!exists && data.crosshairs.length >= MAX_USER_CROSSHAIRS) {
+    throw new Error(`You already have ${MAX_USER_CROSSHAIRS} saved crosshairs, the most that can be kept. Delete one first.`)
+  }
+  const crosshairs = exists ? data.crosshairs.map((x) => (x.id === c.id ? c : x)) : [...data.crosshairs, c]
+  return validated({ ...data, crosshairs })
+}
+
+export function removeCrosshair(data: AppData, id: string): AppData {
+  if (!data.crosshairs.some((c) => c.id === id)) throw new Error(`The crosshair "${id}" does not exist (stock crosshairs cannot be deleted).`)
+  return validated({ ...data, crosshairs: data.crosshairs.filter((c) => c.id !== id) })
 }
 
 export class DataStore {

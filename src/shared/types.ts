@@ -3,7 +3,7 @@
  * No runtime code here, so the renderer bundle stays free of Node modules.
  */
 import type { GamePreset } from './preset-schema'
-import type { GammaPresetId } from './schemas'
+import type { CrosshairStatus, GammaPresetId } from './schemas'
 
 export interface ProcessInfo {
   pid: number
@@ -145,6 +145,7 @@ export interface OverlayStatus {
 export interface HotkeyStatus {
   overlay: string | null
   gamma: string | null
+  crosshair: string | null
 }
 
 export interface RunningGame {
@@ -163,6 +164,8 @@ export interface AppStatus {
   boost: BoostStatus
   gamma: GammaStatusView
   overlay: OverlayStatus
+  /** The crosshair overlay window (separate from the stats overlay). */
+  crosshair: CrosshairStatus
   /** Hotkey problems, e.g. "taken by another app". null = registered fine. */
   hotkeys: HotkeyStatus
   runningGames: RunningGame[]
