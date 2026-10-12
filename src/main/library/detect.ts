@@ -370,8 +370,8 @@ const SKIP_DIRS = /^(_commonredist|commonredist|redist|redistributables?|directx
 const SKIP_EXES = /^(unins\d*|uninstall.*|crashreport.*|crashhandler.*|unitycrashhandler.*|crashpad.*|vc_?redist.*|dxsetup|dotnet.*|ndp.*|setup|installer|updater|bootstrapper)\.exe$/i
 const EXE_NAME = /^[^\\/:*?"<>|\r\n]+\.exe$/i
 const MAX_CANDIDATES = 80
-/** How many folder levels below the install folder are searched (the requirement was the top two). Raise it to find programs that sit deeper, e.g. Source 2 games keep theirs three levels down. */
-export const EXE_SCAN_DEPTH = 2
+/** How many folder levels below the install folder are searched (three: Source 2 games such as Counter-Strike 2 keep theirs in game\bin\win64). Raise it to find programs that sit deeper still. */
+export const EXE_SCAN_DEPTH = 3
 const MAX_FOLDERS = 400
 
 /**

@@ -218,12 +218,20 @@ describe('listExeCandidates', () => {
   })
 
   it('lists program files in the top levels, skips installers and crash tools, puts listed names first', () => {
-    const c = listExeCandidates(root, { exes: [{ name: 'sample-win64-shipping.exe', role: 'game', verified: false }] }, fs)
+    const c = listExeCandidates(root, { exes: [{ name: 'sample-win64-shipping.exe', role: 'game', verified: false }] }, fs, 2)
     expect(c.map((x) => x.relPath)).toEqual(['bin\\Sample-Win64-Shipping.exe', 'Sample.exe', 'bin\\x64\\deep.exe'])
     expect(c[0]).toMatchObject({ listedByPreset: true, sizeBytes: 8 })
     expect(c.some((x) => x.name === 'too-deep.exe')).toBe(false)
   })
 
+  it('searches three levels by default, which finds Source 2 games (game/bin/win64) but not deeper folders', () => {
+    const cs = fakeFs({
+      'C:\\Games\\cs\\game\\bin\\win64\\cs2.exe': 'x',
+      'C:\\Games\\cs\\game\\bin\\win64\\vendor\\too-far.exe': 'x'
+    })
+    const c = listExeCandidates('C:\\Games\\cs', { exes: [] }, cs)
+    expect(c.map((x) => x.relPath)).toEqual(['game\\bin\\win64\\cs2.exe'])
+  })
   it('returns nothing for a folder that does not exist', () => {
     expect(listExeCandidates('C:\\Nope', { exes: [] }, fs)).toEqual([])
   })
