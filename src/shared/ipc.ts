@@ -4,14 +4,19 @@
  * process registers exactly these handlers and validates every argument
  * (see src/main/ipc.ts). No zod here: the preload must stay tiny.
  */
+import type { PresetSelection } from './library'
 import type { AppData, BypassProfile, GameProfile, GammaPresetId, GammaSettings, SettingsPatch } from './schemas'
 import type {
   AdapterDns,
+  AddPingTargetsResult,
   AppInfo,
   AppStatus,
   BoostPlan,
+  DetectionResult,
   DnsPresetId,
   EditCommand,
+  ExeCandidate,
+  LibrarySnapshot,
   LogLine,
   NetworkTargetData,
   OverlayMetrics,
@@ -57,6 +62,21 @@ export interface InvokeMap {
   'gamma:apply': { args: [GammaPresetId]; result: void }
   'gamma:saveCustom': { args: [GammaSettings]; result: AppData }
   'overlay:toggle': { args: []; result: void }
+  /** The shipped game presets, validated at startup, plus the files that were skipped and why. */
+  'library:get': { args: []; result: LibrarySnapshot }
+  /** Read-only scan of launcher manifests and standard install folders. No network. */
+  'library:detect': { args: []; result: DetectionResult }
+  /** Program files in the install folder found by the last detection (for confirming the game's program). */
+  'library:candidates': { args: [string]; result: ExeCandidate[] }
+  'library:confirmExe': { args: [string, string]; result: AppData }
+  'library:clearExe': { args: [string]; result: AppData }
+  /** Turn the ticked choices into a normal game profile. Nothing is applied by this. */
+  'library:createProfile': { args: [PresetSelection]; result: AppData }
+  'library:addPingTargets': { args: [string, string[]]; result: { data: AppData; result: AddPingTargetsResult } }
+  /** Open one Windows Settings page (ms-settings:<page> only). */
+  'library:openSettingsPage': { args: [string]; result: void }
+  /** Open a source link a preset cites, in the default browser (https only). */
+  'library:openSource': { args: [string]; result: void }
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -94,7 +114,16 @@ export const INVOKE_CHANNELS = [
   'power:plans',
   'gamma:apply',
   'gamma:saveCustom',
-  'overlay:toggle'
+  'overlay:toggle',
+  'library:get',
+  'library:detect',
+  'library:candidates',
+  'library:confirmExe',
+  'library:clearExe',
+  'library:createProfile',
+  'library:addPingTargets',
+  'library:openSettingsPage',
+  'library:openSource'
 ] as const satisfies readonly InvokeChannel[]
 
 export interface EventMap {

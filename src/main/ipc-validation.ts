@@ -6,13 +6,17 @@ import { z } from 'zod'
 import type { InvokeChannel, InvokeMap } from '../shared/ipc'
 import {
   bypassProfileSchema,
+  exeNameSchema,
   gameProfileSchema,
   gammaPresetIdSchema,
   gammaSettingsSchema,
+  hostSchema,
   idSchema,
+  presetSelectionSchema,
   settingsSchema
 } from '../shared/schemas'
 import { EDIT_COMMANDS } from '../shared/types'
+import { MS_SETTINGS_URI_PATTERN } from '../shared/library'
 import { dnsPresetIds } from './network/dns'
 
 const none = z.tuple([])
@@ -50,7 +54,16 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'power:plans': none,
   'gamma:apply': z.tuple([gammaPresetIdSchema]),
   'gamma:saveCustom': z.tuple([gammaSettingsSchema.strict()]),
-  'overlay:toggle': none
+  'overlay:toggle': none,
+  'library:get': none,
+  'library:detect': none,
+  'library:candidates': z.tuple([idSchema]),
+  'library:confirmExe': z.tuple([idSchema, exeNameSchema]),
+  'library:clearExe': z.tuple([idSchema]),
+  'library:createProfile': z.tuple([presetSelectionSchema]),
+  'library:addPingTargets': z.tuple([idSchema, z.array(hostSchema).min(1).max(12)]),
+  'library:openSettingsPage': z.tuple([z.string().max(80).regex(MS_SETTINGS_URI_PATTERN, 'only ms-settings:<page> addresses can be opened')]),
+  'library:openSource': z.tuple([z.string().max(600).refine((u) => u.startsWith('https://') && URL.canParse(u), 'only https:// links can be opened')])
 }
 
 export class IpcValidationError extends Error {

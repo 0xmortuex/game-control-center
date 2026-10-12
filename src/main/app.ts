@@ -11,7 +11,7 @@ import path from 'node:path'
 import { app, BrowserWindow, dialog, Notification, session, shell, type Tray } from 'electron'
 import { APP_ID, APP_NAME, DATA_FILE, GAMMA_RESTORE_FILE, HELPER_LOG_FILE, HELPER_SESSION_FILE } from '../shared/app'
 import type { EventChannel, EventMap } from '../shared/ipc'
-import type { AppData } from '../shared/schemas'
+import { APP_DATA_VERSION, type AppData } from '../shared/schemas'
 import { identityRamp } from '../shared/gamma-curve'
 import { BypassManager } from './bypass/manager'
 import { parseBatPreset, validateWinwsArgs } from './bypass/winws-args'
@@ -28,6 +28,9 @@ import { isHelperTaskInstalled, runHelperTask } from './helper/setup'
 import { registerHotkeys } from './hotkeys'
 import { registerIpc, type IpcHandlers } from './ipc'
 import { InvalidDataFileError, readJsonFile, removeFile, writeJsonFile } from './json-file'
+import { realDetectFs } from './library/detect'
+import { LibraryService } from './library/service'
+import { readSteamPathFromRegistry } from './library/steam-registry'
 import { readGammaRamp, writeGammaRamp } from './native/win32'
 import { readDns } from './network/dns'
 import { PingMonitor } from './network/monitor'
@@ -40,10 +43,10 @@ import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, 
 import { createMainWindow, createOverlayWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
 
-function openStore(dataDir: string): DataStore | null {
+function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
   try {
-    return DataStore.open(file, () => createDefaultData())
+    return DataStore.open(file, () => createDefaultData(), onMigrated)
   } catch (err) {
     if (!(err instanceof InvalidDataFileError)) throw err
     const choice = dialog.showMessageBoxSync({
@@ -57,7 +60,7 @@ function openStore(dataDir: string): DataStore | null {
     })
     if (choice !== 1) return null
     fs.renameSync(file, `${file}.broken-${Date.now()}`)
-    return DataStore.open(file, () => createDefaultData())
+    return DataStore.open(file, () => createDefaultData(), onMigrated)
   }
 }
 
@@ -81,7 +84,10 @@ export async function startApp(): Promise<void> {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
 
-  const store = openStore(dataDir)
+  let migrated: { from: number; backup: string } | null = null
+  const store = openStore(dataDir, (from, backup) => {
+    migrated = { from, backup }
+  })
   if (!store) {
     app.exit(0)
     return
@@ -108,6 +114,10 @@ export async function startApp(): Promise<void> {
   })
 
   const helperLog = new HelperLog(path.join(dataDir, HELPER_LOG_FILE), 'app')
+  if (migrated) {
+    const m: { from: number; backup: string } = migrated
+    helperLog.info(`data.json was upgraded from version ${m.from} to ${APP_DATA_VERSION}; the old file is kept as ${m.backup}`)
+  }
   const helper = new HelperConnection({
     safeMode,
     isInstalled: isHelperTaskInstalled,
@@ -299,6 +309,17 @@ export async function startApp(): Promise<void> {
     if (networkSubscribed) send(mainWindow, 'network:samples', data)
   })
 
+  // ---- game library --------------------------------------------------------
+  const library = new LibraryService({
+    presetsDir: path.join(app.getAppPath(), 'resources', 'game-presets'),
+    log: (line) => helperLog.info(line),
+    detectContext: async () => ({ fs: realDetectFs, env: process.env, steamPathFromRegistry: await readSteamPathFromRegistry() }),
+    listProcesses,
+    data: () => store.get(),
+    update: (change) => store.update(change)
+  })
+  library.snapshot() // validate the shipped presets now; a bad file is skipped and logged, never fatal
+
   const handlers: IpcHandlers = {
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),
@@ -381,7 +402,28 @@ export async function startApp(): Promise<void> {
       if (gamma.getStatus().active === 'custom') controller.applyGamma('custom')
       return commit(next)
     },
-    'overlay:toggle': () => controller.toggleOverlay()
+    'overlay:toggle': () => controller.toggleOverlay(),
+    'library:get': () => library.snapshot(),
+    'library:detect': () => library.detect(),
+    'library:candidates': (presetId) => library.candidates(presetId),
+    'library:confirmExe': async (presetId, exe) => commit(await library.confirmExe(presetId, exe)),
+    'library:clearExe': (presetId) => commit(library.clearExe(presetId)),
+    'library:createProfile': async (sel) => commit(await library.createProfile(sel)),
+    'library:addPingTargets': (presetId, hosts) => {
+      const r = library.addPingTargets(presetId, hosts)
+      commit(r.data)
+      return r
+    },
+    'library:openSettingsPage': async (uri) => {
+      if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')
+      library.assertSettingsUri(uri)
+      await shell.openExternal(uri)
+    },
+    'library:openSource': async (url) => {
+      if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')
+      library.assertKnownSource(url)
+      await shell.openExternal(url)
+    }
   }
   registerIpc(handlers, { devServerUrl, rendererIndexUrl: pageUrl(loc, 'index') }, () => mainWindow)
 
