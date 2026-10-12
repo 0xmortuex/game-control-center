@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "settings": {
     "theme": "dark",
     "startMinimized": false,
@@ -92,5 +92,6 @@
       "gammaPreset": "off",
       "overlay": false
     }
-  ]
+  ],
+  "library": { "confirmedExes": {} }
 }

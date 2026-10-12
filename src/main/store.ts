@@ -4,15 +4,16 @@
  * schema before it is written. The operations are pure functions so they are
  * unit tested without touching disk.
  */
-import { appDataSchema, type AppData, type BypassProfile, type GameProfile, type SettingsPatch } from '../shared/schemas'
+import { APP_DATA_VERSION, appDataSchema, type AppData, type BypassProfile, type GameProfile, type SettingsPatch } from '../shared/schemas'
 import { DISCORD_PRESET_ARGS, ROBLOX_PRESET_ARGS } from './bypass/winws-args'
-import { readJsonFile, writeJsonFile } from './json-file'
+import { loadAppData } from './data-migration'
+import { writeJsonFile } from './json-file'
 
 export const DEFAULT_ZAPRET_DIR = 'C:\\zapret-v72.10'
 
 export function createDefaultData(robloxArgs: readonly string[] = ROBLOX_PRESET_ARGS): AppData {
   return {
-    version: 1,
+    version: APP_DATA_VERSION,
     settings: {
       theme: 'dark',
       startMinimized: false,
@@ -61,7 +62,8 @@ export function createDefaultData(robloxArgs: readonly string[] = ROBLOX_PRESET_
         gammaPreset: 'off',
         overlay: false
       }
-    ]
+    ],
+    library: { confirmedExes: {} }
   }
 }
 
@@ -114,10 +116,16 @@ export class DataStore {
     private data: AppData
   ) {}
 
-  /** Open the data file, creating it from defaults when it does not exist. Invalid files throw. */
-  static open(filePath: string, makeDefaults: () => AppData): DataStore {
-    const existing = readJsonFile(filePath, appDataSchema)
-    if (existing) return new DataStore(filePath, existing)
+  /**
+   * Open the data file, creating it from defaults when it does not exist. Invalid files throw.
+   * An older version is migrated first (with a backup); `onMigrated` is told so it can be logged.
+   */
+  static open(filePath: string, makeDefaults: () => AppData, onMigrated?: (from: number, backupPath: string) => void): DataStore {
+    const existing = loadAppData(filePath)
+    if (existing) {
+      if (existing.migratedFrom !== null && existing.backupPath) onMigrated?.(existing.migratedFrom, existing.backupPath)
+      return new DataStore(filePath, existing.data)
+    }
     const defaults = validated(makeDefaults())
     writeJsonFile(filePath, defaults)
     return new DataStore(filePath, defaults)

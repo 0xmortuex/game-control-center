@@ -27,6 +27,11 @@ export function readJsonFile<S extends z.ZodType>(filePath: string, schema: S): 
   } catch (err) {
     throw new InvalidDataFileError(filePath, `not JSON (${(err as Error).message})`)
   }
+  return parseWithSchema(filePath, raw, schema)
+}
+
+/** Validate already-parsed JSON. A mismatch is an InvalidDataFileError naming the first problem. */
+export function parseWithSchema<S extends z.ZodType>(filePath: string, raw: unknown, schema: S): z.infer<S> {
   const parsed = schema.safeParse(raw)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]

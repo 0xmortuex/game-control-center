@@ -70,7 +70,9 @@ export const gameProfileSchema = z.object({
   bypassProfileId: idSchema.nullable(),
   boost: boostConfigSchema,
   gammaPreset: gammaPresetIdSchema,
-  overlay: z.boolean()
+  overlay: z.boolean(),
+  /** Library preset this profile was made from (null/absent: made by hand). Lets "Reset to preset" find its suggestions. */
+  presetId: idSchema.nullable().optional()
 })
 export type GameProfile = z.infer<typeof gameProfileSchema>
 
@@ -108,13 +110,48 @@ export const settingsSchema = z.object({
 })
 export type Settings = z.infer<typeof settingsSchema>
 
-export const appDataSchema = z.object({
+/** Game library state kept on this PC. Presets themselves ship with the app and are not stored here. */
+export const librarySchema = z.object({
+  /** Program name the owner confirmed for a preset (picked from its install folder or from running programs). */
+  confirmedExes: z.record(idSchema, exeNameSchema)
+})
+export type LibraryState = z.infer<typeof librarySchema>
+
+/** Version 1: before the game library. Kept so old files can be migrated (see src/main/data-migration.ts). */
+export const appDataV1Schema = z.object({
   version: z.literal(1),
   settings: settingsSchema,
   bypassProfiles: z.array(bypassProfileSchema).max(30),
   games: z.array(gameProfileSchema).max(50)
 })
+export type AppDataV1 = z.infer<typeof appDataV1Schema>
+
+export const APP_DATA_VERSION = 2
+
+export const appDataSchema = z.object({
+  version: z.literal(APP_DATA_VERSION),
+  settings: settingsSchema,
+  bypassProfiles: z.array(bypassProfileSchema).max(30),
+  games: z.array(gameProfileSchema).max(50),
+  library: librarySchema
+})
 export type AppData = z.infer<typeof appDataSchema>
+
+/** What the owner ticked in a library game's detail view (see src/shared/library.ts). */
+export const presetSelectionSchema = z
+  .object({
+    presetId: idSchema,
+    exe: exeNameSchema,
+    name: z.string().min(1).max(60),
+    bypassProfileId: idSchema.nullable(),
+    closeApps: z.array(exeNameSchema).max(40),
+    suspendApps: z.array(exeNameSchema).max(40),
+    raisePriority: z.boolean(),
+    powerPlan: powerPlanChoiceSchema,
+    gammaPreset: z.enum(['off', 'light', 'strong']),
+    overlay: z.boolean()
+  })
+  .strict()
 
 /** Partial settings update sent from the Settings page. */
 export const settingsPatchSchema = settingsSchema.partial()
