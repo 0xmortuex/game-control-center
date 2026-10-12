@@ -94,6 +94,19 @@ describe('conflict with a running micboost.exe', () => {
     expect(spawned).toBe(0)
   })
 
+  it('a normal Start looks at names only: the slow path lookup runs only when something conflicts', async () => {
+    let pathLookups = 0
+    const { s } = service({
+      listProcesses: () => Promise.resolve([{ pid: 5, name: 'chrome.exe' }]),
+      processPaths: () => {
+        pathLookups += 1
+        return Promise.resolve(new Map())
+      }
+    })
+    await s.start()
+    expect(pathLookups).toBe(0)
+  })
+
   it('in safe mode the conflict is shown but does not block (synthetic audio only)', async () => {
     const { s } = service({ ...procs([[4242, 'micboost.exe']]) })
     await s.start()

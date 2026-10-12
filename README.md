@@ -223,6 +223,19 @@ The script uses the same schema the app loads with (`src/shared/preset-schema.ts
   - on the next start, if the app died without restoring
 - If Windows or the driver rejects a ramp (HDR or some drivers do), you see the error. The app never guesses.
 
+### Microphone
+
+![Microphone page, running](docs/screenshots/microphone-running.png)
+
+Controls the micboost sound engine (`micboost-engine.exe`, the window-less build of the owner's micboost) and sends the processed voice to the VB-Audio Virtual Cable.
+
+- **Engine.** One child process, started with `shell: false` and a hidden window, speaking newline-delimited JSON on stdin/stdout (micboost's `docs/ENGINE_PROTOCOL.md`, protocol 1). The program is the path you choose on the page, else `resources\engine\micboost-engine.exe`, else `%USERPROFILE%\mic-boost\dist\micboost-engine.exe`. If its SHA-256 is not the build this page was tested with you get a warning, never a block.
+- **Its own file.** The engine is always started with `--settings <data folder>\mic-engine.json`. The app's own record is `mic.json` (version, start-up options, last known settings, unknown keys from an import). micboost's `settings.json` is only ever read, by **Import from micboost**.
+- **Safety.** A bad line from the engine is logged, never a crash. A crashed engine is restarted three times with a growing delay, then the page says so; a fatal error is not retried. A stream that dies on its own shows the error and waits for you to press Start. On quit the engine gets `quit`, is waited for, and only the process this app started is ended (`taskkill /T /F /PID` of that PID). Its stderr goes to `helper.log` with token-like strings masked.
+- **One at a time.** If `micboost.exe` (or another engine) is already running, two programs would fight over the cable, so the engine is not started and the page names the process. In safe mode the engine runs on its synthetic microphone, so this is shown but does not block.
+- **Page.** Presets (Natural, Clear, Loud, Broadcast, Max), the main sliders with plain names, Steady volume, Noise gate, Call safe, an Advanced section, device pickers with a clear "VB-Audio Virtual Cable not found" state, Hear yourself (headphones only, off during calls), live meters, a waveform and a clipping counter. Moving a slider switches the preset to Custom, as micboost does. The tray menu has Start/Stop and a preset submenu.
+- **Screenshots** come from `node scripts/mic-screenshots.mjs` (safe mode, a fake engine, no audio device).
+
 ## Limits and honesty notes
 
 - **FPS.** The only FPS source is [PresentMon](https://github.com/GameTechDev/PresentMon) 2.x. It reads Windows' own ETW frame events. It needs admin rights, so it runs through the helper, and it must be installed under `Program Files\PresentMon` or `Program Files\Intel\PresentMon`. Without it, the overlay shows "FPS n/a". This PC has no PresentMon installed, so the FPS path has only been tested with unit tests on recorded CSV lines, never against a live game.
@@ -239,6 +252,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 |---|---|
 | `data.json` | Settings, bypass profiles, games and the Library's confirmed program names (version 2). It is validated with zod. If it cannot be read, the app asks whether to quit or to keep a copy and start fresh. It never overwrites the file silently. |
 | `data.json.v1.bak` | The version 1 file, copied byte for byte the first time a newer app upgraded `data.json`. A second upgrade would be kept as `data.json.v1-<time>.bak`. Going back to an older app means putting this file back as `data.json`. |
+| `mic.json`, `mic-engine.json` | The Microphone page: its own record (version 1) and the settings file handed to the engine. Never micboost's own files. |
 | `gamma-restore.json`, `boost-session.json`, `dns-snapshot.json` | Restore records. They exist only while something is changed. |
 | `helper.log`, `helper.log.1` | What the helper and the app's helper connection did, with error codes. The helper has no window, so this is where its failures go. |
 | `electron\` | Chromium caches. |

@@ -198,7 +198,9 @@ export class MicService {
 
   /** Refuse (with a plain explanation) when another micboost process would share the cable. Safe mode only reports. */
   private async ensureAllowed(): Promise<void> {
-    const c = await this.checkConflict()
+    // Names first (fast, on every Start); the slower path lookup only when there is something to report.
+    let c = await this.checkConflict(false)
+    if (c.processes.length > 0) c = await this.checkConflict(true)
     if (c.processes.length > 0 && !this.deps.safeMode) {
       this.serviceError = describeConflict(c)
       this.push()
@@ -207,12 +209,13 @@ export class MicService {
     this.serviceError = null
   }
 
-  async checkConflict(): Promise<MicConflict> {
+  async checkConflict(withPaths = true): Promise<MicConflict> {
     const c = await findMicConflicts({
       list: this.deps.listProcesses,
       paths: this.deps.processPaths,
       ownPids: this.deps.ownPids,
-      engineAlive: this.manager.alive
+      engineAlive: this.manager.alive,
+      withPaths
     })
     this.conflict = c
     this.conflictCheckedOnce = true

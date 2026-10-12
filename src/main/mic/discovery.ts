@@ -53,6 +53,8 @@ export interface ConflictDeps {
    * second process of the same name, so engine-named processes are not counted then.
    */
   engineAlive: boolean
+  /** False: names only (fast). The exe path lookup starts PowerShell and takes a second or two. */
+  withPaths?: boolean
 }
 
 /** Any micboost.exe (the owner's window app) or a micboost-engine.exe that is not ours would fight over the cable. */
@@ -65,6 +67,7 @@ export async function findMicConflicts(deps: ConflictDeps): Promise<MicConflict>
     return true
   })
   if (hits.length === 0) return { processes: [] }
+  if (deps.withPaths === false) return { processes: hits.map((h) => ({ pid: h.pid, name: h.name, path: null })) }
   const paths = await deps.paths(hits.map((h) => h.pid))
   return { processes: hits.map((h) => ({ pid: h.pid, name: h.name, path: paths.get(h.pid) ?? null })) }
 }
