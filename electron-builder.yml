@@ -1,0 +1,23 @@
+appId: com.fadiraad.gamecontrolcenter
+productName: Game Control Center
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+  - resources/**
+asarUnpack:
+  - node_modules/koffi/**
+win:
+  target: nsis
+  icon: resources/icon.png
+nsis:
+  oneClick: false
+  # Installed per machine (Program Files) so the elevated helper task points
+  # at an exe that ordinary user processes cannot replace.
+  perMachine: true
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  artifactName: ${productName}-Setup-${version}.${ext}
+npmRebuild: false
