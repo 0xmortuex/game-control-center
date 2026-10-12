@@ -15,6 +15,9 @@ import { buildResetDnsScript, buildSetDnsScript } from '../main/network/dns'
 import { sha256File } from '../main/helper/setup'
 import { findPresentMon, PresentMonParser, presentMonArgs } from '../main/overlay/presentmon'
 import type { PriorityLevel } from '../main/boost/executor'
+// zapret: begin
+import type { BypassAutostart } from '../main/zapret/autostart'
+// zapret: end
 
 export const PRIORITY_VALUES: Record<PriorityLevel, number> = {
   idle: os.constants.priority.PRIORITY_LOW,
@@ -29,6 +32,10 @@ export interface HandlerContext {
   winwsSha256: string
   elevated: boolean
   emit: (event: HelperEvent) => void
+  // zapret: begin
+  /** Registers/removes the logon task. Absent in tests that do not exercise it. */
+  autostart?: Pick<BypassAutostart, 'enable' | 'disable'>
+  // zapret: end
 }
 
 export class HelperHandlers {
@@ -66,8 +73,21 @@ export class HelperHandlers {
         return this.startFps(cmd.pid)
       case 'fps.stop':
         return { stopped: this.stopFps() }
+      // zapret: begin
+      case 'bypass.autostart.enable':
+        return this.requireAutostart().enable(cmd.profileId)
+      case 'bypass.autostart.disable':
+        return this.requireAutostart().disable()
+      // zapret: end
     }
   }
+
+  // zapret: begin
+  private requireAutostart(): Pick<BypassAutostart, 'enable' | 'disable'> {
+    if (!this.ctx.autostart) throw new Error('bypass autostart is not available in this helper')
+    return this.ctx.autostart
+  }
+  // zapret: end
 
   winwsStatus(): WinwsStatus {
     return this.winws

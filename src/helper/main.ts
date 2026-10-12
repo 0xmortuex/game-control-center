@@ -6,8 +6,9 @@
  *  - app says bye / disconnects   -> stop the winws/PresentMon it started, exit 0
  * Everything it does is written to helper.log (never the token).
  */
+import fs from 'node:fs'
 import path from 'node:path'
-import { HELPER_LOG_FILE } from '../shared/app'
+import { HELPER_FLAG, HELPER_LOG_FILE } from '../shared/app'
 import { runFile } from '../main/exec'
 import { HelperLog } from '../main/helper/log'
 import { takeSession } from '../main/helper/session'
@@ -15,6 +16,14 @@ import { isElevatedFromWhoami, parseHelperArgs } from './args'
 import { HelperHandlers, type HandlerContext } from './handlers'
 import { connectToApp } from './link'
 import type { HelperCommand } from '../main/helper/protocol'
+// zapret: begin
+import type { BypassProfile } from '../shared/schemas'
+import { listProcesses } from '../main/processes/list'
+import { BypassAutostart, type AutostartLaunch } from '../main/zapret/autostart'
+import { readStoredProfiles } from '../main/zapret/stored-profiles'
+import { randomNonce } from '../main/helper/setup'
+import { parseStartBypass, runStandaloneBypass } from './standalone'
+// zapret: end
 
 /** What the helper does for commands and on exit; tests replace this. */
 export interface HelperActions {
@@ -27,12 +36,51 @@ export interface RunHelperDeps {
   createActions?: (ctx: HandlerContext) => HelperActions
   log?: HelperLog
   connectTimeoutMs?: number
+  // zapret: begin
+  /** Stored bypass profiles (the logon mode and the autostart command read them from data.json). */
+  loadProfiles?: (dataDir: string) => BypassProfile[]
+  /** PIDs of running winws.exe processes (logon mode: do not start a second one). */
+  findWinws?: () => Promise<number[]>
+  /** Replaces the real logon-task registration (tests). */
+  autostart?: HandlerContext['autostart']
+  // zapret: end
 }
 
 async function whoamiElevated(): Promise<boolean> {
   const { stdout } = await runFile('whoami.exe', ['/groups', '/fo', 'csv', '/nh'])
   return isElevatedFromWhoami(stdout)
 }
+
+// zapret: begin
+async function realFindWinws(): Promise<number[]> {
+  return (await listProcesses()).filter((p) => p.name.toLowerCase() === 'winws.exe').map((p) => p.pid)
+}
+
+/** The exe (and, in development, app folder) this helper was started with: what the logon task must run too. */
+export function launchFromArgv(argv: readonly string[], args: { dataDir: string; zapretDir: string; winwsSha256: string }): AutostartLaunch {
+  const exePath = argv[0]
+  if (!exePath || !path.isAbsolute(exePath)) throw new Error('cannot register the logon task: the helper was not started with a full exe path')
+  const second = argv[1]
+  const appPath = second !== undefined && second !== HELPER_FLAG && !second.startsWith('--') ? second : null
+  if (appPath !== null && !path.isAbsolute(appPath)) throw new Error('cannot register the logon task: the app folder is not a full path')
+  return { exePath, appPath, dataDir: args.dataDir, zapretDir: args.zapretDir, winwsSha256: args.winwsSha256 }
+}
+
+function realAutostart(argv: readonly string[], args: { dataDir: string; zapretDir: string; winwsSha256: string }, log: HelperLog): NonNullable<HandlerContext['autostart']> {
+  const make = (): BypassAutostart =>
+    new BypassAutostart({
+      run: (file, a) => runFile(file, a),
+      launch: launchFromArgv(argv, args),
+      profiles: () => readStoredProfiles(args.dataDir),
+      tempDir: path.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'Temp'),
+      nonce: randomNonce,
+      writeFile: (file, data) => fs.writeFileSync(file, data),
+      removeFile: (file) => fs.rmSync(file, { force: true }),
+      log: (line) => log.info(line)
+    })
+  return { enable: (id) => make().enable(id), disable: () => make().disable() }
+}
+// zapret: end
 
 function realActions(ctx: HandlerContext): HelperActions {
   const handlers = new HelperHandlers(ctx)
@@ -49,6 +97,20 @@ export async function runHelper(argv: readonly string[], exit: (code: number) =>
   const args = parseHelperArgs(argv)
   const log = deps.log ?? new HelperLog(path.join(args.dataDir, HELPER_LOG_FILE), 'helper')
   log.info(`helper starting: data-dir=${args.dataDir} zapret-dir=${args.zapretDir} winws-sha256=${args.winwsSha256.slice(0, 12)}... (${argv.length} arguments)`)
+  // zapret: begin
+  const startBypass = parseStartBypass(argv)
+  if (startBypass !== null) {
+    await runStandaloneBypass(args, startBypass, {
+      log,
+      exit,
+      isElevated: deps.isElevated ?? whoamiElevated,
+      createActions: deps.createActions ?? realActions,
+      loadProfiles: deps.loadProfiles ?? readStoredProfiles,
+      findWinws: deps.findWinws ?? realFindWinws
+    })
+    return
+  }
+  // zapret: end
   let actions: HelperActions | null = null
   const stopAndExit = async (code: number, reason: string): Promise<void> => {
     let exitCode = code
@@ -73,7 +135,10 @@ export async function runHelper(argv: readonly string[], exit: (code: number) =>
       zapretDir: args.zapretDir,
       winwsSha256: args.winwsSha256,
       elevated,
-      emit: (e) => emit(e)
+      emit: (e) => emit(e),
+      // zapret: begin
+      autostart: deps.autostart ?? realAutostart(argv, args, log)
+      // zapret: end
     })
     const link = await connectToApp({
       pipePath: session.pipe,

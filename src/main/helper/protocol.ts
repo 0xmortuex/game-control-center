@@ -5,7 +5,7 @@
  * strict object, so unknown commands and unknown fields are rejected.
  */
 import { z } from 'zod'
-import { ipv4Schema } from '../../shared/schemas'
+import { idSchema, ipv4Schema } from '../../shared/schemas'
 import { GUID_RE } from '../power/powercfg'
 import { priorityLevels } from '../boost/executor'
 
@@ -25,7 +25,11 @@ export const helperCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('dns.set'), interfaceIndex: ifIndexSchema, servers: z.array(ipv4Schema).min(1).max(4) }).strict(),
   z.object({ type: z.literal('dns.reset'), interfaceIndex: ifIndexSchema }).strict(),
   z.object({ type: z.literal('fps.start'), pid: pidSchema }).strict(),
-  z.object({ type: z.literal('fps.stop') }).strict()
+  z.object({ type: z.literal('fps.stop') }).strict(),
+  // zapret: begin
+  z.object({ type: z.literal('bypass.autostart.enable'), profileId: idSchema }).strict(),
+  z.object({ type: z.literal('bypass.autostart.disable') }).strict()
+  // zapret: end
 ])
 export type HelperCommand = z.infer<typeof helperCommandSchema>
 export type HelperCommandType = HelperCommand['type']
@@ -54,6 +58,10 @@ export interface HelperResults {
   'dns.reset': Record<string, never>
   'fps.start': { pid: number }
   'fps.stop': { stopped: boolean }
+  // zapret: begin
+  'bypass.autostart.enable': { taskName: string; profileId: string }
+  'bypass.autostart.disable': { removed: boolean }
+  // zapret: end
 }
 
 export type HelperEvent =
