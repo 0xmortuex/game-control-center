@@ -15,6 +15,7 @@ import { GammaPage } from './pages/Gamma'
 import { GamesPage } from './pages/Games'
 import { LibraryPage } from './pages/Library'
 import { SettingsPage } from './pages/Settings'
+import { MicrophonePage } from './pages/Microphone' // mic: route
 
 function Page(): ReactNode {
   const { page } = useApp()
@@ -37,6 +38,8 @@ function Page(): ReactNode {
       return <GamesPage />
     case 'library':
       return <LibraryPage />
+    case 'microphone': // mic: route
+      return <MicrophonePage />
     case 'settings':
       return <SettingsPage />
   }

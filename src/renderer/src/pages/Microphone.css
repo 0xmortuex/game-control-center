@@ -1,0 +1,71 @@
+/* Microphone page. Colours come from the app's tokens so both themes and the contrast check apply. */
+.mic-meters {
+  display: grid;
+  gap: 8px;
+}
+.mic-meter {
+  display: grid;
+  grid-template-columns: 84px 1fr 84px;
+  align-items: center;
+  gap: 10px;
+}
+.mic-meter-label {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.mic-meter-value {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mic-bar {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--input);
+  border: 1px solid var(--panel-border-strong);
+  overflow: hidden;
+}
+.mic-bar-fill {
+  height: 100%;
+  background: var(--gradient);
+  transition: width 60ms linear;
+}
+.mic-bar-fill.warn {
+  background: var(--warn);
+}
+.mic-bar-peak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--text);
+}
+.mic-wave {
+  width: 100%;
+  height: 96px;
+  border-radius: var(--radius-sm);
+  background: var(--input);
+  border: 1px solid var(--panel-border);
+  display: block;
+}
+.mic-clip.warn {
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 600;
+}
+.mic-advanced > summary {
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 600;
+  padding: 6px 0;
+}
+.mic-advanced > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+input[type='range']:disabled {
+  opacity: 0.5;
+}
