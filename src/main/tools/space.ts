@@ -17,6 +17,8 @@ const win = path.win32
 export const KEEP_MIN_BYTES = 1024 * 1024
 export const KEEP_MAX_PER_DIR = 200
 export const KEEP_MAX_TOTAL = 400_000
+/** One folder view lists at most this many entries individually. */
+export const MAX_VIEW_ROWS = 300
 const LARGEST_KEPT = 100
 const TYPE_COUNT = FILE_TYPE_IDS.length
 
@@ -330,18 +332,31 @@ export class SpaceTree {
     const trail: { id: number; name: string }[] = []
     for (let cur = id; cur >= 0; cur = (this.recs[cur] as Rec).parent) trail.push({ id: cur, name: (this.recs[cur] as Rec).name })
     trail.reverse()
-    const children: SpaceNode[] = []
-    for (const d of rec.dirs ?? []) if (!this.detached.has(d)) children.push(this.node(d, rec.size))
-    for (const f of rec.keptFiles ?? []) if (!this.detached.has(f)) children.push(this.node(f, rec.size))
-    if (rec.smallFiles > 0) {
+    // The biggest MAX_VIEW_ROWS entries are listed one by one; everything else (and the small files)
+    // is folded into one entry that keeps the count and the size.
+    const ids = [...(rec.dirs ?? []), ...(rec.keptFiles ?? [])].filter((c) => !this.detached.has(c))
+    ids.sort((x, y) => (this.recs[y] as Rec).size - (this.recs[x] as Rec).size)
+    const shown = ids.slice(0, MAX_VIEW_ROWS)
+    const children: SpaceNode[] = shown.map((c) => this.node(c, rec.size))
+    let restItems = 0
+    let restBytes = rec.smallBytes
+    let restFiles = rec.smallFiles
+    for (const c of ids.slice(MAX_VIEW_ROWS)) {
+      const r = this.recs[c] as Rec
+      restItems++
+      restBytes += r.size
+      restFiles += r.files
+    }
+    if (restItems > 0 || rec.smallFiles > 0) {
+      const what = restItems > 0 ? `${(restItems + (rec.smallFiles > 0 ? 1 : 0)).toLocaleString('en-US')} smaller items` : `${rec.smallFiles.toLocaleString('en-US')} smaller files`
       children.push({
         id: -(id + 1),
-        name: `${rec.smallFiles.toLocaleString('en-US')} smaller files`,
+        name: what,
         path: this.pathOf(id),
         kind: 'small-files',
-        size: rec.smallBytes,
-        files: rec.smallFiles,
-        percent: rec.size > 0 ? (rec.smallBytes / rec.size) * 100 : 0,
+        size: restBytes,
+        files: restFiles,
+        percent: rec.size > 0 ? (restBytes / rec.size) * 100 : 0,
         type: 'other',
         childCount: 0
       })

@@ -36,6 +36,9 @@ export interface CleanCategory {
   selectedByDefault: boolean
   fileCount: number
   bytes: number
+  /** Files of 2 GB or more among them: these are deleted for good, not sent to the Recycle Bin. */
+  permanentCount: number
+  permanentBytes: number
   /** Folders inside the location that Windows would not let us read. */
   unreadable: number
   /** Files beyond the per-category list limit: counted in neither fileCount nor bytes, never deleted. */

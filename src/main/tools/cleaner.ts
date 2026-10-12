@@ -385,7 +385,9 @@ export async function scanCategories(opts: ScanOptions): Promise<CleanScan> {
       selectedByDefault: r.spec.selectedByDefault && r.spec.access === 'user',
       fileCount: list.length,
       bytes: list.reduce((s, f) => s + f.size, 0),
-      unreadable: unreadable.get(r.spec.id) ?? 0,
+      permanentCount: list.filter((f) => f.size >= TRASH_LIMIT_BYTES).length,
+      permanentBytes: list.filter((f) => f.size >= TRASH_LIMIT_BYTES).reduce((s, f) => s + f.size, 0),
+      unreadable:unreadable.get(r.spec.id) ?? 0,
       notListed: notListed.get(r.spec.id) ?? 0,
       roots: r.roots.map((x) => x.path),
       problem: r.problem

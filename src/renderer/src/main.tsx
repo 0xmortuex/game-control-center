@@ -16,6 +16,7 @@ import { GamesPage } from './pages/Games'
 import { LibraryPage } from './pages/Library'
 import { SettingsPage } from './pages/Settings'
 import { MicrophonePage } from './pages/Microphone' // mic: route
+import { ToolsPage } from './pages/Tools' // tools: import
 
 function Page(): ReactNode {
   const { page } = useApp()
@@ -42,6 +43,10 @@ function Page(): ReactNode {
       return <MicrophonePage />
     case 'settings':
       return <SettingsPage />
+    // tools: begin
+    case 'tools':
+      return <ToolsPage />
+    // tools: end
   }
 }
 

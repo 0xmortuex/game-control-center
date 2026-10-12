@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Activity, Crosshair, Gamepad2, Gauge, LayoutDashboard, Library, Mic, Minus, Rocket, Settings, ShieldCheck, Square, SunMedium, X, type LucideIcon } from 'lucide-react'
+import { Activity, Crosshair, Gamepad2, Gauge, LayoutDashboard, Library, Mic, Minus, Rocket, Settings, ShieldCheck, Square, SunMedium, Wrench, X, type LucideIcon } from 'lucide-react'
 import { APP_NAME } from '../../../shared/app'
 import { useApp, type PageId } from '../state'
 import { HelperBadge } from './status'
@@ -58,6 +58,7 @@ const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'crosshair', label: 'Crosshair', icon: Crosshair },
   { id: 'gamma', label: 'Gamma light', icon: SunMedium },
   { id: 'microphone', label: 'Microphone', icon: Mic }, // mic: nav item
+  { id: 'tools', label: 'Tools', icon: Wrench }, // tools: nav item
   { id: 'settings', label: 'Settings', icon: Settings }
 ]
 

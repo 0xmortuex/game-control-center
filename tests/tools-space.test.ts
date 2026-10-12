@@ -4,7 +4,7 @@ import vm from 'node:vm'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { assertInsideScan, fileType, KEEP_MIN_BYTES, SpaceTree } from '../src/main/tools/space'
+import { assertInsideScan, fileType, KEEP_MIN_BYTES, MAX_VIEW_ROWS, SpaceTree } from '../src/main/tools/space'
 import { ScanCancelledError, type DirEntry, type StatInfo, type WalkIo } from '../src/main/tools/walk'
 import { PathRefusedError } from '../src/main/tools/allowlist'
 
@@ -155,7 +155,7 @@ describe('SpaceTree.scan at scale', () => {
     console.log(`retained after scanning ${dirs * per} files: ${(grew / MB).toFixed(1)} MB`)
     // One record per folder plus the big files only: far below one record per file (~200 MB+).
     expect(grew).toBeLessThan(60 * MB)
-    const d0 = t.view(need(t.view(t.rootId).children[0]).id)
+    const d0 = t.view(need(t.view(t.rootId).children.find((c) => c.kind === 'dir')).id)
     expect(d0.children.filter((c) => c.kind === 'file')).toHaveLength(60)
     expect(d0.children.find((c) => c.kind === 'small-files')?.files).toBe(2940)
     expect(KEEP_MIN_BYTES).toBe(MB)
@@ -168,6 +168,15 @@ describe('SpaceTree.scan at scale', () => {
     expect(s.unreadableSample).toEqual(['C:\\d2'])
     expect(s.scannedFiles).toBe(40)
     expect(t.view(t.rootId).children.find((c) => c.name === 'd2')?.kind).toBe('unreadable')
+  })
+
+  it('lists at most 300 entries of a folder and folds the rest into one entry that keeps the size', async () => {
+    const t = await SpaceTree.scan('C:\\', { io: fakeIo(1000, 2) })
+    const v = t.view(t.rootId)
+    expect(v.children).toHaveLength(MAX_VIEW_ROWS + 1)
+    const rest = v.children.find((c) => c.kind === 'small-files')
+    expect(rest).toMatchObject({ files: (1000 - MAX_VIEW_ROWS) * 2 })
+    expect(v.children.reduce((s, c) => s + c.size, 0)).toBe(t.summary().root.size)
   })
 
   it('raises an error that is not an access problem', async () => {
