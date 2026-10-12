@@ -17,6 +17,9 @@
     "test": "vitest run",
     "screenshots": "electron-vite build && node scripts/screenshots.mjs",
     "contrast": "node scripts/check-contrast.mjs",
+    "presets:index": "node scripts/build-presets-index.mjs",
+    "presets:check": "node scripts/build-presets-index.mjs --check",
+    "library:shots": "node scripts/library-screenshots.mjs",
     "icons": "node scripts/make-icons.mjs",
     "smoke:helper": "electron-vite build && node scripts/helper-smoke.mjs"
   },

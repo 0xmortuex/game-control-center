@@ -1,12 +1,14 @@
 # Game Control Center
 
-A Windows 11 desktop app for one gaming PC. It brings five things together in one place:
+A Windows 11 desktop app for one gaming PC. It brings five things together in one place, plus a library of ready-made suggestions for each game:
 
 1. **Bypass control.** Start and stop Zapret `winws` profiles (your Roblox preset, Discord, or your own). It can start a profile on its own when a game launches, and it shows live status and the winws log.
 2. **Game boost.** Close or freeze chosen apps, raise the game's priority and switch the power plan while you play. Everything is put back when the game exits. You always see a preview first.
 3. **Network panel.** Live ping, jitter and packet loss to 1.1.1.1, 8.8.8.8, Discord, Roblox or your own targets. It shows the DNS servers per adapter, switches DNS with one click (Cloudflare, Google, Quad9, ISP default), and can restore the original DNS.
 4. **In-game overlay.** A small click-through window that stays on top: FPS (when PresentMon is installed), ping, CPU/GPU load and temperatures, and a clock. Toggle it with a hotkey.
 5. **Gamma light.** Brightens dark games with presets or your own curve, toggled by a hotkey or applied per game. Your original screen gamma always comes back.
+
+On top of those, the **Library** has a ready-made entry for 67 games and launchers: what the Control Center can do for each, what players of it usually need, and where that comes from (see [Game library](#game-library)).
 
 The app name is one constant, `APP_NAME` in `src/shared/app.ts`.
 
@@ -34,7 +36,9 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `pnpm test` | Runs the unit tests (Vitest). |
 | `pnpm lint` | Runs ESLint with zero warnings allowed. |
 | `pnpm typecheck` | Runs strict TypeScript on the main, preload and renderer code. |
-| `pnpm contrast` | Checks that the theme colours meet a 4.5:1 contrast ratio. |
+| `pnpm contrast` | Checks that the theme colours meet a 4.5:1 contrast ratio, including the Library's cards, badges and links. |
+| `pnpm presets:index` | Validates `resources/game-presets/*.json` and rewrites `index.json`. `pnpm presets:check` only checks. |
+| `pnpm library:shots` | Takes `docs/screenshots/library-*.png` from a dev run in safe mode (does not build the app). |
 | `pnpm screenshots` | Builds the app, then retakes `docs/screenshots` in safe mode. |
 | `pnpm smoke:helper` | Starts the real helper process unelevated, plays the app side of the pipe, and tests the token handshake, the allow-list and the exit on `bye`. |
 | `node scripts/paste-probe.mjs` | Runs the built app in safe mode and checks Ctrl+V, Ctrl+C, Ctrl+X, Ctrl+A, Ctrl+Z, Ctrl+Y, Shift+Insert and the right-click menu in a real window. It saves the clipboard first and restores it afterwards. Takes `--shots <dir>` and `--exe <path>`. |
@@ -128,6 +132,45 @@ The app and the helper are the same exe. Started with `--admin-helper` (only the
 - The log shows winws stdout and stderr together with the app's own events.
 - If you quit the app, the bypass it started stops too, because the helper exits with the app.
 
+### Game library
+
+The **Library** page has a ready-made entry for each of 67 games and launchers, plus 8 general "any game of this kind" entries (shooter, MMO, RPG, sandbox, MOBA, sports and racing, strategy, any game). An entry says what the Control Center can do for that game, what players of it usually need, and where that comes from. It does not apply anything by itself.
+
+![Library](docs/screenshots/library-list.png)
+
+| | |
+|---|---|
+| ![Roblox](docs/screenshots/library-roblox-detail.png) | ![A game with an unverified program name](docs/screenshots/library-unverified-detail.png) |
+| ![Turkey evidence](docs/screenshots/library-turkey-evidence.png) | ![Light theme](docs/screenshots/library-light-detail.png) |
+
+**What an entry holds.** The anti-cheat and which Control Center features its sources flag; whether the game is reported blocked or throttled in Turkey, with the evidence and its quality; a bypass profile when one is recommended; suggested apps to close or suspend with the reason for each; priority and power plan advice; a gamma suggestion; whether an overlay is fine; ping hosts; Windows settings advice with a button that opens the matching Windows Settings page; in-game tips with impact and risk; known issues; what players of the game usually need; and the sources with the date each was read.
+
+**What it never does.** It never applies a boost, a bypass, gamma or a power plan without your click. In a game's detail view you tick what you want (nothing is ticked except, when the data recommends it and a built-in profile exists, the bypass profile) and press **Create profile**. That makes an ordinary profile on the Games page with the same powers any profile has; **Apply without asking** stays off for new profiles. The usual preview before a boost stays. The profile remembers its preset, and **Reset to preset** puts the preset's starting choices back.
+
+**Confidence.** Every entry is rated *Medium* or *Low*; none is rated *High*. The research could not reach several official pages (PCGamingWiki, SteamDB and many help centers returned errors or were not found), so much of it rests on community guides and general knowledge, and the entry says so. Only 50 of the 182 program names and 35 of the 75 ping hosts in the shipped data are verified from a source, and 44 of the 67 games have no verified program name for the game itself. Anti-cheat compatibility is written as "not documented", never "safe". Only Roblox is documented as blocked in Turkey.
+
+**Unverified program names.** A game whose program name is not verified shows **Unconfirmed program name**. The app never watches for a name it has not verified or you have not confirmed. To confirm it, open the game, then pick its program from the install folder (when the game was found on this PC) or from the running programs, and press Confirm. The confirmation is stored in `data.json` per preset. The same goes for a game the library does not know: attach a general entry and pick the game's program from the running programs. A program that is already used by another profile is refused.
+
+**How installed games are found.** Read-only, offline, and only manifests and folder names:
+
+- Steam: `HKCU\Software\Valve\Steam` `SteamPath` (or `C:\Program Files (x86)\Steam`), then `steamapps\libraryfolders.vdf` and every `appmanifest_*.acf` in each library folder it lists. A game matches by Steam app id, or else when its install folder name equals the game's name exactly.
+- Epic Games: `C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests\*.item` (display name and install folder only).
+- Riot (`C:\Riot Games`), Battle.net, the EA app and Ubisoft Connect: folder names in their standard install roots, matched exactly against the game's name and checked against the platforms the entry lists.
+- Roblox: `%LOCALAPPDATA%\Roblox\Versions\*\RobloxPlayerBeta.exe`. Minecraft: the launcher folder or `%APPDATA%\.minecraft` (existence only).
+
+It never opens saved logins, tokens, account files or launcher caches. A game installed in a non-standard place is not found; it is still in the list and you can confirm its program yourself. The program candidates listed for an installed game come from the top levels of its install folder (the folder, its sub-folders and their sub-folders); Unreal games keep their real `-Shipping.exe` deeper, so pick it from the running programs instead.
+
+**Where the data lives and how to regenerate it.** One JSON file per game in `resources/game-presets/`, plus `index.json`. After you add or edit a file, run:
+
+```
+node scripts/build-presets-index.mjs          validates every file and rewrites index.json
+node scripts/build-presets-index.mjs --check  validates and fails if index.json is out of date
+```
+
+The script uses the same schema the app loads with (`src/shared/preset-schema.ts`). At startup the app validates every file the same way. A file that is not valid JSON, does not match the schema, has an id that differs from its file name or repeats an id is skipped, listed on the Library page and written to `helper.log`; the other entries keep working. A host that is a publisher web host rather than a game server is labelled "publisher web host / unverified" in the ping target list; add the ones you want to the Network panel (it holds at most 8).
+
+**Taking the screenshots.** `node scripts/library-screenshots.mjs` starts the app like `pnpm dev` in safe mode with a throwaway data folder, drives the page over the DevTools protocol (no OS input) and closes what it started by its PID. It does not build the app.
+
 ### Game boost
 
 - Per game, you choose:
@@ -182,7 +225,8 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 
 | File | What it holds |
 |---|---|
-| `data.json` | Settings, bypass profiles and games. It is validated with zod. If it cannot be read, the app asks whether to quit or to keep a copy and start fresh. It never overwrites the file silently. |
+| `data.json` | Settings, bypass profiles, games and the Library's confirmed program names (version 2). It is validated with zod. If it cannot be read, the app asks whether to quit or to keep a copy and start fresh. It never overwrites the file silently. |
+| `data.json.v1.bak` | The version 1 file, copied byte for byte the first time a newer app upgraded `data.json`. A second upgrade would be kept as `data.json.v1-<time>.bak`. Going back to an older app means putting this file back as `data.json`. |
 | `gamma-restore.json`, `boost-session.json`, `dns-snapshot.json` | Restore records. They exist only while something is changed. |
 | `helper.log`, `helper.log.1` | What the helper and the app's helper connection did, with error codes. The helper has no window, so this is where its failures go. |
 | `electron\` | Chromium caches. |
@@ -191,8 +235,10 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 
 | Path | What is there |
 |---|---|
-| `src/shared` | The app name, zod schemas, shared types, the IPC contract and the gamma curve math. |
+| `src/shared` | The app name, zod schemas, shared types, the IPC contract and the gamma curve math. `preset-schema.ts` is the game preset schema; `library.ts` is the Library's search, program-name and profile-building logic. |
 | `src/main` | The app's main process: `controller.ts` (what happens when games start and exit), the managers (bypass, helper connection, ping), `ipc.ts` (allow-list, trusted-sender check, argument validation), windows, tray and hotkeys. |
+| `src/main/library` | Loads the presets, reads Steam's VDF/ACF files and the other launchers' manifests, lists program files, and builds profiles from ticked choices. |
+| `resources/game-presets` | One JSON file per game and `index.json` (see [Game library](#game-library)). |
 | `src/helper` | The elevated helper: its argument parsing and command handlers. |
 | `src/preload` | The sandboxed preload. It exposes `window.gcc.invoke/on` for the allowed channels only. |
 | `src/renderer` | The React UI and the overlay page. |
