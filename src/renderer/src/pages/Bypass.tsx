@@ -7,6 +7,9 @@ import { useApp, useNow } from '../state'
 import { AsyncButton, Badge, Button, Card, Field, Notice, PageHead, Segmented } from '../components/ui'
 import { BypassBadge } from '../components/status'
 import { formatUptime, slug, timeOfDay } from '../format'
+// zapret: begin
+import { BypassExtra } from './bypass-extra/BypassExtra'
+// zapret: end
 
 function useBypassLog(): LogLine[] {
   const [lines, setLines] = useState<LogLine[]>([])
@@ -258,6 +261,9 @@ export function BypassPage(): ReactNode {
           </Card>
         </div>
       </div>
+      {/* zapret: begin */}
+      <BypassExtra />
+      {/* zapret: end */}
     </div>
   )
 }
