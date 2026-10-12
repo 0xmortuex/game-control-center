@@ -22,7 +22,7 @@ export class PathRefusedError extends Error {
 }
 
 const RESERVED_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i
-const FORBIDDEN_CHARS = /[<>"|?*\u0000-\u001f]/
+const FORBIDDEN_CHARS = /[<>"|?*]/
 const MAX_PATH_LENGTH = 1024
 
 /** Fold ASCII letters only, so non-ASCII case tricks (Kelvin sign, dotted I) can never match by accident. */
@@ -37,6 +37,9 @@ export function foldAscii(s: string): string {
 export function strictNormalize(raw: unknown): string {
   if (typeof raw !== 'string' || raw === '') throw new PathRefusedError('the path is empty')
   if (raw.length > MAX_PATH_LENGTH) throw new PathRefusedError('the path is too long')
+  for (let i = 0; i < raw.length; i++) {
+    if (raw.charCodeAt(i) < 0x20) throw new PathRefusedError('the path has a control character')
+  }
   if (FORBIDDEN_CHARS.test(raw)) throw new PathRefusedError('the path has a character that is not allowed')
   if (!/^[A-Za-z]:[\\/]/.test(raw)) throw new PathRefusedError('only absolute drive paths are accepted (no UNC, device or relative paths)')
   const unified = raw.replace(/\//g, '\\')
