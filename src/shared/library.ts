@@ -88,6 +88,21 @@ export function knownExeNames(p: GamePreset, confirmed: Readonly<Record<string, 
   return [...new Set(names.map((n) => n.toLowerCase()))]
 }
 
+/** The anti-cheat line shown on cards and in the detail view: what the data says, never "safe". */
+export function antiCheatLabel(p: Pick<GamePreset, 'antiCheat'>): string {
+  const a = p.antiCheat
+  if (!a || a.name === null) return 'Anti-cheat: none documented'
+  const kind = a.kernel === true ? ', kernel-level' : a.kernel === false ? ', not kernel-level' : ''
+  return `Anti-cheat: ${a.name}${kind}`
+}
+
+/** "Evidence quality: news reports, medium." is part of the evidence text in the data; this pulls that phrase out. */
+export function evidenceQuality(evidence: string | null): string | null {
+  if (!evidence) return null
+  const m = /evidence quality:s*([^.]+)./i.exec(evidence)
+  return m?.[1]?.trim() ?? null
+}
+
 // ---- search and filter --------------------------------------------------------
 
 export interface LibraryFilter {

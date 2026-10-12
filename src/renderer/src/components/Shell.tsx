@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Activity, Gamepad2, Gauge, LayoutDashboard, Minus, Rocket, Settings, ShieldCheck, Square, SunMedium, X, type LucideIcon } from 'lucide-react'
+import { Activity, Gamepad2, Gauge, LayoutDashboard, Library, Minus, Rocket, Settings, ShieldCheck, Square, SunMedium, X, type LucideIcon } from 'lucide-react'
 import { APP_NAME } from '../../../shared/app'
 import { useApp, type PageId } from '../state'
 import { HelperBadge } from './status'
@@ -50,6 +50,7 @@ export function TitleBar(): ReactNode {
 const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'games', label: 'Games', icon: Gamepad2 },
+  { id: 'library', label: 'Library', icon: Library },
   { id: 'bypass', label: 'Bypass', icon: ShieldCheck },
   { id: 'boost', label: 'Game boost', icon: Rocket },
   { id: 'network', label: 'Network', icon: Activity },

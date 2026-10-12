@@ -2,9 +2,11 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadPresets } from '../src/main/library/presets'
 import {
+  antiCheatLabel,
   boostIsEnabledBy,
   buildProfileFromSelection,
   defaultSelection,
+  evidenceQuality,
   exeStatus,
   filterPresets,
   isAllowedSettingsUri,
@@ -309,5 +311,26 @@ describe('profile from a ticked preset', () => {
     const second = buildProfileFromSelection(gen, { ...defaultSelection(gen, 'B.exe', builtIn), name: 'Shooter' }, ctx({ games: [first], runningExes: running }))
     expect(first.id).toBe('shooter')
     expect(second.id).toBe('shooter-2')
+  })
+})
+
+describe('card and evidence wording', () => {
+  it('states what the data says about anti-cheat and never calls it safe', () => {
+    expect(antiCheatLabel(get('valorant'))).toMatch(/^Anti-cheat: .+, kernel-level$/)
+    expect(antiCheatLabel(get('hearthstone'))).toBe('Anti-cheat: none documented')
+    for (const p of presets) expect(antiCheatLabel(p).toLowerCase(), p.id).not.toMatch(/\bsafe\b/)
+  })
+
+  it('pulls the evidence quality phrase out of the Turkey evidence text', () => {
+    const ev = get('roblox').network.turkey.evidence
+    expect(evidenceQuality(ev)).toBe('news reports, medium')
+    expect(evidenceQuality('No evidence.')).toBeNull()
+    expect(evidenceQuality(null)).toBeNull()
+  })
+
+  it('Roblox carries Turkey evidence with a quality, a bypass and a recommended profile', () => {
+    const r = get('roblox')
+    expect(r.network.turkey.status).toBe('blocked')
+    expect(r.bypass).toMatchObject({ recommended: true, profile: 'roblox' })
   })
 })

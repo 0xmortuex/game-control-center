@@ -98,6 +98,20 @@ export function SwitchRow({ title, desc, checked, onChange, disabled }: { title:
   )
 }
 
+/** A native checkbox with a label and an explanation, for the library's ticked suggestions. */
+export function CheckRow({ label, desc, checked, onChange, disabled, mono }: { label: string; desc?: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; mono?: boolean }): ReactNode {
+  const id = useId()
+  return (
+    <div className="check-row">
+      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <label htmlFor={id}>
+        <span className={mono ? 'check-title mono' : 'check-title'}>{label}</span>
+        {desc && <span className="check-desc">{desc}</span>}
+      </label>
+    </div>
+  )
+}
+
 export function Badge({ tone = 'default', live, children }: { tone?: 'default' | 'ok' | 'warn' | 'danger' | 'accent'; live?: boolean; children: ReactNode }): ReactNode {
   return (
     <span className={`badge ${tone === 'default' ? '' : tone} ${live ? 'live' : ''}`}>

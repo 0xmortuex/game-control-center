@@ -12,6 +12,7 @@ import { NetworkPage } from './pages/Network'
 import { OverlayPage } from './pages/Overlay'
 import { GammaPage } from './pages/Gamma'
 import { GamesPage } from './pages/Games'
+import { LibraryPage } from './pages/Library'
 import { SettingsPage } from './pages/Settings'
 
 function Page(): ReactNode {
@@ -31,6 +32,8 @@ function Page(): ReactNode {
       return <GammaPage />
     case 'games':
       return <GamesPage />
+    case 'library':
+      return <LibraryPage />
     case 'settings':
       return <SettingsPage />
   }

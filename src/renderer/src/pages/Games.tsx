@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Gamepad2, Plus, Rocket, Trash } from 'lucide-react'
+import { Gamepad2, Library, Plus, Rocket, Trash } from 'lucide-react'
 import type { GameProfile, GammaPresetId } from '../../../shared/schemas'
 import type { ProcessGroup } from '../../../shared/types'
 import { invoke } from '../api'
@@ -119,7 +119,14 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
       }
     >
       <div className="stack">
-        <span className="mono small faint">{game.exe}</span>
+        <div className="row between">
+          <span className="mono small faint">{game.exe}</span>
+          {game.presetId && (
+            <Button size="small" variant="ghost" icon={Library} onClick={() => go('library', game.presetId ?? undefined)}>
+              From the library
+            </Button>
+          )}
+        </div>
         <div className="grid cols-2">
           <Field label="Bypass when it starts" htmlFor={`gb-${game.id}`}>
             <select id={`gb-${game.id}`} className="input" value={game.bypassProfileId ?? ''} onChange={(e) => save({ bypassProfileId: e.target.value === '' ? null : e.target.value })}>

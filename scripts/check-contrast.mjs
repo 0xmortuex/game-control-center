@@ -30,6 +30,7 @@ const themes = {
     danger: hex('#fb7185'),
     primaryBg: hex('#5847e6'),
     dangerBg: hex('#c42347'),
+    solid: hex('#161a25'),
     accentSoft: [124, 108, 255],
     softAlpha: { ok: 0.14, warn: 0.14, danger: 0.14, accent: 0.16 }
   },
@@ -46,6 +47,7 @@ const themes = {
     danger: hex('#be123c'),
     primaryBg: hex('#4c3bd6'),
     dangerBg: hex('#be123c'),
+    solid: hex('#ffffff'),
     accentSoft: [76, 59, 214],
     softAlpha: { ok: 0.1, warn: 0.12, danger: 0.1, accent: 0.1 }
   }
@@ -70,7 +72,21 @@ for (const [name, t] of Object.entries(themes)) {
     ['warn badge', t.warn, blend(t.warn, t.softAlpha.warn, t.panel)],
     ['danger badge', t.danger, blend(t.danger, t.softAlpha.danger, t.panel)],
     ['accent badge', t.accent, blend(t.accentSoft, t.softAlpha.accent, t.panel)],
-    ['text on warn notice', t.text, blend(t.warn, t.softAlpha.warn, t.panel)]
+    ['text on warn notice', t.text, blend(t.warn, t.softAlpha.warn, t.panel)],
+    // game library: cards and boxes sit on the raised surface, the action bar on the solid one
+    ['library card title', t.text, t.raised],
+    ['library card meta (muted)', t.muted, t.raised],
+    ['library hint (faint)', t.faint, t.raised],
+    ['library source link (accent)', t.accent, t.raised],
+    ['library link on action bar', t.accent, t.solid],
+    ['library text on action bar', t.text, t.solid],
+    ['library muted on action bar', t.muted, t.solid],
+    ['library selected genre chip', [255, 255, 255], t.primaryBg],
+    ['ok badge on card', t.ok, blend(t.ok, t.softAlpha.ok, t.raised)],
+    ['warn badge on card', t.warn, blend(t.warn, t.softAlpha.warn, t.raised)],
+    ['danger badge on card', t.danger, blend(t.danger, t.softAlpha.danger, t.raised)],
+    ['accent badge on card', t.accent, blend(t.accentSoft, t.softAlpha.accent, t.raised)],
+    ['text on warn notice over card', t.text, blend(t.warn, t.softAlpha.warn, t.raised)]
   ]
   for (const [label, fg, bg] of pairs) {
     const r = ratio(fg, bg)

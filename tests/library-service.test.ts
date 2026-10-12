@@ -69,8 +69,6 @@ describe('LibraryService', () => {
         listDir: (p) => (p === 'C:\\Steam\\steamapps' ? ['appmanifest_252490.acf'] : p === root ? ['RustClient.exe'] : []),
         fileSize: () => 1
       }
-      const { svc } = make({ fs: dfs })
-      // detectContext has no registry value here, so point Steam at C:\Steam through the fake default folder
       const withSteam = new LibraryService({
         presetsDir: PRESETS,
         log: () => undefined,
