@@ -4,7 +4,7 @@
  * schema before it is written. The operations are pure functions so they are
  * unit tested without touching disk.
  */
-import { APP_DATA_VERSION, appDataSchema, type AppData, type BypassProfile, type GameProfile, type SettingsPatch } from '../shared/schemas'
+import { APP_DATA_VERSION, appDataSchema, DEFAULT_CROSSHAIR_SETTINGS, type AppData, type BypassProfile, type GameProfile, type SettingsPatch } from '../shared/schemas'
 import { DISCORD_PRESET_ARGS, ROBLOX_PRESET_ARGS } from './bypass/winws-args'
 import { loadAppData } from './data-migration'
 import { writeJsonFile } from './json-file'
@@ -38,7 +38,8 @@ export function createDefaultData(robloxArgs: readonly string[] = ROBLOX_PRESET_
         { id: 'google', label: 'Google 8.8.8.8', host: '8.8.8.8' },
         { id: 'discord', label: 'Discord', host: 'discord.com' },
         { id: 'roblox', label: 'Roblox', host: 'roblox.com' }
-      ]
+      ],
+      crosshair: { ...DEFAULT_CROSSHAIR_SETTINGS }
     },
     bypassProfiles: [
       { id: 'roblox', name: 'Roblox (owner preset)', args: [...robloxArgs], builtIn: true },
@@ -63,7 +64,8 @@ export function createDefaultData(robloxArgs: readonly string[] = ROBLOX_PRESET_
         overlay: false
       }
     ],
-    library: { confirmedExes: {} }
+    library: { confirmedExes: {} },
+    crosshairs: []
   }
 }
 

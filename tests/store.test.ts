@@ -107,7 +107,7 @@ describe('DataStore on disk', () => {
     const file = path.join(tmp(), 'x.json')
     expect(readJsonFile(file, appDataSchema)).toBeNull()
     writeJsonFile(file, createDefaultData())
-    expect(readJsonFile(file, appDataSchema)?.version).toBe(2)
+    expect(readJsonFile(file, appDataSchema)?.version).toBe(3)
     removeFile(file)
     removeFile(file)
     expect(fs.existsSync(file)).toBe(false)

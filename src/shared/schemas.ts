@@ -4,6 +4,9 @@
  * The renderer imports these with `import type` only, so zod never ships there.
  */
 import { z } from 'zod'
+import { crosshairSettingsSchema, gameCrosshairSchema, userCrosshairSchema } from './crosshair-schema'
+
+export * from './crosshair-schema'
 
 export const idSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'id: lowercase letters, digits and dashes')
 
@@ -72,7 +75,9 @@ export const gameProfileSchema = z.object({
   gammaPreset: gammaPresetIdSchema,
   overlay: z.boolean(),
   /** Library preset this profile was made from (null/absent: made by hand). Lets "Reset to preset" find its suggestions. */
-  presetId: idSchema.nullable().optional()
+  presetId: idSchema.nullable().optional(),
+  /** Crosshair overlay choice for this game (absent: none). `show` is only ever on because the owner turned it on. */
+  crosshair: gameCrosshairSchema.nullable().optional()
 })
 export type GameProfile = z.infer<typeof gameProfileSchema>
 
@@ -106,7 +111,8 @@ export const settingsSchema = z.object({
     hotkeyPreset: gammaPresetIdSchema.exclude(['off']),
     custom: gammaSettingsSchema
   }),
-  pingTargets: z.array(pingTargetSchema).min(1).max(8)
+  pingTargets: z.array(pingTargetSchema).min(1).max(8),
+  crosshair: crosshairSettingsSchema
 })
 export type Settings = z.infer<typeof settingsSchema>
 
@@ -119,24 +125,47 @@ export const librarySchema = z.object({
 })
 export type LibraryState = z.infer<typeof librarySchema>
 
+/** Settings as they were before the crosshair section (data versions 1 and 2). */
+export const settingsV2Schema = settingsSchema.omit({ crosshair: true })
+
 /** Version 1: before the game library. Kept so old files can be migrated (see src/main/data-migration.ts). */
 export const appDataV1Schema = z.object({
   version: z.literal(1),
-  settings: settingsSchema,
+  settings: settingsV2Schema,
   bypassProfiles: z.array(bypassProfileSchema).max(30),
   games: z.array(gameProfileSchema).max(50)
 })
 export type AppDataV1 = z.infer<typeof appDataV1Schema>
 
-export const APP_DATA_VERSION = 2
-
-export const appDataSchema = z.object({
-  version: z.literal(APP_DATA_VERSION),
-  settings: settingsSchema,
+/** Version 2: the game library, before the crosshair section. */
+export const appDataV2Schema = z.object({
+  version: z.literal(2),
+  settings: settingsV2Schema,
   bypassProfiles: z.array(bypassProfileSchema).max(30),
   games: z.array(gameProfileSchema).max(50),
   library: librarySchema
 })
+export type AppDataV2 = z.infer<typeof appDataV2Schema>
+
+export const APP_DATA_VERSION = 3
+
+export const appDataSchema = z
+  .object({
+    version: z.literal(APP_DATA_VERSION),
+    settings: settingsSchema,
+    bypassProfiles: z.array(bypassProfileSchema).max(30),
+    games: z.array(gameProfileSchema).max(50),
+    library: librarySchema,
+    /** The owner's saved crosshairs (the stock ones ship with the app). */
+    crosshairs: z.array(userCrosshairSchema).max(100)
+  })
+  .superRefine((d, ctx) => {
+    const seen = new Set<string>()
+    d.crosshairs.forEach((c, i) => {
+      if (seen.has(c.id)) ctx.addIssue({ code: 'custom', path: ['crosshairs', i, 'id'], message: `crosshair id "${c.id}" is used twice` })
+      seen.add(c.id)
+    })
+  })
 export type AppData = z.infer<typeof appDataSchema>
 
 /** What the owner ticked in a library game's detail view (see src/shared/library.ts). */

@@ -1,0 +1,118 @@
+/**
+ * Stock crosshairs that ship with the app. They are plain shapes with plain names; none of
+ * them is any player's or any game's settings. Ids start with "stock-" and are never stored in
+ * data.json (only the owner's own presets are).
+ */
+import type { CrosshairSpec } from './crosshair-schema'
+
+export interface StockCrosshair {
+  id: string
+  name: string
+  spec: CrosshairSpec
+}
+
+export const STOCK_ID_PREFIX = 'stock-'
+
+export function blankGrid(size: number): { size: number; cells: string } {
+  return { size, cells: '0'.repeat(size * size) }
+}
+
+/** A grid from rows of "0"/"1" text, e.g. ["010", "111", "010"]. */
+export function gridFromRows(rows: readonly string[]): { size: number; cells: string } {
+  const size = rows.length
+  const cells = rows.join('')
+  if (size < 3 || size > 15 || rows.some((r) => r.length !== size) || !/^[01]+$/.test(cells)) {
+    throw new Error('a crosshair grid is 3x3 to 15x15 with only 0 and 1')
+  }
+  return { size, cells }
+}
+
+const PLUS_5 = gridFromRows(['00100', '00100', '11111', '00100', '00100'])
+
+/** The designer starts from this. */
+export const DEFAULT_CROSSHAIR_SPEC: CrosshairSpec = {
+  style: 'gap-cross',
+  armLength: 6,
+  thickness: 2,
+  gap: 4,
+  outline: { enabled: true, color: '#000000', thickness: 1 },
+  centerDot: { enabled: false, size: 2 },
+  opacity: 1,
+  color: '#00ff66',
+  scale: 1,
+  rotation: 0,
+  shadow: false,
+  grid: PLUS_5
+}
+
+function make(over: Partial<Omit<CrosshairSpec, 'outline' | 'centerDot'>> & { outline?: Partial<CrosshairSpec['outline']>; centerDot?: Partial<CrosshairSpec['centerDot']> }): CrosshairSpec {
+  const { outline, centerDot, ...rest } = over
+  return {
+    ...DEFAULT_CROSSHAIR_SPEC,
+    ...rest,
+    outline: { ...DEFAULT_CROSSHAIR_SPEC.outline, ...outline },
+    centerDot: { ...DEFAULT_CROSSHAIR_SPEC.centerDot, ...centerDot }
+  }
+}
+
+const WHITE = '#ffffff'
+const GREEN = '#00ff66'
+const CYAN = '#00e5ff'
+const YELLOW = '#ffe600'
+const RED = '#ff3b3b'
+const PINK = '#ff4fd8'
+
+const DIAMOND_7 = gridFromRows(['0001000', '0010100', '0100010', '1000001', '0100010', '0010100', '0001000'])
+const X_7 = gridFromRows(['1000001', '0100010', '0010100', '0001000', '0010100', '0100010', '1000001'])
+const BRACKETS_9 = gridFromRows(['111000111', '100000001', '100000001', '000000000', '000010000', '000000000', '100000001', '100000001', '111000111'])
+
+export const STOCK_CROSSHAIRS: readonly StockCrosshair[] = [
+  { id: 'stock-small-dot-green', name: 'Small dot, green', spec: make({ style: 'dot', thickness: 2, color: GREEN }) },
+  { id: 'stock-small-dot-white', name: 'Small dot, white', spec: make({ style: 'dot', thickness: 2, color: WHITE }) },
+  { id: 'stock-large-dot-red', name: 'Large dot, red', spec: make({ style: 'dot', thickness: 4, color: RED }) },
+  { id: 'stock-classic-cross-white', name: 'Classic cross, white', spec: make({ style: 'cross', armLength: 8, thickness: 2, color: WHITE }) },
+  { id: 'stock-classic-cross-green', name: 'Classic cross, green', spec: make({ style: 'cross', armLength: 8, thickness: 2, color: GREEN }) },
+  { id: 'stock-thin-cross-cyan', name: 'Thin cross, cyan', spec: make({ style: 'cross', armLength: 10, thickness: 1, color: CYAN }) },
+  { id: 'stock-open-cross-green', name: 'Open cross, green', spec: make({ style: 'gap-cross', armLength: 6, thickness: 2, gap: 4, color: GREEN }) },
+  { id: 'stock-open-cross-white', name: 'Open cross, white', spec: make({ style: 'gap-cross', armLength: 6, thickness: 2, gap: 4, color: WHITE }) },
+  { id: 'stock-open-cross-cyan', name: 'Open cross, cyan', spec: make({ style: 'gap-cross', armLength: 5, thickness: 2, gap: 3, color: CYAN }) },
+  { id: 'stock-open-cross-large-yellow', name: 'Open cross, large, yellow', spec: make({ style: 'gap-cross', armLength: 10, thickness: 3, gap: 6, color: YELLOW }) },
+  { id: 'stock-open-cross-dot-green', name: 'Open cross with dot, green', spec: make({ style: 'gap-cross', armLength: 6, thickness: 2, gap: 5, color: GREEN, centerDot: { enabled: true, size: 2 } }) },
+  { id: 'stock-open-cross-pink', name: 'Open cross, pink', spec: make({ style: 'gap-cross', armLength: 7, thickness: 2, gap: 4, color: PINK }) },
+  { id: 'stock-tiny-cross-white', name: 'Tiny cross, white', spec: make({ style: 'gap-cross', armLength: 3, thickness: 1, gap: 2, color: WHITE, outline: { enabled: false } }) },
+  { id: 'stock-ring-white', name: 'Ring, white', spec: make({ style: 'ring', armLength: 8, thickness: 1, color: WHITE }) },
+  { id: 'stock-ring-small-cyan', name: 'Ring, small, cyan', spec: make({ style: 'ring', armLength: 5, thickness: 1, color: CYAN }) },
+  { id: 'stock-ring-dot-red', name: 'Ring with dot, red', spec: make({ style: 'ring', armLength: 10, thickness: 2, color: RED, centerDot: { enabled: true, size: 2 } }) },
+  { id: 'stock-t-shape-green', name: 'T-shape, green', spec: make({ style: 't-shape', armLength: 6, thickness: 2, gap: 3, color: GREEN }) },
+  { id: 'stock-t-shape-white', name: 'T-shape, white', spec: make({ style: 't-shape', armLength: 7, thickness: 2, gap: 4, color: WHITE }) },
+  { id: 'stock-t-shape-dot-yellow', name: 'T-shape with dot, yellow', spec: make({ style: 't-shape', armLength: 6, thickness: 2, gap: 4, color: YELLOW, centerDot: { enabled: true, size: 2 } }) },
+  { id: 'stock-chevron-red', name: 'Chevron, red', spec: make({ style: 'chevron', armLength: 10, thickness: 2, gap: 0, rotation: 0, color: RED }) },
+  { id: 'stock-chevron-white', name: 'Chevron, white', spec: make({ style: 'chevron', armLength: 12, thickness: 2, gap: 0, rotation: 0, color: WHITE }) },
+  { id: 'stock-chevron-down-cyan', name: 'Chevron pointing down, cyan', spec: make({ style: 'chevron', armLength: 10, thickness: 2, gap: 0, rotation: 180, color: CYAN }) },
+  { id: 'stock-square-white', name: 'Square, white', spec: make({ style: 'square', armLength: 8, thickness: 1, color: WHITE }) },
+  { id: 'stock-square-dot-green', name: 'Square with dot, green', spec: make({ style: 'square', armLength: 12, thickness: 2, color: GREEN, centerDot: { enabled: true, size: 2 } }) },
+  { id: 'stock-plus-grid-white', name: 'Plus (pixel grid), white', spec: make({ style: 'grid', thickness: 1, color: WHITE, grid: PLUS_5 }) },
+  { id: 'stock-diamond-grid-cyan', name: 'Diamond (pixel grid), cyan', spec: make({ style: 'grid', thickness: 1, color: CYAN, grid: DIAMOND_7 }) },
+  { id: 'stock-x-grid-yellow', name: 'X (pixel grid), yellow', spec: make({ style: 'grid', thickness: 1, color: YELLOW, grid: X_7 }) },
+  { id: 'stock-corners-grid-green', name: 'Corners with dot (pixel grid), green', spec: make({ style: 'grid', thickness: 1, color: GREEN, grid: BRACKETS_9 }) },
+  { id: 'stock-cross-shadow-white', name: 'Cross with shadow, white', spec: make({ style: 'gap-cross', armLength: 6, thickness: 2, gap: 4, color: WHITE, outline: { enabled: false }, shadow: true }) },
+  { id: 'stock-high-visibility-yellow', name: 'High visibility cross, yellow', spec: make({ style: 'gap-cross', armLength: 8, thickness: 3, gap: 5, color: YELLOW, outline: { enabled: true, color: '#000000', thickness: 2 } }) }
+]
+
+export function stockCrosshair(id: string): StockCrosshair | undefined {
+  return STOCK_CROSSHAIRS.find((c) => c.id === id)
+}
+
+/** The colour swatches offered in the designer (the hex box takes any colour). */
+export const COLOR_PALETTE: readonly { name: string; hex: string }[] = [
+  { name: 'White', hex: '#ffffff' },
+  { name: 'Green', hex: '#00ff66' },
+  { name: 'Cyan', hex: '#00e5ff' },
+  { name: 'Yellow', hex: '#ffe600' },
+  { name: 'Orange', hex: '#ff9f1a' },
+  { name: 'Red', hex: '#ff3b3b' },
+  { name: 'Pink', hex: '#ff4fd8' },
+  { name: 'Purple', hex: '#a78bfa' },
+  { name: 'Blue', hex: '#3b82f6' },
+  { name: 'Black', hex: '#000000' }
+]
