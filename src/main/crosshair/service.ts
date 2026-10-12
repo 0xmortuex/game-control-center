@@ -129,6 +129,7 @@ export class CrosshairService {
     if (!this.visible) return
     if (this.source === 'preview') {
       this.placeAndShow(this.spec, true)
+      this.startFollow()
       return
     }
     const id = this.presetId
@@ -145,6 +146,7 @@ export class CrosshairService {
     this.spec = c.spec
     try {
       this.placeAndShow(c.spec, true)
+      this.startFollow() // the display setting may have changed between automatic and chosen
     } catch (err) {
       this.hide()
       this.error = (err as Error).message

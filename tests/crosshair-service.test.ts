@@ -233,6 +233,22 @@ describe('CrosshairService: data changes and shutdown', () => {
     expect(t.svc.status().error).toMatch(/no longer exists/)
   })
 
+  it('starts and stops following the game window when the display setting changes between automatic and chosen', () => {
+    const t = setup({ data: withDefault('stock-small-dot-green') })
+    t.svc.toggle()
+    expect(t.timers).toHaveLength(1)
+    t.setData((d) => ({ ...d, settings: { ...d.settings, crosshair: { ...d.settings.crosshair, displayId: 1 } } }))
+    t.svc.refresh()
+    // the old timer was cleared (replaced by a no-op) and no new one was started
+    expect(t.timers).toHaveLength(1)
+    t.setGameRect({ x: 2000, y: 0, width: 2560, height: 1440 })
+    t.timers[0]?.()
+    expect(t.svc.status().displayLabel).toBe('Display 1')
+    t.setData((d) => ({ ...d, settings: { ...d.settings, crosshair: { ...d.settings.crosshair, displayId: null } } }))
+    t.svc.refresh()
+    expect(t.timers).toHaveLength(2)
+  })
+
   it('the designer preview shows an unsaved design and ignores data edits', () => {
     const t = setup()
     const spec = STOCK_CROSSHAIRS[3]?.spec

@@ -1,12 +1,13 @@
 # Game Control Center
 
-A Windows 11 desktop app for one gaming PC. It brings five things together in one place, plus a library of ready-made suggestions for each game:
+A Windows 11 desktop app for one gaming PC. It brings six things together in one place, plus a library of ready-made suggestions for each game:
 
 1. **Bypass control.** Start and stop Zapret `winws` profiles (your Roblox preset, Discord, or your own). It can start a profile on its own when a game launches, and it shows live status and the winws log.
 2. **Game boost.** Close or freeze chosen apps, raise the game's priority and switch the power plan while you play. Everything is put back when the game exits. You always see a preview first.
 3. **Network panel.** Live ping, jitter and packet loss to 1.1.1.1, 8.8.8.8, Discord, Roblox or your own targets. It shows the DNS servers per adapter, switches DNS with one click (Cloudflare, Google, Quad9, ISP default), and can restore the original DNS.
 4. **In-game overlay.** A small click-through window that stays on top: FPS (when PresentMon is installed), ping, CPU/GPU load and temperatures, and a clock. Toggle it with a hotkey.
 5. **Gamma light.** Brightens dark games with presets or your own curve, toggled by a hotkey or applied per game. Your original screen gamma always comes back.
+6. **Crosshair.** Design a crosshair, keep a library of them, give each game its own, and see the in-game commands for Counter-Strike 2 or import a VALORANT code. It is a separate click-through window; nothing is injected.
 
 On top of those, the **Library** has a ready-made entry for 245 games and launchers: what the Control Center can do for each, what players of it usually need, and where that comes from (see [Game library](#game-library)).
 
@@ -40,6 +41,7 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `pnpm presets:index` | Validates `resources/game-presets/*.json` and rewrites `index.json`. `pnpm presets:check` only checks. |
 | `pnpm library:shots` | Takes `docs/screenshots/library-*.png` from a dev run in safe mode against a fixture Steam library (does not build the app). |
 | `pnpm screenshots` | Builds the app, then retakes `docs/screenshots` in safe mode. |
+| `pnpm crosshair:shots` | Builds the bundles (`electron-vite build`, into `out\` only), then runs `scripts/crosshair-probe.mjs`: checks the crosshair window in a safe-mode run and takes `docs/screenshots/crosshair-*.png`. |
 | `pnpm smoke:helper` | Starts the real helper process unelevated, plays the app side of the pipe, and tests the token handshake, the allow-list and the exit on `bye`. |
 | `node scripts/paste-probe.mjs` | Runs the built app in safe mode and checks Ctrl+V, Ctrl+C, Ctrl+X, Ctrl+A, Ctrl+Z, Ctrl+Y, Shift+Insert and the right-click menu in a real window. It saves the clipboard first and restores it afterwards. Takes `--shots <dir>` and `--exe <path>`. |
 
@@ -211,6 +213,27 @@ The script uses the same schema the app loads with (`src/shared/preset-schema.ts
 - You can set its corner, opacity and which values it shows.
 - Exclusive-fullscreen games hide every overlay window. Use borderless or windowed fullscreen.
 
+### Crosshair
+
+A crosshair of your own design, drawn over the game by a separate window. **Nothing is injected into any game**: it is the same kind of window as the stats overlay (transparent, frameless, always on top at the screen-saver level, click-through with mouse events not even forwarded, not focusable, not in the taskbar), and it is a different window from the stats overlay.
+
+![Designer](docs/screenshots/crosshair-designer.png)
+
+| | |
+|---|---|
+| ![Library of crosshairs](docs/screenshots/crosshair-library.png) | ![Per-game choice and the honest note](docs/screenshots/crosshair-per-game.png) |
+| ![Counter-Strike 2 commands](docs/screenshots/crosshair-native-cs2.png) | ![VALORANT import](docs/screenshots/crosshair-native-valorant.png) |
+
+- **Where it is.** At the exact centre of the chosen display, plus an optional pixel offset. Lengths are physical pixels, so a 2 px line is two real pixels at any Windows scaling; at whole-number scale factors the lines are pixel-crisp. Automatic display choice uses the display of the game window that is in front when the crosshair is shown (a read-only look at the foreground window, through `GetForegroundWindow` and `GetWindowRect`), otherwise the main display. A display you choose by hand that is not connected is an error, never a quiet other display.
+- **Show or hide.** **Ctrl+Shift+X** (changeable; the conflict check covers all three hotkeys), the tray, the page's button, or automatically with a game profile.
+- **The designer.** Style (cross, cross with a gap, dot, circle/ring, T-shape, chevron, square, custom pixel grid up to 15 x 15), arm length, thickness, gap, outline (on/off, colour, thickness), centre dot, opacity, colour (palette and hex), size scale, rotation for the chevron and a drop shadow, with a live preview on dark, light and game-like backdrops and zoom. Everything works from the keyboard (the pixel grid has one tab stop; arrow keys move, Space switches a pixel).
+- **The library.** 30 stock crosshairs with plain names ("Small dot, green", "Open cross, white", "Ring, small, cyan" ...; none is presented as anyone's settings), and your own: save, rename, duplicate, delete with Undo. **Share code:** `GCC-XH1-...`, a compact base64 string with a version and a checksum (a mistyped or cut-off code is refused with a sentence that says what is wrong). Designs can also be exported to and imported from a JSON file.
+- **Per game.** Each game profile can have a crosshair and "Show it when this game runs" (off unless you turn it on; never switched on by itself). It shows when the game starts and hides when it exits; quitting the app removes the window. A game whose program name is shared or generic (the weak-name guard) never gets anything applied automatically, including the crosshair. The Games page and a game's Library page show the choice together with the anti-cheat name and overlay concerns from the research data ("Overlay concerns: not documented." when that is what the data says) and the rules sentence: *A crosshair overlay is a separate window, nothing is injected. Some games, anti-cheats and tournaments forbid crosshair overlays: check the game's rules; you use it at your own risk.*
+- **In the game itself (no overlay at all).** *Counter-Strike 2:* a block of `cl_crosshair...` commands for the current design, one per line or on one line, marked as approximate (the sizes use an assumed 1 unit = 1 pixel at 1080p; styles CS2 does not have are approximated and said so). *VALORANT:* import of a profile code (`0;P;c;5;h;0;0l;4;0o;2;...`: colour presets and custom hex, outlines, inner and outer lines, centre dot) as an approximation; fade and error settings, the ADS and sniper sections and unknown fields are listed as ignored. It is import only: Riot does not publish the format and a code made here cannot be checked without the game, so none is offered. *Other games* the owner named (Overwatch 2, Apex Legends, Marvel Rivals, The Finals, Deadlock, Destiny 2, Halo Infinite): the numbers to copy by eye, labelled **unverified** because the bundled research data says nothing about their crosshair settings.
+- **Limits.** Exclusive fullscreen may hide the crosshair (use borderless or windowed fullscreen). It cannot choose its colour from what is behind it: that would need screen reading, which this app does not do. Offsets move in whole Windows units (at 125% and 150% one unit is more than a pixel). `cl_crosshair_t` and the CS2 unit scale are from general knowledge, not checked against a running game; the VALORANT field meanings are the commonly documented ones, also not checked against the game here.
+
+**Testing it.** `pnpm crosshair:shots` runs the real built app in safe mode with a throwaway data folder and checks, through Electron's own APIs and the window's style bits, that the window is centred on the display, always on top, click-through (`WS_EX_TRANSPARENT`) and not activatable (`WS_EX_NOACTIVATE`), that the painted pixels are centred in it, and that a stand-in game process (a copy of node.exe named `cs2.exe`, stopped by its PID) shows and hides the crosshair while a shared program name never does. The unit tests cover the schema and migration, share codes, the VALORANT parser fixtures, CS2 commands, bounds maths for several display sizes, scale factors and offsets, the per-game logic with fakes (weak-name guard included) and hotkey conflicts. What no test can show here: the overlay over a real borderless game, the foreground-window detection with a real game in front, and a second monitor.
+
 ### Gamma light
 
 - Gamma light uses `GetDeviceGammaRamp` and `SetDeviceGammaRamp` from `gdi32` through koffi, a prebuilt FFI module. It works on the primary display and needs no admin rights, so it runs in the app instead of the helper.
@@ -243,6 +266,7 @@ Controls the micboost sound engine (`micboost-engine.exe`, the window-less build
 - **Temperatures.** Windows does not give normal apps the CPU temperature. The app reads it from LibreHardwareMonitor's WMI namespace when LibreHardwareMonitor is running, and shows "n/a" otherwise. GPU load and temperature come from `nvidia-smi` (NVIDIA only). CPU load comes from systeminformation.
 - **One display.** Gamma changes the primary display only.
 - **Hotkeys.** If another app already uses a hotkey, the app shows that instead of failing silently.
+- **Crosshair.** It is a window, not part of the game's picture: exclusive fullscreen may hide it, and some games, anti-cheats and tournaments forbid crosshair overlays whatever the technique. The research data lists no overlay concern for most games but says "not documented" for most anti-cheats; that is not a permission. Check the game's rules.
 
 ## Data
 
@@ -253,6 +277,8 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `data.json` | Settings, bypass profiles, games and the Library's confirmed program names (version 2). It is validated with zod. If it cannot be read, the app asks whether to quit or to keep a copy and start fresh. It never overwrites the file silently. |
 | `data.json.v1.bak` | The version 1 file, copied byte for byte the first time a newer app upgraded `data.json`. A second upgrade would be kept as `data.json.v1-<time>.bak`. Going back to an older app means putting this file back as `data.json`. |
 | `mic.json`, `mic-engine.json` | The Microphone page: its own record (version 1) and the settings file handed to the engine. Never micboost's own files. |
+| `data.json` | Settings, bypass profiles, games, the Library's confirmed program names and your saved crosshairs (version 3). It is validated with zod. If it cannot be read, the app asks whether to quit or to keep a copy and start fresh. It never overwrites the file silently. |
+| `data.json.v1.bak`, `data.json.v2.bak` | The older file, copied byte for byte the first time a newer app upgraded `data.json` (version 1 before the library, version 2 before the crosshair section). A second backup of the same version is kept as `data.json.v<N>-<time>.bak`. Going back to an older app means putting that file back as `data.json`. |
 | `gamma-restore.json`, `boost-session.json`, `dns-snapshot.json` | Restore records. They exist only while something is changed. |
 | `helper.log`, `helper.log.1` | What the helper and the app's helper connection did, with error codes. The helper has no window, so this is where its failures go. |
 | `electron\` | Chromium caches. |
@@ -261,8 +287,9 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 
 | Path | What is there |
 |---|---|
-| `src/shared` | The app name, zod schemas, shared types, the IPC contract and the gamma curve math. `preset-schema.ts` is the game preset schema; `library.ts` is the Library's search, program-name, label and profile-building logic; `weak-names.ts` holds the weak (shared or generic) program-name rules. |
+| `src/shared` | The app name, zod schemas, shared types, the IPC contract and the gamma curve math. `crosshair-*.ts` hold the crosshair schema, stock presets, geometry and window-bounds maths, share codes and the in-game helpers (CS2, VALORANT). `preset-schema.ts` is the game preset schema; `library.ts` is the Library's search, program-name, label and profile-building logic; `weak-names.ts` holds the weak (shared or generic) program-name rules. |
 | `src/main` | The app's main process: `controller.ts` (what happens when games start and exit), the managers (bypass, helper connection, ping), `ipc.ts` (allow-list, trusted-sender check, argument validation), windows, tray and hotkeys. |
+| `src/main/crosshair` | The crosshair service: what shows, on which display, and when (tested with a fake window and displays). |
 | `src/main/library` | Loads the presets, reads Steam's VDF/ACF files and the other launchers' manifests, lists program files, and builds profiles from ticked choices. |
 | `resources/game-presets` | One JSON file per game and `index.json` (see [Game library](#game-library)). |
 | `src/helper` | The elevated helper: its argument parsing and command handlers. |
