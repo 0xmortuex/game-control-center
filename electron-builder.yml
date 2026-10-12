@@ -7,6 +7,9 @@ files:
   - out/**
   - package.json
   - resources/**
+extraResources:
+  - from: engine-bundle/micboost-engine.exe
+    to: engine/micboost-engine.exe
 asarUnpack:
   - node_modules/koffi/**
 win:
