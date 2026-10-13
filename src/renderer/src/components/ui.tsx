@@ -61,12 +61,14 @@ export function Button({ variant = 'default', size = 'normal', icon: Icon, busy,
 export function AsyncButton({ onRun, ...rest }: Omit<BtnProps, 'onClick' | 'busy'> & { onRun: () => Promise<unknown> }): ReactNode {
   const [busy, setBusy] = useState(false)
   const mounted = useRef(true)
-  useEffect(
-    () => () => {
+  // Set it true again in the effect body: React StrictMode (dev) mounts, cleans up and mounts again,
+  // and without this the cleanup's `false` stuck and the spinner never went away after the first click.
+  useEffect(() => {
+    mounted.current = true
+    return () => {
       mounted.current = false
-    },
-    []
-  )
+    }
+  }, [])
   return (
     <Button
       {...rest}
