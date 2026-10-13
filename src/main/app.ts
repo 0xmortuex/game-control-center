@@ -604,7 +604,7 @@ export async function startApp(): Promise<void> {
     mainWindow: () => mainWindow,
     sendSnapshot: (snapshot) => {
       send(mainWindow, 'sounds:snapshot', snapshot)
-      if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions)
+      if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems())
     },
     sendError: (message) => send(mainWindow, 'sounds:error', { message }),
     reportError: (message) => controller.reportError(message),
