@@ -505,6 +505,53 @@ try {
     // back to the first view for the next page
     await page.setViewportSize({ width: 1280, height: 820 })
   }
+  // ---- dialogs: focus trap, Escape, focus return, resizing and a data event while open ----------------
+  const dlgIssues = []
+  const flag = (kind, detail) => dlgIssues.push({ kind, el: 'dialog "Add a game"', detail })
+  const active = () => page.evaluate(() => { const e = document.activeElement; return e ? { tag: e.tagName, id: e.id, inDialog: !!e.closest('[role=dialog]'), text: (e.innerText || '').trim().slice(0, 30) } : null })
+  await page.setViewportSize({ width: 1280, height: 820 })
+  await page.locator('nav .nav-item', { hasText: /^\s*Games/ }).first().click()
+  await sleep(700)
+  const opener = page.getByRole('button', { name: 'Add game' }).first()
+  await opener.focus()
+  await opener.click()
+  const dlg = page.getByRole('dialog')
+  await dlg.waitFor({ timeout: 10000 })
+  await sleep(200)
+  const first = await active()
+  if (!first?.inDialog) flag('dialog-focus', 'focus is not inside the dialog when it opens')
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab')
+    const a = await active()
+    if (!a?.inDialog) { flag('dialog-focus', `Tab ${i + 1} left the dialog (focus on ${a?.tag})`); break }
+  }
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Shift+Tab')
+    const a = await active()
+    if (!a?.inDialog) { flag('dialog-focus', `Shift+Tab ${i + 1} left the dialog (focus on ${a?.tag})`); break }
+  }
+  await page.locator('#ng-exe').focus()
+  await page.keyboard.type('typed.exe')
+  await page.evaluate(() => window.gcc.invoke('settings:update', { startMinimized: false }))
+  await sleep(500)
+  const afterEvent = await active()
+  if (afterEvent?.id !== 'ng-exe') flag('dialog-focus', `a data event behind the dialog moved focus to ${afterEvent?.tag}#${afterEvent?.id}`)
+  for (const size of [{ w: 980, h: 640 }, { w: 2560, h: 1440 }]) {
+    await page.setViewportSize({ width: size.w, height: size.h })
+    await sleep(200)
+    const box = await dlg.boundingBox()
+    if (!box || box.x < 0 || box.y < 0 || box.x + box.width > size.w + 1 || box.y + box.height > size.h + 1) flag('dialog-size', `the dialog does not fit a ${size.w}x${size.h} window: ${JSON.stringify(box)}`)
+    const footer = await dlg.getByRole('button', { name: 'Cancel' }).boundingBox()
+    if (!footer || footer.y + footer.height > size.h) flag('dialog-size', `the Cancel button is off the bottom of a ${size.w}x${size.h} window`)
+  }
+  await page.setViewportSize({ width: 1280, height: 820 })
+  await page.keyboard.press('Escape')
+  await sleep(300)
+  if (await dlg.count()) flag('dialog-escape', 'Escape did not close the dialog')
+  const back = await active()
+  if (!back || back.text !== 'Add game') flag('dialog-focus-return', `focus did not return to the Add game button (it is on ${back?.tag} "${back?.text}")`)
+  results.push({ view: 'Dialogs', theme: 'dark', size: '1280x820', issues: dlgIssues })
+
   results.push({ view: 'ALL', theme: '-', size: '-', issues: rejections.map((d) => ({ kind: 'console', el: '', detail: d })) })
 } catch (e) {
   failed = true
