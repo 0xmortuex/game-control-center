@@ -1,3 +1,4 @@
+/* global document, window, getComputedStyle, innerWidth, innerHeight, NodeFilter -- used inside page.evaluate callbacks, which run in the app page */
 // Scripted keyboard / screen-reader / layout audit of every page, in both themes and at several window sizes.
 //
 //  - Starts the app the way `pnpm dev` does (electron-vite dev) with GCC_SAFE_MODE=1, a throwaway data
