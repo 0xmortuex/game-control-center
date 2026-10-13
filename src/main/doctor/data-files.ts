@@ -14,6 +14,11 @@ import { SOUNDS_FILE, SOUNDS_FILE_VERSION, soundsFileSchema } from '../../shared
 import { BYPASS_EXTRA_FILE } from '../../shared/zapret'
 import { BYPASS_EXTRA_VERSION, bypassExtraSchema } from '../zapret/extra-store'
 import { TOOLS_DATA_VERSION, TOOLS_FILE, toolsDataSchema } from '../tools/store'
+import { BOOST2_CONFIG_FILE, BOOST2_CONFIG_VERSION, BOOST_COMPARE_FILE, BOOST_COMPARE_VERSION, boost2ConfigFileSchema, compareFileSchema } from '../../shared/boost2'
+import { NETQ_FILE_VERSION, netqFileSchema } from '../../shared/netq'
+import { QUICK_FILE, QUICK_FILE_VERSION, quickFileSchema } from '../../shared/quick-actions'
+import { SESSIONS_FILE, SESSIONS_FILE_VERSION, sessionsFileSchema } from '../../shared/sessions'
+import { NETQ_FILE } from '../netq/store'
 
 export type DataFileInspection =
   | { state: 'ok'; version: number; summary: string[] }
@@ -86,6 +91,56 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     describe(_v, raw) {
       const d = bypassExtraSchema.parse(raw)
       return [d.bundle ? `Zapret imported (${plural(d.bundle.files.length, 'file')})` : 'nothing imported', plural(d.hostlistHistory.length, 'undo step')]
+    }
+  },
+  {
+    name: SESSIONS_FILE,
+    label: 'Play-session history',
+    required: false,
+    currentVersion: SESSIONS_FILE_VERSION,
+    describe(_v, raw) {
+      const d = sessionsFileSchema.parse(raw)
+      return [plural(d.sessions.length, 'recorded session')]
+    }
+  },
+  {
+    name: QUICK_FILE,
+    label: 'Quick actions (hotkeys)',
+    required: false,
+    currentVersion: QUICK_FILE_VERSION,
+    describe(_v, raw) {
+      const d = quickFileSchema.parse(raw)
+      return [plural(Object.values(d.hotkeys).filter((h) => h !== null).length, 'hotkey')]
+    }
+  },
+  {
+    name: NETQ_FILE,
+    label: 'Network quality (targets and game servers)',
+    required: false,
+    currentVersion: NETQ_FILE_VERSION,
+    describe(_v, raw) {
+      const d = netqFileSchema.parse(raw)
+      return [plural(d.targets.length, 'target'), plural(Object.keys(d.gameServers).length, 'game with servers', 'games with servers')]
+    }
+  },
+  {
+    name: BOOST2_CONFIG_FILE,
+    label: 'Advanced boost (per-game choices)',
+    required: false,
+    currentVersion: BOOST2_CONFIG_VERSION,
+    describe(_v, raw) {
+      const d = boost2ConfigFileSchema.parse(raw)
+      return [plural(Object.keys(d.games).length, 'game with advanced choices', 'games with advanced choices')]
+    }
+  },
+  {
+    name: BOOST_COMPARE_FILE,
+    label: 'Advanced boost comparisons',
+    required: false,
+    currentVersion: BOOST_COMPARE_VERSION,
+    describe(_v, raw) {
+      const d = compareFileSchema.parse(raw)
+      return [plural(d.runs.length, 'comparison run')]
     }
   }
 ]
