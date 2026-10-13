@@ -1,0 +1,56 @@
+/* Doctor page. Uses the shared tokens from styles.css; nothing here changes another page. */
+
+.doctor-summary {
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.doctor-list,
+.doctor-restore {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.doctor-row {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--panel-border);
+}
+
+.doctor-row:first-child {
+  border-top: 0;
+}
+
+.doctor-status {
+  padding-top: 2px;
+}
+
+.doctor-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.doctor-todo {
+  color: var(--text);
+}
+
+.doctor-todo em {
+  font-style: normal;
+  font-weight: 600;
+}
+
+.doctor-restore li {
+  padding: 10px 0;
+  border-top: 1px solid var(--panel-border);
+}
+
+.doctor-restore li:first-child {
+  border-top: 0;
+}

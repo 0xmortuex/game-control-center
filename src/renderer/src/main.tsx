@@ -17,6 +17,7 @@ import { LibraryPage } from './pages/Library'
 import { SettingsPage } from './pages/Settings'
 import { MicrophonePage } from './pages/Microphone' // mic: route
 import { ToolsPage } from './pages/Tools' // tools: import
+import { DoctorPage } from './pages/Doctor' // doctor: import
 // sounds: begin
 import { SoundsPage } from './pages/Sounds'
 // sounds: end
@@ -54,6 +55,10 @@ function Page(): ReactNode {
     case 'sounds':
       return <SoundsPage />
     // sounds: end
+    // doctor: begin
+    case 'doctor':
+      return <DoctorPage />
+    // doctor: end
   }
 }
 

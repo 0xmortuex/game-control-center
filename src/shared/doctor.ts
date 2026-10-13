@@ -35,6 +35,8 @@ export interface DoctorReport {
   safeMode: boolean
   checks: DoctorCheck[]
   counts: Record<CheckStatus, number>
+  /** A restore is staged and waits for the next start. */
+  restoreStaged: boolean
 }
 
 // ---- backup / restore --------------------------------------------------------
@@ -80,7 +82,7 @@ export interface RestorePreview {
   nothingToDo: boolean
 }
 
-export interface RestoreResult {
+export interface BackupRestoreResult {
   /** The files that will be replaced at the next start. */
   files: string[]
   /** True when the app restarts by itself now; false when you have to restart it (safe mode). */

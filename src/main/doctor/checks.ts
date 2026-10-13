@@ -329,5 +329,5 @@ export function buildReport(s: DoctorSnapshot, now: Date): DoctorReport {
   const checks = runChecks(s)
   const counts: Record<CheckStatus, number> = { pass: 0, warn: 0, fail: 0 }
   for (const c of checks) counts[c.status] += 1
-  return { at: now.toISOString(), appVersion: s.appVersion, safeMode: s.safeMode, checks, counts }
+  return { at: now.toISOString(), appVersion: s.appVersion, safeMode: s.safeMode, checks, counts, restoreStaged: false }
 }

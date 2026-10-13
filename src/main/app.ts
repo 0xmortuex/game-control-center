@@ -75,6 +75,17 @@ import { readUninstallEntries } from './tools/uninstall'
 // sounds: begin
 import { startSounds, type SoundsRuntime } from './sounds'
 // sounds: end
+// doctor: begin (imports)
+import { REQUIRED_BUNDLE_FILES } from '../shared/zapret'
+import { winwsBinDir } from './bypass/winws-args'
+import { applyStagedRestore, STAGED_DIR } from './doctor/backup'
+import { parseActiveScheme, parseGameMode } from './doctor/checks'
+import { createDoctorHandlers } from './doctor/handlers'
+import { DoctorService } from './doctor/service'
+import { ExecError, runPowerShell } from './exec'
+import { hashFileSha256 } from './mic/discovery'
+import { findPresentMon } from './overlay/presentmon'
+// doctor: end (imports)
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
@@ -117,6 +128,21 @@ export async function startApp(): Promise<void> {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
 
+  // doctor: begin (a staged restore is applied here, before any data file is opened)
+  let restoreNote: string | null = null
+  try {
+    const applied = applyStagedRestore(dataDir)
+    if (applied) {
+      restoreNote = `restore: replaced ${applied.replaced.map((r) => (r.backup ? `${r.name} (old file kept as ${path.basename(r.backup)})` : `${r.name} (new)`)).join(', ')} from a backup made ${applied.backupCreatedAt} by app ${applied.backupAppVersion}`
+    }
+  } catch (err) {
+    // Nothing was restored. The staged folder is kept under another name so the next start is normal and the files can be looked at.
+    const kept = path.join(dataDir, `${STAGED_DIR}.failed-${Date.now()}`)
+    fs.renameSync(path.join(dataDir, STAGED_DIR), kept)
+    dialog.showErrorBox(`${APP_NAME}: the restore was not applied`, `${(err as Error).message}\n\nYour current files were not changed. The staged files are kept in ${kept}.`)
+  }
+  // doctor: end
+
   let migrated: { from: number; backup: string } | null = null
   const store = openStore(dataDir, (from, backup) => {
     migrated = { from, backup }
@@ -147,6 +173,7 @@ export async function startApp(): Promise<void> {
   })
 
   const helperLog = new HelperLog(path.join(dataDir, HELPER_LOG_FILE), 'app')
+  if (restoreNote) helperLog.info(restoreNote) // doctor: restore result
   if (migrated) {
     const m: { from: number; backup: string } = migrated
     helperLog.info(`data.json was upgraded from version ${m.from} to ${APP_DATA_VERSION}; the old file is kept as ${m.backup}`)
@@ -620,9 +647,103 @@ export async function startApp(): Promise<void> {
   setInterval(() => soundsRuntime.service.syncGate(), 2000).unref()
   app.once('will-quit', () => soundsRuntime.shutdown())
   // sounds: end
+  // doctor: begin
+  // Read-only checks, backup/restore of the app's own data files and a masked diagnostics report.
+  // GCC_DOCTOR_DIR (safe mode only) replaces the file dialogs: reports and backups are written to / read from that folder.
+  const doctorDir = safeMode ? (process.env['GCC_DOCTOR_DIR'] ?? null) : null
+  const saveDialog = async (o: { title: string; defaultName: string; filterName: string; extensions: string[] }): Promise<string | null> => {
+    if (safeMode) {
+      if (!doctorDir) throw new Error('Safe mode: file dialogs are disabled.')
+      return path.join(doctorDir, o.defaultName)
+    }
+    const options = { title: o.title, defaultPath: o.defaultName, filters: [{ name: o.filterName, extensions: o.extensions }] }
+    const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+    return r.canceled || !r.filePath ? null : r.filePath
+  }
+  const openDialog = async (o: { title: string; filterName: string; extensions: string[] }): Promise<string | null> => {
+    if (safeMode) {
+      if (!doctorDir) throw new Error('Safe mode: file dialogs are disabled.')
+      return path.join(doctorDir, 'restore.gcc-backup.json')
+    }
+    const options = { title: o.title, properties: ['openFile' as const], filters: [{ name: o.filterName, extensions: o.extensions }] }
+    const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
+  }
+  const doctor = new DoctorService({
+    safeMode,
+    dataDir,
+    appVersion: app.getVersion(),
+    now: () => new Date(),
+    readers: {
+      status: () => {
+        const s = controller.getStatus()
+        return { helper: s.helper, hotkeys: s.hotkeys }
+      },
+      // Windows' own list of audio endpoints; read only.
+      cableDevices: async () =>
+        (await runPowerShell('Get-PnpDevice -Class AudioEndpoint -PresentOnly | Select-Object -ExpandProperty FriendlyName'))
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter((s) => s !== ''),
+      micEngine: async () => {
+        const e = mic.status().engine
+        return { path: e.path, source: e.source, tried: e.tried.map((t) => t.path), sha256: e.path ? await hashFileSha256(e.path) : null }
+      },
+      zapret: async () => {
+        const o = await zapret.overview()
+        const dir = o.bundle.settingsZapretDir
+        const bin = winwsBinDir(dir)
+        const imported = o.bundle.record !== null
+        return {
+          settingsDir: dir,
+          pointsAtAppCopy: o.bundle.settingsPointsHere,
+          imported,
+          missingFiles: REQUIRED_BUNDLE_FILES.filter((f) => !fs.existsSync(path.join(bin, f))),
+          verify: imported ? zapret.verify() : null,
+          goodbyeDpiPids: o.goodbyeDpiPids
+        }
+      },
+      legacy: () => zapret.legacyScan(),
+      presentMon: () => findPresentMon(process.env['ProgramFiles'] ?? 'C:\\Program Files'),
+      powerPlan: async () => {
+        const { stdout } = await runFile('powercfg.exe', ['/getactivescheme'])
+        const plan = parseActiveScheme(stdout)
+        if (!plan) throw new Error('powercfg /getactivescheme gave an answer that could not be read.')
+        return plan
+      },
+      gameMode: async () => {
+        try {
+          const { stdout } = await runFile('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\GameBar', '/v', 'AutoGameModeEnabled'])
+          return parseGameMode(stdout)
+        } catch (err) {
+          // reg.exe exits 1 when the value is not set; Windows then uses its default.
+          if (err instanceof ExecError && err.exitCode === 1) return null
+          throw err
+        }
+      },
+      freeSpace: () => {
+        const drive = process.env['SystemDrive']
+        if (!drive) throw new Error('The SystemDrive environment variable is not set.')
+        const s = fs.statfsSync(`${drive}\\`)
+        return Promise.resolve({ drive, freeBytes: Number(s.bavail) * Number(s.bsize), totalBytes: Number(s.blocks) * Number(s.bsize) })
+      }
+    },
+    env: { appName: APP_NAME, electron: process.versions.electron, node: process.versions.node, os: `${os.type()} ${os.release()}`, arch: process.arch },
+    identity: { userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() },
+    logFiles: [helperLog.file, `${helperLog.file}.1`],
+    pickSavePath: saveDialog,
+    pickOpenPath: openDialog,
+    restart: () => {
+      app.relaunch()
+      app.quit()
+    },
+    log: (line) => helperLog.info(line)
+  })
+  // doctor: end
 
   const handlers: IpcHandlers = {
     ...createToolsHandlers(tools), // tools: handlers
+    ...createDoctorHandlers(doctor), // doctor: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),
     'window:toggleMaximize': () => {

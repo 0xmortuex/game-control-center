@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Activity, AudioLines, Crosshair, Gamepad2, Gauge, LayoutDashboard, Library, Mic, Minus, Rocket, Settings, ShieldCheck, Square, SunMedium, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Activity, AudioLines, Crosshair, Gamepad2, Gauge, LayoutDashboard, Library, Mic, Minus, Rocket, Settings, ShieldCheck, Square, Stethoscope, SunMedium, Wrench, X, type LucideIcon } from 'lucide-react'
 import { APP_NAME } from '../../../shared/app'
 import { useApp, type PageId } from '../state'
 import { HelperBadge } from './status'
@@ -60,6 +60,7 @@ const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'microphone', label: 'Microphone', icon: Mic }, // mic: nav item
   { id: 'tools', label: 'Tools', icon: Wrench }, // tools: nav item
   { id: 'sounds', label: 'Sounds', icon: AudioLines },
+  { id: 'doctor', label: 'Doctor', icon: Stethoscope }, // doctor: nav item
   { id: 'settings', label: 'Settings', icon: Settings }
 ]
 

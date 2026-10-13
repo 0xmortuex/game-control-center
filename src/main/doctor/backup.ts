@@ -71,7 +71,7 @@ export function buildBackup(input: { files: { name: string; content: string }[];
   if (input.files.length === 0) throw new BackupRefusedError('There is nothing to back up yet.')
   checkFiles(input.files)
   const files: BackupFile[] = input.files.map((f) => ({ name: f.name, sha256: sha256(f.content), content: f.content }))
-  const head = { format: BACKUP_FORMAT, version: BACKUP_VERSION, appVersion: input.appVersion, createdAt: input.now.toISOString(), files }
+  const head: Omit<BackupEnvelope, 'hash'> = { format: BACKUP_FORMAT, version: BACKUP_VERSION, appVersion: input.appVersion, createdAt: input.now.toISOString(), files }
   const envelope: BackupEnvelope = { ...head, hash: envelopeHash(head) }
   return { text: JSON.stringify(envelope, null, 2), envelope }
 }
@@ -224,7 +224,7 @@ export function applyStagedRestore(dataDir: string, now: () => number = Date.now
   try {
     manifest = JSON.parse(fs.readFileSync(path.join(dir, MANIFEST), 'utf8')) as StagedManifest
   } catch (err) {
-    throw new Error(`The staged restore in ${dir} has no readable manifest: ${(err as Error).message}`)
+    throw new Error(`The staged restore in ${dir} has no readable manifest: ${(err as Error).message}`, { cause: err })
   }
   const staged: { name: string; content: string }[] = []
   for (const entry of manifest.files) {

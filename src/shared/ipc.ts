@@ -25,6 +25,9 @@ import type {
   ZapretOverview
 } from './zapret'
 // zapret: end
+// doctor: begin (imports)
+import type { BackupExportResult, BackupRestoreResult, DiagnosticsResult, DoctorReport, RestorePreview } from './doctor'
+// doctor: end (imports)
 // sounds: begin
 import type { SoundpadCommand, SoundpadState } from './soundpad'
 import type { AddOptions, AddSoundsResult, CategoryPatch, PlayInCategory, SoundPatch, SoundPeaks, SoundsOutputs, SoundsSettingsPatch, SoundsSnapshot } from './sounds'
@@ -111,7 +114,34 @@ export const TOOLS_INVOKE_CHANNELS = [
 export type ToolsChannel = (typeof TOOLS_INVOKE_CHANNELS)[number]
 // tools: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap {
+// doctor: begin (types)
+export interface DoctorInvokeMap {
+  /** Read-only health checks: PASS / WARN / FAIL with what to do. Nothing is fixed. */
+  'doctor:run': { args: []; result: DoctorReport }
+  /** Ask where to save and write one backup file of the app's own data files; null when cancelled. */
+  'doctor:backupExport': { args: []; result: BackupExportResult | null }
+  /** Ask for a backup file, check it completely and say what a restore would change; changes nothing. null when cancelled. */
+  'doctor:backupPreview': { args: []; result: RestorePreview | null }
+  /** Stage the previewed restore (the id the preview gave). It is applied at the next start, after a .bak of each file. */
+  'doctor:backupApply': { args: [string]; result: BackupRestoreResult }
+  /** Remove a staged restore that has not been applied yet. */
+  'doctor:backupCancel': { args: []; result: void }
+  /** Ask where to save and write a masked text report; null when cancelled. Never uploaded. */
+  'doctor:diagnostics': { args: []; result: DiagnosticsResult | null }
+}
+
+export const DOCTOR_INVOKE_CHANNELS = [
+  'doctor:run',
+  'doctor:backupExport',
+  'doctor:backupPreview',
+  'doctor:backupApply',
+  'doctor:backupCancel',
+  'doctor:diagnostics'
+] as const satisfies readonly (keyof DoctorInvokeMap)[]
+export type DoctorChannel = (typeof DOCTOR_INVOKE_CHANNELS)[number]
+// doctor: end (types)
+
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap {
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -344,6 +374,7 @@ export const INVOKE_CHANNELS = [
   'zapret:copyText',
   // zapret: end
   ...TOOLS_INVOKE_CHANNELS, // tools: registered here
+  ...DOCTOR_INVOKE_CHANNELS, // doctor: registered here
   // sounds: begin
   'sounds:get',
   'sounds:pickFiles',

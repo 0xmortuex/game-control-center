@@ -68,6 +68,7 @@ const report: DoctorReport = {
   appVersion: '0.1.0',
   safeMode: false,
   counts: { pass: 1, warn: 1, fail: 0 },
+  restoreStaged: false,
   checks: [
     { id: 'a', group: 'system', title: 'Free space', status: 'pass', detail: 'C: has 80.0 GB free.', todo: null },
     { id: 'b', group: 'data', title: 'data.json', status: 'warn', detail: 'file is at C:\\Users\\Fadi\\AppData\\Roaming\\x\\data.json', todo: 'Do the thing.' }
