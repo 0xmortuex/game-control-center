@@ -31,12 +31,14 @@ export function tailLines(text: string, count: number): string[] {
 
 export function buildDiagnostics(input: { report: DoctorReport; env: DiagnosticsEnv; log: DiagnosticsLog; now: Date; redact: (text: string) => string }): string {
   const { report, env, log } = input
+  // The header is fixed text and is not masked (a user called "User" would otherwise turn its words into <user>).
+  const head: string[] = []
+  head.push(`${env.appName} diagnostics`)
+  head.push(`Made: ${input.now.toISOString()}`)
+  head.push('Nothing was uploaded: this text was only written to the file you chose, and the app never sends it anywhere.')
+  head.push('User names, paths under your user profile, the computer name, e-mail addresses and anything that looks like a token were masked. Read it before you share it.')
+  head.push('')
   const out: string[] = []
-  out.push(`${env.appName} diagnostics`)
-  out.push(`Made: ${input.now.toISOString()}`)
-  out.push('Nothing was uploaded: this text was only written to the file you chose, and the app never sends it anywhere.')
-  out.push('User names, paths under your user profile, the computer name, e-mail addresses and anything that looks like a token were masked. Read it before you share it.')
-  out.push('')
   out.push(`App version: ${report.appVersion}`)
   out.push(`Safe mode: ${report.safeMode ? 'yes' : 'no'}`)
   out.push(`Electron: ${env.electron}`)
@@ -59,5 +61,5 @@ export function buildDiagnostics(input: { report: DoctorReport; env: Diagnostics
   if (log.lines.length === 0) out.push('(empty or not written yet)')
   else out.push(...log.lines)
   out.push('')
-  return input.redact(out.join('\r\n'))
+  return `${head.join('\r\n')}\r\n${input.redact(out.join('\r\n'))}`
 }
