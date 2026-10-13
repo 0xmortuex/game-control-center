@@ -548,6 +548,7 @@ textarea {
   align-items: center;
   gap: 6px;
   height: 24px;
+  max-width: 100%;
   padding: 0 10px;
   border-radius: 999px;
   font-size: 12px;
@@ -556,6 +557,13 @@ textarea {
   border: 1px solid var(--panel-border);
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+/* a label longer than its card is cut with an ellipsis (the full text is the tooltip) instead of widening the card */
+.badge .badge-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .badge .dot {
@@ -651,6 +659,8 @@ textarea {
 
 .stack {
   display: grid;
+  /* one column that may shrink: with an automatic column a long device name widened the whole card */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 

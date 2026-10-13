@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 // The renderer has no DOM test environment, so these read the component source for the two properties
 // that were broken. The live behaviour is covered by scripts/a11y-audit.mjs (--dialogs).
 const ui = readFileSync(new URL('../src/renderer/src/components/ui.tsx', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8')
 const fn = (name: string): string => {
   const start = ui.indexOf(`export function ${name}(`)
   expect(start, `${name} exists`).toBeGreaterThan(-1)
@@ -28,5 +29,14 @@ describe('shared UI components', () => {
     const body = fn('Modal')
     expect(body).toContain('input:not(:disabled)')
     expect(body).toContain('textarea:not(:disabled)')
+  })
+
+  it('Badge cuts a label that is wider than its card instead of widening the card', () => {
+    expect(fn('Badge')).toContain('badge-text')
+    expect(css).toMatch(/\.badge \.badge-text \{[^}]*text-overflow: ellipsis/)
+  })
+
+  it('a stack is one shrinkable column, so a long device name cannot push its card wider than the page', () => {
+    expect(css).toMatch(/\.stack \{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
   })
 })

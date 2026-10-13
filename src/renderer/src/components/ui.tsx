@@ -115,10 +115,13 @@ export function CheckRow({ label, desc, checked, onChange, disabled, mono }: { l
 }
 
 export function Badge({ tone = 'default', live, children }: { tone?: 'default' | 'ok' | 'warn' | 'danger' | 'accent'; live?: boolean; children: ReactNode }): ReactNode {
+  const text = Array.isArray(children) ? children.filter((c) => typeof c === 'string' || typeof c === 'number').join('') : typeof children === 'string' ? children : undefined
   return (
     <span className={`badge ${tone === 'default' ? '' : tone} ${live ? 'live' : ''}`}>
       <span className="dot" aria-hidden="true" />
-      {children}
+      <span className="badge-text" title={text}>
+        {children}
+      </span>
     </span>
   )
 }
