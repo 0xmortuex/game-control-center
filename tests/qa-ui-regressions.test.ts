@@ -39,4 +39,9 @@ describe('shared UI components', () => {
   it('a stack is one shrinkable column, so a long device name cannot push its card wider than the page', () => {
     expect(css).toMatch(/\.stack \{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
   })
+
+  it('the sidebar scrolls and tightens on a short window, so the helper footer is never cut off', () => {
+    expect(css).toMatch(/\.sidebar \{[^}]*overflow-y: auto/)
+    expect(css).toMatch(/@media \(max-height: 760px\) \{\s*\.sidebar \{/)
+  })
 })

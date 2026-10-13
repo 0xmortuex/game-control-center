@@ -209,6 +209,24 @@ textarea {
   border-right: 1px solid var(--panel-border);
   background: color-mix(in srgb, var(--panel-solid) 35%, transparent);
   backdrop-filter: blur(18px);
+  /* on a short window (a 1080p screen at 150%, or the 640 minimum) the list is scrolled, never cut off */
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-height: 760px) {
+  .sidebar {
+    gap: 2px;
+    padding: 10px 12px;
+  }
+
+  .sidebar .nav-item {
+    padding: 6px 12px;
+  }
+
+  .sidebar-foot {
+    padding: 8px 12px;
+  }
 }
 
 .nav-item {
