@@ -4,6 +4,7 @@ import { APP_NAME } from '../../../shared/app'
 import { invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Card, Field, HotkeyInput, Notice, PageHead, Segmented, SwitchRow } from '../components/ui'
+import { QuickHotkeys } from '../components/QuickHotkeys' // quick: hotkeys
 import { HelperBadge } from '../components/status'
 // netq: begin
 import { NetqSettingsCard } from './netq/SettingsCard'
@@ -102,6 +103,7 @@ export function SettingsPage(): ReactNode {
               <HotkeyInput label="Crosshair hotkey" value={s.crosshair.hotkey} onChange={(hotkey) => void run('Save hotkey', () => invoke('settings:update', { crosshair: { ...s.crosshair, hotkey } }))} />
             </Field>
             {status.hotkeys.crosshair && <Notice tone="warn">{status.hotkeys.crosshair}</Notice>}
+            <QuickHotkeys /> {/* quick: the new quick-action hotkeys */}
           </div>
         </Card>
 

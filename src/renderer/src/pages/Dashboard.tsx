@@ -5,6 +5,7 @@ import { useApp, useNow } from '../state'
 import { useNetworkSamples } from '../hooks'
 import { AsyncButton, Badge, Button, Card, LatencyGraph, Notice, PageHead, Switch } from '../components/ui'
 import { BypassBadge, HelperBadge } from '../components/status'
+import { QuickStrip } from '../components/QuickStrip' // quick: the strip
 import { formatUptime, ms, pretty } from '../format'
 
 export function Dashboard(): ReactNode {
@@ -33,6 +34,9 @@ export function Dashboard(): ReactNode {
           </Notice>
         </div>
       )}
+
+      {/* quick: the strip */}
+      <QuickStrip />
 
       <div className="grid cols-3">
         <Card title="Bypass" icon={ShieldCheck} actions={<BypassBadge s={b} />}>

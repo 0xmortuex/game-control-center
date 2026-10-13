@@ -249,9 +249,9 @@ export function LatencyGraph({ samples, label, maxPoints = 60, height = 90 }: { 
   )
 }
 
-export function HotkeyInput({ value, onChange, label }: { value: string; onChange: (accel: string) => void; label: string }): ReactNode {
+export function HotkeyInput({ value, onChange, label, emptyText }: { value: string; onChange: (accel: string) => void; label: string; emptyText?: string }): ReactNode {
   const [recording, setRecording] = useState(false)
-  const shown = pretty(value)
+  const shown = value === '' && emptyText ? emptyText : pretty(value)
   return (
     <button
       type="button"

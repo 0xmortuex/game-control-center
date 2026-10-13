@@ -1,0 +1,54 @@
+/* Quick actions strip (Dashboard). Colours come from the app's tokens so both themes and the contrast check apply. */
+.quick-strip {
+  margin-bottom: 16px;
+}
+.quick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+.quick-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--panel-border);
+  background: var(--panel);
+}
+.quick-item[data-on='true'] {
+  border-color: var(--panel-border-strong);
+}
+.quick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.quick-label {
+  font-weight: 600;
+}
+.quick-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.quick-why,
+.quick-problem {
+  margin: 0;
+}
+.quick-problem {
+  color: var(--warn);
+}
+.quick-select {
+  width: 100%;
+}
+.quick-error {
+  margin: 0 0 10px;
+  color: var(--danger);
+}
