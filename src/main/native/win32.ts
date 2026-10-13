@@ -24,6 +24,15 @@ interface Bindings {
   GetForegroundWindow: () => unknown
   GetWindowRect: (hwnd: unknown, rect: Int32Array) => number
   GetWindowThreadProcessId: (hwnd: unknown, pid: Uint32Array) => number
+  // boost2: begin
+  GetProcessInformation: (h: unknown, cls: number, info: Uint32Array, size: number) => number
+  SetProcessInformation: (h: unknown, cls: number, info: Uint32Array, size: number) => number
+  GetSystemCpuSetInformation: (buf: Uint8Array | null, len: number, returned: Uint32Array, process: unknown, flags: number) => number
+  GetProcessDefaultCpuSets: (h: unknown, ids: Uint32Array | null, count: number, required: Uint32Array) => number
+  SetProcessDefaultCpuSets: (h: unknown, ids: Uint32Array | null, count: number) => number
+  NtSetTimerResolution: (desired: number, set: number, current: Uint32Array) => number
+  NtQueryTimerResolution: (min: Uint32Array, max: Uint32Array, current: Uint32Array) => number
+  // boost2: end
 }
 
 let bindings: Bindings | null = null
@@ -46,7 +55,16 @@ function load(): Bindings {
     CloseHandle: kernel32.func('int __stdcall CloseHandle(void *h)'),
     GetLastError: kernel32.func('uint32_t __stdcall GetLastError()'),
     NtSuspendProcess: ntdll.func('int32_t __stdcall NtSuspendProcess(void *h)'),
-    NtResumeProcess: ntdll.func('int32_t __stdcall NtResumeProcess(void *h)')
+    NtResumeProcess: ntdll.func('int32_t __stdcall NtResumeProcess(void *h)'),
+    // boost2: begin
+    GetProcessInformation: kernel32.func('int __stdcall GetProcessInformation(void *h, int cls, _Out_ uint32_t *info, uint32_t size)'),
+    SetProcessInformation: kernel32.func('int __stdcall SetProcessInformation(void *h, int cls, uint32_t *info, uint32_t size)'),
+    GetSystemCpuSetInformation: kernel32.func('int __stdcall GetSystemCpuSetInformation(_Out_ uint8_t *buf, uint32_t len, _Out_ uint32_t *returned, void *process, uint32_t flags)'),
+    GetProcessDefaultCpuSets: kernel32.func('int __stdcall GetProcessDefaultCpuSets(void *h, _Out_ uint32_t *ids, uint32_t count, _Out_ uint32_t *required)'),
+    SetProcessDefaultCpuSets: kernel32.func('int __stdcall SetProcessDefaultCpuSets(void *h, uint32_t *ids, uint32_t count)'),
+    NtSetTimerResolution: ntdll.func('int32_t __stdcall NtSetTimerResolution(uint32_t desired, uint8_t set, _Out_ uint32_t *current)'),
+    NtQueryTimerResolution: ntdll.func('int32_t __stdcall NtQueryTimerResolution(_Out_ uint32_t *min, _Out_ uint32_t *max, _Out_ uint32_t *current)')
+    // boost2: end
   } as Bindings
   return bindings
 }
@@ -124,3 +142,102 @@ export function readForegroundWindow(): ForegroundWindow | null {
   if (!b.GetWindowRect(hwnd, r)) throw new Error(`GetWindowRect failed (Win32 error ${b.GetLastError()})`)
   return { pid: pid[0] ?? 0, rect: { left: r[0] ?? 0, top: r[1] ?? 0, right: r[2] ?? 0, bottom: r[3] ?? 0 } }
 }
+
+// boost2: begin
+const PROCESS_SET_INFORMATION = 0x0200
+const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+const PROCESS_SET_LIMITED_INFORMATION = 0x2000
+const ProcessPowerThrottling = 4
+const POWER_THROTTLING_VERSION = 1
+
+function openChecked(b: Bindings, pid: number, access: number, what: string): unknown {
+  if (!Number.isInteger(pid) || pid <= 4) throw new Error(`refusing to touch PID ${pid}`)
+  const h = b.OpenProcess(access, 0, pid)
+  if (!h) throw new Error(`OpenProcess(${pid}) for ${what} failed (Win32 error ${b.GetLastError()}); the process may have exited or run with more rights than this app`)
+  return h
+}
+
+/** PROCESS_POWER_THROTTLING_STATE of a process (EcoQoS): the control and state masks. */
+export function getProcessPowerThrottling(pid: number): { controlMask: number; stateMask: number } {
+  const b = load()
+  const h = openChecked(b, pid, PROCESS_QUERY_LIMITED_INFORMATION, 'reading power throttling')
+  try {
+    const info = new Uint32Array([POWER_THROTTLING_VERSION, 0, 0])
+    if (!b.GetProcessInformation(h, ProcessPowerThrottling, info, 12)) throw new Error(`GetProcessInformation(${pid}) failed (Win32 error ${b.GetLastError()})`)
+    return { controlMask: info[1] ?? 0, stateMask: info[2] ?? 0 }
+  } finally {
+    b.CloseHandle(h)
+  }
+}
+
+export function setProcessPowerThrottling(pid: number, controlMask: number, stateMask: number): void {
+  const b = load()
+  const h = openChecked(b, pid, PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 'setting power throttling')
+  try {
+    const info = new Uint32Array([POWER_THROTTLING_VERSION, controlMask >>> 0, stateMask >>> 0])
+    if (!b.SetProcessInformation(h, ProcessPowerThrottling, info, 12)) throw new Error(`SetProcessInformation(${pid}) failed (Win32 error ${b.GetLastError()})`)
+  } finally {
+    b.CloseHandle(h)
+  }
+}
+
+/** The raw CPU set records of this PC (read only). */
+export function readSystemCpuSets(): { buffer: Uint8Array; length: number } {
+  const b = load()
+  const returned = new Uint32Array(1)
+  b.GetSystemCpuSetInformation(null, 0, returned, null, 0) // asks for the size
+  const size = returned[0] ?? 0
+  if (size === 0) throw new Error('GetSystemCpuSetInformation reported no CPU sets')
+  const buffer = new Uint8Array(size)
+  if (!b.GetSystemCpuSetInformation(buffer, size, returned, null, 0)) throw new Error(`GetSystemCpuSetInformation failed (Win32 error ${b.GetLastError()})`)
+  return { buffer, length: returned[0] ?? size }
+}
+
+export function getProcessDefaultCpuSets(pid: number): number[] {
+  const b = load()
+  const h = openChecked(b, pid, PROCESS_QUERY_LIMITED_INFORMATION, 'reading the CPU set')
+  try {
+    const required = new Uint32Array(1)
+    b.GetProcessDefaultCpuSets(h, null, 0, required)
+    const n = required[0] ?? 0
+    if (n === 0) return []
+    const ids = new Uint32Array(n)
+    if (!b.GetProcessDefaultCpuSets(h, ids, n, required)) throw new Error(`GetProcessDefaultCpuSets(${pid}) failed (Win32 error ${b.GetLastError()})`)
+    return [...ids].slice(0, required[0] ?? n)
+  } finally {
+    b.CloseHandle(h)
+  }
+}
+
+/** An empty list clears the default CPU set ("any core"). */
+export function setProcessDefaultCpuSets(pid: number, ids: readonly number[]): void {
+  const b = load()
+  const h = openChecked(b, pid, PROCESS_SET_LIMITED_INFORMATION, 'setting the CPU set')
+  try {
+    const ok = ids.length === 0 ? b.SetProcessDefaultCpuSets(h, null, 0) : b.SetProcessDefaultCpuSets(h, new Uint32Array(ids), ids.length)
+    if (!ok) throw new Error(`SetProcessDefaultCpuSets(${pid}) failed (Win32 error ${b.GetLastError()})`)
+  } finally {
+    b.CloseHandle(h)
+  }
+}
+
+/** Current system timer resolution in 100 ns units (read only). */
+export function queryTimerResolution(): { min: number; max: number; current: number } {
+  const b = load()
+  const min = new Uint32Array(1)
+  const max = new Uint32Array(1)
+  const cur = new Uint32Array(1)
+  const status = b.NtQueryTimerResolution(min, max, cur)
+  if (status !== 0) throw new Error(`NtQueryTimerResolution failed with NTSTATUS 0x${(status >>> 0).toString(16)}`)
+  return { min: min[0] ?? 0, max: max[0] ?? 0, current: cur[0] ?? 0 }
+}
+
+/** Ask for (set true) or give back (set false) a timer resolution for THIS process. Returns the resolution now in force. */
+export function setTimerResolution(hundredNs: number, set: boolean): number {
+  const b = load()
+  const cur = new Uint32Array(1)
+  const status = b.NtSetTimerResolution(hundredNs, set ? 1 : 0, cur)
+  if (status !== 0) throw new Error(`NtSetTimerResolution failed with NTSTATUS 0x${(status >>> 0).toString(16)}`)
+  return cur[0] ?? 0
+}
+// boost2: end

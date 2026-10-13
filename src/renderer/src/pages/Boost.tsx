@@ -6,6 +6,9 @@ import { invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, Modal, Notice, PageHead, Segmented, Spinner, SwitchRow } from '../components/ui'
 import { resolveBoostGameId } from './boost-logic'
+// boost2: begin
+import { AdvancedBoost } from './Boost2'
+// boost2: end
 
 function ProcessPicker({ title, exclude, onPick, onClose }: { title: string; exclude: string[]; onPick: (name: string) => void; onClose: () => void }): ReactNode {
   const { run } = useApp()
@@ -304,6 +307,12 @@ export function BoostPage(): ReactNode {
           )}
         </Card>
       </div>
+
+      {/* boost2: begin */}
+      <div style={{ marginTop: 16 }}>
+        <AdvancedBoost gameId={gameId} gameName={game.name} />
+      </div>
+      {/* boost2: end */}
 
       {picker && (
         <ProcessPicker

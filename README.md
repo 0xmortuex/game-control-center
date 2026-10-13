@@ -117,6 +117,11 @@ The app and the helper are the same exe. Started with `--admin-helper` (only the
 | `dns.set { interfaceIndex, servers }` / `dns.reset { interfaceIndex }` | Runs `Set-DnsClientServerAddress`, built only from a number and validated IPv4 addresses. |
 | `fps.start { pid }` / `fps.stop` | Runs the PresentMon 2.6.0 shipped with the app, never in place: the helper copies it into `Program Files\GameControlCenter-helper\presentmon` (owner Administrators, only SYSTEM and Administrators may write, nothing inherited), checks the copy's SHA-256 against the value pinned in the code and its Authenticode signature (Valid, signed by Intel Corporation), and runs only that copy. The program name it watches is read from the process list by the helper, not sent by the app. |
 | `hello` | Reports whether it is elevated and where the shipped PresentMon.exe is. |
+| `fps.start { pid }` / `fps.stop` | Runs PresentMon 2.x, but only from `Program Files\PresentMon` or `Program Files\Intel\PresentMon`. |
+| `process.setThrottling { pid, controlMask, stateMask }` | Sets a process's power-throttling (EcoQoS) masks. PIDs 0 to 4 are refused; the masks are 0 to 7 and the state may only use bits the control mask sets. Used by the [advanced boost](#advanced-game-boost). |
+| `process.setCpuSets { pid, ids }` | Sets a process's default CPU set (a soft preference, `SetProcessDefaultCpuSets`); an empty list clears it. |
+| `power.setSetting { scheme, setting, value }` | Runs `powercfg /setacvalueindex` and then `/setactive` for one of three NAMED settings (`minProcessorState`, `usbSelectiveSuspend`, `pcieLinkState`). The setting is a name the helper maps to a fixed GUID, never a GUID from the app, and the value must be one that setting allows. |
+| `hello` | Reports whether it is elevated and whether PresentMon was found. |
 | `bypass.autostart.enable { profileId }` | Registers the one task "Game Control Center Bypass" (see [Zapret inside the app](#zapret-inside-the-app)). Only a stored profile id is accepted, and that profile's arguments must pass the same allow-list. |
 | `bypass.autostart.disable` | Removes that one task by its fixed name. |
 
@@ -242,6 +247,44 @@ The script uses the same schema the app loads with (`src/shared/preset-schema.ts
 - When a game starts, the app shows a notification and waits for you. It only skips that step if you turn on "Apply without asking", and that option only unlocks after you have seen a preview.
 - When the game exits, suspended apps are resumed, the priority and power plan go back, and closed apps start again. Every step is attempted, and failures are shown, not hidden.
 - What was changed is saved to `boost-session.json` after every step. If the app crashes, the next start puts it all back.
+
+### Advanced game boost
+
+Below the basic boost on the **Game boost** page. It adds the tweaks tools like Hone offer that are safe and reversible, and says honestly how good the evidence for each one is. It does **not** repeat what the basic boost already does (priority High, power plan switch, closing and suspending apps).
+
+![Advanced boost](docs/screenshots/boost2-advanced.png)
+
+| Tweak | What it changes | Evidence label | Put back by |
+|---|---|---|---|
+| Processor minimum state 100% | The active plan's "minimum processor state" (plugged in) while the game runs | Proven for most systems | The value read first is written back at game exit, and at the next start after a crash |
+| Keep the game out of efficiency mode | EcoQoS / power throttling of the game process | Situational | The previous throttling state is read first and put back |
+| Game Bar background capture off | `GameDVR_Enabled` and `AppCaptureEnabled` (current user) | Situational | Previous values, or their absence, written back |
+| Game Mode on | `AutoGameModeEnabled` (current user); nothing when already on | Situational | Previous value or absence |
+| Background apps to efficiency mode | EcoQoS and below-normal priority for apps you tick from a fixed list (browsers, launchers, chat, cloud sync) instead of closing them | Situational | Each app's previous priority and throttling state; skipped when the PID is gone or reused |
+| USB selective suspend off | Active plan, plugged in | Situational | Previous value |
+| PCIe link state power management off | Active plan, plugged in | Situational | Previous value |
+| Fullscreen optimizations off for this game | `~ DISABLEDXMAXIMIZEDWINDOWEDMODE` added to the game's compatibility flags (current user). Applies the next time the game starts, so it **stays** after the game exits until you press Restore everything now | Situational | Previous flags, or the entry removed |
+| Prefer performance cores | The game's default CPU set (soft preference) to one thread per performance core; only on a hybrid CPU whose core types were read completely | Situational | Previous CPU set |
+| Trim background working sets | One-off `EmptyWorkingSet` on the ticked apps | Unproven, mostly placebo | Nothing to restore |
+| Timer resolution 0.5 ms | This app asks for a 0.5 ms timer while the game runs | Unproven, mostly placebo | Released at exit; ends by itself if the app dies |
+
+- **Presets.** Safe (power minimum state, game efficiency mode, Game Bar capture, Game Mode), Competitive (Safe plus background apps and the two peripheral power settings) and Everything situational (every tweak that is not labelled placebo). The two placebo-labelled tweaks are in no preset, only a switch each.
+- **Restore.** Before each change the current value is read and written to `boost2-session.json`; only then is it changed. The record is undone when the game exits, by **Restore everything now**, and at the next start after a crash. If one step fails to put back, the others still are, the failed one stays on record for the next start, and a second failure is reported and dropped (no endless retries).
+- **What it will never touch.** Background apps must be on a fixed allow-list; Windows core processes, security software (Defender, Windows Security, SmartScreen), anti-cheat services, the game's own process tree and launcher chain, and this app are refused even if a hand-edited file lists them. Nothing is closed, no service is stopped, and nothing in the registry outside the few fixed values above is written.
+- **Read-only rows.** Hardware-accelerated GPU scheduling, Memory integrity (core isolation), Windows power mode, the CPU's core layout and the Windows version are shown with a plain trade-off note and are never changed.
+- **Compare.** Press **Start measuring** while the game runs (1, 2 or 5 minutes; the stats overlay must be on, because readings come from it). A run is stored in `boost-compare.json` with whether the advanced boost was really applied, the average FPS, 1% low and 0.1% low (when the FPS source provides them), CPU and GPU load. Boost-off and boost-on runs are compared with a 95% interval on 10-second block means. "Higher with boost" needs the interval to exclude zero, a difference of at least 2% and at least 1 fps, and at least 60 s of readings on each side; otherwise the page says "no clear difference" or "not enough data". The page never says a boost worked without those numbers. The screenshot of the Compare panel shows synthetic fixture runs, not measurements from this PC.
+- **Doctor.** `describeAdvancedState()` in `src/shared/boost2.ts` turns the restore record into one sentence and a list of unfinished restores; the Doctor page is not wired to it yet.
+
+![Compare](docs/screenshots/boost2-compare.png)
+
+**Limits.**
+
+- Nothing here was applied to a live game: the system calls were driven only on dummy `ping.exe` processes (EcoQoS, CPU set, priority), read-only on this PC (power plan, registry, timer, core layout), and with fakes everywhere else. The helper commands were never run elevated, and no power or registry value was written during development.
+- The FPS lows depend on the FPS capture work: the compare reads `fpsAvg`, `fps1Low` and `fps01Low` from the overlay metrics when they exist and falls back to the plain FPS value; without any FPS source the page says "No FPS source yet" and records CPU and GPU load only.
+- Since Windows 10 version 2004 and in Windows 11, a timer-resolution request counts only for the process that makes it, so the timer tweak cannot change the game's timers; it is kept only because other tools offer it.
+- Power settings are changed for the plugged-in (AC) side only; on battery nothing changes. A power setting a PC does not have is reported as "not available" instead of being guessed.
+- Frame rates vary run to run, and neighbouring seconds are not independent. Block means reduce that, not remove it. Compare like with like (same place, same time of day, a cool PC) and repeat each side.
+- An elevated game cannot be read by the app as a normal user; its steps fail with the reason and nothing is changed.
 
 ### Network
 
@@ -475,6 +518,7 @@ The Dashboard has a strip of the things the app already does, each with its curr
 - **One display.** Gamma changes the primary display only.
 - **Hotkeys.** If another app already uses a hotkey, the app shows that instead of failing silently.
 - **Doctor.** It reads only, and a PASS means "this reading looked right at this moment", not that a feature works end to end. "Elevated" is known only while the helper is connected. The cable check looks for VB-Audio's endpoint names; another virtual cable product is reported as missing. Game Mode is read from the current user's registry only.
+- **Advanced boost.** Evidence labels are the author's reading of public measurements and Microsoft's documentation, not a guarantee for this PC; the Compare panel is the way to check. See [Advanced game boost](#advanced-game-boost) for what is and is not verified.
 - **Backup.** It covers the app's own JSON data files only: not the sound files in `sounds\files`, not the app's Zapret copy (import it again), not `mic-engine.json` (the app rewrites it) and not micboost's own settings. A restored `bypass-extra.json` describes an import that has to exist on that PC. The hash catches damage, not a forged file; a forged file still has to pass the same schemas.
 - **Diagnostics masking.** It is pattern based and errs on hiding too much. It cannot know every private word: a short user name (under 3 letters) is not replaced as a word (the profile folder path still is), and a profile name with a space under `C:\Users` is only masked up to the space.
 - **Sessions.** Play time is the time the game's program was seen running, in 2-second steps; it does not know whether you were in a menu, paused or asleep. A crash costs at most about a minute of the last session. Nothing in the history is sent anywhere.
@@ -499,6 +543,9 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `sessions.json` | Play-session history (see [Sessions](#sessions)): the last 500 finished sessions and the games running right now (for crash recovery). Its **own version** (1) and its own validation; it never touches `data.json`. A file that cannot be read, or was written by a newer app, is not overwritten: the Sessions page says so and offers "Keep a copy and start fresh" (the old file is renamed `sessions.json.broken-<time>`). |
 | `quick.json` | The quick actions' own settings (see [Quick actions](#quick-actions)): the three new hotkeys and the bypass profile the strip starts. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. |
 | `gamma-restore.json`, `boost-session.json`, `dns-snapshot.json` | Restore records. They exist only while something is changed. |
+| `boost2.json` | The advanced boost's switches per game, the ticked background apps and the last seen game path. Own version (1). |
+| `boost2-session.json` | The advanced boost's restore record (each item holds the value that was there before). Exists only while something is changed. |
+| `boost-compare.json` | The A/B runs (10-second block means per metric, what was on). Own schema and version (1). |
 | `helper.log`, `helper.log.1` | What the helper and the app's helper connection did, with error codes. The helper has no window, so this is where its failures go. |
 | `electron\` | Chromium caches. |
 | `*.bak`, `restore-staged\` | A `.bak` of each file a restore replaced, and (only until the next start) the files a confirmed restore is going to put in place. See [Doctor, backup and diagnostics](#doctor-backup-and-diagnostics). |
@@ -513,6 +560,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `src/main/mic` | The Microphone page: engine discovery and SHA-256 check, the child-process manager and its JSON protocol, the settings store (`mic.json`), the tray entries and the service behind the `mic:*` IPC handlers. `src/shared/mic.ts` holds its types and presets. |
 | `src/main/library` | Loads the presets, reads Steam's VDF/ACF files and the other launchers' manifests, lists program files, and builds profiles from ticked choices. |
 | `src/main/netq`, `src/shared/netq.ts`, `src/renderer/src/pages/netq` | Network quality: `stats.ts` (percentiles, jitter, loss, verdict), `probes.ts` (ping.exe parsing and TCP connect timing), `monitor.ts` (the rolling-window monitor and its demand rules), `dns-bench.ts`, `doctor.ts` (checks and advice), `store.ts` (`netq.json`), `service.ts`, `fixture.ts` (loopback test fixture, safe mode only). The tabs are on the Network page; the switch is also in Settings. Registered at the places marked `// netq: begin` / `// netq: end`. |
+| `src/main/boost2`, `src/shared/boost2.ts`, `src/renderer/src/pages/Boost2.tsx` | The advanced boost: `logic.ts` (parsers, topology, the allow-list and the plan), `executor.ts` (snapshot-first apply and restore), `real-ops.ts` (reg.exe, powercfg, native calls), `compare.ts` (recorder and statistics), `service.ts` (files, crash recovery, IPC). The catalog, presets and file schemas are in `src/shared/boost2.ts`. Registered at the places marked `// boost2: begin` / `// boost2: end`. |
 | `src/main/tools` | The Tools page: the path allow-list, the cleaner, the space scanner and tree, the memory list and trim, the launcher detection, the `tools.json` store, and the `tools:*` IPC handlers. `src/shared/tools.ts` and `src/shared/treemap.ts` hold its types and the squarified treemap. |
 | `resources/game-presets` | One JSON file per game and `index.json` (see [Game library](#game-library)). |
 | `src/helper` | The elevated helper: its argument parsing and command handlers, and `standalone.ts` (the `--start-bypass` sign-in mode). |

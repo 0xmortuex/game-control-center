@@ -1760,3 +1760,30 @@ input[type='range'] {
 .xh-gamerow-name {
   font-weight: 600;
 }
+
+/* boost2: begin (advanced boost) */
+.row.wrap {
+  flex-wrap: wrap;
+}
+
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px 14px;
+}
+
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compare-line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+/* boost2: end */

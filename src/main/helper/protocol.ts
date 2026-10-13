@@ -8,6 +8,9 @@ import { z } from 'zod'
 import { idSchema, ipv4Schema } from '../../shared/schemas'
 import { GUID_RE } from '../power/powercfg'
 import { priorityLevels } from '../boost/executor'
+// boost2: begin
+import { POWER_SETTINGS, powerSettingKeySchema } from '../../shared/boost2'
+// boost2: end
 
 /** Lines longer than this close the connection. */
 export const MAX_LINE_BYTES = 64 * 1024
@@ -26,6 +29,17 @@ export const helperCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('dns.reset'), interfaceIndex: ifIndexSchema }).strict(),
   z.object({ type: z.literal('fps.start'), pid: pidSchema }).strict(),
   z.object({ type: z.literal('fps.stop') }).strict(),
+  // boost2: begin (advanced boost: fixed, typed commands; the power setting is a name from a table, never a GUID from the app)
+  z
+    .object({ type: z.literal('process.setThrottling'), pid: pidSchema, controlMask: z.number().int().min(0).max(7), stateMask: z.number().int().min(0).max(7) })
+    .strict()
+    .refine((c) => (c.stateMask & ~c.controlMask) === 0, { message: 'stateMask may only use bits that controlMask sets' }),
+  z.object({ type: z.literal('process.setCpuSets'), pid: pidSchema, ids: z.array(z.number().int().min(0).max(4096)).max(256) }).strict(),
+  z
+    .object({ type: z.literal('power.setSetting'), scheme: z.string().regex(GUID_RE), setting: powerSettingKeySchema, value: z.number().int().min(0).max(100) })
+    .strict()
+    .refine((c) => POWER_SETTINGS[c.setting].allowed.includes(c.value), { message: 'value is not allowed for this power setting' }),
+  // boost2: end
   // zapret: begin
   z.object({ type: z.literal('bypass.autostart.enable'), profileId: idSchema }).strict(),
   z.object({ type: z.literal('bypass.autostart.disable') }).strict()
@@ -59,6 +73,11 @@ export interface HelperResults {
   'dns.reset': Record<string, never>
   'fps.start': { pid: number; exe: string }
   'fps.stop': { stopped: boolean }
+  // boost2: begin
+  'process.setThrottling': Record<string, never>
+  'process.setCpuSets': Record<string, never>
+  'power.setSetting': Record<string, never>
+  // boost2: end
   // zapret: begin
   'bypass.autostart.enable': { taskName: string; profileId: string }
   'bypass.autostart.disable': { removed: boolean }

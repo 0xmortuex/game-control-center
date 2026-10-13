@@ -21,6 +21,10 @@ import type { CrosshairSpec, DisplayInfo } from '../shared/schemas'
 import { BypassManager } from './bypass/manager'
 import { parseBatPreset, validateWinwsArgs } from './bypass/winws-args'
 import { createRealBoostOps, createSafeModeBoostOps } from './boost/real-ops'
+// boost2: begin
+import { AdvancedBoostService } from './boost2/service'
+import { createRealAdvancedOps, createRealReader, createSafeModeAdvancedOps } from './boost2/real-ops'
+// boost2: end
 import { AppController } from './controller'
 import { CrosshairService, type CrosshairDriver, type DisplayProvider } from './crosshair/service'
 import { runEditCommand } from './edit'
@@ -288,6 +292,7 @@ export async function startApp(): Promise<void> {
       }
       send(overlayWindow, 'overlay:metrics', metrics)
       send(mainWindow, 'overlay:metrics', metrics) // the Overlay page shows the same numbers and reasons
+      advanced.onMetrics(metrics) // boost2: the A/B measurement reads the same readings the overlay shows
     } catch (err) {
       controller.reportError(`Overlay sensors: ${(err as Error).message}`)
     } finally {
@@ -416,6 +421,35 @@ export async function startApp(): Promise<void> {
   })
   // sessions: end
 
+  // boost2: begin (advanced boost: its own files boost2.json, boost2-session.json and boost-compare.json)
+  const advancedOps = safeMode
+    ? createSafeModeAdvancedOps((line) => console.log(line))
+    : createRealAdvancedOps({
+        setThrottle: async (pid, controlMask, stateMask) => {
+          await helper.request({ type: 'process.setThrottling', pid, controlMask, stateMask })
+        },
+        setCpuSets: async (pid, ids) => {
+          await helper.request({ type: 'process.setCpuSets', pid, ids })
+        },
+        setPowerSetting: async (scheme, setting, value) => {
+          await helper.request({ type: 'power.setSetting', scheme, setting, value })
+        },
+        setPriority: async (pid, level) => {
+          await helper.request({ type: 'process.setPriority', pid, level })
+        }
+      })
+  const advanced = new AdvancedBoostService({
+    dataDir,
+    ops: advancedOps,
+    reader: createRealReader(),
+    games: () => store.get().games,
+    ownPids: new Set([process.pid]),
+    runningPids: (gameId) => controller.runningGames().find((g) => g.gameId === gameId)?.pids ?? [],
+    helperConnected: () => helper.isConnected(),
+    changed: () => controller.notifyChanged()
+  })
+  // boost2: end
+
   // ---- controller ----------------------------------------------------------
   let tray: Tray | null = null
   let statusTimer: NodeJS.Timeout | null = null
@@ -433,6 +467,7 @@ export async function startApp(): Promise<void> {
     readDns,
     crosshair: crosshairService,
     sessions: sessionsService, // sessions: history
+    advanced, // boost2: advanced boost
     weakGuard: {
       weakReason: (game) => library.weakReasonFor(game),
       insideOwnFolder: (game, pids) => library.runsInsideOwnFolder(game, pids)
@@ -1083,6 +1118,36 @@ export async function startApp(): Promise<void> {
     // sounds: begin
     ...soundsRuntime.handlers,
     // sounds: end
+    // boost2: begin
+    'boost2:state': (id) => advanced.snapshot(id),
+    'boost2:setConfig': async (id, patch) => {
+      advanced.setConfig(id, patch)
+      return advanced.snapshot(id)
+    },
+    'boost2:preview': (id) => advanced.preview(id),
+    'boost2:apply': async (id) => {
+      await advanced.apply(id)
+      return advanced.snapshot(id)
+    },
+    'boost2:restore': () => advanced.restoreNow(),
+    'boost2:compare': (id) => advanced.compareSnapshot(id),
+    'boost2:compareStart': (id, seconds) => {
+      advanced.startCompare(id, seconds)
+      return advanced.compareSnapshot(id)
+    },
+    'boost2:compareStop': (id) => {
+      advanced.stopCompare()
+      return advanced.compareSnapshot(id)
+    },
+    'boost2:compareDelete': (id, runId) => {
+      advanced.deleteRun(runId)
+      return advanced.compareSnapshot(id)
+    },
+    'boost2:compareClear': (id) => {
+      advanced.clearRuns(id)
+      return advanced.compareSnapshot(id)
+    },
+    // boost2: end
     // sessions: begin
     'sessions:get': () => sessionsService.snapshot(),
     'sessions:clear': () => sessionsService.clear(),

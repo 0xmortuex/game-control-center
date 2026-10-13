@@ -40,6 +40,9 @@ import { addOptionsSchema, categoryPatchSchema, playInCategorySchema, soundPatch
 // sessions: begin
 import { quickActionIdSchema, quickOwnIdSchema } from '../shared/quick-actions'
 // sessions: end
+// boost2: begin
+import { configPatchSchema } from '../shared/boost2'
+// boost2: end
 
 const none = z.tuple([])
 
@@ -160,8 +163,20 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'quick:run': z.tuple([quickActionIdSchema]),
   'quick:setHotkey': z.tuple([quickOwnIdSchema, acceleratorSchema.nullable()]),
   'quick:setBypassProfile': z.tuple([idSchema.nullable()]),
-  'quick:resetBroken': none
+  'quick:resetBroken': none,
   // sessions: end
+  // boost2: begin
+  'boost2:state': z.tuple([idSchema]),
+  'boost2:setConfig': z.tuple([idSchema, configPatchSchema]),
+  'boost2:preview': z.tuple([idSchema]),
+  'boost2:apply': z.tuple([idSchema]),
+  'boost2:restore': none,
+  'boost2:compare': z.tuple([idSchema]),
+  'boost2:compareStart': z.tuple([idSchema, z.number().int().min(30).max(3600)]),
+  'boost2:compareStop': z.tuple([idSchema]),
+  'boost2:compareDelete': z.tuple([idSchema, idSchema]),
+  'boost2:compareClear': z.tuple([idSchema])
+  // boost2: end
 }
 
 export class IpcValidationError extends Error {

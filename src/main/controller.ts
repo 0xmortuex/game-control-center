@@ -81,6 +81,19 @@ export interface SessionHooks {
 }
 // sessions: end
 
+// boost2: begin
+/**
+ * The advanced boost as the controller sees it. Each call can raise; the controller reports that,
+ * it never hides it. `gameExited` and `shutdown` return the steps that could not be put back.
+ */
+export interface AdvancedHooks {
+  recoverOnStartup(notes: string[], problems: string[]): Promise<void>
+  gameStarted(game: GameProfile): Promise<void>
+  gameExited(game: GameProfile): Promise<string[]>
+  shutdown(): Promise<string[]>
+}
+// boost2: end
+
 const IDLE_CROSSHAIR: CrosshairStatus ={ visible: false, source: null, presetName: null, gameName: null, displayLabel: null, displayHow: null, error: null }
 
 export interface ControllerDeps {
@@ -96,6 +109,7 @@ export interface ControllerDeps {
   weakGuard?: WeakGuard
   crosshair?: CrosshairHooks
   sessions?: SessionHooks // sessions: history
+  advanced?: AdvancedHooks // boost2: advanced boost
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -205,6 +219,14 @@ export class AppController {
       recoveryNotes.push(`The boost for ${leftover.gameName} was restored at the next start.`)
       recoveryProblems.push(...result.errors)
     }
+    // boost2: begin (what the advanced boost left behind after a crash is put back, once)
+    try {
+      await this.d.advanced?.recoverOnStartup(recoveryNotes, recoveryProblems)
+    } catch (err) {
+      this.reportError(`Restoring the last advanced boost: ${msg(err)}`)
+      recoveryProblems.push(`advanced boost: ${msg(err)}`)
+    }
+    // boost2: end
     // sessions: begin (a game session the last run left open is closed as "recovered at next start")
     try {
       this.d.sessions?.recoverOnStartup(recoveryNotes, recoveryProblems)
@@ -346,6 +368,13 @@ export class AppController {
         this.d.ui.notify(`${game.name} started`, 'Boost is ready. Click to review what it will change.', () => this.d.ui.navigate('boost', game.id))
       }
     }
+    // boost2: begin (applies by itself only when the owner turned "apply when the game starts" on for this game)
+    try {
+      await this.d.advanced?.gameStarted(game)
+    } catch (err) {
+      this.reportError(`Advanced boost for ${game.name}: ${msg(err)}`)
+    }
+    // boost2: end
     this.sessionHook('applied', (s) => s.gameApplied(game, this.captureApplied(game))) // sessions: what the start switched on
   }
 
@@ -353,6 +382,14 @@ export class AppController {
     const appliedAtExit = this.captureApplied(game) // sessions: what was on, before anything is put back
     const problems: string[] = [] // sessions: the restore steps that failed
     if (this.boost.pendingGameId === game.id) this.boost = { ...this.boost, pendingGameId: null }
+    // boost2: begin
+    try {
+      problems.push(...((await this.d.advanced?.gameExited(game)) ?? []))
+    } catch (err) {
+      problems.push(`advanced boost: ${msg(err)}`)
+      this.reportError(`Restore the advanced boost after ${game.name}: ${msg(err)}`)
+    }
+    // boost2: end
     if (this.boostSession?.gameId === game.id) {
       await this.restoreBoostNow().then(
         (r) => void problems.push(...r.errors),
@@ -652,6 +689,13 @@ export class AppController {
       const r = await this.restoreBoostNow()
       problems.push(...r.errors)
     }
+    // boost2: begin
+    try {
+      problems.push(...((await this.d.advanced?.shutdown()) ?? []))
+    } catch (err) {
+      problems.push(`advanced boost: ${msg(err)}`)
+    }
+    // boost2: end
     if (this.d.bypass.status.state === 'running') {
       await this.d.bypass.stop().catch((err: unknown) => problems.push(`bypass: ${msg(err)}`))
     }

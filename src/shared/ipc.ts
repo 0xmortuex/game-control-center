@@ -35,6 +35,9 @@ import type { DnsBenchResult, NetDoctorReport, NetqGameServer, NetqSettings, Net
 import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
 import type { SessionsSnapshot } from './sessions'
 // sessions: end
+// boost2: begin (imports)
+import type { AdvancedPlan, Boost2Snapshot, CompareSnapshot, ConfigPatch } from './boost2'
+// boost2: end (imports)
 // sounds: begin
 import type { SoundpadCommand, SoundpadState } from './soundpad'
 import type { AddOptions, AddSoundsResult, CategoryPatch, PlayInCategory, SoundPatch, SoundPeaks, SoundsOutputs, SoundsSettingsPatch, SoundsSnapshot } from './sounds'
@@ -335,6 +338,24 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** sessions.json could not be read: move it aside (never deleted) and start with an empty history. */
   'sessions:resetBroken': { args: []; result: SessionsSnapshot }
   // sessions: end
+  // boost2: begin
+  /** Advanced boost for one game: the switches, current and applied values, info rows. Reads only. */
+  'boost2:state': { args: [string]; result: Boost2Snapshot }
+  /** Change the switches (a preset, a tweak list, the ticked background apps, auto-apply). */
+  'boost2:setConfig': { args: [string, ConfigPatch]; result: Boost2Snapshot }
+  /** Exactly what would change right now. Changes nothing. */
+  'boost2:preview': { args: [string]; result: AdvancedPlan }
+  'boost2:apply': { args: [string]; result: Boost2Snapshot }
+  /** Put back everything the advanced boost changed, including "stays until undone" entries. */
+  'boost2:restore': { args: []; result: RestoreResult }
+  'boost2:compare': { args: [string]; result: CompareSnapshot }
+  /** game id, seconds to measure */
+  'boost2:compareStart': { args: [string, number]; result: CompareSnapshot }
+  'boost2:compareStop': { args: [string]; result: CompareSnapshot }
+  /** game id, run id */
+  'boost2:compareDelete': { args: [string, string]; result: CompareSnapshot }
+  'boost2:compareClear': { args: [string]; result: CompareSnapshot }
+  // boost2: end
   // quick: begin
   /** The quick-action strip's inputs besides the app status: its own hotkeys, Sounds and Microphone state. */
   'quick:state': { args: []; result: QuickState }
@@ -465,6 +486,18 @@ export const INVOKE_CHANNELS = [
   'sessions:export',
   'sessions:resetBroken',
   // sessions: end
+  // boost2: begin
+  'boost2:state',
+  'boost2:setConfig',
+  'boost2:preview',
+  'boost2:apply',
+  'boost2:restore',
+  'boost2:compare',
+  'boost2:compareStart',
+  'boost2:compareStop',
+  'boost2:compareDelete',
+  'boost2:compareClear',
+  // boost2: end
   // quick: begin
   'quick:state',
   'quick:run',

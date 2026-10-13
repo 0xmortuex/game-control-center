@@ -16,6 +16,10 @@ import { buildResetDnsScript, buildSetDnsScript } from '../main/network/dns'
 import { sha256File } from '../main/helper/setup'
 import { isSafeExeName, PresentMonParser, presentMonArgs } from '../main/overlay/presentmon'
 import type { PriorityLevel } from '../main/boost/executor'
+// boost2: begin
+import { POWER_SETTINGS } from '../shared/boost2'
+import { setProcessDefaultCpuSets, setProcessPowerThrottling } from '../main/native/win32'
+// boost2: end
 // zapret: begin
 import type { BypassAutostart } from '../main/zapret/autostart'
 // zapret: end
@@ -70,6 +74,21 @@ export class HelperHandlers {
       case 'process.setPriority':
         os.setPriority(cmd.pid, PRIORITY_VALUES[cmd.level])
         return {}
+      // boost2: begin
+      case 'process.setThrottling':
+        setProcessPowerThrottling(cmd.pid, cmd.controlMask, cmd.stateMask)
+        return {}
+      case 'process.setCpuSets':
+        setProcessDefaultCpuSets(cmd.pid, cmd.ids)
+        return {}
+      case 'power.setSetting': {
+        const def = POWER_SETTINGS[cmd.setting]
+        await runFile('powercfg.exe', ['/setacvalueindex', cmd.scheme, def.subgroup, def.setting, String(cmd.value)])
+        // The value only takes effect when the scheme is activated again (it is already the active one).
+        await runFile('powercfg.exe', ['/setactive', cmd.scheme])
+        return {}
+      }
+      // boost2: end
       case 'dns.set':
         await runPowerShell(buildSetDnsScript(cmd.interfaceIndex, cmd.servers))
         return {}
