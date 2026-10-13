@@ -16,6 +16,10 @@ export interface TrayActions {
   /** Sound hotkeys switch and Stop all (absent in tests of the older menu). */
   sounds?: { hotkeysEnabled: boolean; toggleHotkeys: () => void; stopAll: () => void }
   // sounds: end
+  // quick: begin
+  /** The global hotkeys of these items, shown next to them (display only: the app registers them, not the menu). */
+  hotkeys?: Partial<Record<'bypass' | 'overlay' | 'crosshair' | 'gamma' | 'restoreBoost' | 'stopSounds', string | null>>
+  // quick: end
   quit: () => void
 }
 
@@ -38,6 +42,13 @@ export function bypassLabel(status: AppStatus, data: AppData): string {
   }
 }
 
+// quick: begin
+/** An accelerator shown beside a menu item without making the menu register it. */
+function hint(accel: string | null | undefined): Pick<MenuItemConstructorOptions, 'accelerator' | 'registerAccelerator'> {
+  return accel ? { accelerator: accel, registerAccelerator: false } : {}
+}
+// quick: end
+
 export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions, extra: MenuItemConstructorOptions[] = []): MenuItemConstructorOptions[] {
   const b = status.bypass
   const canStart = (b.state === 'stopped' || b.state === 'error') && !status.safeMode
@@ -46,17 +57,17 @@ export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions, 
     { type: 'separator' },
     { label: bypassLabel(status, data), enabled: false },
     ...data.bypassProfiles.map<MenuItemConstructorOptions>((p) => ({ label: `Start ${p.name}`, enabled: canStart, click: () => a.startBypass(p.id) })),
-    { label: 'Stop bypass', enabled: b.state === 'running', click: a.stopBypass },
+    { label: 'Stop bypass', enabled: b.state === 'running', click: a.stopBypass, ...hint(a.hotkeys?.bypass) },
     { type: 'separator' },
-    { label: 'Overlay', type: 'checkbox', checked: status.overlay.visible, click: a.toggleOverlay },
-    { label: 'Crosshair', type: 'checkbox', checked: status.crosshair.visible, click: a.toggleCrosshair },
-    { label: 'Gamma light', type: 'checkbox', checked: status.gamma.active !== 'off', click: a.toggleGamma },
-    { label: 'Restore boost now', enabled: status.boost.active !== null, click: a.restoreBoost },
+    { label: 'Overlay', type: 'checkbox', checked: status.overlay.visible, click: a.toggleOverlay, ...hint(a.hotkeys?.overlay) },
+    { label: 'Crosshair', type: 'checkbox', checked: status.crosshair.visible, click: a.toggleCrosshair, ...hint(a.hotkeys?.crosshair) },
+    { label: 'Gamma light', type: 'checkbox', checked: status.gamma.active !== 'off', click: a.toggleGamma, ...hint(a.hotkeys?.gamma) },
+    { label: 'Restore boost now', enabled: status.boost.active !== null, click: a.restoreBoost, ...hint(a.hotkeys?.restoreBoost) },
     // sounds: begin
     ...(a.sounds
       ? ([
           { label: 'Sound hotkeys', type: 'checkbox', checked: a.sounds.hotkeysEnabled, click: a.sounds.toggleHotkeys },
-          { label: 'Stop all sounds', click: a.sounds.stopAll }
+          { label: 'Stop all sounds', click: a.sounds.stopAll, ...hint(a.hotkeys?.stopSounds) }
         ] satisfies MenuItemConstructorOptions[])
       : []),
     // sounds: end

@@ -22,6 +22,9 @@ import { ProcessWatcher, type Scheduler, type WatchEvent } from './processes/wat
 import type { DataStore } from './store'
 import { fpsFromFrametimes, trimToWindow } from './overlay/presentmon'
 import type { WeakReason } from '../shared/weak-names'
+// sessions: begin
+import { emptyApplied, type Applied } from '../shared/sessions'
+// sessions: end
 
 export interface ControllerUi {
   notify(title: string, body: string, onClick?: () => void): void
@@ -53,7 +56,23 @@ export interface CrosshairHooks {
   shutdown(): void
 }
 
-const IDLE_CROSSHAIR: CrosshairStatus = { visible: false, source: null, presetName: null, gameName: null, displayLabel: null, displayHow: null, error: null }
+// sessions: begin
+/**
+ * The play-session history as the controller sees it. `applied` is a look at what is on at that
+ * moment (the history keeps the union); `problems` are the restore steps that failed at exit.
+ * Every call can raise (an unreadable sessions.json); the controller reports that, it never hides it.
+ */
+export interface SessionHooks {
+  recoverOnStartup(notes: string[], problems: string[]): void
+  gameStarted(game: GameProfile, applied: Applied): void
+  gameApplied(game: GameProfile, applied: Applied): void
+  gameExited(game: GameProfile, applied: Applied, problems: string[]): void
+  /** The app is quitting; every game still running ends here, after the restore steps. */
+  shutdown(problems: string[]): void
+}
+// sessions: end
+
+const IDLE_CROSSHAIR: CrosshairStatus ={ visible: false, source: null, presetName: null, gameName: null, displayLabel: null, displayHow: null, error: null }
 
 export interface ControllerDeps {
   store: DataStore
@@ -67,6 +86,7 @@ export interface ControllerDeps {
   listProcesses: () => Promise<ProcessInfo[]>
   weakGuard?: WeakGuard
   crosshair?: CrosshairHooks
+  sessions?: SessionHooks // sessions: history
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -149,10 +169,14 @@ export class AppController {
 
   /** Startup: undo leftovers from a crash, then start watching. */
   async init(): Promise<void> {
+    const recoveryNotes: string[] = [] // sessions: what this start put back
+    const recoveryProblems: string[] = [] // sessions: what it could not put back
     try {
       this.gammaRestoredOnStartup = this.d.gamma.recoverOnStartup()
+      if (this.gammaRestoredOnStartup) recoveryNotes.push('The screen gamma was put back at the next start.') // sessions: note
     } catch (err) {
       this.gammaError = `Could not restore the screen gamma left from last time: ${msg(err)}`
+      recoveryProblems.push(this.gammaError) // sessions: problem
     }
     const leftover = readJsonFile(this.path(BOOST_SESSION_FILE), boostSessionSchema)
     if (leftover) {
@@ -160,7 +184,16 @@ export class AppController {
       removeFile(this.path(BOOST_SESSION_FILE))
       this.boost.last = { at: new Date().toISOString(), gameName: `${leftover.gameName} (left over from last run)`, ...result }
       if (result.errors.length > 0) this.reportError(`Restoring the last boost: ${result.errors.join('; ')}`)
+      recoveryNotes.push(`The boost for ${leftover.gameName} was restored at the next start.`)
+      recoveryProblems.push(...result.errors)
     }
+    // sessions: begin (a game session the last run left open is closed as "recovered at next start")
+    try {
+      this.d.sessions?.recoverOnStartup(recoveryNotes, recoveryProblems)
+    } catch (err) {
+      this.reportError(`Session history: ${msg(err)}`)
+    }
+    // sessions: end
     this.dataChanged()
     this.watcher.start()
     void this.d.helper.refresh().catch((e: unknown) => this.reportError(`Helper check: ${msg(e)}`))
@@ -244,12 +277,14 @@ export class AppController {
     }
     this.weakSeen.set(key, inside ? 'inside' : 'outside')
     if (inside) {
+      this.sessionHook('start', (s) => s.gameStarted(game, this.captureApplied(game))) // sessions: counted as played, nothing applied
       this.d.ui.notify(`${game.name} was recognised`, `${game.exe} is a shared or generic program name, so nothing was applied automatically. Open the game's page to start bypass or boost by hand.`, () => this.d.ui.navigate('games', game.id))
       this.d.ui.statusChanged()
     }
   }
 
   private async onGameStarted(game: GameProfile, pids: number[]): Promise<void> {
+    this.sessionHook('start', (s) => s.gameStarted(game, this.captureApplied(game))) // sessions: the clock starts now
     if (game.bypassProfileId) {
       const b = this.d.bypass.status
       if (b.state === 'stopped' || b.state === 'error') {
@@ -287,21 +322,34 @@ export class AppController {
         this.d.ui.notify(`${game.name} started`, 'Boost is ready. Click to review what it will change.', () => this.d.ui.navigate('boost', game.id))
       }
     }
+    this.sessionHook('applied', (s) => s.gameApplied(game, this.captureApplied(game))) // sessions: what the start switched on
   }
 
   private async onGameExited(game: GameProfile): Promise<void> {
+    const appliedAtExit = this.captureApplied(game) // sessions: what was on, before anything is put back
+    const problems: string[] = [] // sessions: the restore steps that failed
     if (this.boost.pendingGameId === game.id) this.boost = { ...this.boost, pendingGameId: null }
     if (this.boostSession?.gameId === game.id) {
-      await this.restoreBoostNow().catch((err: unknown) => this.reportError(`Restore after ${game.name}: ${msg(err)}`))
+      await this.restoreBoostNow().then(
+        (r) => void problems.push(...r.errors),
+        (err: unknown) => {
+          problems.push(`boost: ${msg(err)}`)
+          this.reportError(`Restore after ${game.name}: ${msg(err)}`)
+        }
+      )
     }
     if (this.d.bypass.status.autoStartedFor?.toLowerCase() === game.exe.toLowerCase()) {
-      await this.d.bypass.stop().catch((err: unknown) => this.reportError(`Stop bypass after ${game.name}: ${msg(err)}`))
+      await this.d.bypass.stop().catch((err: unknown) => {
+        problems.push(`bypass: ${msg(err)}`)
+        this.reportError(`Stop bypass after ${game.name}: ${msg(err)}`)
+      })
     }
     if (this.gammaForExe?.toLowerCase() === game.exe.toLowerCase()) {
       this.gammaForExe = null
       try {
         this.applyGamma('off')
       } catch (err) {
+        problems.push(`gamma: ${msg(err)}`)
         this.reportError(`Restore gamma after ${game.name}: ${msg(err)}`)
       }
     }
@@ -312,9 +360,40 @@ export class AppController {
     try {
       this.d.crosshair?.gameExited(game)
     } catch (err) {
+      problems.push(`crosshair: ${msg(err)}`)
       this.reportError(`Hide the crosshair after ${game.name}: ${msg(err)}`)
     }
+    this.sessionHook('exit', (s) => s.gameExited(game, appliedAtExit, problems)) // sessions: end of this game's session
   }
+
+  // sessions: begin
+  /** What is on right now, as the history records it (the history keeps the union over the session). */
+  private captureApplied(game: GameProfile): Applied {
+    const a = emptyApplied()
+    const b = this.d.bypass.status
+    if (b.state === 'running' || b.state === 'starting') {
+      const name = this.data.bypassProfiles.find((p) => p.id === b.profileId)?.name ?? b.profileId ?? 'profile'
+      a.bypass = { profileName: name.slice(0, 60), byGame: b.autoStartedFor?.toLowerCase() === game.exe.toLowerCase() }
+    }
+    a.boost = this.boostSession?.gameId === game.id
+    const g = this.d.gamma.getStatus().active
+    a.gamma = g === 'off' ? null : g
+    a.overlay = this.overlayVisible
+    a.crosshair = this.d.crosshair?.status().visible ?? false
+    return a
+  }
+
+  /** Tell the history; a failure is reported on the dashboard, never swallowed. */
+  private sessionHook(what: string, fn: (s: SessionHooks) => void): void {
+    const s = this.d.sessions
+    if (!s) return
+    try {
+      fn(s)
+    } catch (err) {
+      this.reportError(`Session history (${what}): ${msg(err)}`)
+    }
+  }
+  // sessions: end
 
   // ---- boost ---------------------------------------------------------------
 
@@ -490,6 +569,13 @@ export class AppController {
     } catch (err) {
       problems.push(`crosshair: ${msg(err)}`)
     }
+    // sessions: begin (games still running end here, after everything was put back)
+    try {
+      this.d.sessions?.shutdown([...problems])
+    } catch (err) {
+      problems.push(`session history: ${msg(err)}`)
+    }
+    // sessions: end
     this.d.helper.disconnect()
     return problems
   }

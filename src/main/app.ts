@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, clipboard, dialog, Notification, screen, session, shell, type Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, Notification, screen, session, shell, type Tray } from 'electron'
 import { APP_ID, APP_NAME, DATA_FILE, GAMMA_RESTORE_FILE, HELPER_LOG_FILE, HELPER_SESSION_FILE } from '../shared/app'
 import type { EventChannel, EventMap } from '../shared/ipc'
 import { APP_DATA_VERSION, type AppData } from '../shared/schemas'
@@ -95,6 +95,13 @@ import { createNetqHandlers } from './netq/handlers'
 import { icmpProbe, probeTarget, tcpProbe } from './netq/probes'
 import { NetqService } from './netq/service'
 // netq: end (imports)
+// sessions: begin (play-session history and the quick actions)
+import { collectBindings, ownerLabel } from '../shared/sound-hotkeys'
+import { SESSIONS_FILE } from '../shared/sessions'
+import { QUICK_FILE } from '../shared/quick-actions'
+import { QuickService } from './quick/service'
+import { HEARTBEAT_MS, SessionsService } from './sessions/service'
+// sessions: end
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
@@ -380,6 +387,28 @@ export async function startApp(): Promise<void> {
     runningPids: () => controller.runningGames().flatMap((g) => g.pids)
   })
 
+  // sessions: begin (play-session history: own file sessions.json; nothing leaves this PC)
+  let sessionSeq = 0
+  const sessionsService = new SessionsService({
+    filePath: path.join(dataDir, SESSIONS_FILE),
+    safeMode,
+    now: () => Date.now(),
+    newId: () => `s-${Date.now().toString(36)}-${(sessionSeq++).toString(36)}`,
+    emit: (snapshot) => send(mainWindow, 'sessions:snapshot', snapshot),
+    chooseExportPath: async (defaultName) => {
+      // Safe mode shows no dialog; a probe may name the file with GCC_SESSIONS_EXPORT_FILE.
+      if (safeMode) {
+        const forced = process.env['GCC_SESSIONS_EXPORT_FILE']
+        if (forced) return forced
+        throw new Error('Safe mode: file dialogs are disabled.')
+      }
+      const options = { title: 'Export play sessions', defaultPath: defaultName, filters: [{ name: 'CSV file', extensions: ['csv'] }] }
+      const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+      return r.canceled || !r.filePath ? null : r.filePath
+    }
+  })
+  // sessions: end
+
   // ---- controller ----------------------------------------------------------
   let tray: Tray | null = null
   let statusTimer: NodeJS.Timeout | null = null
@@ -396,6 +425,7 @@ export async function startApp(): Promise<void> {
     listPowerPlans,
     readDns,
     crosshair: crosshairService,
+    sessions: sessionsService, // sessions: history
     weakGuard: {
       weakReason: (game) => library.weakReasonFor(game),
       insideOwnFolder: (game, pids) => library.runsInsideOwnFolder(game, pids)
@@ -437,6 +467,13 @@ export async function startApp(): Promise<void> {
   // sounds: begin
   let sounds: SoundsRuntime | null = null // set below; the tray and hotkey code runs before and after it
   // sounds: end
+  // sessions: begin
+  let quick: QuickService | null = null // set below, like `sounds`
+  /** The strip also shows Sounds and Microphone state, which change on their own. */
+  const pushQuick = (): void => {
+    if (quick) send(mainWindow, 'quick:state', quick.state())
+  }
+  // sessions: end
   const trayActions = {
     show: showMain,
     startBypass: (id: string) => void bypass.start(id).catch((e: unknown) => showError('Start bypass', e)),
@@ -468,6 +505,20 @@ export async function startApp(): Promise<void> {
       }
     },
     // sounds: end
+    // quick: begin (the keys are shown beside the items; the app registers them, not the menu)
+    get hotkeys() {
+      const s = store.get().settings
+      const q = quick?.state().file.hotkeys
+      return {
+        overlay: s.overlay.hotkey,
+        crosshair: s.crosshair.hotkey,
+        gamma: s.gamma.hotkey,
+        bypass: q?.bypass ?? null,
+        restoreBoost: q?.['boost-restore'] ?? null,
+        stopSounds: sounds?.service.snapshot().file.settings.stopAllHotkey ?? null
+      }
+    },
+    // quick: end
     quit: () => app.quit()
   }
   const toggleCrosshair = (): void => {
@@ -490,6 +541,9 @@ export async function startApp(): Promise<void> {
     // sounds: begin
     sounds?.service.applyHotkeys() // registerHotkeys clears every global shortcut; put the sound hotkeys back
     // sounds: end
+    // quick: begin
+    quick?.applyHotkeys() // ... and the quick-action hotkeys
+    // quick: end
   }
 
   const commit = (next: AppData): AppData => {
@@ -533,7 +587,10 @@ export async function startApp(): Promise<void> {
       log: (line) => helperLog.info(line),
       listProcesses,
       processPaths: getProcessPaths,
-      pushState: (s) => send(mainWindow, 'mic:state', s),
+      pushState: (s) => {
+        send(mainWindow, 'mic:state', s)
+        pushQuick() // sessions: the quick strip shows the microphone state too
+      },
       pushMeters: (m) => send(mainWindow, 'mic:meters', m),
       trayChanged: () => {
         if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems())
@@ -640,13 +697,18 @@ export async function startApp(): Promise<void> {
     mainWindow: () => mainWindow,
     sendSnapshot: (snapshot) => {
       send(mainWindow, 'sounds:snapshot', snapshot)
+      pushQuick() // sessions: the quick strip shows what plays
       if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions)
     },
     sendError: (message) => send(mainWindow, 'sounds:error', { message }),
     reportError: (message) => controller.reportError(message),
     appHotkeys: () => [
       { name: 'the overlay hotkey', accelerator: store.get().settings.overlay.hotkey },
-      { name: 'the gamma hotkey', accelerator: store.get().settings.gamma.hotkey }
+      { name: 'the gamma hotkey', accelerator: store.get().settings.gamma.hotkey },
+      // sessions: begin (a sound must not take a key the crosshair or a quick action holds)
+      { name: 'the crosshair hotkey', accelerator: store.get().settings.crosshair.hotkey },
+      ...(quick?.ownHotkeysNamed() ?? [])
+      // sessions: end
     ],
     isGameActive: () => controller.runningGames().length > 0,
     isProcessRunning: async (exe) => (await listProcesses()).some((p) => p.name.toLowerCase() === exe.toLowerCase())
@@ -781,6 +843,55 @@ export async function startApp(): Promise<void> {
   setInterval(() => netq.syncGate(), 2000).unref()
   app.once('will-quit', () => netq.monitor.dispose())
   // netq: end (service)
+  // sessions: begin
+  // Quick actions: the strip's buttons and the hotkeys call what the app already had.
+  const quickService = new QuickService({
+    filePath: path.join(dataDir, QUICK_FILE),
+    hotkeysOff: safeMode ? 'Hotkeys are off in safe mode.' : null,
+    registrar: {
+      register: (accelerator, callback) => globalShortcut.register(accelerator, callback),
+      unregister: (accelerator) => globalShortcut.unregister(accelerator)
+    },
+    data: () => store.get(),
+    status: () => controller.getStatus(),
+    sounds: () => {
+      const snap = soundsRuntime.service.snapshot()
+      return { stopAllHotkey: snap.file.settings.stopAllHotkey, stopAllProblem: snap.hotkeyProblems['stop-all'] ?? null, playing: snap.playing.length }
+    },
+    soundHotkeys: () => {
+      const file = soundsRuntime.service.snapshot().file
+      return collectBindings(file).map((b) => ({ name: ownerLabel(file, b.owner), accelerator: b.accelerator }))
+    },
+    mic: () => {
+      const st = mic.status()
+      return { phase: st.phase, running: st.running, engineFound: st.engine.path !== null, blocked: (st.conflict?.processes.length ?? 0) > 0 && !st.safeMode }
+    },
+    startBypass: (id) => bypass.start(id),
+    stopBypass: () => bypass.stop(),
+    restoreBoost: async () => (await controller.restoreBoostNow()).errors,
+    toggleGamma: () => controller.toggleGamma(),
+    toggleCrosshair: () => crosshairService.toggle(),
+    toggleOverlay: () => controller.toggleOverlay(),
+    stopSounds: () => soundsRuntime.service.stop(null),
+    startMic: () => mic.start(),
+    stopMic: () => mic.stop(),
+    reportError: (message) => controller.reportError(message),
+    changed: (state) => {
+      send(mainWindow, 'quick:state', state)
+      if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems())
+    }
+  })
+  quick = quickService
+  app.once('will-quit', () => quickService.shutdown())
+  // The history's heartbeat: what a crash can cost is at most this much of the last session.
+  setInterval(() => {
+    try {
+      sessionsService.tick()
+    } catch (err) {
+      controller.reportError(`Session history: ${(err as Error).message}`)
+    }
+  }, HEARTBEAT_MS).unref()
+  // sessions: end
 
   const handlers: IpcHandlers = {
     ...createToolsHandlers(tools), // tools: handlers
@@ -952,8 +1063,19 @@ export async function startApp(): Promise<void> {
     'zapret:copyText': (text) => zapret.copyText(text),
     // zapret: end
     // sounds: begin
-    ...soundsRuntime.handlers
+    ...soundsRuntime.handlers,
     // sounds: end
+    // sessions: begin
+    'sessions:get': () => sessionsService.snapshot(),
+    'sessions:clear': () => sessionsService.clear(),
+    'sessions:export': () => sessionsService.exportCsv(),
+    'sessions:resetBroken': () => sessionsService.resetBroken(),
+    'quick:state': () => quickService.state(),
+    'quick:run': (id) => quickService.run(id),
+    'quick:setHotkey': (id, accelerator) => quickService.setHotkey(id, accelerator),
+    'quick:setBypassProfile': (profileId) => quickService.setBypassProfile(profileId),
+    'quick:resetBroken': () => quickService.resetBroken()
+    // sessions: end
   }
   registerIpc(handlers, { devServerUrl, rendererIndexUrl: pageUrl(loc, 'index') }, () => mainWindow)
 

@@ -31,6 +31,10 @@ import type { BackupExportResult, BackupRestoreResult, DiagnosticsResult, Doctor
 // netq: begin (imports)
 import type { DnsBenchResult, NetDoctorReport, NetqGameServer, NetqSettings, NetqSnapshot, NetqTargetInput } from './netq'
 // netq: end (imports)
+// sessions: begin
+import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
+import type { SessionsSnapshot } from './sessions'
+// sessions: end
 // sounds: begin
 import type { SoundpadCommand, SoundpadState } from './soundpad'
 import type { AddOptions, AddSoundsResult, CategoryPatch, PlayInCategory, SoundPatch, SoundPeaks, SoundsOutputs, SoundsSettingsPatch, SoundsSnapshot } from './sounds'
@@ -321,6 +325,27 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** Starts the detected Soundpad.exe (no shell, no arguments). */
   'sounds:soundpadOpen': { args: []; result: void }
   // sounds: end
+  // sessions: begin
+  /** Play-session history (newest first) and what is running now. */
+  'sessions:get': { args: []; result: SessionsSnapshot }
+  /** Delete the finished sessions (the page asks first). Running games are not touched. */
+  'sessions:clear': { args: []; result: SessionsSnapshot }
+  /** Ask where to save and write the history as CSV; resolves to the path, or null when cancelled. */
+  'sessions:export': { args: []; result: string | null }
+  /** sessions.json could not be read: move it aside (never deleted) and start with an empty history. */
+  'sessions:resetBroken': { args: []; result: SessionsSnapshot }
+  // sessions: end
+  // quick: begin
+  /** The quick-action strip's inputs besides the app status: its own hotkeys, Sounds and Microphone state. */
+  'quick:state': { args: []; result: QuickState }
+  /** Run one quick action (the same calls the page buttons, the tray and the hotkeys make). */
+  'quick:run': { args: [QuickActionId]; result: void }
+  /** Set or clear a new hotkey (bypass, restore boost, microphone). Raises with the reason when refused. */
+  'quick:setHotkey': { args: [QuickOwnId, string | null]; result: QuickState }
+  /** The bypass profile the strip and its hotkey start (null = the first profile). */
+  'quick:setBypassProfile': { args: [string | null]; result: QuickState }
+  'quick:resetBroken': { args: []; result: QuickState }
+  // quick: end
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -432,8 +457,21 @@ export const INVOKE_CHANNELS = [
   'sounds:peaks',
   'sounds:resetBroken',
   'sounds:soundpad',
-  'sounds:soundpadOpen'
+  'sounds:soundpadOpen',
   // sounds: end
+  // sessions: begin
+  'sessions:get',
+  'sessions:clear',
+  'sessions:export',
+  'sessions:resetBroken',
+  // sessions: end
+  // quick: begin
+  'quick:state',
+  'quick:run',
+  'quick:setHotkey',
+  'quick:setBypassProfile',
+  'quick:resetBroken'
+  // quick: end
 ] as const satisfies readonly InvokeChannel[]
 
 export interface EventMap {
@@ -458,6 +496,12 @@ export interface EventMap {
   /** Something failed in the background (a hotkey press, the player window). */
   'sounds:error': { message: string }
   // sounds: end
+  // sessions: begin
+  'sessions:snapshot': SessionsSnapshot
+  // sessions: end
+  // quick: begin
+  'quick:state': QuickState
+  // quick: end
 }
 
 export type EventChannel = keyof EventMap
@@ -479,8 +523,14 @@ export const EVENT_CHANNELS = [
   'netq:snapshot', // netq: event
   // sounds: begin
   'sounds:snapshot',
-  'sounds:error'
+  'sounds:error',
   // sounds: end
+  // sessions: begin
+  'sessions:snapshot',
+  // sessions: end
+  // quick: begin
+  'quick:state'
+  // quick: end
 ] as const satisfies readonly EventChannel[]
 
 /** What the preload puts on window.gcc. */

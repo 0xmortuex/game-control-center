@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import type { InvokeChannel, InvokeMap } from '../shared/ipc'
 import {
+  acceleratorSchema,
   bypassProfileSchema,
   crosshairIdSchema,
   crosshairSpecSchema,
@@ -36,6 +37,9 @@ import { netqGameServerSchema, netqSettingsSchema, netqTargetInputSchema } from 
 import { soundpadCommandSchema } from '../shared/soundpad'
 import { addOptionsSchema, categoryPatchSchema, playInCategorySchema, soundPatchSchema, soundsSettingsPatchSchema } from '../shared/sounds'
 // sounds: end
+// sessions: begin
+import { quickActionIdSchema, quickOwnIdSchema } from '../shared/quick-actions'
+// sessions: end
 
 const none = z.tuple([])
 
@@ -145,8 +149,19 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'sounds:peaks': z.tuple([idSchema]),
   'sounds:resetBroken': none,
   'sounds:soundpad': z.tuple([soundpadCommandSchema]),
-  'sounds:soundpadOpen': none
+  'sounds:soundpadOpen': none,
   // sounds: end
+  // sessions: begin
+  'sessions:get': none,
+  'sessions:clear': none,
+  'sessions:export': none,
+  'sessions:resetBroken': none,
+  'quick:state': none,
+  'quick:run': z.tuple([quickActionIdSchema]),
+  'quick:setHotkey': z.tuple([quickOwnIdSchema, acceleratorSchema.nullable()]),
+  'quick:setBypassProfile': z.tuple([idSchema.nullable()]),
+  'quick:resetBroken': none
+  // sessions: end
 }
 
 export class IpcValidationError extends Error {
