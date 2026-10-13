@@ -44,4 +44,8 @@ describe('shared UI components', () => {
     expect(css).toMatch(/\.sidebar \{[^}]*overflow-y: auto/)
     expect(css).toMatch(/@media \(max-height: 760px\) \{\s*\.sidebar \{/)
   })
+
+  it('segmented groups wrap inside a narrow card (the five microphone presets ran out of it at 980 wide)', () => {
+    expect(css).toMatch(/\.segmented \{[^}]*flex-wrap: wrap;[^}]*max-width: 100%/)
+  })
 })

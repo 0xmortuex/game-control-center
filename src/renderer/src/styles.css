@@ -822,6 +822,9 @@ input[type='range'] {
 /* segmented */
 .segmented {
   display: inline-flex;
+  /* a long group (the five microphone presets) wraps inside a narrow card instead of running out of it */
+  flex-wrap: wrap;
+  max-width: 100%;
   padding: 3px;
   gap: 3px;
   border-radius: 11px;
