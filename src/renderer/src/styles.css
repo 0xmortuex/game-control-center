@@ -860,6 +860,7 @@ input[type='range'] {
 .segmented button {
   height: 30px;
   padding: 0 12px;
+  white-space: nowrap;
   border: 0;
   border-radius: 8px;
   background: transparent;

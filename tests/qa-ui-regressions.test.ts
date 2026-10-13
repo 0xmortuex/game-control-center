@@ -83,4 +83,8 @@ describe('shared UI components', () => {
   it('a tall dialog keeps its buttons in view (sticky footer) instead of scrolling them away', () => {
     expect(css).toMatch(/\.modal > \.btn-row:last-child \{[^}]*position: sticky/)
   })
+
+  it('a segmented button keeps its label on one line (the group wraps instead)', () => {
+    expect(css).toMatch(/\.segmented button \{[^}]*white-space: nowrap/)
+  })
 })
