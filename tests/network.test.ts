@@ -17,6 +17,9 @@ describe('parsePingOutput', () => {
   it('reads "<1ms" as 1', () => {
     expect(parsePingOutput('Reply from 127.0.0.1: bytes=32 time<1ms TTL=128')).toBe(1)
   })
+  it('reads a Russian reply, whose unit is "мс" (it used to count every reply as lost)', () => {
+    expect(parsePingOutput('Ответ от 1.1.1.1: число байт=32 время=7мс TTL=57')).toBe(7)
+  })
   it('reads a Turkish reply', () => {
     expect(parsePingOutput('1.1.1.1 yanıtı: bayt=32 süre=12ms TTL=57')).toBe(12)
   })

@@ -15,7 +15,8 @@ export type { PingSample, PingStats }
 export function parsePingOutput(text: string): number | null {
   for (const line of text.split(/\r?\n/)) {
     if (!/TTL=/i.test(line)) continue
-    const m = /[=<]\s*(\d+(?:[.,]\d+)?)\s*ms/i.exec(line)
+    // "ms" in almost every language; Russian and Ukrainian Windows print "мс".
+    const m = /[=<]\s*(\d+(?:[.,]\d+)?)\s*(?:ms|мс)/iu.exec(line)
     if (m) return Math.max(0, Number((m[1] as string).replace(',', '.')))
   }
   return null
