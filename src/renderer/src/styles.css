@@ -1145,6 +1145,7 @@ input[type='range'] {
 
 .preset {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* the curve preview shrinks with the card instead of sticking out of it */
   gap: 8px;
   padding: 12px;
   border-radius: 12px;

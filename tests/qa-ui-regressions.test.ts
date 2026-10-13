@@ -73,4 +73,10 @@ describe('shared UI components', () => {
   it('a card head wraps its badges and buttons under a long title instead of squeezing the title into three lines', () => {
     expect(css).toMatch(/\.card-head \{[^}]*flex-wrap: wrap/)
   })
+
+  it('the gamma curve previews shrink with their card instead of sticking out of it at 980 wide', () => {
+    const gamma = readFileSync(new URL('../src/renderer/src/pages/Gamma.tsx', import.meta.url), 'utf8')
+    expect(gamma).toContain("maxWidth: '100%'")
+    expect(css).toMatch(/\.preset \{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
+  })
 })
