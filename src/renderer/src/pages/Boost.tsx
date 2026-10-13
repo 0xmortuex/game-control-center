@@ -5,6 +5,7 @@ import type { BoostPlan, ProcessGroup } from '../../../shared/types'
 import { invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, Modal, Notice, PageHead, Segmented, Spinner, SwitchRow } from '../components/ui'
+import { resolveBoostGameId } from './boost-logic'
 
 function ProcessPicker({ title, exclude, onPick, onClose }: { title: string; exclude: string[]; onPick: (name: string) => void; onClose: () => void }): ReactNode {
   const { run } = useApp()
@@ -151,7 +152,9 @@ export function PlanView({ plan }: { plan: BoostPlan }): ReactNode {
 
 export function BoostPage(): ReactNode {
   const { data, status, run, focusGameId } = useApp()
-  const [gameId, setGameId] = useState<string>(focusGameId ?? status.boost.pendingGameId ?? data.games[0]?.id ?? '')
+  const [pickedId, setGameId] = useState<string>(focusGameId ?? status.boost.pendingGameId ?? data.games[0]?.id ?? '')
+  // A picked or waiting game that no longer exists must not leave the page empty while other games are there.
+  const gameId = resolveBoostGameId(pickedId, data.games)
   const game = data.games.find((g) => g.id === gameId) ?? null
   const [picker, setPicker] = useState<'close' | 'suspend' | null>(null)
   const [plan, setPlan] = useState<BoostPlan | null>(null)
