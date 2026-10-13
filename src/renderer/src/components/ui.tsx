@@ -83,19 +83,23 @@ export function AsyncButton({ onRun, ...rest }: Omit<BtnProps, 'onClick' | 'busy
   )
 }
 
-export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }): ReactNode {
-  return <button type="button" role="switch" className="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} />
+export function Switch({ checked, onChange, label, disabled, describedBy }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; describedBy?: string }): ReactNode {
+  return <button type="button" role="switch" className="switch" aria-checked={checked} aria-label={label} aria-describedby={describedBy} disabled={disabled} onClick={() => onChange(!checked)} />
 }
 
 export function SwitchRow({ title, desc, checked, onChange, disabled }: { title: string; desc?: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }): ReactNode {
   const id = useId()
   return (
     <div className="switch-row">
-      <div className="text" id={id}>
+      <div className="text">
         <span>{title}</span>
-        {desc && <span className="desc">{desc}</span>}
+        {desc && (
+          <span className="desc" id={id}>
+            {desc}
+          </span>
+        )}
       </div>
-      <Switch checked={checked} onChange={onChange} label={title} disabled={disabled} />
+      <Switch checked={checked} onChange={onChange} label={title} disabled={disabled} describedBy={desc ? id : undefined} />
     </div>
   )
 }

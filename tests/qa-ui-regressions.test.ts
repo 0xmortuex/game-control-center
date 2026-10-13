@@ -64,4 +64,9 @@ describe('shared UI components', () => {
     expect(live).toContain('devicePixelRatio')
     expect(live).toContain("addEventListener('resize'")
   })
+
+  it('a switch row ties its explanation to the switch, so a screen reader reads it with the control', () => {
+    expect(fn('Switch')).toContain('aria-describedby={describedBy}')
+    expect(fn('SwitchRow')).toContain('describedBy={desc ? id : undefined}')
+  })
 })
