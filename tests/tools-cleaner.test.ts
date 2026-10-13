@@ -173,6 +173,7 @@ function deps(over: Partial<RunDeps> = {}): RunDeps & { trashed: string[]; unlin
   return {
     trashed,
     unlinked,
+    mode: 'recycle',
     trash: async (p) => {
       trashed.push(p)
       fs.rmSync(p) // stands in for the Recycle Bin: the file leaves its folder

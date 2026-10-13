@@ -9,7 +9,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import type { CleanCategory, CleanCategoryId, CleanFileList, CleanFileRow, CleanResult, CleanSkipped } from '../../shared/tools'
+import type { CleanCategory, CleanCategoryId, CleanFileList, CleanFileRow, CleanMode, CleanResult, CleanSkipped } from '../../shared/tools'
 import { AllowList, PathRefusedError, foldAscii, type AllowedRoot, type RealPathFn } from './allowlist'
 import { isSkippable, mapLimit, realIo, throwIfAborted, type WalkIo } from './walk'
 
@@ -17,6 +17,10 @@ const win = path.win32
 const DAY_MS = 24 * 60 * 60 * 1000
 /** Files of this size or more are deleted for good instead of going through the Recycle Bin. */
 export const TRASH_LIMIT_BYTES = 2 * 1024 * 1024 * 1024
+/** How many files a delete-for-good run removes at the same time. */
+export const DELETE_CONCURRENCY = 16
+/** Recycle Bin moves go through the shell one at a time per worker; more at once only queues in Explorer. */
+export const RECYCLE_CONCURRENCY = 4
 /** One category lists at most this many files; the rest are counted as "not listed" and never deleted. */
 export const MAX_FILES_PER_CATEGORY = 250_000
 const SKIPPED_REPORT_LIMIT = 200
@@ -40,6 +44,12 @@ interface CategorySpec {
   note: string | null
   access: 'user' | 'needs-admin'
   selectedByDefault: boolean
+  /**
+   * What the confirmation preselects. Regenerable junk (temp files, caches, crash dumps, shader caches) is
+   * deleted for good: the Recycle Bin would be slow and fill up with files nobody wants back. Something that
+   * is not clearly regenerable junk recommends the Recycle Bin.
+   */
+  recommendedMode: CleanMode
   roots: RootSpec[]
   /** Splits one folder between two categories by age. */
   age?: 'old' | 'recent'
@@ -63,6 +73,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Files that are in use are skipped.',
       access: 'user',
       selectedByDefault: true,
+      recommendedMode: 'delete',
       roots: [{ kind: 'dir', dir: env.tempDir }],
       age: 'old'
     },
@@ -73,6 +84,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Not selected by default: an app that is open may be using these.',
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [{ kind: 'dir', dir: env.tempDir }],
       age: 'recent'
     },
@@ -83,6 +95,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Needs administrator rights: this page cannot clean it.',
       access: 'needs-admin',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [{ kind: 'dir', dir: win.join(env.systemRoot, 'Temp') }]
     },
     {
@@ -92,6 +105,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: null,
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [{ kind: 'dir', dir: win.join(L, 'Microsoft', 'Windows', 'INetCache') }]
     },
     {
@@ -101,6 +115,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Explorer keeps these open, so most are skipped while it runs.',
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [{ kind: 'dir', dir: win.join(L, 'Microsoft', 'Windows', 'Explorer'), namePattern: /^(thumbcache|iconcache)_.+\.db$/i }]
     },
     {
@@ -110,6 +125,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: null,
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'recycle',
       roots: [{ kind: 'dir', dir: win.join(L, 'Microsoft', 'Windows', 'WER') }]
     },
     {
@@ -119,6 +135,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Needs administrator rights: this page cannot clean it.',
       access: 'needs-admin',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [{ kind: 'dir', dir: win.join(env.programData, 'Microsoft', 'Windows', 'WER') }]
     },
     {
@@ -128,6 +145,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Keep them if you are sending a crash report to a developer.',
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [{ kind: 'dir', dir: win.join(L, 'CrashDumps') }]
     },
     {
@@ -137,6 +155,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Rebuilt when games start. The first launch of a game can stutter more while it rebuilds.',
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [{ kind: 'dir', dir: win.join(L, 'D3DSCache') }]
     },
     {
@@ -146,6 +165,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Rebuilt when games start. The first launch of a game can stutter more while it rebuilds.',
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [
         { kind: 'dir', dir: win.join(L, 'NVIDIA', 'DXCache') },
         { kind: 'dir', dir: win.join(L, 'NVIDIA', 'GLCache') }
@@ -158,6 +178,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Rebuilt when games start. The first launch of a game can stutter more while it rebuilds.',
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: ['DxCache', 'DxcCache', 'GLCache', 'VkCache'].map((d): RootSpec => ({ kind: 'dir', dir: win.join(L, 'AMD', d) }))
     },
     {
@@ -167,6 +188,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Close Chrome first. Pages load slower once while the cache refills.',
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [chromiumProfiles(win.join(L, 'Google', 'Chrome', 'User Data'))]
     },
     {
@@ -176,6 +198,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Close Edge first. Pages load slower once while the cache refills.',
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [chromiumProfiles(win.join(L, 'Microsoft', 'Edge', 'User Data'))]
     },
     {
@@ -185,6 +208,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Close Firefox first. Pages load slower once while the cache refills.',
       access: 'user',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [{ kind: 'profiles', base: win.join(L, 'Mozilla', 'Firefox', 'Profiles'), profilePattern: /^[A-Za-z0-9._-]{1,80}$/, subdirs: ['cache2'] }]
     },
     {
@@ -194,6 +218,7 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
       note: 'Needs administrator rights: this page cannot clean it.',
       access: 'needs-admin',
       selectedByDefault: false,
+      recommendedMode: 'delete',
       roots: [{ kind: 'dir', dir: win.join(env.systemRoot, 'SoftwareDistribution', 'Download') }]
     }
   ]
@@ -383,6 +408,7 @@ export async function scanCategories(opts: ScanOptions): Promise<CleanScan> {
       note: r.spec.note,
       access: r.spec.access,
       selectedByDefault: r.spec.selectedByDefault && r.spec.access === 'user',
+      recommendedMode: r.spec.recommendedMode,
       fileCount: list.length,
       bytes: list.reduce((s, f) => s + f.size, 0),
       permanentCount: list.filter((f) => f.size >= TRASH_LIMIT_BYTES).length,
@@ -426,13 +452,21 @@ export function selectionTotals(scan: CleanScan, ids: readonly CleanCategoryId[]
 }
 
 export interface RunDeps {
-  /** Move to the Recycle Bin. Rejects when Windows will not. */
+  /** How the files are removed: for good (unlink) or through the Recycle Bin (trash). */
+  mode: CleanMode
+  /** Move to the Recycle Bin. Rejects when Windows will not. Only used in 'recycle' mode. */
   trash: (p: string) => Promise<void>
-  /** Permanent delete (files of 2 GB or more only). */
+  /** Permanent delete: every file in 'delete' mode, files of 2 GB or more and refused small files in 'recycle' mode. */
   unlink: (p: string) => Promise<void>
   lstat: (p: string) => Promise<{ size: number; isFile: boolean; isLink: boolean }>
   realpath: RealPathFn
+  /** Aborting stops the run between files; what was removed so far is still reported. */
   signal?: AbortSignal
+  /** Files removed at the same time; defaults to DELETE_CONCURRENCY or RECYCLE_CONCURRENCY by mode. */
+  concurrency?: number
+  /** Called once, before the first file, with how many files (after removing duplicates) and bytes the run covers. */
+  onStart?: (total: number, totalBytes: number) => void
+  /** done = files removed or skipped so far, bytes = bytes removed so far, label = the file just handled. */
   onProgress?: (done: number, bytes: number, label: string) => void
 }
 
@@ -440,6 +474,8 @@ export interface RunDeps {
  * Delete the listed files of the chosen categories. Each file is re-verified
  * (allow-list, real path, still a plain file) right before it is touched.
  * Failures never stop the run: they are collected and reported.
+ * Cancelling (the abort signal) stops between files: no file is half-removed,
+ * the files not reached are counted in leftCount and nothing throws.
  */
 export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[], deps: RunDeps): Promise<CleanResult> {
   selectionTotals(scan, ids) // throws for unknown or admin-only categories
@@ -463,10 +499,14 @@ export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[],
   const skip = (p: string, reason: string): void => {
     skippedCount++
     if (skipped.length < SKIPPED_REPORT_LIMIT) skipped.push({ path: p, reason })
+    deps.onProgress?.(removedCount + skippedCount, removedBytes, p)
   }
+  deps.onStart?.(work.length, work.reduce((s, f) => s + f.size, 0))
 
-  await mapLimit(work, 4, async (f) => {
-    throwIfAborted(deps.signal)
+  const limit = deps.concurrency ?? (deps.mode === 'delete' ? DELETE_CONCURRENCY : RECYCLE_CONCURRENCY)
+  await mapLimit(work, limit, async (f) => {
+    // Checked before anything is done to the file: a file is either handled completely or not touched.
+    if (deps.signal?.aborted) return
     let st
     try {
       st = await deps.lstat(f.path)
@@ -494,7 +534,7 @@ export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[],
       skip(f.path, 'it is no longer a plain file')
       return
     }
-    let permanent = st.size >= TRASH_LIMIT_BYTES
+    let permanent = deps.mode === 'delete' || st.size >= TRASH_LIMIT_BYTES
     let fellBack = false
     try {
       if (permanent) await deps.unlink(f.path)
@@ -523,5 +563,19 @@ export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[],
     if (fellBack) fallbackCount++
     deps.onProgress?.(removedCount + skippedCount, removedBytes, f.path)
   })
-  return { at: Date.now(), removedCount, removedBytes, trashedCount, permanentCount, fallbackCount, skippedCount, directInSafeMode: false, skipped }
+  const leftCount = work.length - removedCount - skippedCount
+  return {
+    at: Date.now(),
+    mode: deps.mode,
+    cancelled: leftCount > 0,
+    leftCount,
+    removedCount,
+    removedBytes,
+    trashedCount,
+    permanentCount,
+    fallbackCount,
+    skippedCount,
+    directInSafeMode: false,
+    skipped
+  }
 }

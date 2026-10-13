@@ -25,6 +25,17 @@ export const CLEAN_CATEGORY_IDS = [
 ] as const
 export type CleanCategoryId = (typeof CLEAN_CATEGORY_IDS)[number]
 
+/**
+ * How a clean-up removes files. 'delete' removes them for good (fast); 'recycle' moves them to the
+ * Recycle Bin (slow, can be undone). Temp files and caches are regenerable, so 'delete' is the default
+ * for them; a category that is not clearly regenerable junk recommends 'recycle'.
+ */
+export const CLEAN_MODES = ['delete', 'recycle'] as const
+export type CleanMode = (typeof CLEAN_MODES)[number]
+
+/** The message of the refusal when a clean-up is started (or a scan is asked for) while one is running. The page recognises it and shows the running state instead of an error. */
+export const CLEAN_ALREADY_RUNNING = 'A clean-up is already running.'
+
 export interface CleanCategory {
   id: CleanCategoryId
   label: string
@@ -34,6 +45,8 @@ export interface CleanCategory {
   /** 'needs-admin': listed read-only; this page cannot delete it. */
   access: 'user' | 'needs-admin'
   selectedByDefault: boolean
+  /** What the confirmation dialog preselects for this category. */
+  recommendedMode: CleanMode
   fileCount: number
   bytes: number
   /** Files of 2 GB or more among them: these are deleted for good, not sent to the Recycle Bin. */
@@ -80,6 +93,12 @@ export interface CleanSkipped {
 
 export interface CleanResult {
   at: number
+  /** What the run was asked to do with the files. */
+  mode: CleanMode
+  /** The run was stopped by the person: files not looked at yet were left alone. */
+  cancelled: boolean
+  /** Files of the list that were not looked at because the run was stopped (0 when it ran to the end). */
+  leftCount: number
   removedCount: number
   removedBytes: number
   /** Files moved to the Recycle Bin. */
@@ -233,6 +252,28 @@ export interface ToolsProgress {
   done: number
   bytes: number
   label: string
+  /** clean-run only: how many files the run will go through, and their size, known from the scan. */
+  total?: number
+  totalBytes?: number
+  /** clean-run only: when the run started (ms since the epoch). */
+  startedAt?: number
+}
+
+/** What a page that was opened (or re-opened) mid-run needs to show the running state. */
+export interface CleanState {
+  running: boolean
+  /** Cancel was pressed; the run stops after the files in flight. */
+  cancelling: boolean
+  startedAt: number
+  done: number
+  bytes: number
+  total: number
+  totalBytes: number
+  /** The folder being worked on. */
+  label: string
+  mode: CleanMode | null
+  /** The result of the last run since the app started (so a page that was away still sees how it ended). */
+  result: CleanResult | null
 }
 
 /** Rows used by the treemap. Pure geometry, shared so both the tests and the renderer use one algorithm. */

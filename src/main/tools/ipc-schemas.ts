@@ -1,7 +1,7 @@
 /** Argument validation for the tools:* IPC channels (merged into ipcArgSchemas by ipc-validation.ts). */
 import { z } from 'zod'
 import type { InvokeMap, ToolsChannel } from '../../shared/ipc'
-import { CLEAN_CATEGORY_IDS, LAUNCHER_IDS } from '../../shared/tools'
+import { CLEAN_CATEGORY_IDS, CLEAN_MODES, LAUNCHER_IDS } from '../../shared/tools'
 import { MAX_TRIM_ITEMS } from './memory'
 
 const none = z.tuple([])
@@ -15,11 +15,13 @@ export const toolsIpcArgSchemas: { [C in ToolsChannel]: z.ZodType<InvokeMap[C]['
   'tools:cleanScan': none,
   'tools:cleanCancel': none,
   'tools:cleanFiles': z.tuple([z.string().regex(/^scan-\d{1,9}$/), category]),
+  'tools:cleanState': none,
   'tools:cleanRun': z.tuple([
     z.string().regex(/^scan-\d{1,9}$/),
     z.array(category).min(1).max(CLEAN_CATEGORY_IDS.length).refine((a) => new Set(a).size === a.length, 'a category was listed twice'),
     z.number().int().nonnegative(),
-    z.number().int().nonnegative()
+    z.number().int().nonnegative(),
+    z.enum(CLEAN_MODES)
   ]),
   'tools:cleanLog': none,
   'tools:recycleEmpty': none,

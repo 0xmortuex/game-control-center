@@ -7,7 +7,8 @@
 //    detection (registry, fixed paths, Start menu) are read-only and do read this PC.
 //  - Attaches over the DevTools protocol and clicks inside the page only. No OS-level input.
 //  - Does NOT build the app and does not touch dist\ (the installed copy).
-//  - Closes what it started by its exact PID (and that process's own children).
+//  - Closes what it started: its own PID and that process's children, each verified live (its command
+//    line must name this worktree or this run's debugging port) and stopped by PID, never by name.
 //
 // Run: node scripts/tools-probe.mjs [--out <dir>] [--port 9341]
 import { spawn, spawnSync } from 'node:child_process'
@@ -92,9 +93,38 @@ function check(cond, what) {
 
 async function stop() {
   if (pid === undefined) return
-  // /T = this PID and the processes it started; nothing is selected by name.
-  const r = spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { encoding: 'utf8' })
-  console.log('stopped PID', pid, (r.stdout || r.stderr || '').trim().split(/\r?\n/)[0] ?? '')
+  // Only this PID and the processes it started, each one re-read live and stopped by its own PID only when
+  // its command line names this worktree folder or this run's unique debugging port. No tree kill, no names.
+  const ps = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress'],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  )
+  if (ps.status !== 0) {
+    console.error('could not list processes; nothing was stopped. Close PID', pid, 'by hand.', ps.stderr)
+    return
+  }
+  const parsed = JSON.parse(ps.stdout)
+  const table = Array.isArray(parsed) ? parsed : [parsed]
+  const tree = []
+  const queue = [pid]
+  while (queue.length > 0) {
+    const cur = queue.shift()
+    const me = table.find((p) => p.ProcessId === cur)
+    if (me) tree.push(me)
+    for (const p of table) if (p.ParentProcessId === cur && p.ProcessId !== cur) queue.push(p.ProcessId)
+  }
+  const rootKey = root.toLowerCase()
+  const portKey = `--remote-debugging-port=${port}`
+  for (const p of tree.reverse()) {
+    const cmd = (p.CommandLine ?? '').toLowerCase()
+    if (!cmd.includes(rootKey) && !cmd.includes(portKey)) {
+      console.log('left PID', p.ProcessId, 'alone: its command line does not name this run (it ends with its parent)')
+      continue
+    }
+    const r = spawnSync('taskkill.exe', ['/PID', String(p.ProcessId), '/F'], { encoding: 'utf8' })
+    console.log('stopped PID', p.ProcessId, (r.stdout || r.stderr || '').trim().split(/\r?\n/)[0] ?? '')
+  }
 }
 
 let browser
@@ -173,7 +203,10 @@ try {
   const mbText = (expectedBytes / MB).toFixed(1)
   check(dialogText.includes(`${mbText} MB`), `the confirmation states the size (${mbText} MB)`)
   await shot('cleaner-confirm')
-  await dialog.getByRole('button', { name: /^Clean 14 files$/ }).click()
+  check(/Delete for good/.test(dialogText) && /Move to the Recycle Bin/.test(dialogText), 'the confirmation offers delete for good and the Recycle Bin')
+  check(await dialog.getByRole('radio', { name: /Delete for good/ }).isChecked(), 'delete for good is preselected for temp files and crash dumps')
+  check(/will be deleted for good/.test(dialogText), 'the confirmation says plainly what will happen')
+  await dialog.getByRole('button', { name: /^Delete 14 files for good$/ }).click()
   await page.getByText('Clean-up finished').waitFor({ timeout: 30000 })
   await shot('cleaner-result')
   check(!exists('Local/Temp/installer-0.tmp') && !exists('Local/Temp/old-big.etl') && !exists('Local/CrashDumps/game.dmp'), 'the ticked files are gone from the fixture')
@@ -186,6 +219,68 @@ try {
   const logRows = await page.locator('.tools-table', { hasText: 'Removed' }).locator('tbody tr').count()
   check(logRows >= 1, 'the removal log has an entry')
   await shot('cleaner-log', page.locator('main.content'))
+
+  // ---- a big clean-up: progress, leaving and coming back, cancel ---------------
+  // Tens of thousands of tiny files in the fixture's Temp folder, written fresh (so they land in "last 7 days").
+  const BULK_FOLDERS = 50
+  const BULK_PER = 1000
+  const bulkDir = (d) => path.join(fx, 'Local', 'Temp', `bulk-${String(d).padStart(2, '0')}`)
+  for (let d = 0; d < BULK_FOLDERS; d++) {
+    fs.mkdirSync(bulkDir(d), { recursive: true })
+    for (let i = 0; i < BULK_PER; i++) fs.writeFileSync(path.join(bulkDir(d), `f${i}.tmp`), 'x'.repeat(64))
+  }
+  const bulkLeft = () => {
+    let n = 0
+    for (let d = 0; d < BULK_FOLDERS; d++) n += fs.readdirSync(bulkDir(d)).length
+    return n
+  }
+  const bulkTotal = BULK_FOLDERS * BULK_PER
+  console.log('bulk fixture written:', bulkTotal, 'files')
+  await page.getByRole('button', { name: 'Scan again' }).click()
+  await sleep(300)
+  await page.locator('.tools-cat').first().waitFor({ timeout: 120000 })
+  await page.getByText('Scanning').waitFor({ state: 'detached', timeout: 120000 }).catch(() => undefined)
+  const recentRow = page.locator('.tools-cat', { hasText: 'Temp files from the last 7 days' })
+  await recentRow.locator('input[type=checkbox]').check()
+  await page.locator('.tools-cat', { hasText: 'Temp files older than 7 days' }).locator('input[type=checkbox]').uncheck()
+  await page.getByRole('button', { name: /Clean ticked/ }).click()
+  const bigDialog = page.getByRole('dialog')
+  await bigDialog.waitFor({ timeout: 10000 })
+  const bigText = await bigDialog.innerText()
+  const confirmedTotal = bulkTotal + 2 // plus today.tmp and yesterday.tmp
+  check(bigText.includes(`${confirmedTotal.toLocaleString('en-US')} files`), `the confirmation states the exact count (${confirmedTotal} files)`)
+  await shot('clean-progress-confirm', bigDialog)
+  await bigDialog.getByRole('button', { name: /^Delete .* for good$/ }).click()
+  await page.getByTestId('clean-progress').waitFor({ timeout: 10000 })
+  check(await page.getByRole('button', { name: /Clean ticked/ }).isDisabled(), 'Clean ticked is disabled while the clean-up runs')
+  check(await page.getByRole('button', { name: 'Scan again' }).isDisabled(), 'Scan again is disabled while the clean-up runs')
+  check(/A clean-up is running/.test(await page.locator('main.content').innerText()), 'the page says why they are disabled')
+  // let it get going, then leave the tab and come back: the running state must still be there
+  for (let i = 0; i < 100 && !/[1-9][\d,]* of/.test(await page.getByTestId('clean-progress').innerText()); i++) await sleep(50)
+  await page.locator('main.content').evaluate((el) => el.scrollTo(0, 0))
+  await shot('clean-progress')
+  await tab('Memory')
+  await tab('Disk cleaner')
+  await page.getByTestId('clean-progress').waitFor({ timeout: 5000 })
+  check(true, 'coming back mid-run shows the running state, not the ready list')
+  const during = await page.getByTestId('clean-progress').innerText()
+  console.log('progress card:', during.replace(/\s+/g, ' '))
+  check(during.includes(`of ${confirmedTotal.toLocaleString('en-US')} files`) && /Working in/.test(during), 'the card shows done / total and the folder being worked on')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).first().click()
+  await page.getByText('Clean-up stopped').waitFor({ timeout: 60000 })
+  await shot('clean-progress-stopped')
+  const stoppedText = await page.getByRole('dialog').innerText()
+  console.log('stopped dialog:', stoppedText.replace(/\s+/g, ' '))
+  const m = /Removed ([\d,]+) files? .*Stopped early; ([\d,]+) files? left/s.exec(stoppedText)
+  check(m !== null, 'the result says how many were removed and how many were left')
+  const removedN = Number(m[1].replace(/,/g, ''))
+  const leftN = Number(m[2].replace(/,/g, ''))
+  check(removedN + leftN === confirmedTotal, `removed + left == the confirmed total (${removedN} + ${leftN})`)
+  const onDisk = bulkLeft() + (exists('Local/Temp/today.tmp') ? 1 : 0) + (exists('Local/Temp/yesterday.tmp') ? 1 : 0)
+  check(onDisk === leftN, `the files left on disk (${onDisk}) are exactly the files the result says were left`)
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.locator('.tools-cat').first().waitFor({ timeout: 120000 })
+  await sleep(500)
 
   // ---- space viewer -----------------------------------------------------------
   await tab('Space viewer')

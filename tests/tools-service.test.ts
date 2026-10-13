@@ -82,22 +82,22 @@ describe('ToolsService in a safe-mode fixture run', () => {
   it('refuses a clean-up whose count or size differs from what the dialog showed', async () => {
     const { svc } = service()
     const scan = await svc.cleanScan()
-    await expect(svc.cleanRun(scan.scanId, ['user-temp-old'], 3, 6)).rejects.toThrow(/changed since you confirmed/)
-    await expect(svc.cleanRun(scan.scanId, ['user-temp-old'], 2, 7)).rejects.toThrow(/changed since you confirmed/)
+    await expect(svc.cleanRun(scan.scanId, ['user-temp-old'], 3, 6, 'delete')).rejects.toThrow(/changed since you confirmed/)
+    await expect(svc.cleanRun(scan.scanId, ['user-temp-old'], 2, 7, 'delete')).rejects.toThrow(/changed since you confirmed/)
     expect(fs.existsSync(path.join(fx, 'Local', 'Temp', 'a.tmp'))).toBe(true)
   })
 
   it('refuses a stale scan id', async () => {
     const { svc } = service()
     await svc.cleanScan()
-    await expect(svc.cleanRun('scan-999', ['user-temp-old'], 2, 6)).rejects.toThrow(/out of date/)
+    await expect(svc.cleanRun('scan-999', ['user-temp-old'], 2, 6, 'delete')).rejects.toThrow(/out of date/)
   })
 
   it('deletes in the fixture after a matching confirmation and writes the log', async () => {
     const { svc } = service()
     const scan = await svc.cleanScan()
-    const r = await svc.cleanRun(scan.scanId, ['user-temp-old'], 2, 6)
-    expect(r).toMatchObject({ removedCount: 2, removedBytes: 6, directInSafeMode: true })
+    const r = await svc.cleanRun(scan.scanId, ['user-temp-old'], 2, 6, 'delete')
+    expect(r).toMatchObject({ removedCount: 2, removedBytes: 6, directInSafeMode: true, mode: 'delete', cancelled: false, leftCount: 0 })
     expect(fs.existsSync(path.join(fx, 'Local', 'Temp', 'a.tmp'))).toBe(false)
     expect(fs.existsSync(path.join(fx, 'Local', 'CrashDumps', 'c.dmp'))).toBe(true)
     const log = svc.cleanLog()
@@ -105,7 +105,7 @@ describe('ToolsService in a safe-mode fixture run', () => {
     expect(log[0]).toMatchObject({ categories: ['user-temp-old'], removedCount: 2, removedBytes: 6 })
     expect(new ToolsStore(dataDir).read().version).toBe(1)
     // the scan is consumed: the same id cannot be run twice
-    await expect(svc.cleanRun(scan.scanId, ['user-temp-old'], 0, 0)).rejects.toThrow(/out of date/)
+    await expect(svc.cleanRun(scan.scanId, ['user-temp-old'], 0, 0, 'delete')).rejects.toThrow(/out of date/)
   })
 
   it('refuses to empty the Recycle Bin, launch, or trim in safe mode', async () => {
@@ -158,14 +158,16 @@ describe('real (non-safe) mode never uses the fixture and sends files to the Rec
 describe('tools IPC validation', () => {
   it('accepts well-formed calls', () => {
     expect(validateIpcArgs('tools:launch', ['wiztree'])).toEqual(['wiztree'])
-    expect(validateIpcArgs('tools:cleanRun', ['scan-3', ['user-temp-old'], 2, 6])).toEqual(['scan-3', ['user-temp-old'], 2, 6])
+    expect(validateIpcArgs('tools:cleanRun', ['scan-3', ['user-temp-old'], 2, 6, 'delete'])).toEqual(['scan-3', ['user-temp-old'], 2, 6, 'delete'])
     expect(validateIpcArgs('tools:trim', [[{ pid: 4242, name: 'chrome.exe' }]])).toBeTruthy()
   })
   it('rejects unknown tools, categories, system PIDs, extra fields and duplicates', () => {
     expect(() => validateIpcArgs('tools:launch', ['cmd.exe'])).toThrow(IpcValidationError)
-    expect(() => validateIpcArgs('tools:cleanRun', ['scan-3', ['C:\\Windows'], 1, 1])).toThrow(IpcValidationError)
-    expect(() => validateIpcArgs('tools:cleanRun', ['scan-3', ['user-temp-old', 'user-temp-old'], 1, 1])).toThrow(IpcValidationError)
-    expect(() => validateIpcArgs('tools:cleanRun', ['../x', ['user-temp-old'], 1, 1])).toThrow(IpcValidationError)
+    expect(() => validateIpcArgs('tools:cleanRun', ['scan-3', ['C:\\Windows'], 1, 1, 'delete'])).toThrow(IpcValidationError)
+    expect(() => validateIpcArgs('tools:cleanRun', ['scan-3', ['user-temp-old', 'user-temp-old'], 1, 1, 'delete'])).toThrow(IpcValidationError)
+    expect(() => validateIpcArgs('tools:cleanRun', ['../x', ['user-temp-old'], 1, 1, 'delete'])).toThrow(IpcValidationError)
+    expect(() => validateIpcArgs('tools:cleanRun', ['scan-3', ['user-temp-old'], 1, 1, 'shred'])).toThrow(IpcValidationError)
+    expect(() => validateIpcArgs('tools:cleanRun', ['scan-3', ['user-temp-old'], 1, 1])).toThrow(IpcValidationError)
     expect(() => validateIpcArgs('tools:trim', [[{ pid: 4, name: 'System' }]])).toThrow(IpcValidationError)
     expect(() => validateIpcArgs('tools:trim', [[{ pid: 4242, name: 'a.exe', extra: 1 }]])).toThrow(IpcValidationError)
     expect(() => validateIpcArgs('tools:spaceTrash', [0])).toThrow(IpcValidationError)

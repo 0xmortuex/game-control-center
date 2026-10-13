@@ -22,6 +22,25 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${count(n)} ${n === 1 ? one : many}`
 }
 
+/**
+ * A rough "time left" in ms from the rate so far, or null while there are too few samples to say
+ * anything honest (fewer than 50 files done, or less than 2 seconds in).
+ */
+export function estimateRemaining(done: number, total: number, elapsedMs: number): number | null {
+  if (done < 50 || elapsedMs < 2000 || total <= 0) return null
+  if (done >= total) return 0
+  return Math.round(((total - done) / done) * elapsedMs)
+}
+
+/** 65_000 -> "1 min 5 s", 4_000 -> "4 s". */
+export function duration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000))
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m} min ${s % 60} s`
+  return `${Math.floor(m / 60)} h ${m % 60} min`
+}
+
 export function percent(v: number): string {
   return v < 0.1 && v > 0 ? '<0.1%' : `${v.toFixed(1)}%`
 }

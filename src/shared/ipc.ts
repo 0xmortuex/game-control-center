@@ -68,6 +68,8 @@ import type {
 // tools: begin (types)
 import type {
   CleanCategoryId,
+  CleanMode,
+  CleanState,
   CleanFileList,
   CleanLogEntry,
   CleanResult,
@@ -91,8 +93,10 @@ export interface ToolsInvokeMap {
   'tools:cleanScan': { args: []; result: CleanScanResult }
   'tools:cleanCancel': { args: []; result: void }
   'tools:cleanFiles': { args: [string, CleanCategoryId]; result: CleanFileList }
-  /** scan id, ticked categories, and the count and bytes the confirmation dialog showed. */
-  'tools:cleanRun': { args: [string, CleanCategoryId[], number, number]; result: CleanResult }
+  /** The running state (or the result of the last run) for a page that was opened mid-run. */
+  'tools:cleanState': { args: []; result: CleanState }
+  /** scan id, ticked categories, the count and bytes the confirmation dialog showed, and how to remove them. */
+  'tools:cleanRun': { args: [string, CleanCategoryId[], number, number, CleanMode]; result: CleanResult }
   'tools:cleanLog': { args: []; result: CleanLogEntry[] }
   'tools:recycleEmpty': { args: []; result: { bytes: number; items: number } }
   'tools:spaceDrives': { args: []; result: SpaceDrive[] }
@@ -112,6 +116,7 @@ export const TOOLS_INVOKE_CHANNELS = [
   'tools:cleanScan',
   'tools:cleanCancel',
   'tools:cleanFiles',
+  'tools:cleanState',
   'tools:cleanRun',
   'tools:cleanLog',
   'tools:recycleEmpty',

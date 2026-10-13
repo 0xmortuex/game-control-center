@@ -10,21 +10,24 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import type {
-  CleanCategoryId,
-  CleanFileList,
-  CleanLogEntry,
-  CleanResult,
-  CleanScanResult,
-  LargestFile,
-  LauncherInfo,
-  MemorySnapshot,
-  SpaceDrive,
-  SpaceSummary,
-  SpaceView,
-  ToolsProgress,
-  TrimRequestItem,
-  TrimResult
+import {
+  CLEAN_ALREADY_RUNNING,
+  type CleanCategoryId,
+  type CleanMode,
+  type CleanState,
+  type CleanFileList,
+  type CleanLogEntry,
+  type CleanResult,
+  type CleanScanResult,
+  type LargestFile,
+  type LauncherInfo,
+  type MemorySnapshot,
+  type SpaceDrive,
+  type SpaceSummary,
+  type SpaceView,
+  type ToolsProgress,
+  type TrimRequestItem,
+  type TrimResult
 } from '../../shared/tools'
 import { PathRefusedError, foldAscii, strictNormalize } from './allowlist'
 import { listFiles, runClean, scanCategories, selectionTotals, type CleanScan, type CleanerEnv } from './cleaner'
@@ -69,6 +72,9 @@ export class ToolsService {
   private scanCounter = 0
   private cleanAbort: AbortController | null = null
   private cleaning = false
+  /** What a page that opens mid-run needs; kept current on every file, not only on the throttled events. */
+  private run: Omit<CleanState, 'running' | 'result'> | null = null
+  private lastResult: CleanResult | null = null
   private spaceTree: SpaceTree | null = null
   private spaceAbort: AbortController | null = null
   private lastProgress = 0
@@ -160,7 +166,7 @@ export class ToolsService {
   }
 
   async cleanScan(): Promise<CleanScanResult> {
-    if (this.cleaning) throw new Error('A clean-up is running; wait for it to finish.')
+    if (this.cleaning) throw new Error(CLEAN_ALREADY_RUNNING)
     this.cleanAbort?.abort()
     const ac = new AbortController()
     this.cleanAbort = ac
@@ -190,6 +196,7 @@ export class ToolsService {
   }
 
   cleanCancel(): void {
+    if (this.cleaning && this.run) this.run.cancelling = true
     this.cleanAbort?.abort()
     this.spaceAbort?.abort()
   }
@@ -203,9 +210,26 @@ export class ToolsService {
     return listFiles(this.currentScan(scanId).data, id, 500)
   }
 
-  async cleanRun(scanId: string, ids: CleanCategoryId[], expectedCount: number, expectedBytes: number): Promise<CleanResult> {
+  /** The running state, or the result of the last run, for a page that was away while it ran. */
+  cleanState(): CleanState {
+    const r = this.run
+    return {
+      running: this.cleaning,
+      cancelling: r?.cancelling ?? false,
+      startedAt: r?.startedAt ?? 0,
+      done: r?.done ?? 0,
+      bytes: r?.bytes ?? 0,
+      total: r?.total ?? 0,
+      totalBytes: r?.totalBytes ?? 0,
+      label: r?.label ?? '',
+      mode: r?.mode ?? null,
+      result: this.lastResult
+    }
+  }
+
+  async cleanRun(scanId: string, ids: CleanCategoryId[], expectedCount: number, expectedBytes: number, mode: CleanMode): Promise<CleanResult> {
     if (this.deps.safeMode && !this.fixture) throw new Error(`${SAFE} (Scanning works; deleting does not.)`)
-    if (this.cleaning) throw new Error('A clean-up is already running.')
+    if (this.cleaning) throw new Error(CLEAN_ALREADY_RUNNING)
     const cur = this.currentScan(scanId)
     if (ids.length === 0) throw new Error('No category is ticked.')
     const totals = selectionTotals(cur.data, ids)
@@ -215,9 +239,17 @@ export class ToolsService {
     this.cleaning = true
     const ac = new AbortController()
     this.cleanAbort = ac
+    const startedAt = Date.now()
+    const run = { cancelling: false, startedAt, done: 0, bytes: 0, total: totals.count, totalBytes: totals.bytes, label: '', mode }
+    this.run = run
+    this.lastResult = null
+    const sendRun = (force: boolean): void =>
+      this.progress({ job: 'clean-run', done: run.done, bytes: run.bytes, label: run.label, total: run.total, totalBytes: run.totalBytes, startedAt }, force)
+    sendRun(true)
     try {
       const direct = this.fixture !== null
       const result = await runClean(cur.data, ids, {
+        mode,
         trash: direct ? (p) => fs.promises.unlink(p) : this.deps.trashItem,
         unlink: (p) => fs.promises.unlink(p),
         lstat: async (p) => {
@@ -226,7 +258,17 @@ export class ToolsService {
         },
         realpath: realRealpathSync,
         signal: ac.signal,
-        onProgress: (done, bytes, label) => this.progress({ job: 'clean-run', done, bytes, label })
+        onStart: (total, totalBytes) => {
+          run.total = total
+          run.totalBytes = totalBytes
+          sendRun(true)
+        },
+        onProgress: (done, bytes, label) => {
+          run.done = done
+          run.bytes = bytes
+          run.label = path.win32.dirname(label)
+          sendRun(false)
+        }
       })
       result.directInSafeMode = direct
       const entry: CleanLogEntry = {
@@ -239,13 +281,18 @@ export class ToolsService {
         skippedCount: result.skippedCount
       }
       this.store.appendLog(entry)
-      this.deps.log(`tools: cleaned ${result.removedCount} files (${result.removedBytes} bytes), ${result.skippedCount} skipped, categories ${ids.join(',')}`)
+      this.deps.log(
+        `tools: cleaned ${result.removedCount} files (${result.removedBytes} bytes, ${mode === 'delete' ? 'deleted for good' : 'Recycle Bin'}), ${result.skippedCount} skipped${result.cancelled ? `, stopped early with ${result.leftCount} left` : ''}, categories ${ids.join(',')}`
+      )
       this.scan = null // the list is stale now; the page scans again
-      this.progress({ job: 'clean-run', done: 0, bytes: 0, label: '' }, true)
+      this.lastResult = result
       return result
     } finally {
       this.cleaning = false
+      this.run = null
       if (this.cleanAbort === ac) this.cleanAbort = null
+      // The end of the run: clean-run with an empty label (the page re-reads cleanState, which holds the result).
+      this.progress({ job: 'clean-run', done: 0, bytes: 0, label: '' }, true)
     }
   }
 
