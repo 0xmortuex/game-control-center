@@ -84,7 +84,9 @@ fs.writeFileSync(
   JSON.stringify({ version: 1, app: { startProcessing: false, startMinimised: false, enginePath: fakeEngine, importPath: null }, settings: { preset: 'Clear' }, extra: {} })
 )
 
-const env = { ...process.env, GCC_SAFE_MODE: '1', GCC_DATA_DIR: dataDir, GCC_TOOLS_FIXTURE: toolsFx, GCC_LIBRARY_FIXTURE: path.join(fx, 'lib') }
+// no other winws on this "PC": the Bypass page then shows its normal start state
+fs.writeFileSync(path.join(fx, 'zapret-fixture.json'), JSON.stringify({ tasksXml: '<Tasks></Tasks>', startupItems: [], runKeys: [], winwsProcesses: [], files: {}, autostartXml: null, goodbyeDpiPids: [] }))
+const env = { ...process.env, GCC_SAFE_MODE: '1', GCC_DATA_DIR: dataDir, GCC_TOOLS_FIXTURE: toolsFx, GCC_ZAPRET_FIXTURE: path.join(fx, 'zapret-fixture.json'), GCC_LIBRARY_FIXTURE: path.join(fx, 'lib') }
 const cli = path.join(root, 'node_modules', 'electron-vite', 'bin', 'electron-vite.js')
 // --attach <port>: audit an app that is already running (started by you, in safe mode) instead of starting one.
 const attach = argValue('--attach')
