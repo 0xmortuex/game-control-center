@@ -406,8 +406,9 @@ textarea {
 
 .card-head {
   display: flex;
+  flex-wrap: wrap; /* a long title with badges and buttons moves them to a second line instead of being squeezed to 3 lines */
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   margin-bottom: 14px;
 }
 

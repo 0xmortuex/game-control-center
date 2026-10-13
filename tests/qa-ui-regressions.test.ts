@@ -69,4 +69,8 @@ describe('shared UI components', () => {
     expect(fn('Switch')).toContain('aria-describedby={describedBy}')
     expect(fn('SwitchRow')).toContain('describedBy={desc ? id : undefined}')
   })
+
+  it('a card head wraps its badges and buttons under a long title instead of squeezing the title into three lines', () => {
+    expect(css).toMatch(/\.card-head \{[^}]*flex-wrap: wrap/)
+  })
 })
