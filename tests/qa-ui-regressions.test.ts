@@ -79,4 +79,8 @@ describe('shared UI components', () => {
     expect(gamma).toContain("maxWidth: '100%'")
     expect(css).toMatch(/\.preset \{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
   })
+
+  it('a tall dialog keeps its buttons in view (sticky footer) instead of scrolling them away', () => {
+    expect(css).toMatch(/\.modal > \.btn-row:last-child \{[^}]*position: sticky/)
+  })
 })

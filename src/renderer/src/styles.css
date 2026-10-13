@@ -1124,6 +1124,15 @@ input[type='range'] {
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
 }
 
+/* A tall dialog scrolls, but its buttons stay in view at the bottom. */
+.modal > .btn-row:last-child {
+  position: sticky;
+  bottom: -22px;
+  margin: 0 -22px -22px;
+  padding: 12px 22px 22px;
+  background: var(--panel-solid);
+}
+
 .modal h2 {
   margin: 0 0 6px;
   font-family: var(--font-display);
