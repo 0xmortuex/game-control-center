@@ -304,7 +304,8 @@ describe('AppController game start/exit', () => {
     expect(t.ctl.getStatus().boost.pendingGameId).toBe('roblox')
 
     // switching the boost off for that game: nothing is waiting any more
-    const roblox = t.store.get().games.find((g) => g.id === 'roblox')!
+    const roblox = t.store.get().games.find((g) => g.id === 'roblox')
+    if (!roblox) throw new Error('the default data has a roblox game')
     t.store.update((d) => upsertGame(d, { ...roblox, boost: { ...roblox.boost, enabled: false } }))
     t.ctl.dataChanged()
     expect(t.ctl.getStatus().boost.pendingGameId).toBeNull()
