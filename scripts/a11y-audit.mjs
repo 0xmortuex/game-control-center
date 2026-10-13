@@ -81,7 +81,7 @@ for (const [appid, name, dir, exe] of [
 const fakeEngine = path.join(root, 'tests', 'fixtures', 'fake-mic-engine.mjs')
 fs.writeFileSync(
   path.join(dataDir, 'mic.json'),
-  JSON.stringify({ version: 1, app: { startProcessing: false, startMinimised: false, enginePath: fakeEngine, importPath: null }, settings: { preset: 'Clear' }, extra: {} })
+  JSON.stringify({ version: 1, app: { startProcessing: false, startMinimised: false, enginePath: fakeEngine, importPath: null }, settings: { auto_level: true, target: -14, drive: 3, clarity: 7, denoise: 0.7, gain: 10, threshold: -24, ratio: 3, makeup: 6, gate: true, gate_threshold: -52, gate_range: 60, highpass: 80, release: 80, ceiling: -1, max_boost: 45, level_speed: 1200, call_safe: false, preset: 'Clear', input_name: null, output_name: null, monitor_name: null }, extra: {} })
 )
 
 // no other winws on this "PC": the Bypass page then shows its normal start state
