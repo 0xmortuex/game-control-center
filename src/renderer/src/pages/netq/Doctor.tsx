@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Stethoscope } from 'lucide-react'
-import type { DoctorCheck, DoctorReport, DoctorSeverity } from '../../../../shared/netq'
+import type { DoctorCheck, NetDoctorReport, DoctorSeverity } from '../../../../shared/netq'
 import { invoke } from '../../api'
 import { AsyncButton, Badge, Button, Card, Notice } from '../../components/ui'
 import { useApp } from '../../state'
@@ -12,7 +12,7 @@ const NOTICE_TONE: Record<DoctorSeverity, 'danger' | 'warn' | 'info' | 'ok'> = {
 
 export function DoctorTab({ onOpenDns }: { onOpenDns: () => void }): ReactNode {
   const { run } = useApp()
-  const [report, setReport] = useState<DoctorReport | null>(null)
+  const [report, setReport] = useState<NetDoctorReport | null>(null)
 
   return (
     <div className="stack">
