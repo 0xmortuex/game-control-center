@@ -1,0 +1,124 @@
+/**
+ * The app's own data files, as one list: what each is called on the page, which schema
+ * reads it, and the newest version this app understands. The Doctor reads them, the backup
+ * exports them, and a restore refuses anything that does not pass the same check.
+ *
+ * Only files this app wrote are listed. Never micboost's files, never the helper session
+ * file (it holds a token), never the restore records that exist only while something is changed.
+ */
+import { z } from 'zod'
+import { DATA_FILE } from '../../shared/app'
+import { MIC_DATA_VERSION, MIC_FILE, micFileSchema } from '../../shared/mic'
+import { APP_DATA_VERSION, appDataSchema, appDataV1Schema, appDataV2Schema } from '../../shared/schemas'
+import { SOUNDS_FILE, SOUNDS_FILE_VERSION, soundsFileSchema } from '../../shared/sounds'
+import { BYPASS_EXTRA_FILE } from '../../shared/zapret'
+import { BYPASS_EXTRA_VERSION, bypassExtraSchema } from '../zapret/extra-store'
+import { TOOLS_DATA_VERSION, TOOLS_FILE, toolsDataSchema } from '../tools/store'
+
+export type DataFileInspection =
+  | { state: 'ok'; version: number; summary: string[] }
+  | { state: 'invalid'; reason: string }
+  | { state: 'newer'; version: number; known: number }
+
+export interface DataFileSpec {
+  name: string
+  label: string
+  /** The app cannot run without it (data.json); the others are created when their page is first used. */
+  required: boolean
+  /** The newest version this app writes and understands. */
+  currentVersion: number
+  /** Validate parsed JSON of the given (known) version and describe it in counts. Throws a ZodError or Error when invalid. */
+  describe(version: number, raw: unknown): string[]
+}
+
+function plural(n: number, one: string, many: string = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+export const DATA_FILES: readonly DataFileSpec[] = [
+  {
+    name: DATA_FILE,
+    label: 'Settings, profiles, games and crosshairs',
+    required: true,
+    currentVersion: APP_DATA_VERSION,
+    describe(version, raw) {
+      // Older versions are upgraded by the app at its next start (with its own backup), so they are valid here too.
+      const schema = version === 1 ? appDataV1Schema : version === 2 ? appDataV2Schema : appDataSchema
+      const d = schema.parse(raw) as { games: unknown[]; bypassProfiles: unknown[]; crosshairs?: unknown[] }
+      return [plural(d.games.length, 'game'), plural(d.bypassProfiles.length, 'bypass profile'), plural(d.crosshairs?.length ?? 0, 'saved crosshair')]
+    }
+  },
+  {
+    name: MIC_FILE,
+    label: 'Microphone page',
+    required: false,
+    currentVersion: MIC_DATA_VERSION,
+    describe(_v, raw) {
+      const d = micFileSchema.parse(raw)
+      return [`preset ${d.settings.preset}`]
+    }
+  },
+  {
+    name: SOUNDS_FILE,
+    label: 'Sounds page',
+    required: false,
+    currentVersion: SOUNDS_FILE_VERSION,
+    describe(_v, raw) {
+      const d = soundsFileSchema.parse(raw)
+      return [plural(d.sounds.length, 'sound'), plural(d.categories.length, 'category', 'categories')]
+    }
+  },
+  {
+    name: TOOLS_FILE,
+    label: 'Tools page (cleaning log)',
+    required: false,
+    currentVersion: TOOLS_DATA_VERSION,
+    describe(_v, raw) {
+      const d = toolsDataSchema.parse(raw)
+      return [plural(d.cleanLog.length, 'cleaning log entry', 'cleaning log entries')]
+    }
+  },
+  {
+    name: BYPASS_EXTRA_FILE,
+    label: 'Zapret in the app (import record and hostlist undo)',
+    required: false,
+    currentVersion: BYPASS_EXTRA_VERSION,
+    describe(_v, raw) {
+      const d = bypassExtraSchema.parse(raw)
+      return [d.bundle ? `Zapret imported (${plural(d.bundle.files.length, 'file')})` : 'nothing imported', plural(d.hostlistHistory.length, 'undo step')]
+    }
+  }
+]
+
+export const DATA_FILE_NAMES: readonly string[] = DATA_FILES.map((f) => f.name)
+
+export function dataFileSpec(name: string): DataFileSpec | null {
+  return DATA_FILES.find((f) => f.name === name) ?? null
+}
+
+function firstIssue(err: unknown): string {
+  if (err instanceof z.ZodError) {
+    const issue = err.issues[0]
+    return issue ? `${issue.path.join('.') || '(root)'}: ${issue.message}` : 'does not match the expected shape'
+  }
+  return (err as Error).message
+}
+
+/** Read the text of one data file against its spec. Never throws: the answer says what is wrong. */
+export function inspectDataFile(spec: DataFileSpec, text: string): DataFileInspection {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch (err) {
+    return { state: 'invalid', reason: `not JSON (${(err as Error).message})` }
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { state: 'invalid', reason: 'the file is not a JSON object' }
+  const version = (raw as { version?: unknown }).version
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { state: 'invalid', reason: 'version: missing or not a whole number' }
+  if (version > spec.currentVersion) return { state: 'newer', version, known: spec.currentVersion }
+  try {
+    return { state: 'ok', version, summary: spec.describe(version, raw) }
+  } catch (err) {
+    return { state: 'invalid', reason: firstIssue(err) }
+  }
+}

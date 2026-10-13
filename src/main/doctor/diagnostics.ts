@@ -1,0 +1,63 @@
+/**
+ * The diagnostics report: plain text, built from the Doctor's results, a few version
+ * numbers and the tail of the app/helper log. Everything goes through the redactor.
+ * It is only ever written to a file the person chose; it is never sent anywhere.
+ */
+import { CHECK_GROUP_LABELS, type DoctorReport } from '../../shared/doctor'
+
+export interface DiagnosticsEnv {
+  appName: string
+  electron: string
+  node: string
+  os: string
+  arch: string
+}
+
+export interface DiagnosticsLog {
+  /** The last lines, oldest first. */
+  lines: string[]
+  lineLimit: number
+  /** File name only, e.g. helper.log. */
+  source: string
+}
+
+export const LOG_TAIL_LINES = 200
+
+export function tailLines(text: string, count: number): string[] {
+  const lines = text.split(/\r?\n/)
+  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
+  return lines.slice(-count)
+}
+
+export function buildDiagnostics(input: { report: DoctorReport; env: DiagnosticsEnv; log: DiagnosticsLog; now: Date; redact: (text: string) => string }): string {
+  const { report, env, log } = input
+  const out: string[] = []
+  out.push(`${env.appName} diagnostics`)
+  out.push(`Made: ${input.now.toISOString()}`)
+  out.push('Nothing was uploaded: this text was only written to the file you chose, and the app never sends it anywhere.')
+  out.push('User names, paths under your user profile, the computer name, e-mail addresses and anything that looks like a token were masked. Read it before you share it.')
+  out.push('')
+  out.push(`App version: ${report.appVersion}`)
+  out.push(`Safe mode: ${report.safeMode ? 'yes' : 'no'}`)
+  out.push(`Electron: ${env.electron}`)
+  out.push(`Node: ${env.node}`)
+  out.push(`Windows: ${env.os} (${env.arch})`)
+  out.push('')
+  out.push(`Checks run ${report.at}: ${report.counts.pass} pass, ${report.counts.warn} warn, ${report.counts.fail} fail`)
+  let group: string | null = null
+  for (const c of report.checks) {
+    if (c.group !== group) {
+      group = c.group
+      out.push('')
+      out.push(CHECK_GROUP_LABELS[c.group])
+    }
+    out.push(`[${c.status.toUpperCase()}] ${c.title}: ${c.detail}`)
+    if (c.todo) out.push(`        To do: ${c.todo}`)
+  }
+  out.push('')
+  out.push(`Log (${log.source}, last ${log.lineLimit} lines${log.lines.length < log.lineLimit ? `, ${log.lines.length} found` : ''})`)
+  if (log.lines.length === 0) out.push('(empty or not written yet)')
+  else out.push(...log.lines)
+  out.push('')
+  return input.redact(out.join('\r\n'))
+}
