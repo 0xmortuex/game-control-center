@@ -1,0 +1,79 @@
+/* Sessions page. Colours come from the app's tokens so both themes and the contrast check apply. */
+.sessions-gap {
+  margin-top: 16px;
+  margin-bottom: 16px;
+}
+.sessions-big {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 600;
+}
+.sessions-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.sessions-list {
+  margin: 0;
+  padding-left: 18px;
+}
+.sessions-table th[scope='row'] {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text);
+  padding: 10px;
+  border-top: 1px solid var(--panel-border);
+}
+.sessions-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sessions-row {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+.sessions-row-head {
+  display: grid;
+  grid-template-columns: 16px minmax(120px, 1.2fr) minmax(150px, 1fr) 90px minmax(100px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.sessions-row-head:hover {
+  background: var(--accent-soft);
+}
+.sessions-game {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sessions-detail {
+  padding: 4px 14px 14px 38px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+@media (max-width: 900px) {
+  .sessions-row-head {
+    grid-template-columns: 16px 1fr auto;
+  }
+  .sessions-when,
+  .sessions-on {
+    display: none;
+  }
+}

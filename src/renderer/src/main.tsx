@@ -21,6 +21,9 @@ import { DoctorPage } from './pages/Doctor' // doctor: import
 // sounds: begin
 import { SoundsPage } from './pages/Sounds'
 // sounds: end
+// sessions: begin
+import { SessionsPage } from './pages/Sessions'
+// sessions: end
 
 function Page(): ReactNode {
   const { page } = useApp()
@@ -59,6 +62,10 @@ function Page(): ReactNode {
     case 'doctor':
       return <DoctorPage />
     // doctor: end
+    // sessions: begin
+    case 'sessions':
+      return <SessionsPage />
+    // sessions: end
   }
 }
 

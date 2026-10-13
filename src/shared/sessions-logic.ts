@@ -89,8 +89,9 @@ export function gameTotals(sessions: readonly SessionRecord[], now: number): Gam
     }
     t.sessions += 1
     t.totalMs += s.durationMs
-    t.weekMs += overlapMs(s, week, now)
-    t.monthMs += overlapMs(s, month, now)
+    // Finished sessions have ended by now; no upper bound, so a caller's `now` that is a few seconds old cannot drop one.
+    t.weekMs += overlapMs(s, week, Number.POSITIVE_INFINITY)
+    t.monthMs += overlapMs(s, month, Number.POSITIVE_INFINITY)
     t.longestMs = Math.max(t.longestMs, s.durationMs)
     if (Date.parse(s.endedAt) >= Date.parse(t.lastPlayedAt)) {
       t.lastPlayedAt = s.endedAt

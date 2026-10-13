@@ -87,9 +87,9 @@ describe('per-game totals', () => {
     expect(gameTotals(sessions, now).map((t) => t.gameId)).toEqual(['cs2', 'roblox'])
   })
 
-  it('a session that is still inside the week but ends after "now" is not counted past now', () => {
-    const s = rec({ start: local(2026, 10, 14, 11), minutes: 120 }) // ends 13:00, now is 12:00
-    expect(gameTotals([s], now)[0]?.weekMs).toBe(60 * MIN)
+  it('a session that ended after a slightly old "now" is still counted (the page ticks every 30 s)', () => {
+    const s = rec({ start: local(2026, 10, 14, 11), minutes: 120 }) // ends 13:00, "now" is 12:00
+    expect(gameTotals([s], now)[0]?.weekMs).toBe(120 * MIN)
   })
 
   it('finds the longest session overall', () => {
