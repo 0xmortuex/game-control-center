@@ -5,6 +5,7 @@ import { invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Card, Field, HotkeyInput, Notice, PageHead, Segmented, SwitchRow } from '../components/ui'
 import { HelperBadge } from '../components/status'
+import { hotkeyConflict, normalizeZapretDir, zapretDirProblem, type HotkeyOwner } from './settings-logic'
 
 export function SettingsPage(): ReactNode {
   const { data, status, info, run } = useApp()
@@ -12,6 +13,13 @@ export function SettingsPage(): ReactNode {
   const [zapretDir, setZapretDir] = useState(s.zapretDir)
   useEffect(() => setZapretDir(s.zapretDir), [s.zapretDir])
   const h = status.helper
+  const dirProblem = zapretDirProblem(zapretDir)
+  const dirChanged = normalizeZapretDir(zapretDir) !== s.zapretDir
+  /** Save a hotkey unless another app hotkey already uses it (said in words, nothing is saved). */
+  const saveHotkey = (owner: HotkeyOwner, hotkey: string): void => {
+    const conflict = hotkeyConflict(s, owner, hotkey)
+    void run('Save hotkey', () => (conflict ? Promise.reject(new Error(conflict)) : invoke('settings:update', { [owner]: { ...s[owner], hotkey } })))
+  }
 
   return (
     <div className="page">
@@ -88,15 +96,15 @@ export function SettingsPage(): ReactNode {
         <Card title="Hotkeys" icon={KeyRound}>
           <div className="stack">
             <Field label="Overlay on/off">
-              <HotkeyInput label="Overlay hotkey" value={s.overlay.hotkey} onChange={(hotkey) => void run('Save hotkey', () => invoke('settings:update', { overlay: { ...s.overlay, hotkey } }))} />
+              <HotkeyInput label="Overlay hotkey" value={s.overlay.hotkey} onChange={(hotkey) => saveHotkey('overlay', hotkey)} />
             </Field>
             {status.hotkeys.overlay && <Notice tone="warn">{status.hotkeys.overlay}</Notice>}
             <Field label="Gamma light on/off">
-              <HotkeyInput label="Gamma hotkey" value={s.gamma.hotkey} onChange={(hotkey) => void run('Save hotkey', () => invoke('settings:update', { gamma: { ...s.gamma, hotkey } }))} />
+              <HotkeyInput label="Gamma hotkey" value={s.gamma.hotkey} onChange={(hotkey) => saveHotkey('gamma', hotkey)} />
             </Field>
             {status.hotkeys.gamma && <Notice tone="warn">{status.hotkeys.gamma}</Notice>}
             <Field label="Crosshair on/off">
-              <HotkeyInput label="Crosshair hotkey" value={s.crosshair.hotkey} onChange={(hotkey) => void run('Save hotkey', () => invoke('settings:update', { crosshair: { ...s.crosshair, hotkey } }))} />
+              <HotkeyInput label="Crosshair hotkey" value={s.crosshair.hotkey} onChange={(hotkey) => saveHotkey('crosshair', hotkey)} />
             </Field>
             {status.hotkeys.crosshair && <Notice tone="warn">{status.hotkeys.crosshair}</Notice>}
           </div>
@@ -106,12 +114,28 @@ export function SettingsPage(): ReactNode {
           <div className="stack">
             <Field label="Zapret folder" htmlFor="zapret-dir" hint="winws.exe is expected in binaries\windows-x86_64 inside it. The app never changes files there.">
               <div className="row">
-                <input id="zapret-dir" className="input mono" style={{ flex: 1 }} value={zapretDir} onChange={(e) => setZapretDir(e.target.value)} />
-                <AsyncButton disabled={zapretDir === s.zapretDir} onRun={() => run('Save folder', () => invoke('settings:update', { zapretDir: zapretDir.trim() }), 'Saved. Run the helper setup again so the helper uses this folder.')}>
+                <input
+                  id="zapret-dir"
+                  className="input mono"
+                  style={{ flex: 1 }}
+                  value={zapretDir}
+                  aria-invalid={dirProblem && zapretDir !== s.zapretDir ? true : undefined}
+                  aria-describedby={dirProblem && zapretDir !== s.zapretDir ? 'zapret-dir-problem' : undefined}
+                  onChange={(e) => setZapretDir(e.target.value)}
+                />
+                <AsyncButton
+                  disabled={!dirChanged || dirProblem !== null}
+                  onRun={() => run('Save folder', () => invoke('settings:update', { zapretDir: normalizeZapretDir(zapretDir) }), 'Saved. Run the helper setup again so the helper uses this folder.')}
+                >
                   Save
                 </AsyncButton>
               </div>
             </Field>
+            {dirProblem && zapretDir !== s.zapretDir && (
+              <p className="small" id="zapret-dir-problem" role="status" style={{ margin: 0 }}>
+                {dirProblem}
+              </p>
+            )}
           </div>
         </Card>
       </div>
