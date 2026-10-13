@@ -1,6 +1,6 @@
 # Game Control Center
 
-A Windows 11 desktop app for one gaming PC. It brings six things together in one place, plus a library of ready-made suggestions for each game:
+A Windows 11 desktop app for one gaming PC. It brings six things together in one place, plus a library of ready-made suggestions for each game and three tools (Microphone, Tools, Sounds, described under [Features in detail](#features-in-detail)):
 
 1. **Bypass control.** Start and stop Zapret `winws` profiles (your Roblox preset, Discord, or your own). It can start a profile on its own when a game launches, and it shows live status and the winws log.
 2. **Game boost.** Close or freeze chosen apps, raise the game's priority and switch the power plan while you play. Everything is put back when the game exits. You always see a preview first.
@@ -32,7 +32,7 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 |---|---|
 | `pnpm install` | Installs dependencies. If `node_modules\electron\dist\electron.exe` is missing afterwards, run `node node_modules/electron/install.js`. |
 | `pnpm dev` | Starts the app with hot reload. |
-| `pnpm build` | Builds the bundles, then the NSIS installer into `dist\`. |
+| `pnpm build` | Stages `micboost-engine.exe` into `engine-bundle\` (`scripts/stage-engine.mjs`: it is read from `%USERPROFILE%\mic-boost\dist` or `MICBOOST_ENGINE`, and the build stops if the file is missing or is not the tested build), builds the bundles, then the NSIS installer into `dist\`. |
 | `pnpm build:app` | Builds the bundles only (into `out\`). |
 | `pnpm test` | Runs the unit tests (Vitest). |
 | `pnpm lint` | Runs ESLint with zero warnings allowed. |
@@ -45,6 +45,9 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `node scripts/tools-probe.mjs` | Drives the Tools page in a dev run in safe mode against a throwaway fixture tree, checks what it does (counts in the confirmation, only ticked files removed, cookies untouched, drill-down, Recycle Bin action, protected processes disabled) and takes `docs/screenshots/tools-*.png`. Does not build the app. |
 | `node scripts/doctor-probe.mjs` | Drives the Doctor page in a safe-mode dev run on a throwaway data folder: checks the rows, writes a backup, previews and cancels a restore, stages one, refuses a newer and an edited backup, writes the diagnostics report and checks it has no user name, profile path or token, then starts the app a second time to prove the staged restore is applied (with `.bak`) at the next start. Takes `docs/screenshots/doctor-*.png`. The checks read this PC; nothing is changed. Does not build the app. |
 | `node scripts/netq-probe.mjs` | Drives the Network page's Quality monitor, DNS benchmark and Doctor against the **built** app (`pnpm build:app` first) in safe mode, with only loopback fakes (a TCP "game server", fake DNS servers with set delays, a fake HTTP endpoint), asserts the results and the timers, and takes `docs/screenshots/netq-*.png`. Does not build the app; closes what it started by PID. |
+| `node scripts/a11y-audit.mjs` | Drives every page (and every tab of it) in a safe-mode dev run in both themes at five window sizes and lists controls without a name, low text contrast, targets under 24 px, text cut off without a tooltip, things sticking out of their card or the window, focus-ring and tab-order problems, and dialog focus handling. Use `--quick` for one size, `--only Games,Tools` for some pages, `--attach <port>` for an app you started yourself. Prints a summary and writes the full list as JSON (`--out`). Does not build the app. |
+| `node scripts/mic-screenshots.mjs` | Takes `docs/screenshots/microphone-*.png` in safe mode against a fake engine (no audio device is opened). |
+| `pnpm bypass:shots` | Takes `docs/screenshots/bypass-*.png` and checks the Zapret-in-the-app flow in safe mode against a fixture Zapret folder. Does not build the app. |
 | `pnpm screenshots` | Builds the app, then retakes `docs/screenshots` in safe mode. |
 | `pnpm crosshair:shots` | Builds the bundles (`electron-vite build`, into `out\` only), then runs `scripts/crosshair-probe.mjs`: checks the crosshair window in a safe-mode run and takes `docs/screenshots/crosshair-*.png`. |
 | `pnpm smoke:helper` | Starts the real helper process unelevated, plays the app side of the pipe, and tests the token handshake, the allow-list and the exit on `bye`. |
@@ -478,12 +481,11 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 
 | File | What it holds |
 |---|---|
-| `data.json` | Settings, bypass profiles, games and the Library's confirmed program names (version 2). It is validated with zod. If it cannot be read, the app asks whether to quit or to keep a copy and start fresh. It never overwrites the file silently. |
-| `data.json.v1.bak` | The version 1 file, copied byte for byte the first time a newer app upgraded `data.json`. A second upgrade would be kept as `data.json.v1-<time>.bak`. Going back to an older app means putting this file back as `data.json`. |
 | `mic.json`, `mic-engine.json` | The Microphone page: its own record (version 1) and the settings file handed to the engine. Never micboost's own files. |
 | `data.json` | Settings, bypass profiles, games, the Library's confirmed program names and your saved crosshairs (version 3). It is validated with zod. If it cannot be read, the app asks whether to quit or to keep a copy and start fresh. It never overwrites the file silently. |
 | `data.json.v1.bak`, `data.json.v2.bak` | The older file, copied byte for byte the first time a newer app upgraded `data.json` (version 1 before the library, version 2 before the crosshair section). A second backup of the same version is kept as `data.json.v<N>-<time>.bak`. Going back to an older app means putting that file back as `data.json`. |
 | `bypass-extra.json` | The Zapret-in-the-app data, in its own file and version (1): what was imported (files, SHA-256, where from), the last 10 hostlist edits for undo, and the profile chosen for sign-in autostart. |
+| `tools.json` | The Tools page's own record (version 1): the clean-up log shown under **What was removed**. It does not touch `data.json`. |
 | `zapret\` | The app's own copy of winws.exe, WinDivert, cygwin1.dll and the hostlists (`binaries\windows-x86_64`), plus `NOTICE.txt`. |
 | `sounds.json` | The Sounds page: the sound list (with each sound's path, volume, hotkey, trim and colour), categories and the sound settings. It has its **own version** (1) and its own validation and never touches `data.json`. If it cannot be read, or was written by a newer app, the page says so, nothing is overwritten, and you can choose "Keep a copy and start fresh" (the old file is renamed `sounds.json.broken-<time>`). |
 | `sounds\files\` | The app's own copies of sounds you chose to copy in. |
@@ -502,6 +504,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `src/shared` | The app name, zod schemas, shared types, the IPC contract and the gamma curve math. `crosshair-*.ts` hold the crosshair schema, stock presets, geometry and window-bounds maths, share codes and the in-game helpers (CS2, VALORANT). `preset-schema.ts` is the game preset schema; `library.ts` is the Library's search, program-name, label and profile-building logic; `weak-names.ts` holds the weak (shared or generic) program-name rules. |
 | `src/main` | The app's main process: `controller.ts` (what happens when games start and exit), the managers (bypass, helper connection, ping), `ipc.ts` (allow-list, trusted-sender check, argument validation), windows, tray and hotkeys. |
 | `src/main/crosshair` | The crosshair service: what shows, on which display, and when (tested with a fake window and displays). |
+| `src/main/mic` | The Microphone page: engine discovery and SHA-256 check, the child-process manager and its JSON protocol, the settings store (`mic.json`), the tray entries and the service behind the `mic:*` IPC handlers. `src/shared/mic.ts` holds its types and presets. |
 | `src/main/library` | Loads the presets, reads Steam's VDF/ACF files and the other launchers' manifests, lists program files, and builds profiles from ticked choices. |
 | `src/main/netq`, `src/shared/netq.ts`, `src/renderer/src/pages/netq` | Network quality: `stats.ts` (percentiles, jitter, loss, verdict), `probes.ts` (ping.exe parsing and TCP connect timing), `monitor.ts` (the rolling-window monitor and its demand rules), `dns-bench.ts`, `doctor.ts` (checks and advice), `store.ts` (`netq.json`), `service.ts`, `fixture.ts` (loopback test fixture, safe mode only). The tabs are on the Network page; the switch is also in Settings. Registered at the places marked `// netq: begin` / `// netq: end`. |
 | `src/main/tools` | The Tools page: the path allow-list, the cleaner, the space scanner and tree, the memory list and trim, the launcher detection, the `tools.json` store, and the `tools:*` IPC handlers. `src/shared/tools.ts` and `src/shared/treemap.ts` hold its types and the squarified treemap. |

@@ -8,8 +8,4 @@ export function on<E extends EventChannel>(channel: E, listener: (payload: Event
   return window.gcc.on(channel, listener)
 }
 
-/** Electron wraps errors as "Error invoking remote method 'x': Error: message"; keep the message. */
-export function errorMessage(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err)
-  return raw.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '')
-}
+export { errorMessage } from './errors'

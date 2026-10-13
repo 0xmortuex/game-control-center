@@ -48,6 +48,10 @@ function hint(accel: string | null | undefined): Pick<MenuItemConstructorOptions
   return accel ? { accelerator: accel, registerAccelerator: false } : {}
 }
 // quick: end
+/** Windows menus read "&" as a mnemonic marker ("Rock & Roll" would show "Rock _Roll"); a typed "&" must be doubled. */
+export function menuText(text: string): string {
+  return text.replace(/&/g, '&&')
+}
 
 export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions, extra: MenuItemConstructorOptions[] = []): MenuItemConstructorOptions[] {
   const b = status.bypass
@@ -55,8 +59,8 @@ export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions, 
   return [
     { label: `Open ${APP_NAME}`, click: a.show },
     { type: 'separator' },
-    { label: bypassLabel(status, data), enabled: false },
-    ...data.bypassProfiles.map<MenuItemConstructorOptions>((p) => ({ label: `Start ${p.name}`, enabled: canStart, click: () => a.startBypass(p.id) })),
+    { label: menuText(bypassLabel(status, data)), enabled: false },
+    ...data.bypassProfiles.map<MenuItemConstructorOptions>((p) => ({ label: menuText(`Start ${p.name}`), enabled: canStart, click: () => a.startBypass(p.id) })),
     { label: 'Stop bypass', enabled: b.state === 'running', click: a.stopBypass, ...hint(a.hotkeys?.bypass) },
     { type: 'separator' },
     { label: 'Overlay', type: 'checkbox', checked: status.overlay.visible, click: a.toggleOverlay, ...hint(a.hotkeys?.overlay) },

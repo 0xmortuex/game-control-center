@@ -13,7 +13,7 @@ import { BypassManager } from '../src/main/bypass/manager'
 import { GammaController, type GammaRestoreFile } from '../src/main/gamma/controller'
 import { HelperConnection } from '../src/main/helper/connection'
 import { PingMonitor } from '../src/main/network/monitor'
-import { createDefaultData, DataStore, upsertGame } from '../src/main/store'
+import { createDefaultData, DataStore, removeGame, upsertGame } from '../src/main/store'
 import { identityRamp, buildRamp, GAMMA_PRESETS, rampToArray } from '../src/shared/gamma-curve'
 import { BOOST_SESSION_FILE } from '../src/shared/app'
 import type { BoostOps, BoostSession, PriorityLevel } from '../src/main/boost/executor'
@@ -136,6 +136,7 @@ function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?
   })
   return {
     ctl,
+    store,
     crosshairLog,
     log,
     ui,
@@ -292,6 +293,34 @@ describe('AppController game start/exit', () => {
     expect(t.log).toEqual(['close 200', 'launch C:\\Discord\\Discord.exe'])
     expect(t.ctl.getStatus().boost.active).toBeNull()
     expect(fs.existsSync(path.join(t.dir, BOOST_SESSION_FILE))).toBe(false)
+  })
+
+  it('forgets the boost that was waiting for review when its game is deleted or its boost is switched off', async () => {
+    const t = setup()
+    await t.ctl.init()
+    t.setProcesses([{ name: 'Discord.exe', pid: 200 }, { name: 'RobloxPlayerBeta.exe', pid: 100 }])
+    await t.ctl.watcher.tick()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(t.ctl.getStatus().boost.pendingGameId).toBe('roblox')
+
+    // switching the boost off for that game: nothing is waiting any more
+    const roblox = t.store.get().games.find((g) => g.id === 'roblox')
+    if (!roblox) throw new Error('the default data has a roblox game')
+    t.store.update((d) => upsertGame(d, { ...roblox, boost: { ...roblox.boost, enabled: false } }))
+    t.ctl.dataChanged()
+    expect(t.ctl.getStatus().boost.pendingGameId).toBeNull()
+  })
+
+  it('also forgets it when the game profile is deleted while the game runs', async () => {
+    const t = setup()
+    await t.ctl.init()
+    t.setProcesses([{ name: 'Discord.exe', pid: 200 }, { name: 'RobloxPlayerBeta.exe', pid: 100 }])
+    await t.ctl.watcher.tick()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(t.ctl.getStatus().boost.pendingGameId).toBe('roblox')
+    t.store.update((d) => removeGame(d, 'roblox'))
+    t.ctl.dataChanged()
+    expect(t.ctl.getStatus().boost.pendingGameId).toBeNull()
   })
 
   it('applies the boost straight away when the game is set to auto', async () => {

@@ -73,10 +73,20 @@ function App(): ReactNode {
   const { page } = useApp()
   return (
     <div className="shell">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('main')?.focus()
+        }}
+      >
+        Skip to the page
+      </a>
       <TitleBar />
       <div className="body">
         <Sidebar />
-        <main className="content" key={page}>
+        <main className="content" id="main" tabIndex={-1} key={page}>
           <Page />
         </main>
       </div>

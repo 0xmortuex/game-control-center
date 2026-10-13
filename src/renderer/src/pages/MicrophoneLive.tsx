@@ -25,25 +25,36 @@ function cssVar(name: string, fallback: string): string {
   return v === '' ? fallback : v
 }
 
+/** Backing-store size that matches what is on screen: CSS size times the display scale (125%, 150%, 200%), so lines stay sharp and evenly thick. */
+function fitCanvas(canvas: HTMLCanvasElement): number {
+  const dpr = window.devicePixelRatio || 1
+  const w = Math.max(1, Math.round(canvas.clientWidth * dpr))
+  const h = Math.max(1, Math.round(canvas.clientHeight * dpr))
+  if (canvas.width !== w) canvas.width = w
+  if (canvas.height !== h) canvas.height = h
+  return dpr
+}
+
 function drawWave(canvas: HTMLCanvasElement, wave: number[] | null): void {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
+  const dpr = fitCanvas(canvas)
   const w = canvas.width
   const h = canvas.height
   ctx.clearRect(0, 0, w, h)
   ctx.strokeStyle = cssVar('--panel-border-strong', '#555')
-  ctx.lineWidth = 1
+  ctx.lineWidth = dpr
   ctx.beginPath()
   ctx.moveTo(0, h / 2)
   ctx.lineTo(w, h / 2)
   ctx.stroke()
   if (!wave || wave.length === 0) return
   ctx.strokeStyle = cssVar('--accent', '#a99dff')
-  ctx.lineWidth = 2
+  ctx.lineWidth = 2 * dpr
   ctx.beginPath()
   wave.forEach((v, i) => {
     const x = (i / (wave.length - 1 || 1)) * w
-    const y = h / 2 - v * (h / 2 - 3)
+    const y = h / 2 - v * (h / 2 - 3 * dpr)
     if (i === 0) ctx.moveTo(x, y)
     else ctx.lineTo(x, y)
   })
@@ -64,6 +75,21 @@ export function MicLive({ running }: { running: boolean }): ReactNode {
         if (canvas.current) drawWave(canvas.current, next.wave)
       }
     })
+  }, [])
+
+  // Redraw when the card changes width (window resize, another display scale) so the backing store follows it.
+  useEffect(() => {
+    const el = canvas.current
+    if (!el) return undefined
+    const redraw = (): void => drawWave(el, lastWave.current)
+    const ro = new ResizeObserver(redraw)
+    ro.observe(el)
+    // A change of display scale (window dragged to another monitor) fires resize without changing the CSS size.
+    window.addEventListener('resize', redraw)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', redraw)
+    }
   }, [])
 
   useEffect(() => {
@@ -89,7 +115,7 @@ export function MicLive({ running }: { running: boolean }): ReactNode {
       }
     >
       <div className="stack">
-        <canvas ref={canvas} className="mic-wave" width={640} height={96} role="img" aria-label={running ? 'Waveform of the processed microphone' : 'Waveform (stopped)'} />
+        <canvas ref={canvas} className="mic-wave" role="img" aria-label={running ? 'Waveform of the processed microphone' : 'Waveform (stopped)'} />
         <div className="mic-meters">
           <Meter label="Mic" db={m.mic_db} peakDb={m.mic_peak_db} />
           <Meter label="Output" db={m.out_db} peakDb={m.out_peak_db} />

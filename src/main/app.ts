@@ -698,7 +698,7 @@ export async function startApp(): Promise<void> {
     sendSnapshot: (snapshot) => {
       send(mainWindow, 'sounds:snapshot', snapshot)
       pushQuick() // sessions: the quick strip shows what plays
-      if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions)
+      if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems())
     },
     sendError: (message) => send(mainWindow, 'sounds:error', { message }),
     reportError: (message) => controller.reportError(message),

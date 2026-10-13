@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTrayMenu, bypassLabel, type TrayActions } from '../src/main/tray'
+import { buildTrayMenu, bypassLabel, menuText, type TrayActions } from '../src/main/tray'
 import { createDefaultData } from '../src/main/store'
 import type { AppStatus } from '../src/shared/types'
 
@@ -49,5 +49,16 @@ describe('tray menu', () => {
     expect(m.find((i) => i.label === 'Overlay')?.checked).toBe(true)
     expect(m.find((i) => i.label === 'Gamma light')?.checked).toBe(true)
     expect(m.find((i) => i.label === 'Restore boost now')?.enabled).toBe(false)
+  })
+
+  it('doubles "&" in names it puts in the menu, so Windows does not turn it into a mnemonic', () => {
+    expect(menuText('Rock & Roll')).toBe('Rock && Roll')
+    const withAmp = {
+      ...data,
+      bypassProfiles: [...data.bypassProfiles, { id: 'rr', name: 'Rock & Roll', args: ['--wf-tcp=443'], builtIn: false }]
+    }
+    const labels = buildTrayMenu(status({ state: 'running', pid: 7, profileId: 'rr' }), withAmp, actions).map((i) => i.label)
+    expect(labels).toContain('Start Rock && Roll')
+    expect(labels).toContain('Bypass: Rock && Roll (PID 7)')
   })
 })

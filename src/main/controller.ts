@@ -201,6 +201,11 @@ export class AppController {
 
   /** Call after any data change so watchers and monitors follow it. */
   dataChanged(): void {
+    // A boost that was waiting for review is dropped when its game was deleted or no longer has a boost.
+    const pending = this.boost.pendingGameId
+    if (pending !== null && !this.data.games.some((g) => g.id === pending && g.boost.enabled)) {
+      this.boost = { ...this.boost, pendingGameId: null }
+    }
     this.watcher.setWatched(this.data.games.map((g) => g.exe))
     this.d.ping.setTargets(this.data.settings.pingTargets)
     this.d.ui.statusChanged()

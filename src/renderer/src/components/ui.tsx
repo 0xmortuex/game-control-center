@@ -61,8 +61,8 @@ export function Button({ variant = 'default', size = 'normal', icon: Icon, busy,
 export function AsyncButton({ onRun, ...rest }: Omit<BtnProps, 'onClick' | 'busy'> & { onRun: () => Promise<unknown> }): ReactNode {
   const [busy, setBusy] = useState(false)
   const mounted = useRef(true)
+  // Set again on mount: React StrictMode (dev) runs the cleanup once before the real mount.
   useEffect(() => {
-    // Set again on mount: React StrictMode (dev) runs the cleanup once before the real mount.
     mounted.current = true
     return () => {
       mounted.current = false
@@ -82,19 +82,23 @@ export function AsyncButton({ onRun, ...rest }: Omit<BtnProps, 'onClick' | 'busy
   )
 }
 
-export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }): ReactNode {
-  return <button type="button" role="switch" className="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} />
+export function Switch({ checked, onChange, label, disabled, describedBy }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; describedBy?: string }): ReactNode {
+  return <button type="button" role="switch" className="switch" aria-checked={checked} aria-label={label} aria-describedby={describedBy} disabled={disabled} onClick={() => onChange(!checked)} />
 }
 
 export function SwitchRow({ title, desc, checked, onChange, disabled }: { title: string; desc?: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }): ReactNode {
   const id = useId()
   return (
     <div className="switch-row">
-      <div className="text" id={id}>
+      <div className="text">
         <span>{title}</span>
-        {desc && <span className="desc">{desc}</span>}
+        {desc && (
+          <span className="desc" id={id}>
+            {desc}
+          </span>
+        )}
       </div>
-      <Switch checked={checked} onChange={onChange} label={title} disabled={disabled} />
+      <Switch checked={checked} onChange={onChange} label={title} disabled={disabled} describedBy={desc ? id : undefined} />
     </div>
   )
 }
@@ -114,10 +118,13 @@ export function CheckRow({ label, desc, checked, onChange, disabled, mono }: { l
 }
 
 export function Badge({ tone = 'default', live, children }: { tone?: 'default' | 'ok' | 'warn' | 'danger' | 'accent'; live?: boolean; children: ReactNode }): ReactNode {
+  const text = Array.isArray(children) ? children.filter((c) => typeof c === 'string' || typeof c === 'number').join('') : typeof children === 'string' ? children : undefined
   return (
     <span className={`badge ${tone === 'default' ? '' : tone} ${live ? 'live' : ''}`}>
       <span className="dot" aria-hidden="true" />
-      {children}
+      <span className="badge-text" title={text}>
+        {children}
+      </span>
     </span>
   )
 }
@@ -160,13 +167,19 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
+  // Callers pass an inline arrow for onClose, which is a new function on every render. Keeping the latest
+  // one in a ref lets the effect below run once per dialog; with onClose as a dependency the focus was
+  // pulled back to the first field whenever anything behind the dialog re-rendered (a status or data
+  // event), and what the person was typing landed in the wrong field.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
-    ref.current?.querySelector<HTMLElement>('button, [href], input, select, textarea')?.focus()
+    ref.current?.querySelector<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')?.focus()
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current()
       if (e.key === 'Tab' && ref.current) {
-        const items = [...ref.current.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input, select, textarea')]
+        const items = [...ref.current.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
         const first = items[0]
         const last = items[items.length - 1]
         if (!first || !last) return
@@ -184,7 +197,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
       document.removeEventListener('keydown', onKey)
       prev?.focus()
     }
-  }, [onClose])
+  }, [])
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>

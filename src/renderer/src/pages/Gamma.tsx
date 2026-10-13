@@ -16,7 +16,7 @@ function CurveGraph({ s, size = 220, label }: { s: GammaSettings; size?: number;
   const h = size
   const w = size
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width={size} height={size} style={{ display: 'block', flex: 'none' }} role="img" aria-label={label}>
+    <svg viewBox={`0 0 ${w} ${h}`} width={size} height={size} style={{ display: 'block', flex: 'none', maxWidth: '100%', height: 'auto' }} role="img" aria-label={label}>
       <rect x="0" y="0" width={w} height={h} rx="10" fill="var(--input)" stroke="var(--panel-border)" />
       <path d={curvePath((x) => x, w, h)} stroke="var(--text-faint)" strokeDasharray="4 4" fill="none" />
       <path d={curvePath(safeCurve(s), w, h)} stroke="url(#gamma-g)" strokeWidth="3" fill="none" strokeLinecap="round" />

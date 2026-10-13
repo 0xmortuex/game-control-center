@@ -5,13 +5,14 @@ import { invoke } from '../api'
 import { useApp } from '../state'
 import { useNetworkSamples } from '../hooks'
 import { AsyncButton, Badge, Button, Card, Field, LatencyGraph, Notice, PageHead, Segmented, Spinner } from '../components/ui'
-import { ms, slug } from '../format'
+import { ms } from '../format'
 // netq: begin (imports)
 import { DnsBenchCard } from './netq/DnsBench'
 import { DoctorTab } from './netq/Doctor'
 import { QualityTab } from './netq/Quality'
 import './netq/netq.css'
 // netq: end (imports)
+import { MAX_TARGETS, MAX_TARGET_LABEL, newPingTarget } from './network-logic'
 
 const DNS_PRESETS: { id: DnsPresetId; label: string; servers: string }[] = [
   { id: 'cloudflare', label: 'Cloudflare', servers: '1.1.1.1, 1.0.0.1' },
@@ -122,25 +123,19 @@ function PingTab(): ReactNode {
   const { targets, error } = useNetworkSamples()
   const [label, setLabel] = useState('')
   const [host, setHost] = useState('')
+  const [problem, setProblem] = useState<string | null>(null)
   const targetsCfg = data.settings.pingTargets
 
   const add = async (): Promise<void> => {
-    const hostText = host.trim()
-    const same = targetsCfg.find((t) => t.host.toLowerCase() === hostText.toLowerCase())
-    // Two targets with one id would share a graph and be removed together, so ids are made unique.
-    const taken = new Set(targetsCfg.map((t) => t.id))
-    const base = slug(label || host)
-    let id = base
-    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
-    const ok = await run(
-      'Add target',
-      async () => {
-        if (same) throw new Error(`"${same.label}" already pings ${same.host}.`)
-        return invoke('settings:update', { pingTargets: [...targetsCfg, { id, label: label.trim() || hostText, host: hostText }] })
-      },
-      'Target added'
-    )
-    if (ok) {
+    const made = newPingTarget(label, host, targetsCfg)
+    if (!made.ok) {
+      setProblem(made.problem)
+      return
+    }
+    setProblem(null)
+    const saved = await run('Add target', () => invoke('settings:update', { pingTargets: [...targetsCfg, made.target] }), 'Target added')
+    // Only a saved target empties the form; after a failure the person can correct what they typed.
+    if (saved !== undefined) {
       setLabel('')
       setHost('')
     }
@@ -164,6 +159,7 @@ function PingTab(): ReactNode {
                   iconOnly
                   icon={Trash}
                   aria-label={`Remove ${t.label}`}
+                  title={targetsCfg.length <= 1 ? 'At least one target has to stay' : undefined}
                   disabled={targetsCfg.length <= 1}
                   onClick={() => void run('Remove target', () => invoke('settings:update', { pingTargets: targetsCfg.filter((x) => x.id !== t.id) }))}
                 />
@@ -204,13 +200,39 @@ function PingTab(): ReactNode {
             }}
           >
             <Field label="Name" htmlFor="nt-label">
-              <input id="nt-label" className="input" value={label} placeholder="e.g. Game server" onChange={(e) => setLabel(e.target.value)} />
+              <input
+                id="nt-label"
+                className="input"
+                value={label}
+                maxLength={MAX_TARGET_LABEL + 20}
+                placeholder="e.g. Game server"
+                onChange={(e) => {
+                  setLabel(e.target.value)
+                  setProblem(null)
+                }}
+              />
             </Field>
             <Field label="Host name or IPv4 address" htmlFor="nt-host">
-              <input id="nt-host" className="input mono" value={host} placeholder="e.g. 185.199.108.153" onChange={(e) => setHost(e.target.value)} />
+              <input
+                id="nt-host"
+                className="input mono"
+                value={host}
+                placeholder="e.g. 185.199.108.153"
+                aria-invalid={problem ? true : undefined}
+                aria-describedby={problem ? 'nt-problem' : undefined}
+                onChange={(e) => {
+                  setHost(e.target.value)
+                  setProblem(null)
+                }}
+              />
             </Field>
+            {(problem || targetsCfg.length >= MAX_TARGETS) && (
+              <p className="small" id="nt-problem" role="status" style={{ margin: 0 }}>
+                {problem ?? `At most ${MAX_TARGETS} targets can be watched. Remove one to add another.`}
+              </p>
+            )}
             <div className="btn-row">
-              <button type="submit" className="btn primary" disabled={host.trim() === '' || targetsCfg.length >= 8}>
+              <button type="submit" className="btn primary" disabled={host.trim() === '' || targetsCfg.length >= MAX_TARGETS}>
                 Add
               </button>
             </div>

@@ -209,6 +209,24 @@ textarea {
   border-right: 1px solid var(--panel-border);
   background: color-mix(in srgb, var(--panel-solid) 35%, transparent);
   backdrop-filter: blur(18px);
+  /* on a short window (a 1080p screen at 150%, or the 640 minimum) the list is scrolled, never cut off */
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-height: 760px) {
+  .sidebar {
+    gap: 2px;
+    padding: 10px 12px;
+  }
+
+  .sidebar .nav-item {
+    padding: 6px 12px;
+  }
+
+  .sidebar-foot {
+    padding: 8px 12px;
+  }
 }
 
 .nav-item {
@@ -278,6 +296,30 @@ textarea {
 }
 
 /* -------------------------------------------------------------- content */
+.skip-link {
+  position: fixed;
+  top: 6px;
+  left: 6px;
+  z-index: 50;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--panel-solid);
+  color: var(--text);
+  border: 1px solid var(--panel-border-strong);
+  font-weight: 600;
+  transform: translateY(-200%);
+  -webkit-app-region: no-drag; /* it sits over the draggable title bar when focused */
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* the page container is only focused by the skip link; it needs no ring of its own */
+.content:focus {
+  outline: none;
+}
+
 .content {
   overflow-y: auto;
   padding: 26px 30px 40px;
@@ -365,8 +407,9 @@ textarea {
 
 .card-head {
   display: flex;
+  flex-wrap: wrap; /* a long title with badges and buttons moves them to a second line instead of being squeezed to 3 lines */
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   margin-bottom: 14px;
 }
 
@@ -548,6 +591,7 @@ textarea {
   align-items: center;
   gap: 6px;
   height: 24px;
+  max-width: 100%;
   padding: 0 10px;
   border-radius: 999px;
   font-size: 12px;
@@ -556,6 +600,13 @@ textarea {
   border: 1px solid var(--panel-border);
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+/* a label longer than its card is cut with an ellipsis (the full text is the tooltip) instead of widening the card */
+.badge .badge-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .badge .dot {
@@ -651,6 +702,8 @@ textarea {
 
 .stack {
   display: grid;
+  /* one column that may shrink: with an automatic column a long device name widened the whole card */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -794,6 +847,9 @@ input[type='range'] {
 /* segmented */
 .segmented {
   display: inline-flex;
+  /* a long group (the five microphone presets) wraps inside a narrow card instead of running out of it */
+  flex-wrap: wrap;
+  max-width: 100%;
   padding: 3px;
   gap: 3px;
   border-radius: 11px;
@@ -804,6 +860,7 @@ input[type='range'] {
 .segmented button {
   height: 30px;
   padding: 0 12px;
+  white-space: nowrap;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -1069,6 +1126,15 @@ input[type='range'] {
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
 }
 
+/* A tall dialog scrolls, but its buttons stay in view at the bottom. */
+.modal > .btn-row:last-child {
+  position: sticky;
+  bottom: -22px;
+  margin: 0 -22px -22px;
+  padding: 12px 22px 22px;
+  background: var(--panel-solid);
+}
+
 .modal h2 {
   margin: 0 0 6px;
   font-family: var(--font-display);
@@ -1090,6 +1156,7 @@ input[type='range'] {
 
 .preset {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* the curve preview shrinks with the card instead of sticking out of it */
   gap: 8px;
   padding: 12px;
   border-radius: 12px;
