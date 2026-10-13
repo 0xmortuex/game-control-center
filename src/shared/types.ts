@@ -73,8 +73,12 @@ export interface PingStats {
 
 export interface Metric {
   value: number | null
-  /** Why value is null (shown in the UI). */
+  /** Why value is null: a full plain sentence (shown on the Overlay page and in tooltips). */
   unavailable: string | null
+  /** The same reason in a few words, for the small overlay card. */
+  short?: string
+  /** A caveat that goes with a value that IS shown (e.g. an older, less exact way of reading it). */
+  note?: string
 }
 
 export interface SensorReading {
@@ -192,8 +196,13 @@ export interface NetworkTargetData {
 
 export interface OverlayMetrics {
   at: number
-  fps: number | null
-  fpsNote: string
+  /** Average FPS over the last second. */
+  fps: Metric
+  /** FPS of the slowest 1% / 0.1% of the frames of the last minute. */
+  fpsLow1: Metric
+  fpsLow01: Metric
+  /** Which process the frames come from ("game.exe, PID 1234"), null when there are none. */
+  fpsSource: string | null
   ping: { label: string; ms: number | null } | null
   sensors: SensorReading
 }

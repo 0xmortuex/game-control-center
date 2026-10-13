@@ -43,6 +43,7 @@ export interface WinwsStatus {
 export interface HelloResult {
   elevated: boolean
   zapretDir: string
+  /** Where the PresentMon.exe shipped with the app is (it is verified and copied on the first FPS capture), null when missing. */
   presentMon: string | null
   pid: number
 }
@@ -56,7 +57,7 @@ export interface HelperResults {
   'process.setPriority': Record<string, never>
   'dns.set': Record<string, never>
   'dns.reset': Record<string, never>
-  'fps.start': { pid: number }
+  'fps.start': { pid: number; exe: string }
   'fps.stop': { stopped: boolean }
   // zapret: begin
   'bypass.autostart.enable': { taskName: string; profileId: string }
@@ -64,10 +65,17 @@ export interface HelperResults {
   // zapret: end
 }
 
+/** Frames of one swap chain of one process, newest last. */
+export interface FpsFrameStream {
+  pid: number
+  swapChain: string
+  frametimesMs: number[]
+}
+
 export type HelperEvent =
   | { type: 'winws.output'; stream: 'stdout' | 'stderr'; line: string }
   | { type: 'winws.exit'; pid: number; code: number | null }
-  | { type: 'fps.frames'; frametimesMs: number[] }
+  | { type: 'fps.frames'; streams: FpsFrameStream[] }
   | { type: 'fps.exit'; code: number | null; reason: string | null }
 
 /**
@@ -80,7 +88,14 @@ export type HelperEvent =
 const helperEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('winws.output'), stream: z.enum(['stdout', 'stderr']), line: z.string() }).strict(),
   z.object({ type: z.literal('winws.exit'), pid: z.number().int(), code: z.number().int().nullable() }).strict(),
-  z.object({ type: z.literal('fps.frames'), frametimesMs: z.array(z.number()) }).strict(),
+  z
+    .object({
+      type: z.literal('fps.frames'),
+      streams: z
+        .array(z.object({ pid: z.number().int().positive(), swapChain: z.string().max(64), frametimesMs: z.array(z.number()).max(4000) }).strict())
+        .max(16)
+    })
+    .strict(),
   z.object({ type: z.literal('fps.exit'), code: z.number().int().nullable(), reason: z.string().nullable() }).strict()
 ])
 

@@ -1,97 +1,81 @@
 /**
  * FPS from PresentMon (Intel's open-source frame tracer). PresentMon reads
  * Windows' own ETW events about presented frames: nothing is injected into
- * the game. It needs admin rights, so the helper runs it; it is only used
- * when PresentMon 2.x is installed under Program Files.
+ * the game. It needs admin rights, so the helper runs it (from its own
+ * verified copy, see presentmon-gate.ts).
+ *
+ * Command line: every flag below is listed by `PresentMon-2.6.0-x64.exe --help`.
+ * Output: CSV on stdout, one line per presented frame.
  */
-import path from 'node:path'
-import fs from 'node:fs'
 
-/** Column names PresentMon has used for "time between frames" (2.x first, then 1.x). */
-const FRAME_TIME_COLUMNS = ['FrameTime', 'MsBetweenPresents', 'msBetweenPresents']
+import { parseCsvLine } from '../processes/list'
+
+/** Columns of the CSV that matter. FrameTime is PresentMon 2.x, MsBetweenPresents the 1.x name. */
+const FRAME_TIME_COLUMNS = ['FrameTime', 'MsBetweenPresents'] as const
+
+/** One presented frame. */
+export interface PresentedFrame {
+  /** The process that presented it. */
+  pid: number
+  /** The swap chain (a game can have several; the one that really presents has the most frames). */
+  swapChain: string
+  /** Time since the previous frame of this swap chain, in ms. */
+  ms: number
+}
 
 export class PresentMonParser {
-  private column = -1
+  private cols: { frameTime: number; pid: number; swapChain: number } | null = null
 
-  /** Feed one CSV line. Returns the frame time in ms for data lines, null otherwise. */
-  feed(line: string): number | null {
-    const fields = line.trim().split(',')
-    if (this.column < 0) {
-      for (const name of FRAME_TIME_COLUMNS) {
-        const idx = fields.indexOf(name)
-        if (idx >= 0) {
-          this.column = idx
-          return null
-        }
+  /**
+   * Feed one CSV line. Returns the frame for a data line, null for the header and for lines that
+   * hold no usable number (PresentMon writes NA for a frame it could not time).
+   * Raises when the header is there but lacks the columns this parser needs.
+   */
+  feed(line: string): PresentedFrame | null {
+    const text = line.trim()
+    if (text === '') return null
+    const fields = parseCsvLine(text)
+    if (this.cols === null) {
+      // The first line that names the Application column is the header; anything before it is noise.
+      if (!fields.includes('Application')) return null
+      const frameTime = FRAME_TIME_COLUMNS.map((n) => fields.indexOf(n)).find((i) => i >= 0) ?? -1
+      const pid = fields.indexOf('ProcessID')
+      const swapChain = fields.indexOf('SwapChainAddress')
+      if (frameTime < 0 || pid < 0 || swapChain < 0) {
+        const missing = [frameTime < 0 ? 'FrameTime' : '', pid < 0 ? 'ProcessID' : '', swapChain < 0 ? 'SwapChainAddress' : ''].filter((s) => s !== '')
+        throw new Error(`PresentMon's CSV header lacks the column(s) ${missing.join(', ')} (header: ${text.slice(0, 200)})`)
       }
+      this.cols = { frameTime, pid, swapChain }
       return null
     }
-    const raw = fields[this.column]
-    if (raw === undefined) return null
-    const v = Number(raw)
-    return Number.isFinite(v) && v > 0 && v < 10000 ? v : null
+    const ms = Number(fields[this.cols.frameTime])
+    const pid = Number(fields[this.cols.pid])
+    const swapChain = fields[this.cols.swapChain]
+    if (!Number.isFinite(ms) || ms <= 0 || ms >= 10000) return null
+    if (!Number.isInteger(pid) || pid <= 0 || swapChain === undefined || swapChain === '') return null
+    return { pid, swapChain, ms }
   }
 
   hasHeader(): boolean {
-    return this.column >= 0
+    return this.cols !== null
   }
 }
 
-/** Average FPS over a set of frame times (ms). */
-export function fpsFromFrametimes(frametimesMs: readonly number[]): number | null {
-  if (frametimesMs.length === 0) return null
-  const total = frametimesMs.reduce((a, b) => a + b, 0)
-  return total > 0 ? (1000 * frametimesMs.length) / total : null
-}
-
-/** Keep only the frames of the last `windowMs` (frames are in order, newest last). */
-export function trimToWindow(frametimesMs: readonly number[], windowMs: number): number[] {
-  let sum = 0
-  let i = frametimesMs.length - 1
-  for (; i >= 0; i--) {
-    sum += frametimesMs[i] as number
-    if (sum > windowMs) break
+/** A program name PresentMon may be asked to watch: a file name, never a path or an option. */
+export function isSafeExeName(name: string): boolean {
+  if (name.length === 0 || name.length > 255 || name.startsWith('-') || !/\.exe$/i.test(name)) return false
+  for (const ch of name) {
+    if (ch.charCodeAt(0) < 0x20 || '\\/:*?"<>|'.includes(ch)) return false
   }
-  return frametimesMs.slice(Math.max(0, i + 1))
+  return true
 }
 
 /**
- * Admin-only locations the helper will run PresentMon from. A copy in a
- * user-writable folder is ignored on purpose: the helper runs elevated.
+ * Arguments for watching every process of one program. Capturing by program name (not PID)
+ * follows the game across a restart and across its helper processes; the CSV says which process
+ * presented each frame. The session name is fixed so a leftover trace session can be replaced.
  */
-export function presentMonCandidates(programFiles: string): string[] {
-  return [path.join(programFiles, 'PresentMon'), path.join(programFiles, 'Intel', 'PresentMon', 'PresentMonCli'), path.join(programFiles, 'Intel', 'PresentMon')]
-}
-
-export function findPresentMon(programFiles: string, readdir: (dir: string) => string[] = safeReaddir): string | null {
-  for (const dir of presentMonCandidates(programFiles)) {
-    const exe = readdir(dir)
-      .filter((f) => /^presentmon[^\\/]*\.exe$/i.test(f) && !/service|capture/i.test(f))
-      .sort()
-      .pop()
-    if (exe) return path.join(dir, exe)
-  }
-  return null
-}
-
-function safeReaddir(dir: string): string[] {
-  try {
-    return fs.readdirSync(dir)
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
-    throw err
-  }
-}
-
-export function presentMonArgs(pid: number): string[] {
-  return [
-    '--process_id',
-    String(pid),
-    '--output_stdout',
-    '--stop_existing_session',
-    '--terminate_on_proc_exit',
-    '--no_console_stats',
-    '--session_name',
-    'GameControlCenter'
-  ]
+export function presentMonArgs(exeName: string): string[] {
+  if (!isSafeExeName(exeName)) throw new Error(`refusing to give PresentMon the program name "${exeName}"`)
+  return ['--process_name', exeName, '--output_stdout', '--no_console_stats', '--v2_metrics', '--stop_existing_session', '--session_name', 'GameControlCenter']
 }

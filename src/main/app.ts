@@ -42,7 +42,9 @@ import { readForegroundWindow, readGammaRamp, writeGammaRamp } from './native/wi
 import { DNS_PRESETS, readDns } from './network/dns'
 import { PingMonitor } from './network/monitor'
 import { pingOnce } from './network/ping'
-import { SensorReader } from './overlay/sensors'
+import { realSensorDeps, SensorReader } from './overlay/sensors'
+import { localCounterPath } from './native/pdh'
+import type { OverlayMetrics } from '../shared/types'
 import { listPowerPlans } from './power/powercfg'
 import { getProcessPaths, groupByName, listProcesses } from './processes/list'
 import { realScheduler } from './processes/watcher'
@@ -84,7 +86,7 @@ import { createDoctorHandlers } from './doctor/handlers'
 import { DoctorService } from './doctor/service'
 import { ExecError, runPowerShell } from './exec'
 import { hashFileSha256 } from './mic/discovery'
-import { findPresentMon } from './overlay/presentmon'
+import { checkSignature, parseSignatureJson, PRESENTMON_SHIPPED_NAME, signatureScript } from './overlay/presentmon-gate'
 // doctor: end (imports)
 // netq: begin (imports)
 import dns from 'node:dns'
@@ -265,7 +267,7 @@ export async function startApp(): Promise<void> {
   hookMainWindow(mainWindow)
 
   // ---- overlay -------------------------------------------------------------
-  const sensors = new SensorReader()
+  const sensors = new SensorReader(realSensorDeps(localCounterPath, (message) => controller.reportError(`Overlay: ${message}`)))
   let metricsTimer: NodeJS.Timeout | null = null
   let reading = false
   const pushMetrics = async (): Promise<void> => {
@@ -275,13 +277,17 @@ export async function startApp(): Promise<void> {
       const sensorsNow = await sensors.read()
       const first = ping.data()[0]
       const fps = controller.currentFps()
-      send(overlayWindow, 'overlay:metrics', {
+      const metrics: OverlayMetrics = {
         at: Date.now(),
         fps: fps.fps,
-        fpsNote: fps.note,
+        fpsLow1: fps.low1,
+        fpsLow01: fps.low01,
+        fpsSource: fps.source,
         ping: first ? { label: first.label, ms: first.stats.last } : null,
         sensors: sensorsNow
-      })
+      }
+      send(overlayWindow, 'overlay:metrics', metrics)
+      send(mainWindow, 'overlay:metrics', metrics) // the Overlay page shows the same numbers and reasons
     } catch (err) {
       controller.reportError(`Overlay sensors: ${(err as Error).message}`)
     } finally {
@@ -302,6 +308,7 @@ export async function startApp(): Promise<void> {
     } else {
       if (metricsTimer) clearInterval(metricsTimer)
       metricsTimer = null
+      sensors.stop() // ends the typeperf processes; they start again when the overlay is shown
       overlayWindow?.hide()
     }
   }
@@ -775,7 +782,18 @@ export async function startApp(): Promise<void> {
         }
       },
       legacy: () => zapret.legacyScan(),
-      presentMon: () => findPresentMon(process.env['ProgramFiles'] ?? 'C:\\Program Files'),
+      fpsCapture: async () => {
+        const sourceFile = path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'), 'presentmon', PRESENTMON_SHIPPED_NAME)
+        if (!fs.existsSync(sourceFile)) return { sourceFile, exists: false, sha256: null, signatureProblem: null }
+        const sha256 = await hashFileSha256(sourceFile)
+        let signatureProblem: string | null = null
+        try {
+          checkSignature(parseSignatureJson(await runPowerShell(signatureScript(sourceFile))))
+        } catch (err) {
+          signatureProblem = (err as Error).message
+        }
+        return { sourceFile, exists: true, sha256, signatureProblem }
+      },
       powerPlan: async () => {
         const { stdout } = await runFile('powercfg.exe', ['/getactivescheme'])
         const plan = parseActiveScheme(stdout)
@@ -1086,6 +1104,7 @@ export async function startApp(): Promise<void> {
   })
   app.on('before-quit', (e) => {
     if (cleanedUp) return
+    sensors.stop()
     e.preventDefault()
     if (quitting) return
     quitting = true

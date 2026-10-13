@@ -14,6 +14,7 @@ import type { HelperStatus, HotkeyStatus } from '../../shared/types'
 import type { LegacyReport, VerifyReport } from '../../shared/zapret'
 import { KNOWN_ENGINE_SHA256 } from '../mic/discovery'
 import type { DataFileInspection } from './data-files'
+import { PRESENTMON_SHA256, PRESENTMON_SIGNER, PRESENTMON_VERSION } from '../overlay/presentmon-gate'
 
 export type Probed<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -56,6 +57,16 @@ export interface MicEngineFacts {
   sha256: string | null
 }
 
+/** What the app can see of the FPS capture without the admin helper: the file it ships. */
+export interface FpsCaptureFacts {
+  sourceFile: string
+  exists: boolean
+  /** SHA-256 of the shipped file; null when it does not exist. */
+  sha256: string | null
+  /** Why the signature check failed (not Valid, other signer, could not be read); null when it is fine or there is no file. */
+  signatureProblem: string | null
+}
+
 export interface DoctorSnapshot {
   appVersion: string
   safeMode: boolean
@@ -66,7 +77,7 @@ export interface DoctorSnapshot {
   micEngine: Probed<MicEngineFacts>
   zapret: Probed<ZapretFacts>
   legacy: Probed<LegacyReport>
-  presentMon: Probed<string | null>
+  fpsCapture: Probed<FpsCaptureFacts>
   dataFiles: DataFileProbe[]
   powerPlan: Probed<{ guid: string; name: string }>
   /** 1 = on, 0 = off, null = the value is not set (Windows then uses its default, on). */
@@ -240,17 +251,37 @@ function checkZapret(s: DoctorSnapshot): DoctorCheck[] {
 }
 
 function checkPresentMon(s: DoctorSnapshot): DoctorCheck {
-  const title = 'PresentMon (FPS in the overlay)'
-  if (!s.presentMon.ok) return unreadable('presentmon', 'overlay', title, s.presentMon.error, 'warn', 'Run the check again.')
-  if (s.presentMon.value) return row('presentmon', 'overlay', title, 'pass', `Found ${s.presentMon.value}. FPS also needs the admin helper.`)
-  return row(
-    'presentmon',
-    'overlay',
-    title,
-    'warn',
-    'PresentMon 2.x was not found under Program Files\\PresentMon or Program Files\\Intel\\PresentMon, so the overlay shows "FPS n/a".',
-    'Install PresentMon 2.x from the GameTechDev releases page if you want FPS in the overlay.'
-  )
+  const title = 'FPS capture (PresentMon)'
+  const id = 'presentmon'
+  if (!s.fpsCapture.ok) return unreadable(id, 'overlay', title, s.fpsCapture.error, 'warn', 'Run the check again.')
+  const f = s.fpsCapture.value
+  if (!f.exists) {
+    return row(id, 'overlay', title, 'fail', `PresentMon.exe is missing from the app's files (${f.sourceFile}), so the overlay cannot show FPS.`, 'Reinstall Game Control Center.')
+  }
+  if (f.sha256?.toLowerCase() !== PRESENTMON_SHA256) {
+    return row(
+      id,
+      'overlay',
+      title,
+      'fail',
+      `The shipped PresentMon.exe is not the build this app expects (SHA-256 ${f.sha256 ? short(f.sha256) : 'unknown'}, expected ${short(PRESENTMON_SHA256)}). The helper refuses to run it.`,
+      'Reinstall Game Control Center.'
+    )
+  }
+  if (f.signatureProblem !== null) {
+    return row(id, 'overlay', title, 'fail', `The shipped PresentMon.exe failed the signature check: ${f.signatureProblem}`, 'Reinstall Game Control Center.')
+  }
+  const file = `PresentMon ${PRESENTMON_VERSION} is present, its SHA-256 matches and it is signed by ${PRESENTMON_SIGNER}.`
+  const h = s.helper
+  if (h.state === 'connected') return row(id, 'overlay', title, 'pass', `${file} The admin helper is connected, so FPS capture is ready.`)
+  if (h.state === 'installed' || h.state === 'starting') {
+    return row(id, 'overlay', title, 'pass', `${file} The admin helper is set up and starts by itself when a game runs with the overlay shown.`)
+  }
+  if (h.state === 'safe-mode') return row(id, 'overlay', title, 'warn', `${file} Safe mode keeps the admin helper off, so there is no FPS capture.`, 'Start the app normally.')
+  if (h.state === 'not-installed') {
+    return row(id, 'overlay', title, 'warn', `${file} The admin helper is not set up, and PresentMon needs admin rights to read frame events, so the overlay shows no FPS.`, 'Set up the admin helper in Settings.')
+  }
+  return row(id, 'overlay', title, 'warn', `${file} The admin helper has a problem${h.message ? `: ${h.message}` : '.'}`, 'Open Settings > Open helper log, then run the helper setup again.')
 }
 
 function checkHotkeys(s: DoctorSnapshot): DoctorCheck {

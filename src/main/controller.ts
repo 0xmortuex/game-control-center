@@ -9,7 +9,7 @@ import path from 'node:path'
 import { BOOST_SESSION_FILE, DNS_SNAPSHOT_FILE } from '../shared/app'
 import { settingsForPreset } from '../shared/gamma-curve'
 import type { AppData, CrosshairStatus, GameProfile, GammaPresetId } from '../shared/schemas'
-import type { AdapterDns, AppStatus, BoostPlan, BoostStatus, DnsPresetId, PowerPlan, ProcessInfo, RestoreResult, RunningGame } from '../shared/types'
+import type { AdapterDns, AppStatus, BoostPlan, BoostStatus, DnsPresetId, Metric, PowerPlan, ProcessInfo, RestoreResult, RunningGame } from '../shared/types'
 import type { BypassManager } from './bypass/manager'
 import { boostSessionSchema, executeBoost, restoreBoost, type BoostOps, type BoostSession } from './boost/executor'
 import { buildBoostPlan, isEmptyPlan } from './boost/plan'
@@ -20,7 +20,16 @@ import { dnsSnapshotSchema, presetAction, restoreActions, type DnsAction } from 
 import type { PingMonitor } from './network/monitor'
 import { ProcessWatcher, type Scheduler, type WatchEvent } from './processes/watcher'
 import type { DataStore } from './store'
-import { fpsFromFrametimes, trimToWindow } from './overlay/presentmon'
+import {
+  captureRefusedReason,
+  captureStoppedReason,
+  FPS_REASONS,
+  FpsTracker,
+  helperErrorReason,
+  missing as fpsMissing,
+  NO_FRAMES_AFTER_MS,
+  type FpsReason
+} from './overlay/fps'
 import type { WeakReason } from '../shared/weak-names'
 // sessions: begin
 import { emptyApplied, type Applied } from '../shared/sessions'
@@ -112,9 +121,16 @@ export class AppController {
   private lastError: string | null = null
   /** Profiles whose program name is weak: lower-case exe -> was it seen inside the game's own folder. */
   private weakSeen = new Map<string, 'inside' | 'outside'>()
-  private frametimes: number[] = []
-  private fpsNote = 'FPS needs PresentMon and the admin helper (see README).'
-  private fpsPid: number | null = null
+  private readonly fpsTracker = new FpsTracker()
+  /** Why there are no FPS numbers while no capture is running. */
+  private fpsReason: FpsReason = FPS_REASONS.hidden
+  /** The program (lower-case exe name) the capture was asked for; null = no capture running or starting. */
+  private fpsExe: string | null = null
+  private fpsStartedAt = 0
+  /** Bumped by every start and stop of a capture; an answer from an older one is ignored. */
+  private fpsGeneration = 0
+  /** The program a capture could not be started for; it is not retried until a game or overlay event. */
+  private fpsFailedExe: string | null = null
   hotkeyProblems: AppStatus['hotkeys'] = { overlay: null, gamma: null, crosshair: null }
 
   constructor(private readonly d: ControllerDeps) {
@@ -130,17 +146,19 @@ export class AppController {
     d.helper.on('status', () => {
       if (!d.helper.isConnected()) {
         d.bypass.onHelperClosed()
-        this.fpsPid = null
+        if (this.fpsExe !== null) {
+          this.dropFpsCapture({ short: 'helper stopped', long: 'FPS: the admin helper stopped, so the frame capture ended. It starts again with the next game start or when the overlay is shown again.' })
+        }
       }
+      const st = d.helper.status.state
+      if (st === 'connected' || st === 'not-installed') this.syncFps(false)
       d.ui.statusChanged()
     })
     d.helper.on('event', (e) => {
       if (e.type === 'fps.frames') {
-        this.frametimes = trimToWindow([...this.frametimes, ...e.frametimesMs], 1000)
+        if (this.fpsExe !== null) this.fpsTracker.add(e.streams, this.nowMs())
       } else if (e.type === 'fps.exit') {
-        this.fpsPid = null
-        this.frametimes = []
-        this.fpsNote = `PresentMon stopped${e.reason ? `: ${e.reason}` : ''}`
+        if (this.fpsExe !== null) this.dropFpsCapture(captureStoppedReason(e.reason))
       } else {
         d.bypass.onHelperEvent(e)
       }
@@ -238,7 +256,7 @@ export class AppController {
       bypass: this.d.bypass.status,
       boost: this.boost,
       gamma: { active: this.d.gamma.getStatus().active, restoredOnStartup: this.gammaRestoredOnStartup, error: this.gammaError },
-      overlay: { visible: this.overlayVisible, fps: this.fpsPid !== null ? 'presentmon' : 'unavailable', fpsNote: this.fpsNote },
+      overlay: this.overlayStatus(),
       crosshair: this.d.crosshair?.status() ?? IDLE_CROSSHAIR,
       hotkeys: this.hotkeyProblems,
       runningGames: this.runningGames(),
@@ -256,7 +274,7 @@ export class AppController {
       if (weak) {
         await this.onWeakStarted(game, e.pids)
       } else {
-        await this.onGameStarted(game, e.pids)
+        await this.onGameStarted(game)
       }
     } else {
       const seen = this.weakSeen.get(key)
@@ -264,6 +282,7 @@ export class AppController {
       // A weak name that never ran inside the game's folder was never recognised, so there is nothing to undo.
       if (!(weak && seen !== 'inside')) await this.onGameExited(game)
     }
+    this.syncFps(false)
     this.d.ui.statusChanged()
   }
 
@@ -288,7 +307,7 @@ export class AppController {
     }
   }
 
-  private async onGameStarted(game: GameProfile, pids: number[]): Promise<void> {
+  private async onGameStarted(game: GameProfile): Promise<void> {
     this.sessionHook('start', (s) => s.gameStarted(game, this.captureApplied(game))) // sessions: the clock starts now
     if (game.bypassProfileId) {
       const b = this.d.bypass.status
@@ -311,7 +330,7 @@ export class AppController {
       this.overlayForExe = game.exe
       this.setOverlay(true) // also starts FPS for the running game
     } else if (this.overlayVisible) {
-      void this.startFps(pids[0])
+      this.syncFps(true)
     }
     try {
       this.d.crosshair?.gameStarted(game)
@@ -466,12 +485,10 @@ export class AppController {
     this.d.ui.setOverlayVisible(visible)
     if (visible) {
       this.d.ping.subscribe()
-      const running = this.runningGames()[0]
-      if (running) void this.startFps(running.pids[0])
     } else {
       this.d.ping.unsubscribe()
-      this.stopFps()
     }
+    this.syncFps(true)
     this.d.ui.statusChanged()
   }
 
@@ -484,34 +501,104 @@ export class AppController {
     return this.overlayVisible
   }
 
-  private async startFps(pid: number | undefined): Promise<void> {
-    if (pid === undefined || this.fpsPid === pid) return
-    const st = this.d.helper.status.state
-    if (st !== 'connected' && st !== 'installed') {
-      this.fpsNote = 'FPS needs the admin helper (Settings) and PresentMon.'
+  private nowMs(): number {
+    return (this.d.now ?? (() => new Date()))().getTime()
+  }
+
+  /**
+   * Make the frame capture match the situation: it runs while the overlay is shown and a game
+   * from the list is running, for that game's program; it stops when the overlay is hidden or the
+   * game is gone. A game that restarts under a new PID keeps the same capture (PresentMon watches
+   * the program name). `retry` = a game or overlay event (clears an earlier failure to start).
+   */
+  private syncFps(retry: boolean): void {
+    if (retry) this.fpsFailedExe = null
+    if (!this.overlayVisible) {
+      this.stopFps(FPS_REASONS.hidden)
       return
     }
+    const game = this.runningGames().find((g) => g.pids.length > 0)
+    if (!game) {
+      this.fpsFailedExe = null
+      this.stopFps(FPS_REASONS.noGame)
+      return
+    }
+    const key = game.exe.toLowerCase()
+    if (this.fpsExe === key) return
+    if (this.fpsFailedExe === key) return
+    if (this.fpsExe !== null) this.stopFps(FPS_REASONS.startingCapture)
+    const st = this.d.helper.status.state
+    if (st === 'safe-mode') {
+      this.fpsReason = FPS_REASONS.safeMode
+      return
+    }
+    if (st === 'not-installed') {
+      this.fpsReason = FPS_REASONS.setupHelper
+      return
+    }
+    void this.startFps(key, game.pids[0] as number)
+  }
+
+  private async startFps(key: string, pid: number): Promise<void> {
+    const generation = ++this.fpsGeneration
+    this.fpsExe = key
+    this.fpsStartedAt = this.nowMs()
+    this.fpsTracker.reset()
+    this.fpsReason = this.d.helper.isConnected() ? FPS_REASONS.startingCapture : FPS_REASONS.waitingHelper
+    this.d.ui.statusChanged()
     try {
       await this.d.helper.request({ type: 'fps.start', pid })
-      this.fpsPid = pid
-      this.fpsNote = 'PresentMon'
+      if (generation !== this.fpsGeneration) return // stopped (and told to stop) while it was starting
+      this.fpsReason = FPS_REASONS.notPresenting
     } catch (err) {
-      this.fpsNote = msg(err)
+      if (generation !== this.fpsGeneration) return
+      this.fpsExe = null
+      this.fpsFailedExe = key
+      const message = msg(err)
+      const st = this.d.helper.status.state
+      this.fpsReason = st === 'not-installed' ? FPS_REASONS.setupHelper : this.d.helper.isConnected() ? captureRefusedReason(message) : helperErrorReason(message)
     }
     this.d.ui.statusChanged()
   }
 
-  private stopFps(): void {
-    if (this.fpsPid === null) return
-    this.fpsPid = null
-    this.frametimes = []
+  /** The capture is already gone (helper stopped, PresentMon exited): forget it, keep the reason. */
+  private dropFpsCapture(reason: FpsReason): void {
+    this.fpsGeneration++
+    this.fpsExe = null
+    this.fpsFailedExe = null
+    this.fpsTracker.reset()
+    this.fpsReason = reason
+    this.d.ui.statusChanged()
+  }
+
+  /** Stop the capture (if one is running or starting) and say why there is no FPS now. */
+  private stopFps(reason: FpsReason): void {
+    this.fpsReason = reason
+    if (this.fpsExe === null) return
+    this.fpsGeneration++
+    this.fpsExe = null
+    this.fpsTracker.reset()
     const client = this.d.helper.connectedClient()
     if (client) void client.request({ type: 'fps.stop' }).catch((e: unknown) => this.reportError(`Stop FPS: ${msg(e)}`))
   }
 
-  currentFps(): { fps: number | null; note: string } {
-    if (this.fpsPid === null) return { fps: null, note: this.fpsNote }
-    return { fps: fpsFromFrametimes(this.frametimes), note: 'PresentMon' }
+  /** FPS, 1% low and 0.1% low with the reason for each one that is missing. */
+  currentFps(): { fps: Metric; low1: Metric; low01: Metric; source: string | null } {
+    if (this.fpsExe === null) {
+      const none = fpsMissing(this.fpsReason)
+      return { fps: none, low1: none, low01: none, source: null }
+    }
+    const waited = this.nowMs() - this.fpsStartedAt
+    const idle = this.fpsReason === FPS_REASONS.notPresenting && waited < NO_FRAMES_AFTER_MS ? FPS_REASONS.startingCapture : this.fpsReason
+    const snap = this.fpsTracker.snapshot(this.nowMs(), idle)
+    return { fps: snap.fps, low1: snap.low1, low01: snap.low01, source: snap.pid === null ? null : `${this.fpsExe}, PID ${snap.pid}` }
+  }
+
+  private overlayStatus(): AppStatus['overlay'] {
+    const f = this.currentFps()
+    return f.fps.value !== null
+      ? { visible: this.overlayVisible, fps: 'presentmon', fpsNote: `PresentMon${f.source ? ` (${f.source})` : ''}` }
+      : { visible: this.overlayVisible, fps: 'unavailable', fpsNote: f.fps.unavailable ?? FPS_REASONS.noGame.long }
   }
 
   // ---- DNS -----------------------------------------------------------------
@@ -568,7 +655,7 @@ export class AppController {
     if (this.d.bypass.status.state === 'running') {
       await this.d.bypass.stop().catch((err: unknown) => problems.push(`bypass: ${msg(err)}`))
     }
-    this.stopFps()
+    this.stopFps(FPS_REASONS.hidden)
     try {
       this.d.crosshair?.shutdown()
     } catch (err) {

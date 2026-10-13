@@ -60,7 +60,7 @@ export function createMainWindow(opts: { preload: string; loc: RendererLocation;
   return win
 }
 
-export const OVERLAY_SIZE = { width: 250, height: 196 }
+export const OVERLAY_SIZE = { width: 250, height: 280 }
 
 export function overlayBounds(position: OverlayPosition): { x: number; y: number } {
   const area = screen.getPrimaryDisplay().workArea

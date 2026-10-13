@@ -7,7 +7,11 @@ files:
   - out/**
   - package.json
   - resources/**
+  # PresentMon.exe is shipped as a real file in resources\presentmon (extraResources), not inside the asar.
+  - '!resources/presentmon/**'
 extraResources:
+  - from: resources/presentmon
+    to: presentmon
   - from: engine-bundle/micboost-engine.exe
     to: engine/micboost-engine.exe
 asarUnpack:

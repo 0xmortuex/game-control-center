@@ -20,7 +20,7 @@ import {
   stagedRestoreExists,
   type BackupEnvelope
 } from './backup'
-import { buildReport, probe, type DataFileProbe, type DoctorSnapshot, type MicEngineFacts, type ZapretFacts } from './checks'
+import { buildReport, probe, type DataFileProbe, type DoctorSnapshot, type FpsCaptureFacts, type MicEngineFacts, type ZapretFacts } from './checks'
 import { DATA_FILES, inspectDataFile } from './data-files'
 import { buildDiagnostics, LOG_TAIL_LINES, tailLines, type DiagnosticsEnv } from './diagnostics'
 import { createRedactor, type Redactor } from './redact'
@@ -32,7 +32,7 @@ export interface DoctorReaders {
   micEngine(): Promise<MicEngineFacts>
   zapret(): Promise<ZapretFacts>
   legacy(): Promise<LegacyReport>
-  presentMon(): Promise<string | null> | string | null
+  fpsCapture(): Promise<FpsCaptureFacts>
   powerPlan(): Promise<{ guid: string; name: string }>
   gameMode(): Promise<number | null>
   freeSpace(): Promise<{ drive: string; freeBytes: number; totalBytes: number }>
@@ -89,12 +89,12 @@ export class DoctorService {
   private async snapshot(): Promise<DoctorSnapshot> {
     const r = this.deps.readers
     const { helper, hotkeys } = r.status()
-    const [cable, micEngine, zapret, legacy, presentMon, powerPlan, gameMode, freeSpace] = await Promise.all([
+    const [cable, micEngine, zapret, legacy, fpsCapture, powerPlan, gameMode, freeSpace] = await Promise.all([
       probe(() => r.cableDevices()),
       probe(() => r.micEngine()),
       probe(() => r.zapret()),
       probe(() => r.legacy()),
-      probe(() => r.presentMon()),
+      probe(() => r.fpsCapture()),
       probe(() => r.powerPlan()),
       probe(() => r.gameMode()),
       probe(() => r.freeSpace())
@@ -110,7 +110,7 @@ export class DoctorService {
         })
       }))
     )
-    return { appVersion: this.deps.appVersion, safeMode: this.deps.safeMode, helper, hotkeys, cable, micEngine, zapret, legacy, presentMon, dataFiles, powerPlan, gameMode, freeSpace }
+    return { appVersion: this.deps.appVersion, safeMode: this.deps.safeMode, helper, hotkeys, cable, micEngine, zapret, legacy, fpsCapture, dataFiles, powerPlan, gameMode, freeSpace }
   }
 
   async run(): Promise<DoctorReport> {

@@ -10,6 +10,7 @@ import {
   type DoctorSnapshot
 } from '../src/main/doctor/checks'
 import type { CheckStatus, DoctorCheck } from '../src/shared/doctor'
+import { PRESENTMON_SHA256 } from '../src/main/overlay/presentmon-gate'
 
 const GIB = 1024 ** 3
 
@@ -27,7 +28,7 @@ function healthy(): DoctorSnapshot {
     micEngine: { ok: true, value: { path: 'C:\\app\\engine\\micboost-engine.exe', source: 'resources', tried: [], sha256: 'A3439D59D02396539C2A96B4DAC8D2AEDCF4A210718F52C76D8DDF8B953FE2C4' } },
     zapret: { ok: true, value: { settingsDir: 'C:\\z', pointsAtAppCopy: false, imported: true, missingFiles: [], verify: { at: 'now', ok: true, items: [] }, goodbyeDpiPids: [] } },
     legacy: { ok: true, value: { at: 'now', items: [], problems: [], duplicateWarning: null, deleteCommands: '' } },
-    presentMon: { ok: true, value: 'C:\\Program Files\\PresentMon\\PresentMon.exe' },
+    fpsCapture: { ok: true, value: { sourceFile: 'C:\\app\\resources\\presentmon\\PresentMon.exe', exists: true, sha256: PRESENTMON_SHA256, signatureProblem: null } },
     dataFiles: [okData('data.json', 3), okData('mic.json'), okData('sounds.json'), okData('tools.json'), okData('bypass-extra.json')],
     powerPlan: { ok: true, value: { guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced' } },
     gameMode: { ok: true, value: 1 },
@@ -235,14 +236,62 @@ describe('Zapret', () => {
   })
 })
 
-describe('PresentMon', () => {
-  it('not installed is a warning (FPS shows n/a)', () => {
+describe('FPS capture (PresentMon)', () => {
+  const facts = (over: Partial<{ exists: boolean; sha256: string | null; signatureProblem: string | null }> = {}) =>
+    ({ ok: true, value: { sourceFile: 'C:\\app\\resources\\presentmon\\PresentMon.exe', exists: true, sha256: PRESENTMON_SHA256, signatureProblem: null, ...over } }) as const
+
+  it('passes when the file, hash, signature and helper are all fine', () => {
+    const c = byId(runChecks(healthy()), 'presentmon')
+    expect(c.status).toBe('pass')
+    expect(c.detail).toMatch(/SHA-256 matches/)
+    expect(c.detail).toMatch(/Intel Corporation/)
+    expect(c.detail).toMatch(/helper is connected/)
+  })
+
+  it('a missing file fails and says to reinstall', () => {
     const s = healthy()
-    s.presentMon = { ok: true, value: null }
-    s.helper = { state: 'installed', message: null, elevated: null, presentMon: null }
+    s.fpsCapture = facts({ exists: false, sha256: null })
+    const c = byId(runChecks(s), 'presentmon')
+    expect(c.status).toBe('fail')
+    expect(c.todo).toMatch(/Reinstall/)
+  })
+
+  it('a different file fails on the hash', () => {
+    const s = healthy()
+    s.fpsCapture = facts({ sha256: 'c'.repeat(64) })
+    const c = byId(runChecks(s), 'presentmon')
+    expect(c.status).toBe('fail')
+    expect(c.detail).toMatch(/not the build this app expects/)
+  })
+
+  it('a bad signature fails with the reason', () => {
+    const s = healthy()
+    s.fpsCapture = facts({ signatureProblem: 'the signature is not valid (Windows says HashMismatch).' })
+    const c = byId(runChecks(s), 'presentmon')
+    expect(c.status).toBe('fail')
+    expect(c.detail).toMatch(/HashMismatch/)
+  })
+
+  it('without the admin helper it warns and says to set it up', () => {
+    const s = healthy()
+    s.helper = { state: 'not-installed', message: null, elevated: null, presentMon: null }
     const c = byId(runChecks(s), 'presentmon')
     expect(c.status).toBe('warn')
-    expect(c.detail).toMatch(/n\/a/)
+    expect(c.todo).toMatch(/Set up the admin helper/)
+  })
+
+  it('an installed helper that is not running right now is fine', () => {
+    const s = healthy()
+    s.helper = { state: 'installed', message: null, elevated: null, presentMon: null }
+    expect(byId(runChecks(s), 'presentmon').status).toBe('pass')
+  })
+
+  it('an unreadable check is a warning that says what failed', () => {
+    const s = healthy()
+    s.fpsCapture = { ok: false, error: 'powershell not found' }
+    const c = byId(runChecks(s), 'presentmon')
+    expect(c.status).toBe('warn')
+    expect(c.detail).toContain('powershell not found')
   })
 })
 

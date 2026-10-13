@@ -1,0 +1,20 @@
+PresentMon.exe (shipped unmodified, used for the FPS numbers in the overlay)
+
+  Project:   PresentMon by Intel Corporation (GameTechDev)
+  Source:    https://github.com/GameTechDev/PresentMon
+  Release:   v2.6.0, asset PresentMon-2.6.0-x64.exe (renamed to PresentMon.exe here)
+  Size:      980320 bytes
+  SHA-256:   b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af
+  Signature: Authenticode, Valid, signed by "Intel Corporation" (checked when this file was added)
+  Licence:   MIT
+
+The licence is stated from the project's repository and release page; the full licence text was
+NOT re-verified when this file was added. Before a public release, read the LICENSE file of the
+v2.6.0 tag at the URL above and add its text next to this notice.
+
+How the app uses it: PresentMon reads Windows' own ETW events about presented frames. Nothing is
+injected into a game. It needs administrator rights, so the app's admin helper runs it: the helper
+first copies this file into a folder only SYSTEM and Administrators can write, checks the copy's
+SHA-256 against the value above (it is also written in src/main/overlay/presentmon-gate.ts) and its
+Authenticode signature, and only then runs that copy. Replacing this file with another build makes
+the helper refuse it.

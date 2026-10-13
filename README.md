@@ -5,7 +5,7 @@ A Windows 11 desktop app for one gaming PC. It brings six things together in one
 1. **Bypass control.** Start and stop Zapret `winws` profiles (your Roblox preset, Discord, or your own). It can start a profile on its own when a game launches, and it shows live status and the winws log.
 2. **Game boost.** Close or freeze chosen apps, raise the game's priority and switch the power plan while you play. Everything is put back when the game exits. You always see a preview first.
 3. **Network panel.** Live ping, jitter and packet loss to 1.1.1.1, 8.8.8.8, Discord, Roblox or your own targets. It shows the DNS servers per adapter, switches DNS with one click (Cloudflare, Google, Quad9, ISP default), and can restore the original DNS. A quality monitor (min/avg/max, p95, jitter, loss and a plain verdict), a DNS benchmark and a read-only network doctor sit next to it (see [Network](#network)).
-4. **In-game overlay.** A small click-through window that stays on top: FPS (when PresentMon is installed), ping, CPU/GPU load and temperatures, and a clock. Toggle it with a hotkey.
+4. **In-game overlay.** A small click-through window that stays on top: FPS with 1% and 0.1% lows (PresentMon is shipped with the app), ping, CPU/GPU load and temperatures, and a clock. Toggle it with a hotkey.
 5. **Gamma light.** Brightens dark games with presets or your own curve, toggled by a hotkey or applied per game. Your original screen gamma always comes back.
 6. **Crosshair.** Design a crosshair, keep a library of them, give each game its own, and see the in-game commands for Counter-Strike 2 or import a VALORANT code. It is a separate click-through window; nothing is injected.
 
@@ -115,8 +115,8 @@ The app and the helper are the same exe. Started with `--admin-helper` (only the
 | `power.setActive { guid }` | Runs `powercfg /setactive <GUID>`. The GUID format is checked. |
 | `process.setPriority { pid, level }` | Sets the priority to idle, below normal, normal, above normal or high. Realtime is not allowed, and neither are PIDs 0 to 4. |
 | `dns.set { interfaceIndex, servers }` / `dns.reset { interfaceIndex }` | Runs `Set-DnsClientServerAddress`, built only from a number and validated IPv4 addresses. |
-| `fps.start { pid }` / `fps.stop` | Runs PresentMon 2.x, but only from `Program Files\PresentMon` or `Program Files\Intel\PresentMon`. |
-| `hello` | Reports whether it is elevated and whether PresentMon was found. |
+| `fps.start { pid }` / `fps.stop` | Runs the PresentMon 2.6.0 shipped with the app, never in place: the helper copies it into `Program Files\GameControlCenter-helper\presentmon` (owner Administrators, only SYSTEM and Administrators may write, nothing inherited), checks the copy's SHA-256 against the value pinned in the code and its Authenticode signature (Valid, signed by Intel Corporation), and runs only that copy. The program name it watches is read from the process list by the helper, not sent by the app. |
+| `hello` | Reports whether it is elevated and where the shipped PresentMon.exe is. |
 | `bypass.autostart.enable { profileId }` | Registers the one task "Game Control Center Bypass" (see [Zapret inside the app](#zapret-inside-the-app)). Only a stored profile id is accepted, and that profile's arguments must pass the same allow-list. |
 | `bypass.autostart.disable` | Removes that one task by its fixed name. |
 
@@ -283,6 +283,11 @@ The script uses the same schema the app loads with (`src/shared/preset-schema.ts
 - The overlay is a transparent window that is not focusable, stays always on top and lets clicks through. It **never takes focus** from the game. Toggle it with **Ctrl+Shift+O** (you can change it), or show it automatically per game.
 - You can set its corner, opacity and which values it shows.
 - Exclusive-fullscreen games hide every overlay window. Use borderless or windowed fullscreen.
+- **FPS** works out of the box: PresentMon is shipped in `resources\presentmon`. The capture starts by itself when a game from your list runs and the overlay is shown (it needs the admin helper, set up once in Settings), follows the game if it restarts, and stops when the game closes or the overlay is hidden. The overlay shows average FPS (last second) and the 1% and 0.1% lows (last minute; they appear after 100 and 1000 frames).
+- **CPU load** is Windows' "% Processor Utility" counter, the number Task Manager shows (capped at 100), read by one long-lived `typeperf` process; counter names are resolved for the language of your Windows. If that fails, the overlay says why and shows the older estimate.
+- **GPU load** comes from nvidia-smi on NVIDIA cards and from the "GPU Engine" counters (busiest 3D or compute engine, like Task Manager) on any other card.
+- **Temperatures**: Windows does not give CPU temperature to normal apps. It is read from LibreHardwareMonitor when that runs as administrator (GPU temperature too on AMD and Intel). The app installs no driver.
+- Every value that is missing says why, on the overlay line (a few words) and on the Overlay page (a full sentence).
 
 ### Crosshair
 
@@ -409,7 +414,7 @@ A soundboard that plays your own sound files into your **virtual microphone cabl
 | Zapret copy inside the app | The existing "Verify" (hashes of the app's copy against the import record). |
 | Other WinDivert programs | The existing GoodbyeDPI process scan. |
 | Other things that start the bypass | The existing read-only legacy scan (scheduled tasks, Startup items, Run keys, running winws). Nothing is removed. |
-| PresentMon | The same `Program Files\PresentMon` / `Program Files\Intel\PresentMon` lookup the helper uses. |
+| FPS capture (PresentMon) | The shipped PresentMon.exe exists, its SHA-256 matches the pinned value, its signature is Valid and by Intel Corporation, and whether the admin helper is connected. |
 | Hotkeys | The status `registerHotkeys` already computes (taken by another app, or two features on one key). |
 | Data files | Each of `data.json`, `mic.json`, `sounds.json`, `tools.json`, `bypass-extra.json`: read, parsed and checked against its schema; the version is shown, and a file written by a newer app is a FAIL. A page's file that does not exist yet is a PASS ("not created yet"); `data.json` missing is a FAIL. |
 | Windows power plan | `powercfg /getactivescheme` (read only). Power saver is a WARN. |
@@ -463,7 +468,8 @@ The Dashboard has a strip of the things the app already does, each with its curr
 
 ## Limits and honesty notes
 
-- **FPS.** The only FPS source is [PresentMon](https://github.com/GameTechDev/PresentMon) 2.x. It reads Windows' own ETW frame events. It needs admin rights, so it runs through the helper, and it must be installed under `Program Files\PresentMon` or `Program Files\Intel\PresentMon`. Without it, the overlay shows "FPS n/a". This PC has no PresentMon installed, so the FPS path has only been tested with unit tests on recorded CSV lines, never against a live game.
+- **FPS.** The only FPS source is [PresentMon](https://github.com/GameTechDev/PresentMon) 2.x. It reads Windows' own ETW frame events. It needs admin rights, so it runs through the helper from a verified copy (see the helper table). Without the helper the overlay says "set up helper first". The FPS path has been unit tested (CSV lines with the 2.x header, frame statistics, the hash and signature gate, the capture lifecycle with a fake helper); a real ETW capture needs the elevated helper and a game, and has not been run against one. Exclusive-fullscreen games, and games that do not present through DXGI or Vulkan, give no frames. PresentMon's Authenticode certificate expires 2027-08-02; the signature stays valid through its timestamp.
+- **PresentMon licence.** `resources\presentmon\PresentMon.exe` is Intel's PresentMon 2.6.0 (MIT licence), unmodified; source, SHA-256 and signer are in `resources\presentmon\NOTICE.txt`. The full licence text has not been re-verified here and should be confirmed (and included) before a public release.
 - **Anti-cheat.** Nothing is injected into any game. There are no hooks and no DLLs, and the app does not read or write game memory. The overlay is a separate window on the desktop. The only things the app does to a game process are look up its PID and, when the boost is on, change its priority class.
 - **Temperatures.** Windows does not give normal apps the CPU temperature. The app reads it from LibreHardwareMonitor's WMI namespace when LibreHardwareMonitor is running, and shows "n/a" otherwise. GPU load and temperature come from `nvidia-smi` (NVIDIA only). CPU load comes from systeminformation.
 - **One display.** Gamma changes the primary display only.

@@ -5,15 +5,16 @@
  * recorded at setup.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
+import fs from 'node:fs'
 import os from 'node:os'
 import readline from 'node:readline'
-import type { HelperCommand, HelperEvent, HelperResults, WinwsStatus } from '../main/helper/protocol'
+import type { FpsFrameStream, HelperCommand, HelperEvent, HelperResults, WinwsStatus } from '../main/helper/protocol'
 import { buildWinwsCommand, winwsExePath } from '../main/bypass/winws-args'
 import { listProcesses } from '../main/processes/list'
 import { runFile, runPowerShell } from '../main/exec'
 import { buildResetDnsScript, buildSetDnsScript } from '../main/network/dns'
 import { sha256File } from '../main/helper/setup'
-import { findPresentMon, PresentMonParser, presentMonArgs } from '../main/overlay/presentmon'
+import { isSafeExeName, PresentMonParser, presentMonArgs } from '../main/overlay/presentmon'
 import type { PriorityLevel } from '../main/boost/executor'
 // zapret: begin
 import type { BypassAutostart } from '../main/zapret/autostart'
@@ -32,6 +33,12 @@ export interface HandlerContext {
   winwsSha256: string
   elevated: boolean
   emit: (event: HelperEvent) => void
+  /**
+   * PresentMon: the file shipped with the app and the gate that returns a verified copy of it
+   * in an admin-only folder (raises with the reason when a check fails). Absent in tests that
+   * do not exercise FPS.
+   */
+  presentMon?: { sourceFile: string; prepare: () => Promise<string> }
   // zapret: begin
   /** Registers/removes the logon task. Absent in tests that do not exercise it. */
   autostart?: Pick<BypassAutostart, 'enable' | 'disable'>
@@ -41,16 +48,16 @@ export interface HandlerContext {
 export class HelperHandlers {
   private winws: { child: ChildProcess; pid: number; startedAt: string } | null = null
   private fps: ChildProcess | null = null
-  private readonly presentMon: string | null
+  /** Bumped by every start and stop, so a start that was overtaken by a stop knows it. */
+  private fpsGeneration = 0
+  private readonly fpsStoppedOnPurpose = new WeakSet<ChildProcess>()
 
-  constructor(private readonly ctx: HandlerContext) {
-    this.presentMon = findPresentMon(process.env['ProgramFiles'] ?? 'C:\\Program Files')
-  }
+  constructor(private readonly ctx: HandlerContext) {}
 
   async handle(cmd: HelperCommand): Promise<HelperResults[HelperCommand['type']]> {
     switch (cmd.type) {
       case 'hello':
-        return { elevated: this.ctx.elevated, zapretDir: this.ctx.zapretDir, presentMon: this.presentMon, pid: process.pid }
+        return { elevated: this.ctx.elevated, zapretDir: this.ctx.zapretDir, presentMon: this.shippedPresentMon(), pid: process.pid }
       case 'winws.start':
         return this.startWinws(cmd.args)
       case 'winws.stop':
@@ -145,45 +152,87 @@ export class HelperHandlers {
     return true
   }
 
-  private startFps(pid: number): { pid: number } {
-    if (!this.presentMon) throw new Error('PresentMon 2.x is not installed under Program Files (see README); FPS is unavailable')
-    this.stopFps()
-    const child = spawn(this.presentMon, presentMonArgs(pid), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  private shippedPresentMon(): string | null {
+    const file = this.ctx.presentMon?.sourceFile
+    return file !== undefined && fs.existsSync(file) ? file : null
+  }
+
+  /**
+   * Watch the frames of the program that owns `pid`. PresentMon is asked for the program NAME (read
+   * here from the process list, never taken from the app), so a game that restarts under a new
+   * PID, or presents from a second process, is still seen; each CSV line carries the PID and swap
+   * chain that presented it and the app picks the one that really presents.
+   */
+  private async startFps(pid: number): Promise<{ pid: number; exe: string }> {
+    const gate = this.ctx.presentMon
+    if (!gate) throw new Error('this helper was started without PresentMon support')
+    const generation = ++this.fpsGeneration
+    this.stopFpsProcess()
+    const proc = (await listProcesses()).find((p) => p.pid === pid)
+    if (!proc) throw new Error(`process ${pid} is not running, so there is nothing to capture`)
+    if (!isSafeExeName(proc.name)) throw new Error(`refusing to capture "${proc.name}": not a plain program name`)
+    const file = await gate.prepare()
+    if (generation !== this.fpsGeneration) throw new Error('the FPS capture was cancelled while it was starting')
+    const child = spawn(file, presentMonArgs(proc.name), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     this.fps = child
     const parser = new PresentMonParser()
-    let batch: number[] = []
+    const batch = new Map<string, FpsFrameStream>()
+    let stderrTail = ''
+    let failure: string | null = null
     const flush = setInterval(() => {
-      if (batch.length > 0) {
-        this.ctx.emit({ type: 'fps.frames', frametimesMs: batch })
-        batch = []
+      if (batch.size > 0) {
+        this.ctx.emit({ type: 'fps.frames', streams: [...batch.values()] })
+        batch.clear()
       }
     }, 250)
     if (child.stdout) {
       readline.createInterface({ input: child.stdout }).on('line', (line) => {
-        const ft = parser.feed(line)
-        if (ft !== null && batch.length < 5000) batch.push(ft)
+        if (failure !== null) return
+        try {
+          const f = parser.feed(line)
+          if (f === null) return
+          const key = `${f.pid}:${f.swapChain}`
+          let stream = batch.get(key)
+          if (!stream) {
+            if (batch.size >= 16) return
+            stream = { pid: f.pid, swapChain: f.swapChain.slice(0, 64), frametimesMs: [] }
+            batch.set(key, stream)
+          }
+          if (stream.frametimesMs.length < 4000) stream.frametimesMs.push(Math.round(f.ms * 1000) / 1000)
+        } catch (err) {
+          failure = (err as Error).message
+          child.kill()
+        }
       })
     }
-    let stderrTail = ''
     child.stderr?.on('data', (d: Buffer) => {
       stderrTail = (stderrTail + d.toString()).slice(-500)
     })
     child.on('error', (err) => {
       clearInterval(flush)
+      if (this.fps === child) this.fps = null
       this.ctx.emit({ type: 'fps.exit', code: null, reason: err.message })
     })
     child.on('exit', (code) => {
       clearInterval(flush)
       if (this.fps === child) this.fps = null
-      this.ctx.emit({ type: 'fps.exit', code, reason: stderrTail.trim() || null })
+      // A capture the app asked to stop (or replace) is not news.
+      if (this.fpsStoppedOnPurpose.has(child)) return
+      this.ctx.emit({ type: 'fps.exit', code, reason: failure ?? (stderrTail.trim() || null) })
     })
-    return { pid: child.pid ?? -1 }
+    return { pid: child.pid ?? -1, exe: proc.name }
   }
 
   stopFps(): boolean {
+    this.fpsGeneration++
+    return this.stopFpsProcess()
+  }
+
+  private stopFpsProcess(): boolean {
     if (!this.fps) return false
     const child = this.fps
     this.fps = null
+    this.fpsStoppedOnPurpose.add(child)
     return child.kill()
   }
 }

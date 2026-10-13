@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Eye, EyeOff, Gauge, Info } from 'lucide-react'
 import type { OverlayPosition } from '../../../shared/schemas'
-import { invoke } from '../api'
+import type { OverlayMetrics } from '../../../shared/types'
+import { invoke, on } from '../api'
 import { useApp, useNow } from '../state'
 import { AsyncButton, Card, Field, HotkeyInput, Notice, PageHead, SwitchRow } from '../components/ui'
-import { OverlayCard } from '../overlay-view'
+import { OverlayCard, overlayNotes } from '../overlay-view'
 import '../overlay.css'
 
 const CORNERS: { id: OverlayPosition; label: string }[] = [
@@ -18,6 +19,11 @@ export function OverlayPage(): ReactNode {
   const { data, status, run } = useApp()
   const now = useNow()
   const o = data.settings.overlay
+  // The live readings the overlay window gets, so this page can say why a value is missing.
+  const [live, setLive] = useState<OverlayMetrics | null>(null)
+  useEffect(() => on('overlay:metrics', setLive), [])
+  const metrics = status.overlay.visible ? live : null
+  const notes = overlayNotes(o, metrics)
   const save = (patch: Partial<typeof o>): void => {
     void run('Save overlay settings', () => invoke('settings:update', { overlay: { ...o, ...patch } }))
   }
@@ -49,7 +55,7 @@ export function OverlayPage(): ReactNode {
               <div className="field">
                 <span className="label">Preview</span>
                 <div style={{ opacity: o.opacity, padding: 14, borderRadius: 12, background: 'repeating-linear-gradient(45deg, #2a2f45 0 12px, #20243a 12px 24px)' }}>
-                  <OverlayCard settings={o} metrics={null} now={now} />
+                  <OverlayCard settings={o} metrics={metrics} now={now} />
                 </div>
               </div>
             </div>
@@ -64,16 +70,38 @@ export function OverlayPage(): ReactNode {
         </Card>
         <Card title="What it shows" icon={Info}>
           <div className="stack tight">
-            <SwitchRow title="FPS" desc={status.overlay.fps === 'presentmon' ? 'From PresentMon.' : status.overlay.fpsNote} checked={o.showFps} onChange={(v) => save({ showFps: v })} />
+            <SwitchRow title="FPS, 1% low and 0.1% low" desc={status.overlay.fps === 'presentmon' ? `From PresentMon. ${status.overlay.fpsNote}` : status.overlay.fpsNote} checked={o.showFps} onChange={(v) => save({ showFps: v })} />
             <SwitchRow title="Ping" desc={`To ${data.settings.pingTargets[0]?.label ?? 'the first target'} (first target on the Network page).`} checked={o.showPing} onChange={(v) => save({ showPing: v })} />
-            <SwitchRow title="CPU load and temperature" desc="Temperature needs LibreHardwareMonitor running." checked={o.showCpu} onChange={(v) => save({ showCpu: v })} />
-            <SwitchRow title="GPU load and temperature" desc="NVIDIA cards via nvidia-smi." checked={o.showGpu} onChange={(v) => save({ showGpu: v })} />
+            <SwitchRow
+              title="CPU load and temperature"
+              desc="Load is the same number as Task Manager (Windows' own CPU Utility counter). Temperature needs LibreHardwareMonitor running as administrator; Windows does not give it to normal apps."
+              checked={o.showCpu}
+              onChange={(v) => save({ showCpu: v })}
+            />
+            <SwitchRow
+              title="GPU load and temperature"
+              desc="Load: nvidia-smi on NVIDIA cards, Windows' GPU engine counters on any other card. Temperature: nvidia-smi on NVIDIA, otherwise LibreHardwareMonitor running as administrator."
+              checked={o.showGpu}
+              onChange={(v) => save({ showGpu: v })}
+            />
             <SwitchRow title="Clock" checked={o.showClock} onChange={(v) => save({ showClock: v })} />
           </div>
           <div className="divider" />
           <Notice tone="info" title="About FPS">
-            FPS comes only from PresentMon (Intel, open source), which reads Windows' own frame events. No hooks, no injection, nothing an anti-cheat would see as tampering. Install PresentMon 2.x under Program Files and set up the admin helper; otherwise the overlay says "n/a". Exclusive-fullscreen games hide any overlay window; use borderless or windowed fullscreen.
+            FPS comes only from PresentMon (Intel, open source), which reads Windows' own frame events. No hooks, no injection, nothing an anti-cheat would see as tampering. PresentMon is shipped with the app; it needs admin rights, so set up the admin helper once (Settings). The capture starts by itself when a game from your list runs and the overlay is shown, and stops when the game closes or the overlay is hidden. Exclusive-fullscreen games hide any overlay window; use borderless or windowed fullscreen.
           </Notice>
+          {notes.length > 0 && (
+            <>
+              <div className="divider" />
+              <Notice tone="info" title="Why a value is missing">
+                <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  {notes.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
+              </Notice>
+            </>
+          )}
         </Card>
       </div>
     </div>

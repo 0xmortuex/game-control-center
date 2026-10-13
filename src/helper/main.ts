@@ -15,6 +15,8 @@ import { takeSession } from '../main/helper/session'
 import { isElevatedFromWhoami, parseHelperArgs } from './args'
 import { HelperHandlers, type HandlerContext } from './handlers'
 import { connectToApp } from './link'
+import { realGateDeps } from './presentmon-deps'
+import { preparePresentMon, shippedPresentMonPath } from '../main/overlay/presentmon-gate'
 import type { HelperCommand } from '../main/helper/protocol'
 // zapret: begin
 import type { BypassProfile } from '../shared/schemas'
@@ -34,6 +36,8 @@ export interface HelperActions {
 export interface RunHelperDeps {
   isElevated?: () => Promise<boolean>
   createActions?: (ctx: HandlerContext) => HelperActions
+  /** Replaces the real PresentMon gate (tests). */
+  presentMon?: HandlerContext['presentMon']
   log?: HelperLog
   connectTimeoutMs?: number
   // zapret: begin
@@ -81,6 +85,18 @@ function realAutostart(argv: readonly string[], args: { dataDir: string; zapretD
   return { enable: (id) => make().enable(id), disable: () => make().disable() }
 }
 // zapret: end
+
+/** The shipped PresentMon and the gate that makes a verified admin-only copy of it. */
+export function realPresentMon(argv: readonly string[]): NonNullable<HandlerContext['presentMon']> {
+  let sourceFile: string
+  try {
+    sourceFile = shippedPresentMonPath({ defaultApp: process.defaultApp === true, resourcesPath: process.resourcesPath, argv })
+  } catch (err) {
+    const reason = err as Error
+    return { sourceFile: '', prepare: () => Promise.reject(reason) }
+  }
+  return { sourceFile, prepare: () => preparePresentMon(realGateDeps(sourceFile)) }
+}
 
 function realActions(ctx: HandlerContext): HelperActions {
   const handlers = new HelperHandlers(ctx)
@@ -136,6 +152,7 @@ export async function runHelper(argv: readonly string[], exit: (code: number) =>
       winwsSha256: args.winwsSha256,
       elevated,
       emit: (e) => emit(e),
+      presentMon: deps.presentMon ?? realPresentMon(argv),
       // zapret: begin
       autostart: deps.autostart ?? realAutostart(argv, args, log)
       // zapret: end
