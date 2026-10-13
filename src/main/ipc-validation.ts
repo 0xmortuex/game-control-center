@@ -29,6 +29,9 @@ import { zapretIpcArgSchemas } from './zapret/ipc-schemas'
 // zapret: end
 import { toolsIpcArgSchemas } from './tools/ipc-schemas' // tools: import
 import { doctorIpcArgSchemas } from './doctor/ipc-schemas' // doctor: import
+// netq: begin
+import { netqGameServerSchema, netqSettingsSchema, netqTargetInputSchema } from '../shared/netq'
+// netq: end
 // sounds: begin
 import { soundpadCommandSchema } from '../shared/soundpad'
 import { addOptionsSchema, categoryPatchSchema, playInCategorySchema, soundPatchSchema, soundsSettingsPatchSchema } from '../shared/sounds'
@@ -111,6 +114,18 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   // zapret: end
   ...toolsIpcArgSchemas, // tools: registered here
   ...doctorIpcArgSchemas, // doctor: registered here
+  // netq: begin
+  'netq:get': none,
+  'netq:subscribe': z.tuple([z.boolean()]),
+  'netq:focusGame': z.tuple([idSchema.nullable()]),
+  'netq:addTarget': z.tuple([netqTargetInputSchema]),
+  'netq:removeTarget': z.tuple([idSchema]),
+  'netq:restoreTargets': none,
+  'netq:setGameServers': z.tuple([idSchema, z.array(netqGameServerSchema).max(4)]),
+  'netq:settings': z.tuple([netqSettingsSchema]),
+  'netq:dnsBench': none,
+  'netq:doctor': none,
+  // netq: end
   // sounds: begin
   'sounds:get': none,
   'sounds:pickFiles': z.tuple([addOptionsSchema]),

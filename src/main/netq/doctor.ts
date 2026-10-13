@@ -7,7 +7,7 @@
  */
 import http from 'node:http'
 import https from 'node:https'
-import type { DoctorCheck, DoctorReport, DoctorSeverity, DoctorSuggestion, DnsBenchResult, NetqTargetData } from '../../shared/netq'
+import type { DoctorCheck, NetDoctorReport, DoctorSeverity, DoctorSuggestion, DnsBenchResult, NetqTargetData } from '../../shared/netq'
 import { ipv4Schema } from '../../shared/schemas'
 import { runPowerShell } from '../exec'
 import { percentile } from './stats'
@@ -60,7 +60,7 @@ const f0 = (v: number | null): string => (v === null ? 'n/a' : `${Math.round(v)}
 
 const RANK: Record<DoctorSeverity, number> = { problem: 0, warning: 1, info: 2, ok: 3 }
 
-export function diagnose(i: DoctorInputs, at: number): DoctorReport {
+export function diagnose(i: DoctorInputs, at: number): NetDoctorReport {
   const L = DOCTOR_LIMITS
   const checks: DoctorCheck[] = []
   const s: DoctorSuggestion[] = []

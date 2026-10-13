@@ -28,6 +28,9 @@ import type {
 // doctor: begin (imports)
 import type { BackupExportResult, BackupRestoreResult, DiagnosticsResult, DoctorReport, RestorePreview } from './doctor'
 // doctor: end (imports)
+// netq: begin (imports)
+import type { DnsBenchResult, NetDoctorReport, NetqGameServer, NetqSettings, NetqSnapshot, NetqTargetInput } from './netq'
+// netq: end (imports)
 // sounds: begin
 import type { SoundpadCommand, SoundpadState } from './soundpad'
 import type { AddOptions, AddSoundsResult, CategoryPatch, PlayInCategory, SoundPatch, SoundPeaks, SoundsOutputs, SoundsSettingsPatch, SoundsSnapshot } from './sounds'
@@ -141,7 +144,41 @@ export const DOCTOR_INVOKE_CHANNELS = [
 export type DoctorChannel = (typeof DOCTOR_INVOKE_CHANNELS)[number]
 // doctor: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap {
+// netq: begin (types)
+export interface NetqInvokeMap {
+  /** Targets, rolling-window stats and verdicts, and the user's list. */
+  'netq:get': { args: []; result: NetqSnapshot }
+  /** The Network page opened (true) or left (false); probing runs only while subscribed or while a game runs with the setting on. */
+  'netq:subscribe': { args: [boolean]; result: NetqSnapshot }
+  /** The game whose servers the page is editing: they are measured while the page is open even if it is not running. */
+  'netq:focusGame': { args: [string | null]; result: NetqSnapshot }
+  'netq:addTarget': { args: [NetqTargetInput]; result: NetqSnapshot }
+  'netq:removeTarget': { args: [string]; result: NetqSnapshot }
+  'netq:restoreTargets': { args: []; result: NetqSnapshot }
+  'netq:setGameServers': { args: [string, NetqGameServer[]]; result: NetqSnapshot }
+  'netq:settings': { args: [NetqSettings]; result: NetqSnapshot }
+  /** Measures each DNS preset's servers from this PC. Changes nothing. */
+  'netq:dnsBench': { args: []; result: DnsBenchResult }
+  /** Read-only checks plus ranked advice. Applies nothing. */
+  'netq:doctor': { args: []; result: NetDoctorReport }
+}
+
+export const NETQ_INVOKE_CHANNELS = [
+  'netq:get',
+  'netq:subscribe',
+  'netq:focusGame',
+  'netq:addTarget',
+  'netq:removeTarget',
+  'netq:restoreTargets',
+  'netq:setGameServers',
+  'netq:settings',
+  'netq:dnsBench',
+  'netq:doctor'
+] as const satisfies readonly (keyof NetqInvokeMap)[]
+export type NetqChannel = (typeof NETQ_INVOKE_CHANNELS)[number]
+// netq: end (types)
+
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap {
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -375,6 +412,7 @@ export const INVOKE_CHANNELS = [
   // zapret: end
   ...TOOLS_INVOKE_CHANNELS, // tools: registered here
   ...DOCTOR_INVOKE_CHANNELS, // doctor: registered here
+  ...NETQ_INVOKE_CHANNELS, // netq: registered here
   // sounds: begin
   'sounds:get',
   'sounds:pickFiles',
@@ -414,6 +452,7 @@ export interface EventMap {
   'mic:meters': MicMeters,
   // mic: end
   'tools:progress': ToolsProgress, // tools: event
+  'netq:snapshot': NetqSnapshot, // netq: event
   // sounds: begin
   'sounds:snapshot': SoundsSnapshot
   /** Something failed in the background (a hotkey press, the player window). */
@@ -437,6 +476,7 @@ export const EVENT_CHANNELS = [
   'mic:meters',
   // mic: end
   'tools:progress', // tools: event
+  'netq:snapshot', // netq: event
   // sounds: begin
   'sounds:snapshot',
   'sounds:error'

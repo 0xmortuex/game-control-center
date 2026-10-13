@@ -39,7 +39,7 @@ import { fixtureDetectContext } from './library/fixture'
 import { LibraryService } from './library/service'
 import { readSteamPathFromRegistry } from './library/steam-registry'
 import { readForegroundWindow, readGammaRamp, writeGammaRamp } from './native/win32'
-import { readDns } from './network/dns'
+import { DNS_PRESETS, readDns } from './network/dns'
 import { PingMonitor } from './network/monitor'
 import { pingOnce } from './network/ping'
 import { SensorReader } from './overlay/sensors'
@@ -86,6 +86,15 @@ import { ExecError, runPowerShell } from './exec'
 import { hashFileSha256 } from './mic/discovery'
 import { findPresentMon } from './overlay/presentmon'
 // doctor: end (imports)
+// netq: begin (imports)
+import dns from 'node:dns'
+import { realBenchDeps } from './netq/dns-bench'
+import { DOCTOR_HTTPS_URL, httpsHead, readDefaultGateway } from './netq/doctor'
+import { loadNetqFixture } from './netq/fixture'
+import { createNetqHandlers } from './netq/handlers'
+import { icmpProbe, probeTarget, tcpProbe } from './netq/probes'
+import { NetqService } from './netq/service'
+// netq: end (imports)
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
@@ -741,9 +750,42 @@ export async function startApp(): Promise<void> {
   })
   // doctor: end
 
+  // netq: begin (service)
+  // Nothing here measures until the Network page asks or "monitor while a game runs" is on and a game runs.
+  const netqFixture = loadNetqFixture(process.env, safeMode)
+  const netq = new NetqService({
+    dataDir,
+    scheduler: realScheduler,
+    probe: (t) => probeTarget(t),
+    games: () => store.get().games.map((g) => ({ id: g.id, name: g.name })),
+    runningGames: () => controller.runningGames().map((g) => ({ gameId: g.gameId, name: g.name })),
+    readAdapters: () => readDns(),
+    bench: realBenchDeps(),
+    systemDnsServers: () => netqFixture?.systemDns ?? dns.getServers(),
+    readGateway: async () => (netqFixture && netqFixture.gateway !== undefined ? netqFixture.gateway : readDefaultGateway()),
+    icmp: (host) => icmpProbe(host),
+    tcp: (host, port) => tcpProbe(host, port),
+    https: () => httpsHead(netqFixture?.httpsUrl ?? DOCTOR_HTTPS_URL),
+    presetServers: netqFixture?.presetServers ?? {
+      cloudflare: DNS_PRESETS.cloudflare.servers,
+      google: DNS_PRESETS.google.servers,
+      quad9: DNS_PRESETS.quad9.servers
+    },
+    ispServers: netqFixture?.ispServers,
+    internetHost: netqFixture?.internet,
+    dnsNames: netqFixture?.dnsNames,
+    send: (snapshot) => send(mainWindow, 'netq:snapshot', snapshot),
+    reportError: (message) => controller.reportError(message)
+  })
+  // "Monitor while a game runs" follows the process watcher, which has no hook for this.
+  setInterval(() => netq.syncGate(), 2000).unref()
+  app.once('will-quit', () => netq.monitor.dispose())
+  // netq: end (service)
+
   const handlers: IpcHandlers = {
     ...createToolsHandlers(tools), // tools: handlers
     ...createDoctorHandlers(doctor), // doctor: handlers
+    ...createNetqHandlers(netq), // netq: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),
     'window:toggleMaximize': () => {

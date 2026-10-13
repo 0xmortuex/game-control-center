@@ -182,7 +182,7 @@ export interface DoctorSuggestion {
   detail: string
 }
 
-export interface DoctorReport {
+export interface NetDoctorReport {
   at: number
   checks: DoctorCheck[]
   /** Most important first. */

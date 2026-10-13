@@ -15,7 +15,7 @@ import {
   NETQ_WINDOW,
   defaultNetqFile,
   type DnsBenchResult,
-  type DoctorReport,
+  type NetDoctorReport,
   type NetqFile,
   type NetqGameServer,
   type NetqSettings,
@@ -292,7 +292,7 @@ export class NetqService {
 
   // ---- doctor ----------------------------------------------------------------
 
-  async runDoctor(): Promise<DoctorReport> {
+  async runDoctor(): Promise<NetDoctorReport> {
     const net = this.deps.internetHost ?? DOCTOR_INTERNET_HOST
     const series = async (probe: () => Promise<number | null>): Promise<(number | null)[]> => {
       const out: (number | null)[] = []
