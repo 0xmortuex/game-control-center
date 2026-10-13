@@ -161,13 +161,19 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
+  // Callers pass an inline arrow for onClose, which is a new function on every render. Keeping the latest
+  // one in a ref lets the effect below run once per dialog; with onClose as a dependency the focus was
+  // pulled back to the first field whenever anything behind the dialog re-rendered (a status or data
+  // event), and what the person was typing landed in the wrong field.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
-    ref.current?.querySelector<HTMLElement>('button, [href], input, select, textarea')?.focus()
+    ref.current?.querySelector<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')?.focus()
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current()
       if (e.key === 'Tab' && ref.current) {
-        const items = [...ref.current.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input, select, textarea')]
+        const items = [...ref.current.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
         const first = items[0]
         const last = items[items.length - 1]
         if (!first || !last) return
@@ -185,7 +191,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
       document.removeEventListener('keydown', onKey)
       prev?.focus()
     }
-  }, [onClose])
+  }, [])
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>

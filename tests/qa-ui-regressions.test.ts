@@ -16,4 +16,17 @@ describe('shared UI components', () => {
     const body = fn('AsyncButton')
     expect(body).toMatch(/useEffect\(\(\) => \{\s*mounted\.current = true/)
   })
+
+  it('Modal does not re-run its focus effect when the parent hands it a new onClose', () => {
+    const body = fn('Modal')
+    expect(body).toContain('onCloseRef')
+    expect(body).not.toMatch(/\}, \[onClose\]\)/)
+    expect(body).toMatch(/\}, \[\]\)/)
+  })
+
+  it('Modal leaves disabled fields out of its first-focus and Tab-trap lists', () => {
+    const body = fn('Modal')
+    expect(body).toContain('input:not(:disabled)')
+    expect(body).toContain('textarea:not(:disabled)')
+  })
 })
