@@ -55,6 +55,7 @@ import { realScheduler } from './processes/watcher'
 import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
 import { createCrosshairWindow, createMainWindow, createOverlayWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
+import { desiredShortcut, ensureStartShortcut } from './start-shortcut'
 // mic: begin
 import os from 'node:os'
 import { MIC_FILE, micFileSchema } from '../shared/mic'
@@ -197,6 +198,16 @@ export async function startApp(): Promise<void> {
   })
 
   const helperLog = new HelperLog(path.join(dataDir, HELPER_LOG_FILE), 'app')
+  // The packaged app keeps one Start menu shortcut with its app identity, so a taskbar pin is this app and not "Electron".
+  if (app.isPackaged && !safeMode && process.platform === 'win32') {
+    try {
+      const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${APP_NAME}.lnk`)
+      const outcome = ensureStartShortcut(shell, fs.existsSync, lnk, desiredShortcut(process.execPath, 'com.fadiraad.gamecontrolcenter', APP_NAME))
+      if (outcome !== 'unchanged') helperLog.info(`Start menu shortcut ${outcome}: ${lnk}`)
+    } catch (err) {
+      helperLog.error(`Start menu shortcut: ${(err as Error).message}`)
+    }
+  }
   if (restoreNote) helperLog.info(restoreNote) // doctor: restore result
   if (migrated) {
     const m: { from: number; backup: string } = migrated
@@ -244,7 +255,7 @@ export async function startApp(): Promise<void> {
     console.error(`mic.json could not be read at startup: ${(err as Error).message}`)
   }
   // mic: end
-  let mainWindow: BrowserWindow | null = createMainWindow({ preload, loc, icon: iconPath, show: !settings.startMinimized && !micStartMinimised, dark: settings.theme === 'dark' })
+  let mainWindow: BrowserWindow | null = createMainWindow({ preload, loc, icon: iconPath, show: !settings.startMinimized && !micStartMinimised && !process.argv.includes('--minimised'), dark: settings.theme === 'dark' })
   let overlayWindow: BrowserWindow | null = null
   let quitting = false
   let cleanedUp = false
