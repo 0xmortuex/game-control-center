@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { acceleratorFromEvent, formatUptime, ms, pct, pretty, slug } from '../src/renderer/src/format'
 import { acceleratorSchema, idSchema } from '../src/shared/schemas'
+import { errorMessage } from '../src/renderer/src/api'
 
 const key = (code: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }> = {}) => ({
   ctrlKey: false,
@@ -41,5 +42,17 @@ describe('renderer formatting helpers', () => {
     expect(slug('Apex Legends!')).toBe('apex-legends')
     expect(idSchema.safeParse(slug('Counter-Strike 2')).success).toBe(true)
     expect(idSchema.safeParse(slug('***')).success).toBe(true)
+  })
+})
+
+describe('errorMessage', () => {
+  it('drops the Electron wrapper and keeps the sentence', () => {
+    expect(errorMessage(new Error("Error invoking remote method 'games:save': Error: bypass profile \"x\" does not exist"))).toBe('bypass profile "x" does not exist')
+  })
+
+  it('says which field was refused instead of naming the IPC channel', () => {
+    const e = new Error("Error invoking remote method 'settings:update': Error: invalid arguments for settings:update: 0.zapretDir Too small: expected string to have >=3 characters")
+    expect(errorMessage(e)).toBe('That value was not accepted (zapretDir: Too small: expected string to have >=3 characters).')
+    expect(errorMessage(new Error('invalid arguments for crosshair:decode: 0 Too big: expected string to have <=20000 characters'))).toBe('That value was not accepted (Too big: expected string to have <=20000 characters).')
   })
 })
