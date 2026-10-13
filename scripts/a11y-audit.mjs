@@ -284,7 +284,7 @@ function auditInPage() {
   // 4b. a control or text that sticks out of the card/dialog it is in, and non-scrolling things cut off at the bottom
   for (const el of document.body.querySelectorAll('*')) {
     if (!visible(el) || el.closest('.sr-only, svg, .toasts')) continue
-    const holder = el.parentElement ? el.parentElement.closest('.card, .modal, .notice, .lib-card, .snd-pad') : null
+    const holder = el.parentElement ? el.parentElement.closest('.card, .modal, .notice, .lib-card, .snd-pad, button, a[href], .list-item') : null
     if (holder && holder !== el && !(holder.contains(el) === false)) {
       const r = el.getBoundingClientRect()
       const h = holder.getBoundingClientRect()
@@ -317,7 +317,7 @@ function auditInPage() {
   if (tb) {
     const bottom = tb.getBoundingClientRect().bottom
     for (const el of document.body.querySelectorAll('*')) {
-      if (tb.contains(el) || !visible(el) || el.closest('.titlebar') || el.closest('.modal-backdrop, .toasts') || clippedAway(el)) continue
+      if (tb.contains(el) || !visible(el) || el.closest('.titlebar') || el.closest('.modal-backdrop, .toasts, .skip-link') || clippedAway(el)) continue
       const r = el.getBoundingClientRect()
       if (r.top < bottom - 1 && r.bottom > 1 && getComputedStyle(el).position !== 'static' && !el.closest('svg')) add('titlebar', el, `top ${Math.round(r.top)} < title bar bottom ${Math.round(bottom)}`)
     }
