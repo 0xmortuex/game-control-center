@@ -48,4 +48,13 @@ describe('shared UI components', () => {
   it('segmented groups wrap inside a narrow card (the five microphone presets ran out of it at 980 wide)', () => {
     expect(css).toMatch(/\.segmented \{[^}]*flex-wrap: wrap;[^}]*max-width: 100%/)
   })
+
+  it('the window has a skip link that moves focus to the page, so a keyboard user does not tab through 16 controls on every page', () => {
+    const main = readFileSync(new URL('../src/renderer/src/main.tsx', import.meta.url), 'utf8')
+    expect(main).toMatch(/className="skip-link"/)
+    expect(main).toMatch(/<main className="content" id="main" tabIndex=\{-1\}/)
+    // the link comes first in the document, before the title bar buttons and the sidebar
+    expect(main.indexOf('skip-link')).toBeLessThan(main.indexOf('<TitleBar />'))
+    expect(css).toMatch(/\.skip-link:focus \{[^}]*transform: none/)
+  })
 })
