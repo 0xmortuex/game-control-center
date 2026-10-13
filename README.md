@@ -42,6 +42,7 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `node scripts/sounds-probe.mjs` | Drives the Sounds page in a safe-mode dev run against fixture sound files and a **fake** Soundpad pipe, asserts the controls and saves `docs/screenshots/sounds-*.png`. It plays only digital silence, keeps the cable output off, and closes what it started by PID. Does not build the app. |
 | `pnpm library:shots` | Takes `docs/screenshots/library-*.png` from a dev run in safe mode against a fixture Steam library (does not build the app). |
 | `node scripts/tools-probe.mjs` | Drives the Tools page in a dev run in safe mode against a throwaway fixture tree, checks what it does (counts in the confirmation, only ticked files removed, cookies untouched, drill-down, Recycle Bin action, protected processes disabled) and takes `docs/screenshots/tools-*.png`. Does not build the app. |
+| `node scripts/doctor-probe.mjs` | Drives the Doctor page in a safe-mode dev run on a throwaway data folder: checks the rows, writes a backup, previews and cancels a restore, stages one, refuses a newer and an edited backup, writes the diagnostics report and checks it has no user name, profile path or token, then starts the app a second time to prove the staged restore is applied (with `.bak`) at the next start. Takes `docs/screenshots/doctor-*.png`. The checks read this PC; nothing is changed. Does not build the app. |
 | `pnpm screenshots` | Builds the app, then retakes `docs/screenshots` in safe mode. |
 | `pnpm crosshair:shots` | Builds the bundles (`electron-vite build`, into `out\` only), then runs `scripts/crosshair-probe.mjs`: checks the crosshair window in a safe-mode run and takes `docs/screenshots/crosshair-*.png`. |
 | `pnpm smoke:helper` | Starts the real helper process unelevated, plays the app side of the pipe, and tests the token handshake, the allow-list and the exit on `bye`. |
@@ -360,6 +361,36 @@ A soundboard that plays your own sound files into your **virtual microphone cabl
 - Playback and device routing were covered by tests against a fake audio backend and by a safe-mode run that plays silence; how it sounds on your real cable and headphones is for you to hear.
 - Safe mode: hotkeys are not registered, Soundpad is not contacted and **Open Soundpad** is refused.
 
+### Doctor, backup and diagnostics
+
+![Doctor](docs/screenshots/doctor-checks.png)
+
+**Doctor.** One page that reads and reports; it never fixes, installs, starts or stops anything. Every row is **PASS**, **WARN** or **FAIL** (as words, not only colour) with what was read and, when it is not a pass, **what to do**. A reader that fails (PowerShell timed out, a file is locked) is shown as a row that says so; it is never counted as a pass. The checks are pure functions of facts read by injected readers (`src/main/doctor/checks.ts`), so each rule is unit-tested.
+
+| Row | What it actually reads |
+|---|---|
+| Admin helper | The helper state the app already tracks (`not-installed`, `installed`, `connected`, `error`, safe mode) and, once connected, whether it answered as elevated. The Doctor does not start the helper (starting it is a real action, not a read), so "elevated" is only known after the first use or **Settings > Admin helper > Test connection**. |
+| Virtual audio cable | `Get-PnpDevice -Class AudioEndpoint -PresentOnly` names: both "CABLE Input" and "CABLE Output" must be present. |
+| Microphone engine | The engine location the Microphone page uses (setting, `resources\engine`, `mic-boost\dist`) and the SHA-256 of that file against the build the page was tested with. A different build is a WARN, as on the Microphone page. |
+| Zapret files | `winws.exe`, `WinDivert.dll`, `WinDivert64.sys`, `cygwin1.dll` in `<Settings > Zapret folder>\binaries\windows-x86_64`. |
+| Zapret copy inside the app | The existing "Verify" (hashes of the app's copy against the import record). |
+| Other WinDivert programs | The existing GoodbyeDPI process scan. |
+| Other things that start the bypass | The existing read-only legacy scan (scheduled tasks, Startup items, Run keys, running winws). Nothing is removed. |
+| PresentMon | The same `Program Files\PresentMon` / `Program Files\Intel\PresentMon` lookup the helper uses. |
+| Hotkeys | The status `registerHotkeys` already computes (taken by another app, or two features on one key). |
+| Data files | Each of `data.json`, `mic.json`, `sounds.json`, `tools.json`, `bypass-extra.json`: read, parsed and checked against its schema; the version is shown, and a file written by a newer app is a FAIL. A page's file that does not exist yet is a PASS ("not created yet"); `data.json` missing is a FAIL. |
+| Windows power plan | `powercfg /getactivescheme` (read only). Power saver is a WARN. |
+| Windows Game Mode | `reg query HKCU\Software\Microsoft\GameBar /v AutoGameModeEnabled` (read only). Off is a WARN; not set means Windows' default (on). |
+| Free space | `statfs` of the system drive: under 20 GB is a WARN, under 5 GB a FAIL. |
+
+**Backup and restore.** **Back up now** asks where to save one `.gcc-backup.json` with the app's own data files (those listed above, as they are on disk). It holds no password and none of micboost's files, the helper session file (that holds a token), restore records or sound files. The file has a format name, a version, the app version, the time, every file's SHA-256 and a hash over all of it; a hand edit or damage is refused. The hash is an integrity check, not a signature.
+
+**Restore from a backup** reads the file, refuses a newer backup format or a file written by a newer app, checks every file with the same schemas the app uses, and shows a preview: per file **Will be added / Will be replaced / Same as now** with counts before and after, and the files it will leave alone. Nothing changes until you confirm. The running app keeps its settings in memory and would write them back over a restored file, so a confirmed restore is **staged** in `restore-staged\` and applied **at the next start**, before any file is opened: each current file is first copied to `<name>.bak` (an older `.bak` is never overwritten; a newer one is `<name>.<time>.bak`), then replaced atomically. The app restarts for you (not in safe mode). A staged restore can be cancelled from the Doctor page, and if applying it fails the current files are left untouched, a dialog says why, and the staged folder is renamed `restore-staged.failed-<time>`.
+
+**Diagnostics report.** **Save a diagnostics report** writes a text file to a place you choose: app, Electron, Node and Windows versions, every check result, and the last 200 lines of `helper.log` (the shared app and helper log, with `helper.log.1` when needed). It masks your Windows user name, your profile folder (as `%USERPROFILE%`), other profile names under `C:\Users`, the computer name, e-mail addresses, `password`/`token`/`secret`/`api_key` values, `Bearer` tokens and long hex or Base64-like strings. It is only written to that file; nothing is uploaded or sent anywhere. Read it before you share it.
+
+**Safe mode.** The checks still read this PC. `GCC_DOCTOR_DIR=<folder>` (safe mode only) replaces the Save and Open dialogs: backups and reports are written into that folder and a restore reads `restore.gcc-backup.json` from it. Without it, safe mode refuses the dialogs like the crosshair export does.
+
 ## Limits and honesty notes
 
 - **FPS.** The only FPS source is [PresentMon](https://github.com/GameTechDev/PresentMon) 2.x. It reads Windows' own ETW frame events. It needs admin rights, so it runs through the helper, and it must be installed under `Program Files\PresentMon` or `Program Files\Intel\PresentMon`. Without it, the overlay shows "FPS n/a". This PC has no PresentMon installed, so the FPS path has only been tested with unit tests on recorded CSV lines, never against a live game.
@@ -367,6 +398,9 @@ A soundboard that plays your own sound files into your **virtual microphone cabl
 - **Temperatures.** Windows does not give normal apps the CPU temperature. The app reads it from LibreHardwareMonitor's WMI namespace when LibreHardwareMonitor is running, and shows "n/a" otherwise. GPU load and temperature come from `nvidia-smi` (NVIDIA only). CPU load comes from systeminformation.
 - **One display.** Gamma changes the primary display only.
 - **Hotkeys.** If another app already uses a hotkey, the app shows that instead of failing silently.
+- **Doctor.** It reads only, and a PASS means "this reading looked right at this moment", not that a feature works end to end. "Elevated" is known only while the helper is connected. The cable check looks for VB-Audio's endpoint names; another virtual cable product is reported as missing. Game Mode is read from the current user's registry only.
+- **Backup.** It covers the app's own JSON data files only: not the sound files in `sounds\files`, not the app's Zapret copy (import it again), not `mic-engine.json` (the app rewrites it) and not micboost's own settings. A restored `bypass-extra.json` describes an import that has to exist on that PC. The hash catches damage, not a forged file; a forged file still has to pass the same schemas.
+- **Diagnostics masking.** It is pattern based and errs on hiding too much. It cannot know every private word: a short user name (under 3 letters) is not replaced as a word (the profile folder path still is), and a profile name with a space under `C:\Users` is only masked up to the space.
 - **Crosshair.** It is a window, not part of the game's picture: exclusive fullscreen may hide it, and some games, anti-cheats and tournaments forbid crosshair overlays whatever the technique. The research data lists no overlay concern for most games but says "not documented" for most anti-cheats; that is not a permission. Check the game's rules.
 
 ## Data
@@ -387,6 +421,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `gamma-restore.json`, `boost-session.json`, `dns-snapshot.json` | Restore records. They exist only while something is changed. |
 | `helper.log`, `helper.log.1` | What the helper and the app's helper connection did, with error codes. The helper has no window, so this is where its failures go. |
 | `electron\` | Chromium caches. |
+| `*.bak`, `restore-staged\` | A `.bak` of each file a restore replaced, and (only until the next start) the files a confirmed restore is going to put in place. See [Doctor, backup and diagnostics](#doctor-backup-and-diagnostics). |
 
 ## Code map
 
@@ -401,6 +436,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `src/helper` | The elevated helper: its argument parsing and command handlers, and `standalone.ts` (the `--start-bypass` sign-in mode). |
 | `src/main/zapret` | Zapret in the app: `bundle.ts` (import with hash confirmation), `hostlist.ts` (editor and undo), `autostart.ts` (the sign-in task), `legacy.ts` (the read-only other-starters scan), `extra-store.ts` (`bypass-extra.json`), `service.ts` (the IPC glue). |
 | `src/main/sounds`, `src/shared/sound*.ts`, `src/shared/soundpad.ts`, `src/renderer/src/pages/Sounds` | The Sounds feature: library file, hotkeys, hidden player window, Soundpad bridge, and the page. Registered in the app at the places marked `// sounds: begin` / `// sounds: end`. |
+| `src/main/doctor`, `src/shared/doctor.ts`, `src/renderer/src/pages/Doctor.tsx` | The Doctor: `checks.ts` (pure check rules and the small parsers), `data-files.ts` (the app's own data files and how each is validated), `backup.ts` (backup file, preview, staging and applying a restore), `redact.ts` and `diagnostics.ts` (the masked report), `service.ts` (the readers and dialogs are injected), `handlers.ts` and `ipc-schemas.ts`. Registered at the places marked `// doctor: begin` / `// doctor: end`. |
 | `src/helper` | The elevated helper: its argument parsing and command handlers. |
 | `src/preload` | The sandboxed preload. It exposes `window.gcc.invoke/on` for the allowed channels only. |
 | `src/renderer` | The React UI and the overlay page. |
