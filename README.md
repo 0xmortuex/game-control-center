@@ -4,7 +4,7 @@ A Windows 11 desktop app for one gaming PC. It brings six things together in one
 
 1. **Bypass control.** Start and stop Zapret `winws` profiles (your Roblox preset, Discord, or your own). It can start a profile on its own when a game launches, and it shows live status and the winws log.
 2. **Game boost.** Close or freeze chosen apps, raise the game's priority and switch the power plan while you play. Everything is put back when the game exits. You always see a preview first.
-3. **Network panel.** Live ping, jitter and packet loss to 1.1.1.1, 8.8.8.8, Discord, Roblox or your own targets. It shows the DNS servers per adapter, switches DNS with one click (Cloudflare, Google, Quad9, ISP default), and can restore the original DNS.
+3. **Network panel.** Live ping, jitter and packet loss to 1.1.1.1, 8.8.8.8, Discord, Roblox or your own targets. It shows the DNS servers per adapter, switches DNS with one click (Cloudflare, Google, Quad9, ISP default), and can restore the original DNS. A quality monitor (min/avg/max, p95, jitter, loss and a plain verdict), a DNS benchmark and a read-only network doctor sit next to it (see [Network](#network)).
 4. **In-game overlay.** A small click-through window that stays on top: FPS (when PresentMon is installed), ping, CPU/GPU load and temperatures, and a clock. Toggle it with a hotkey.
 5. **Gamma light.** Brightens dark games with presets or your own curve, toggled by a hotkey or applied per game. Your original screen gamma always comes back.
 6. **Crosshair.** Design a crosshair, keep a library of them, give each game its own, and see the in-game commands for Counter-Strike 2 or import a VALORANT code. It is a separate click-through window; nothing is injected.
@@ -43,6 +43,7 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `pnpm library:shots` | Takes `docs/screenshots/library-*.png` from a dev run in safe mode against a fixture Steam library (does not build the app). |
 | `node scripts/tools-probe.mjs` | Drives the Tools page in a dev run in safe mode against a throwaway fixture tree, checks what it does (counts in the confirmation, only ticked files removed, cookies untouched, drill-down, Recycle Bin action, protected processes disabled) and takes `docs/screenshots/tools-*.png`. Does not build the app. |
 | `node scripts/doctor-probe.mjs` | Drives the Doctor page in a safe-mode dev run on a throwaway data folder: checks the rows, writes a backup, previews and cancels a restore, stages one, refuses a newer and an edited backup, writes the diagnostics report and checks it has no user name, profile path or token, then starts the app a second time to prove the staged restore is applied (with `.bak`) at the next start. Takes `docs/screenshots/doctor-*.png`. The checks read this PC; nothing is changed. Does not build the app. |
+| `node scripts/netq-probe.mjs` | Drives the Network page's Quality monitor, DNS benchmark and Doctor against the **built** app (`pnpm build:app` first) in safe mode, with only loopback fakes (a TCP "game server", fake DNS servers with set delays, a fake HTTP endpoint), asserts the results and the timers, and takes `docs/screenshots/netq-*.png`. Does not build the app; closes what it started by PID. |
 | `pnpm screenshots` | Builds the app, then retakes `docs/screenshots` in safe mode. |
 | `pnpm crosshair:shots` | Builds the bundles (`electron-vite build`, into `out\` only), then runs `scripts/crosshair-probe.mjs`: checks the crosshair window in a safe-mode run and takes `docs/screenshots/crosshair-*.png`. |
 | `pnpm smoke:helper` | Starts the real helper process unelevated, plays the app side of the pipe, and tests the token handshake, the allow-list and the exit on `bye`. |
@@ -244,6 +245,34 @@ The script uses the same schema the app loads with (`src/shared/preset-schema.ts
 - Jitter is the mean absolute difference between consecutive samples. Loss is shown in percent, and lost samples appear as red ticks in the graph.
 - DNS is read per adapter, including whether it was set by hand or comes automatically from DHCP.
 - Before the app changes DNS for the first time, it saves a snapshot to `dns-snapshot.json`. **Restore original DNS** puts every adapter back exactly as it was: servers set by hand come back as they were, and automatic adapters go back to automatic.
+- The page has four tabs: **Live ping** (the cards above), **Quality monitor**, **DNS** (the adapters, the switch and the benchmark) and **Doctor**. The overlay and the dashboard keep using the live-ping targets.
+
+#### Quality monitor
+
+![Quality monitor](docs/screenshots/netq-quality-game.png)
+
+- **What it measures.** For each target it takes one sample per second while the Network page's Quality tab is open. A *TCP* target times how long the connection set-up takes (connect to the SYN-ACK), which is one network round trip. That starts no program, and it works where ICMP is filtered, which is common for game servers. A *Ping* target runs Windows' `ping.exe -n 1` (no shell). The three default targets (Cloudflare 1.1.1.1, Google 8.8.8.8, Quad9 9.9.9.9, port 443) are TCP; you can add up to 12 targets of either kind.
+- **What the numbers mean.** A sample with no answer within 1 second is *lost*. Loss is the share of lost samples in the window, so for TCP it is lost set-up packets, not loss of your game's traffic. Latency is min / avg / max and the 95th percentile (nearest rank, no interpolation) of the answered samples. Jitter is the mean absolute difference between consecutive answered samples. Only the last 120 samples per target are kept, in memory; nothing about the samples is written to disk.
+- **The verdict.** With at least 10 samples: *Losing packets* at 2% loss or more; *Spiky* when jitter is 15 ms or more, or the 95th percentile is far above the average (2.5x, and 40 ms more); *Slow* when the average is 100 ms or more; *Good for games* with a 95th percentile under 100 ms and loss under 1%; otherwise *Playable*. The limits are in `src/main/netq/stats.ts`.
+- **This game's server.** Pick a game, type the address of the server you play on (a port to time a TCP connection, or no port to ping it), up to four per game. They are measured while the page is open and while that game runs. They are stored in `netq.json`, not in `data.json`.
+- **When it runs.** Only while the Quality tab is open (every 1 s), or, if you turn on **Monitor while a game runs** (here and in Settings, off by default), every 2 s in the background while one of your games runs. Never at startup. Leaving the tab stops the timer.
+
+#### DNS benchmark
+
+![DNS benchmark](docs/screenshots/netq-dns.png)
+
+- It asks each DNS server (Cloudflare, Google, Quad9, the servers the ISP hands out to automatic adapters, and the DNS this PC uses now) for ten popular names, three times, with a private resolver that is pointed at that server. It changes nothing on the PC. Results are medians, averages and 95th percentiles, ranked; a server that fails five lookups in a row is given up on and shown as such.
+- The results are from this PC, over this connection, at this moment, and the page says so. Public servers answer popular names from cache, so these are everyday-lookup times, not the cost of a first-ever lookup.
+- **Use this preset** goes through the same DNS switch as the buttons above (admin helper, snapshot first, **Restore original DNS**). It is disabled in safe mode and when the helper is not set up. If no adapter is on automatic DNS, the ISP row says it could not be measured instead of guessing.
+
+#### Doctor
+
+![Doctor](docs/screenshots/netq-doctor.png)
+
+- On a click it reads only: the default gateway (Windows' own network configuration, read-only), five pings to it, five TCP connections to 1.1.1.1:443, five DNS lookups with the servers this PC uses, and one HTTPS `HEAD` to Google's connectivity-check page. Together with the live monitor and the last DNS benchmark it gives ranked advice (problem, warning, information), for example "your router is fine but DNS is slow: try Cloudflare". It never applies anything.
+- A router that ignores ping is reported as information, not a fault. The HTTPS check does not use the Windows proxy setting.
+
+(The three screenshots above were taken against loopback fakes with set delays, so their numbers are the fakes' numbers, not this PC's line.)
 
 ### Overlay
 
@@ -402,6 +431,7 @@ A soundboard that plays your own sound files into your **virtual microphone cabl
 - **Backup.** It covers the app's own JSON data files only: not the sound files in `sounds\files`, not the app's Zapret copy (import it again), not `mic-engine.json` (the app rewrites it) and not micboost's own settings. A restored `bypass-extra.json` describes an import that has to exist on that PC. The hash catches damage, not a forged file; a forged file still has to pass the same schemas.
 - **Diagnostics masking.** It is pattern based and errs on hiding too much. It cannot know every private word: a short user name (under 3 letters) is not replaced as a word (the profile folder path still is), and a profile name with a space under `C:\Users` is only masked up to the space.
 - **Crosshair.** It is a window, not part of the game's picture: exclusive fullscreen may hide it, and some games, anti-cheats and tournaments forbid crosshair overlays whatever the technique. The research data lists no overlay concern for most games but says "not documented" for most anti-cheats; that is not a permission. Check the game's rules.
+- **Network quality.** There is no per-game in-session packet capture: the monitor probes the servers you type, with a TCP connect or a ping, and cannot see the loss or the delay of your game's own packets. A server that ignores ping and has no open TCP port cannot be measured. `ping.exe` prints whole milliseconds. TCP "loss" is lost connection set-up packets. The monitor's rolling window is in memory only. The verdict limits are rules of thumb for fast online games, not a guarantee. The unit tests cover the maths, verdicts, ping parsing (English, French, Russian, Turkish, German, Chinese) and the DNS benchmark against a fake resolver and a loopback UDP DNS server; the page was driven against loopback fakes only, so how the numbers look on your real line is for you to see. Probes to public servers happen only on your click (benchmark, doctor) or while you are looking at the Quality tab (or have turned on monitoring while a game runs).
 
 ## Data
 
@@ -418,6 +448,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `zapret\` | The app's own copy of winws.exe, WinDivert, cygwin1.dll and the hostlists (`binaries\windows-x86_64`), plus `NOTICE.txt`. |
 | `sounds.json` | The Sounds page: the sound list (with each sound's path, volume, hotkey, trim and colour), categories and the sound settings. It has its **own version** (1) and its own validation and never touches `data.json`. If it cannot be read, or was written by a newer app, the page says so, nothing is overwritten, and you can choose "Keep a copy and start fresh" (the old file is renamed `sounds.json.broken-<time>`). |
 | `sounds\files\` | The app's own copies of sounds you chose to copy in. |
+| `netq.json` | The network quality tooling, with its **own version** (1) and its own validation: the monitor targets, the servers you typed per game and the "monitor while a game runs" setting. It never touches `data.json`. If it cannot be read, or was written by a newer app, the Network page says so and nothing is overwritten. |
 | `gamma-restore.json`, `boost-session.json`, `dns-snapshot.json` | Restore records. They exist only while something is changed. |
 | `helper.log`, `helper.log.1` | What the helper and the app's helper connection did, with error codes. The helper has no window, so this is where its failures go. |
 | `electron\` | Chromium caches. |
@@ -431,6 +462,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `src/main` | The app's main process: `controller.ts` (what happens when games start and exit), the managers (bypass, helper connection, ping), `ipc.ts` (allow-list, trusted-sender check, argument validation), windows, tray and hotkeys. |
 | `src/main/crosshair` | The crosshair service: what shows, on which display, and when (tested with a fake window and displays). |
 | `src/main/library` | Loads the presets, reads Steam's VDF/ACF files and the other launchers' manifests, lists program files, and builds profiles from ticked choices. |
+| `src/main/netq`, `src/shared/netq.ts`, `src/renderer/src/pages/netq` | Network quality: `stats.ts` (percentiles, jitter, loss, verdict), `probes.ts` (ping.exe parsing and TCP connect timing), `monitor.ts` (the rolling-window monitor and its demand rules), `dns-bench.ts`, `doctor.ts` (checks and advice), `store.ts` (`netq.json`), `service.ts`, `fixture.ts` (loopback test fixture, safe mode only). The tabs are on the Network page; the switch is also in Settings. Registered at the places marked `// netq: begin` / `// netq: end`. |
 | `src/main/tools` | The Tools page: the path allow-list, the cleaner, the space scanner and tree, the memory list and trim, the launcher detection, the `tools.json` store, and the `tools:*` IPC handlers. `src/shared/tools.ts` and `src/shared/treemap.ts` hold its types and the squarified treemap. |
 | `resources/game-presets` | One JSON file per game and `index.json` (see [Game library](#game-library)). |
 | `src/helper` | The elevated helper: its argument parsing and command handlers, and `standalone.ts` (the `--start-bypass` sign-in mode). |
