@@ -21,10 +21,19 @@ import {
 import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, CheckRow, Notice, Segmented, Switch, SwitchRow } from '../components/ui'
+import { advancedBanner, ALREADY_ON_HINT, GUIDE_TARGETS, showAlreadyOnHint } from './guide-logic'
 
 const EVIDENCE_TONE: Record<EvidenceLevel, 'ok' | 'warn' | 'default'> = { proven: 'ok', situational: 'warn', placebo: 'default' }
 
-function useSnapshot<T>(load: () => Promise<T>, intervalMs: number): { value: T | null; error: string | null; reload: () => Promise<void>; set: (v: T) => void } {
+export interface SnapshotHandle<T> {
+  value: T | null
+  error: string | null
+  reload: () => Promise<void>
+  set: (v: T) => void
+}
+
+/** Poll `load` every `intervalMs`. Read again at once when `key` changes (the picked game); an empty key reads nothing. */
+function useSnapshot<T>(load: () => Promise<T>, intervalMs: number, key: string): SnapshotHandle<T> {
   const [value, setValue] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const loadRef = useRef(load)
@@ -38,16 +47,62 @@ function useSnapshot<T>(load: () => Promise<T>, intervalMs: number): { value: T 
     }
   }, [])
   useEffect(() => {
+    if (key === '') return
     void reload()
     const t = setInterval(() => void reload(), intervalMs)
     return () => clearInterval(t)
-  }, [reload, intervalMs])
+  }, [reload, intervalMs, key])
   return { value, error, reload, set: setValue }
+}
+
+/** Everything the advanced boost card, the compare card and the page guide share. */
+export interface AdvancedModel {
+  snap: SnapshotHandle<Boost2Snapshot>
+  compare: SnapshotHandle<CompareSnapshot>
+  /** The preview made on this page for the picked game (null: none yet). */
+  plan: AdvancedPlan | null
+  setPlan: (p: AdvancedPlan | null) => void
+  setPreset: (preset: 'safe' | 'competitive' | 'everything') => Promise<void>
+  preview: () => Promise<void>
+  apply: () => Promise<void>
+}
+
+export function useAdvancedModel(gameId: string): AdvancedModel {
+  const { run } = useApp()
+  const snap = useSnapshot<Boost2Snapshot>(() => invoke('boost2:state', gameId), 4000, gameId)
+  const compare = useSnapshot<CompareSnapshot>(() => invoke('boost2:compare', gameId), 2000, gameId)
+  const [plan, setPlan] = useState<AdvancedPlan | null>(null)
+  useEffect(() => setPlan(null), [gameId])
+  const setSnap = snap.set
+  return {
+    snap,
+    compare,
+    plan,
+    setPlan,
+    setPreset: async (preset) => {
+      const r = await run('Apply preset', () => invoke('boost2:setConfig', gameId, { preset }))
+      if (r) {
+        setSnap(r)
+        setPlan(null)
+      }
+    },
+    preview: async () => {
+      const p = await run('Preview advanced boost', () => invoke('boost2:preview', gameId))
+      if (p) setPlan(p)
+    },
+    apply: async () => {
+      const r = await run('Apply advanced boost', () => invoke('boost2:apply', gameId), 'Advanced boost applied')
+      if (r) {
+        setSnap(r)
+        setPlan(null)
+      }
+    }
+  }
 }
 
 function PlanList({ plan }: { plan: AdvancedPlan }): ReactNode {
   return (
-    <div className="plan-section" aria-label="Advanced boost preview">
+    <div className="plan-section" id={GUIDE_TARGETS.plan} tabIndex={-1} aria-label="Advanced boost preview">
       {plan.steps.length === 0 && <Notice tone="info">Right now the advanced boost would change nothing.</Notice>}
       {plan.steps.length > 0 && (
         <>
@@ -65,6 +120,7 @@ function PlanList({ plan }: { plan: AdvancedPlan }): ReactNode {
       {plan.skipped.length > 0 && (
         <>
           <h3>Left alone</h3>
+          {showAlreadyOnHint(plan.skipped) && <p className="small muted already-on-hint">{ALREADY_ON_HINT}</p>}
           <ul>
             {plan.skipped.map((s, i) => (
               <li key={`${s.tweak}-${i}`} className="small">
@@ -114,10 +170,10 @@ function MetricLine({ m }: { m: MetricComparison }): ReactNode {
   )
 }
 
-function ComparePanel({ gameId, gameRunning }: { gameId: string; gameRunning: boolean }): ReactNode {
+function ComparePanel({ gameId, gameRunning, handle }: { gameId: string; gameRunning: boolean; handle: SnapshotHandle<CompareSnapshot> }): ReactNode {
   const { run } = useApp()
   const [seconds, setSeconds] = useState<'60' | '120' | '300'>('120')
-  const { value, error, reload, set } = useSnapshot<CompareSnapshot>(() => invoke('boost2:compare', gameId), 2000)
+  const { value, error, reload, set } = handle
   if (error && !value) return <Notice tone="danger">{error}</Notice>
   if (!value) return <p className="muted">Reading the measurements</p>
   const rec = value.recording
@@ -257,11 +313,10 @@ function ComparePanel({ gameId, gameRunning }: { gameId: string; gameRunning: bo
   )
 }
 
-export function AdvancedBoost({ gameId, gameName }: { gameId: string; gameName: string }): ReactNode {
-  const { run } = useApp()
-  const { value: snap, error, reload, set } = useSnapshot<Boost2Snapshot>(() => invoke('boost2:state', gameId), 4000)
-  const [plan, setPlan] = useState<AdvancedPlan | null>(null)
-  useEffect(() => setPlan(null), [gameId])
+export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gameName: string; model: AdvancedModel }): ReactNode {
+  const { run, status } = useApp()
+  const { value: snap, error, reload, set } = model.snap
+  const { plan, setPlan, setPreset, preview, apply } = model
 
   if (error && !snap) return <Notice tone="danger" title="Advanced boost could not be read">{error}</Notice>
   if (!snap || snap.gameId !== gameId) return <p className="muted">Reading the advanced boost</p>
@@ -277,6 +332,15 @@ export function AdvancedBoost({ gameId, gameName }: { gameId: string; gameName: 
   const bgOn = on.has('bg.ecoQos') || on.has('bg.trimWorkingSet')
   const running = new Set(snap.backgroundRunning)
   const sess = snap.session
+  const banner = advancedBanner({
+    selectedName: gameName,
+    selectedRunning: snap.gameRunning,
+    tweakCount: snap.config.tweaks.length,
+    autoOn: snap.config.auto,
+    session: sess ? { gameName: sess.gameName, persistentOnly: sess.persistentOnly, itemCount: sess.itemCount, errors: sess.errors } : null,
+    runningNames: status.runningGames.map((g) => g.name),
+    last: snap.last
+  })
 
   return (
     <div className="stack">
@@ -287,42 +351,19 @@ export function AdvancedBoost({ gameId, gameName }: { gameId: string; gameName: 
             if the app crashed.
           </p>
           {snap.loadError && <Notice tone="danger">{snap.loadError}</Notice>}
-          {sess ? (
-            <Notice tone={sess.errors.length > 0 ? 'warn' : 'ok'} title={sess.persistentOnly ? 'Left on until you undo it' : `Applied now for ${sess.gameName}`}>
-              {sess.itemCount} change{sess.itemCount === 1 ? '' : 's'} recorded
-              {sess.persistentOnly ? ' (fullscreen flag; it applies the next time the game starts).' : '; they are put back when the game exits.'}
-              {sess.errors.length > 0 ? ` Problems: ${sess.errors.join('; ')}` : ''}
-            </Notice>
-          ) : (
-            <Notice tone="info" title="Restored">
-              {snap.last
-                ? `Last restore (${snap.last.gameName}): ${[...snap.last.errors, ...snap.last.notes].join(' ') || 'everything was put back.'}`
-                : 'Nothing from the advanced boost is applied.'}
-            </Notice>
-          )}
+          <Notice tone={banner.tone} title={banner.title}>
+            {banner.body}
+          </Notice>
           {!snap.helperConnected && (
             <Notice tone="warn" title="The admin helper is not connected">
               Tweaks marked &quot;needs helper&quot; will fail until it is (Settings). The registry tweaks do not need it.
             </Notice>
           )}
 
-          <div className="row wrap">
+          <div className="row wrap" id={GUIDE_TARGETS.presets} tabIndex={-1}>
             <span className="small muted">Presets</span>
             {PRESETS.map((p) => (
-              <Button
-                key={p.id}
-                size="small"
-                variant={snap.matchedPreset === p.id ? 'primary' : 'default'}
-                title={p.desc}
-                onClick={() =>
-                  void run('Apply preset', () => invoke('boost2:setConfig', gameId, { preset: p.id })).then((r) => {
-                    if (r) {
-                      set(r)
-                      setPlan(null)
-                    }
-                  })
-                }
-              >
+              <Button key={p.id} size="small" variant={snap.matchedPreset === p.id ? 'primary' : 'default'} title={p.desc} onClick={() => void setPreset(p.id)}>
                 {p.title}
               </Button>
             ))}
@@ -345,10 +386,14 @@ export function AdvancedBoost({ gameId, gameName }: { gameId: string; gameName: 
                   <tr key={t.id}>
                     <td>
                       <div style={{ fontWeight: 600 }}>{t.title}</div>
-                      <div className="small muted">{t.what}</div>
-                      <div className="small faint">{t.evidenceNote}</div>
-                      <div className="small faint">Undo: {t.undo}</div>
-                      {t.needsHelper && <div className="small faint">Needs the admin helper.</div>}
+                      <div className="small muted">{t.summary}</div>
+                      <details className="tweak-details">
+                        <summary aria-label={`Details for ${t.title}`}>Details</summary>
+                        <div className="small muted">{t.what}</div>
+                        <div className="small faint">{t.evidenceNote}</div>
+                        <div className="small faint">Undo: {t.undo}</div>
+                        {t.needsHelper && <div className="small faint">Needs the admin helper.</div>}
+                      </details>
                     </td>
                     <td>
                       <Badge tone={EVIDENCE_TONE[t.evidence]}>{EVIDENCE_LABEL[t.evidence]}</Badge>
@@ -403,36 +448,21 @@ export function AdvancedBoost({ gameId, gameName }: { gameId: string; gameName: 
             </div>
           )}
 
-          <SwitchRow
-            title="Apply when the game starts, without asking"
-            desc="Off by default. Look at a preview first."
-            checked={snap.config.auto}
-            disabled={snap.config.tweaks.length === 0}
-            onChange={(v) => void run('Save advanced boost', () => invoke('boost2:setConfig', gameId, { auto: v })).then((r) => r && set(r))}
-          />
+          <div id={GUIDE_TARGETS.auto} tabIndex={-1}>
+            <SwitchRow
+              title="Apply when the game starts, without asking"
+              desc="Off by default. Look at a preview first."
+              checked={snap.config.auto}
+              disabled={snap.config.tweaks.length === 0}
+              onChange={(v) => void run('Save advanced boost', () => invoke('boost2:setConfig', gameId, { auto: v })).then((r) => r && set(r))}
+            />
+          </div>
 
-          <div className="btn-row">
-            <AsyncButton
-              icon={Eye}
-              onRun={async () => {
-                const p = await run('Preview advanced boost', () => invoke('boost2:preview', gameId))
-                if (p) setPlan(p)
-              }}
-            >
+          <div className="btn-row" id={GUIDE_TARGETS.preview} tabIndex={-1}>
+            <AsyncButton icon={Eye} onRun={preview}>
               Preview
             </AsyncButton>
-            <AsyncButton
-              variant="primary"
-              icon={Rocket}
-              disabled={!snap.gameRunning || snap.config.tweaks.length === 0 || (sess?.active ?? false)}
-              onRun={async () => {
-                const r = await run('Apply advanced boost', () => invoke('boost2:apply', gameId), 'Advanced boost applied')
-                if (r) {
-                  set(r)
-                  setPlan(null)
-                }
-              }}
-            >
+            <AsyncButton variant="primary" icon={Rocket} disabled={!snap.gameRunning || snap.config.tweaks.length === 0 || (sess?.active ?? false)} onRun={apply}>
               Apply now
             </AsyncButton>
             <AsyncButton
@@ -451,9 +481,11 @@ export function AdvancedBoost({ gameId, gameName }: { gameId: string; gameName: 
         </div>
       </Card>
 
-      <Card title="Compare: did it help?" icon={Gauge}>
-        <ComparePanel gameId={gameId} gameRunning={snap.gameRunning} />
-      </Card>
+      <div id={GUIDE_TARGETS.compare} tabIndex={-1}>
+        <Card title="Compare: did it help?" icon={Gauge}>
+          <ComparePanel gameId={gameId} gameRunning={snap.gameRunning} handle={model.compare} />
+        </Card>
+      </div>
 
       <Card title="Read-only information">
         <div className="stack">

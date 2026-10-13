@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { GuidePatch, GuideState } from '../../shared/guide' // guide: types
 import type { QuickState } from '../../shared/quick-actions' // sessions: types
 import type { SessionsSnapshot } from '../../shared/sessions' // sessions: types
 import type { NetworkTargetData } from '../../shared/types'
@@ -63,3 +64,32 @@ export function useSessions(): { snapshot: SessionsSnapshot | null; error: strin
   return { snapshot, error, setSnapshot }
 }
 // sessions: end
+
+// guide: begin
+/** What the getting-started help remembers (guide.json). `update` raises when the file cannot be changed. */
+export function useGuide(): { state: GuideState | null; error: string | null; update: (patch: GuidePatch) => Promise<GuideState>; resetBroken: () => Promise<GuideState> } {
+  const [state, setState] = useState<GuideState | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    invoke('guide:get').then(
+      (s) => alive && setState(s),
+      (e: unknown) => alive && setError(errorMessage(e))
+    )
+    return () => {
+      alive = false
+    }
+  }, [])
+  const update = useCallback(async (patch: GuidePatch): Promise<GuideState> => {
+    const s = await invoke('guide:update', patch)
+    setState(s)
+    return s
+  }, [])
+  const resetBroken = useCallback(async (): Promise<GuideState> => {
+    const s = await invoke('guide:resetBroken')
+    setState(s)
+    return s
+  }, [])
+  return { state, error, update, resetBroken }
+}
+// guide: end

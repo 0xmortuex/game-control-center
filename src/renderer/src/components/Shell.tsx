@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { Activity, AudioLines, Crosshair, Gamepad2, Gauge, History, LayoutDashboard, Library, Mic, Minus, Rocket, Settings, ShieldCheck, Square, Stethoscope, SunMedium, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Activity, AudioLines, CircleHelp, Crosshair, Gamepad2, Gauge, History, LayoutDashboard, Library, Mic, Minus, Rocket, Settings, ShieldCheck, Square, Stethoscope, SunMedium, Wrench, X, type LucideIcon } from 'lucide-react'
 import { APP_NAME } from '../../../shared/app'
 import { useApp, type PageId } from '../state'
 import { HelperBadge } from './status'
 import { invoke } from '../api'
+import { showTour } from './Tour' // guide: the tour
 
 export function Logo({ size = 22 }: { size?: number }): ReactNode {
   return (
@@ -33,6 +34,11 @@ export function TitleBar(): ReactNode {
       </div>
       <div className="spacer" />
       <div className="win-buttons">
+        {/* guide: begin */}
+        <button type="button" aria-label="Show the getting-started tour" title="Getting-started tour" onClick={showTour}>
+          <CircleHelp size={16} aria-hidden="true" />
+        </button>
+        {/* guide: end */}
         <button type="button" aria-label="Minimize" onClick={() => void invoke('window:minimize')}>
           <Minus size={16} aria-hidden="true" />
         </button>
@@ -78,7 +84,7 @@ export function Sidebar(): ReactNode {
   return (
     <nav className="sidebar" aria-label="Main">
       {NAV.map((n) => (
-        <button key={n.id} type="button" className="nav-item" aria-current={page === n.id ? 'page' : undefined} onClick={() => go(n.id)}>
+        <button key={n.id} type="button" className="nav-item" data-nav={n.id} aria-current={page === n.id ? 'page' : undefined} onClick={() => go(n.id)}>
           <n.icon size={18} aria-hidden="true" />
           <span>{n.label}</span>
           {active[n.id] && (

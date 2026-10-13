@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { FolderCog, KeyRound, Lock, Palette, Wrench } from 'lucide-react'
+import { CircleHelp, FolderCog, KeyRound, Lock, Palette, Wrench } from 'lucide-react'
 import { APP_NAME } from '../../../shared/app'
 import { invoke } from '../api'
+import { useGuide } from '../hooks' // guide: the tour
+import { showTour } from '../components/Tour' // guide: the tour
 import { useApp } from '../state'
-import { AsyncButton, Card, Field, HotkeyInput, Notice, PageHead, Segmented, SwitchRow } from '../components/ui'
+import { AsyncButton, Button, Card, Field, HotkeyInput, Notice, PageHead, Segmented, SwitchRow } from '../components/ui'
 import { QuickHotkeys } from '../components/QuickHotkeys' // quick: hotkeys
 import { HelperBadge } from '../components/status'
 // netq: begin
@@ -15,6 +17,7 @@ export function SettingsPage(): ReactNode {
   const { data, status, info, run } = useApp()
   const s = data.settings
   const [zapretDir, setZapretDir] = useState(s.zapretDir)
+  const guide = useGuide() // guide: the tour
   useEffect(() => setZapretDir(s.zapretDir), [s.zapretDir])
   const h = status.helper
   const dirProblem = zapretDirProblem(zapretDir)
@@ -96,6 +99,30 @@ export function SettingsPage(): ReactNode {
             </p>
           </div>
         </Card>
+
+        {/* guide: begin */}
+        <Card title="Getting started" icon={CircleHelp}>
+          <div className="stack">
+            <p className="muted small" style={{ margin: 0 }}>
+              A short tour of the sidebar, one or two sentences per page. It is also under the ? button at the top of the window. The Game boost page has its own checklist at the top.
+            </p>
+            {guide.state?.loadError && (
+              <Notice tone="warn" title="The help file could not be read">
+                {guide.state.loadError}
+              </Notice>
+            )}
+            {guide.error && <Notice tone="warn">{guide.error}</Notice>}
+            <div className="btn-row">
+              <Button icon={CircleHelp} onClick={showTour}>
+                Show the tour again
+              </Button>
+              {guide.state?.loadError && (
+                <AsyncButton onRun={() => run('Start the help file fresh', () => guide.resetBroken(), 'A copy was kept and the help file was reset')}>Keep a copy and start fresh</AsyncButton>
+              )}
+            </div>
+          </div>
+        </Card>
+        {/* guide: end */}
 
         <Card title="Hotkeys" icon={KeyRound}>
           <div className="stack">

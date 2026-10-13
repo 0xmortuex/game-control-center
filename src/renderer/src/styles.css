@@ -1787,3 +1787,105 @@ input[type='range'] {
   align-items: flex-start;
 }
 /* boost2: end */
+
+/* ------------------------------------------------- getting started (guide) */
+.guide-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.guide-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--panel-border);
+  background: var(--panel-raised);
+}
+
+.guide-step.next {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.guide-step .guide-step-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.guide-step > .btn {
+  flex: none;
+  align-self: center;
+}
+
+.guide-icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.guide-icon.done {
+  color: var(--ok);
+}
+
+.guide-icon.blocked {
+  color: var(--warn);
+}
+
+.guide-icon.todo {
+  color: var(--text-faint);
+}
+
+.guide-reason {
+  color: var(--text);
+}
+
+.guide-done {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ok-soft);
+  border: 1px solid var(--panel-border);
+}
+
+.guide-done ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.tweak-details {
+  margin-top: 4px;
+}
+
+.tweak-details > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--accent);
+  width: fit-content;
+}
+
+.tweak-details[open] > summary {
+  margin-bottom: 4px;
+}
+
+.already-on-hint {
+  margin: 0;
+}
+
+/* the tour: the dialog sits right of the sidebar and the sidebar item it talks about is lit */
+body.tour-on .modal-backdrop {
+  backdrop-filter: none;
+  background: rgba(5, 6, 10, 0.35);
+  padding-left: 232px;
+}
+
+.nav-item[data-tour='on'] {
+  background: var(--accent-soft);
+  color: var(--text);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

@@ -16,6 +16,7 @@ import { BYPASS_EXTRA_VERSION, bypassExtraSchema } from '../zapret/extra-store'
 import { TOOLS_DATA_VERSION, TOOLS_FILE, toolsDataSchema } from '../tools/store'
 import { BOOST2_CONFIG_FILE, BOOST2_CONFIG_VERSION, BOOST_COMPARE_FILE, BOOST_COMPARE_VERSION, boost2ConfigFileSchema, compareFileSchema } from '../../shared/boost2'
 import { NETQ_FILE_VERSION, netqFileSchema } from '../../shared/netq'
+import { GUIDE_FILE, GUIDE_FILE_VERSION, guideFileSchema } from '../../shared/guide'
 import { QUICK_FILE, QUICK_FILE_VERSION, quickFileSchema } from '../../shared/quick-actions'
 import { SESSIONS_FILE, SESSIONS_FILE_VERSION, sessionsFileSchema } from '../../shared/sessions'
 import { NETQ_FILE } from '../netq/store'
@@ -141,6 +142,16 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     describe(_v, raw) {
       const d = compareFileSchema.parse(raw)
       return [plural(d.runs.length, 'comparison run')]
+    }
+  },
+  {
+    name: GUIDE_FILE,
+    label: 'Getting-started help (checklist and tour)',
+    required: false,
+    currentVersion: GUIDE_FILE_VERSION,
+    describe(_v, raw) {
+      const d = guideFileSchema.parse(raw)
+      return [d.tourSeenVersion > 0 ? `tour seen (version ${d.tourSeenVersion})` : 'tour not seen yet']
     }
   }
 ]

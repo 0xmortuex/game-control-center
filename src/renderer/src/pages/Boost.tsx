@@ -7,8 +7,12 @@ import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, Modal, Notice, PageHead, Segmented, Spinner, SwitchRow } from '../components/ui'
 import { resolveBoostGameId } from './boost-logic'
 // boost2: begin
-import { AdvancedBoost } from './Boost2'
+import { AdvancedBoost, useAdvancedModel } from './Boost2'
 // boost2: end
+// guide: begin
+import { BoostGuide } from './BoostGuide'
+import { GUIDE_TARGETS } from './guide-logic'
+// guide: end
 
 function ProcessPicker({ title, exclude, onPick, onClose }: { title: string; exclude: string[]; onPick: (name: string) => void; onClose: () => void }): ReactNode {
   const { run } = useApp()
@@ -164,11 +168,16 @@ export function BoostPage(): ReactNode {
   const [previewed, setPreviewed] = useState<Set<string>>(new Set())
 
   useEffect(() => setPlan(null), [gameId])
+  // The advanced boost's state is read here so the checklist at the top and the Advanced card agree.
+  const advanced = useAdvancedModel(gameId)
 
-  const save = (boost: BoostConfig): void => {
+  const saveAsync = async (boost: BoostConfig): Promise<void> => {
     if (!game) return
     const next: GameProfile = { ...game, boost }
-    void run('Save boost settings', () => invoke('games:save', next))
+    await run('Save boost settings', () => invoke('games:save', next))
+  }
+  const save = (boost: BoostConfig): void => {
+    void saveAsync(boost)
   }
   const preview = async (): Promise<void> => {
     const p = await run('Preview', () => invoke('boost:preview', gameId))
@@ -195,8 +204,20 @@ export function BoostPage(): ReactNode {
       <PageHead
         title="Game boost"
         sub="Close or freeze apps while you play, raise the game's priority and switch to a faster power plan. Everything is put back when the game exits."
-        actions={options.length > 1 ? <Segmented label="Game" value={gameId} options={options} onChange={setGameId} /> : undefined}
+        actions={
+          options.length > 1 ? (
+            <div id={GUIDE_TARGETS.game} tabIndex={-1}>
+              <Segmented label="Game" value={gameId} options={options} onChange={setGameId} />
+            </div>
+          ) : undefined
+        }
       />
+
+      {/* guide: begin */}
+      <div style={{ marginBottom: 16 }}>
+        <BoostGuide game={game} gameCount={options.length} model={advanced} saveBoost={saveAsync} />
+      </div>
+      {/* guide: end */}
 
       <div className="stack" style={{ marginBottom: 16 }}>
         {pending && (
@@ -310,7 +331,7 @@ export function BoostPage(): ReactNode {
 
       {/* boost2: begin */}
       <div style={{ marginTop: 16 }}>
-        <AdvancedBoost gameId={gameId} gameName={game.name} />
+        <AdvancedBoost gameId={gameId} gameName={game.name} model={advanced} />
       </div>
       {/* boost2: end */}
 

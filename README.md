@@ -233,6 +233,33 @@ The script uses the same schema the app loads with (`src/shared/preset-schema.ts
 
 **Taking the screenshots.** `node scripts/library-screenshots.mjs` starts the app like `pnpm dev` in safe mode with a throwaway data folder, writes a small fixture Steam library into it and points detection at it with `GCC_LIBRARY_FIXTURE` (honoured only in safe mode, so the real Steam library is never read), drives the page over the DevTools protocol (no OS input) and closes what it started by its PID. It checks that 253 entries are listed and that searching "arc raiders", "helldivers", "elden" and a Steam app id return the right entries. It does not build the app.
 
+### How to use the Game boost page
+
+The top of the **Game boost** page is a short checklist, so you never have to guess where to start. It is open until you press **Hide steps** (the app remembers that in `guide.json`).
+
+![How to use this page](docs/screenshots/guide-boost-top.png)
+
+| Step | What it means | When it is blocked, it says why |
+|---|---|---|
+| 1. Pick the game | Shows the selected game and whether its boost is switched on. One button switches it on. | |
+| 2. Choose a preset | Safe (your power setting and the game only), Competitive (adds background apps) or Everything situational. One button uses Safe. | |
+| 3. Preview what will change | Lists every change before it happens. Nothing changes yet. | "Choose a preset first." |
+| 4. Start the game, then apply | **Apply now** once the game runs, or switch on "Apply when the game starts". | "Demo Racer is not running", "the admin helper is not connected" (when every tweak you chose needs it), "applied to another game right now" |
+| 5. Check it helped | Compare measures once with the boost off and once with it on. | "The overlay is off, and Compare needs its readings" (with a button that turns it on) |
+
+Each step shows **Done**, **Not yet** or **Blocked**, in words as well as by icon, and has a button that does the step or scrolls to it.
+
+- **Recommended setup.** One button for the selected game: it uses the Safe preset and switches the game's boost on. It goes through the same two saves the page makes by hand (the game's profile and the advanced choices). **Apply when the game starts** stays OFF unless you tick it in the small dialog that opens first, and the page lists what it set. Nothing is applied to the game until you press Apply now.
+- **The status banner** names both games. For example: *Applied now to Roblox (running). You are editing Arc Raiders (not running).* When nothing is applied it says whether the selected game is running and what to do next.
+- **"Why do most rows say already on?"** When the preview's "Left alone" list is long, the page explains that Windows already has those values set the good way.
+- **Details.** Each tweak in the table shows its name, one line of what it does, the evidence label, the value now or before, and the switch. The long explanation, the evidence note and how it is undone are behind **Details** (collapsed by default).
+
+### Getting-started tour
+
+A short, skippable tour of the sidebar (Dashboard, Games, Library, Bypass, Game boost, Overlay, Network, Doctor, Sounds, Microphone and Tools), with the sidebar item it talks about highlighted. It opens by itself the first time the app starts after this feature arrived, and again only when a newer tour exists. You can open it any time from the **?** button in the title bar or **Settings > Getting started > Show the tour again**. Esc closes it and puts focus back where it was; skipping counts as seen. In safe mode (the demo and diagnostics mode) it does not open by itself, but it is still one click away.
+
+![The tour](docs/screenshots/guide-tour-welcome.png)
+
 ### Game boost
 
 - Per game, you choose:
@@ -544,6 +571,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `quick.json` | The quick actions' own settings (see [Quick actions](#quick-actions)): the three new hotkeys and the bypass profile the strip starts. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. |
 | `gamma-restore.json`, `boost-session.json`, `dns-snapshot.json` | Restore records. They exist only while something is changed. |
 | `boost2.json` | The advanced boost's switches per game, the ticked background apps and the last seen game path. Own version (1). |
+| `guide.json` | The getting-started help (see [How to use the Game boost page](#how-to-use-the-game-boost-page)): whether the checklist is open and which tour you have seen. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `boost2-session.json` | The advanced boost's restore record (each item holds the value that was there before). Exists only while something is changed. |
 | `boost-compare.json` | The A/B runs (10-second block means per metric, what was on). Own schema and version (1). |
 | `helper.log`, `helper.log.1` | What the helper and the app's helper connection did, with error codes. The helper has no window, so this is where its failures go. |
@@ -569,6 +597,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `src/main/doctor`, `src/shared/doctor.ts`, `src/renderer/src/pages/Doctor.tsx` | The Doctor: `checks.ts` (pure check rules and the small parsers), `data-files.ts` (the app's own data files and how each is validated), `backup.ts` (backup file, preview, staging and applying a restore), `redact.ts` and `diagnostics.ts` (the masked report), `service.ts` (the readers and dialogs are injected), `handlers.ts` and `ipc-schemas.ts`. Registered at the places marked `// doctor: begin` / `// doctor: end`. |
 | `src/helper` | The elevated helper: its argument parsing and command handlers. |
 | `src/main/sessions`, `src/shared/sessions*.ts`, `src/renderer/src/pages/Sessions.tsx` | Play-session history: the pure state machine (`tracker.ts`, fake clock in the tests), the service and `sessions.json`, aggregation and CSV (`sessions-logic.ts`), and the page. The controller reports to it through `SessionHooks`. Registered at the places marked `// sessions: begin` / `// sessions: end`. |
+| `src/main/guide`, `src/shared/guide.ts`, `src/renderer/src/pages/BoostGuide.tsx`, `guide-logic.ts`, `src/renderer/src/components/Tour.tsx` | The getting-started help: `guide.json` and its service, the tour text, the Game boost checklist and the wording of its steps and banner (pure functions, tested in `tests/guide-*.test.ts`). Marked `// guide: begin` / `// guide: end`. `scripts/guide-probe.mjs` drives it in a real safe-mode window. |
 | `src/main/quick`, `src/shared/quick-actions.ts`, `src/renderer/src/components/QuickStrip.tsx`, `QuickHotkeys.tsx` | Quick actions: one pure view builder shared by the main process and the page, the service that runs the actions and registers the three new hotkeys (`quick.json`), the strip and the Settings rows. Marked `// quick: begin` / `// quick: end`. `src/main/versioned-store.ts` is the small own-version file store `sessions.json` and `quick.json` share. |
 | `src/preload` | The sandboxed preload. It exposes `window.gcc.invoke/on` for the allowed channels only. |
 | `src/renderer` | The React UI and the overlay page. |

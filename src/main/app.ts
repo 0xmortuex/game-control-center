@@ -106,6 +106,8 @@ import { collectBindings, ownerLabel } from '../shared/sound-hotkeys'
 import { SESSIONS_FILE } from '../shared/sessions'
 import { QUICK_FILE } from '../shared/quick-actions'
 import { QuickService } from './quick/service'
+import { GUIDE_FILE } from '../shared/guide' // guide: import
+import { GuideService } from './guide/service' // guide: import
 import { HEARTBEAT_MS, SessionsService } from './sessions/service'
 // sessions: end
 
@@ -935,6 +937,9 @@ export async function startApp(): Promise<void> {
     }
   })
   quick = quickService
+  // guide: begin (what the getting-started help remembers)
+  const guideService = new GuideService({ filePath: path.join(dataDir, GUIDE_FILE), safeMode, forceTour: process.env['GCC_SHOW_TOUR'] === '1' })
+  // guide: end
   app.once('will-quit', () => quickService.shutdown())
   // The history's heartbeat: what a crash can cost is at most this much of the last session.
   setInterval(() => {
@@ -1157,8 +1162,13 @@ export async function startApp(): Promise<void> {
     'quick:run': (id) => quickService.run(id),
     'quick:setHotkey': (id, accelerator) => quickService.setHotkey(id, accelerator),
     'quick:setBypassProfile': (profileId) => quickService.setBypassProfile(profileId),
-    'quick:resetBroken': () => quickService.resetBroken()
+    'quick:resetBroken': () => quickService.resetBroken(),
     // sessions: end
+    // guide: begin
+    'guide:get': () => guideService.state(),
+    'guide:update': (patch) => guideService.update(patch),
+    'guide:resetBroken': () => guideService.resetBroken()
+    // guide: end
   }
   registerIpc(handlers, { devServerUrl, rendererIndexUrl: pageUrl(loc, 'index') }, () => mainWindow)
 

@@ -35,6 +35,9 @@ import type { DnsBenchResult, NetDoctorReport, NetqGameServer, NetqSettings, Net
 import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
 import type { SessionsSnapshot } from './sessions'
 // sessions: end
+// guide: begin (imports)
+import type { GuidePatch, GuideState } from './guide'
+// guide: end (imports)
 // boost2: begin (imports)
 import type { AdvancedPlan, Boost2Snapshot, CompareSnapshot, ConfigPatch } from './boost2'
 // boost2: end (imports)
@@ -367,6 +370,12 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   'quick:setBypassProfile': { args: [string | null]; result: QuickState }
   'quick:resetBroken': { args: []; result: QuickState }
   // quick: end
+  // guide: begin
+  /** What the getting-started help remembers (the boost checklist open or closed, the tour seen). */
+  'guide:get': { args: []; result: GuideState }
+  'guide:update': { args: [GuidePatch]; result: GuideState }
+  'guide:resetBroken': { args: []; result: GuideState }
+  // guide: end
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -503,8 +512,13 @@ export const INVOKE_CHANNELS = [
   'quick:run',
   'quick:setHotkey',
   'quick:setBypassProfile',
-  'quick:resetBroken'
+  'quick:resetBroken',
   // quick: end
+  // guide: begin
+  'guide:get',
+  'guide:update',
+  'guide:resetBroken'
+  // guide: end
 ] as const satisfies readonly InvokeChannel[]
 
 export interface EventMap {

@@ -125,6 +125,8 @@ export const tweakIdSchema = z.enum(TWEAK_IDS)
 export interface TweakDef {
   id: TweakId
   title: string
+  /** One plain line for the table: what it does for you. The long text is behind "Details". */
+  summary: string
   evidence: EvidenceLevel
   /** What it changes, in plain words. */
   what: string
@@ -142,6 +144,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'power.minProcessor',
     title: 'Processor minimum state 100%',
+    summary: 'Keeps the CPU at full speed while you play.',
     evidence: 'proven',
     what: 'On the ACTIVE power plan, sets "minimum processor state" (plugged in) to 100% while the game runs, so the CPU does not drop to low clocks between frames.',
     evidenceNote: 'The measurable difference between Balanced and High performance on most PCs (frequency ramp-up latency). No gain when your plan is already a performance plan.',
@@ -152,6 +155,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'game.ecoQosOff',
     title: 'Keep the game out of efficiency mode (EcoQoS)',
+    summary: 'Stops Windows from slowing the game down to save power.',
     evidence: 'situational',
     what: 'Turns off Windows power throttling (PROCESS_POWER_THROTTLING) for the game process, so it is never put on efficiency cores or low clocks.',
     evidenceNote: 'Windows rarely throttles a foreground game, but launcher-started or minimised games can be. Helps only when throttling was actually on.',
@@ -162,6 +166,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'capture.gameDvrOff',
     title: 'Game Bar background capture off',
+    summary: 'Turns off Game Bar background recording while you play.',
     evidence: 'situational',
     what: 'Sets the current user\'s Game DVR / background recording values to off for the session.',
     evidenceNote: 'Saves the capture overhead only when background recording was on (it is off on most PCs).',
@@ -172,6 +177,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'capture.gameModeOn',
     title: 'Game Mode on',
+    summary: 'Makes sure Windows Game Mode is on.',
     evidence: 'situational',
     what: 'Makes sure Windows Game Mode is on (it is on by default in Windows 10 1809 and later).',
     evidenceNote: 'Independent tests show small and mixed effects. Nothing happens when it is already on.',
@@ -182,6 +188,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'bg.ecoQos',
     title: 'Background apps to efficiency mode',
+    summary: 'Slows your browser and launchers so the game gets more CPU.',
     evidence: 'situational',
     what: 'Puts the background apps you tick (browsers, launchers, updaters from a fixed list) into EcoQoS and below-normal priority instead of closing them.',
     evidenceNote: 'Helps when those apps use CPU while you play; nothing when they are idle. Never touches system, security or anti-cheat processes, the game\'s own tree or this app.',
@@ -192,6 +199,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'power.usbSuspendOff',
     title: 'USB selective suspend off',
+    summary: 'Stops USB devices from going to sleep while you play.',
     evidence: 'situational',
     what: 'On the active plan, disables USB selective suspend (plugged in) while the game runs.',
     evidenceNote: 'Can stop a mouse, keyboard or headset waking up late; matters only for devices that do suspend.',
@@ -202,6 +210,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'power.pcieLinkOff',
     title: 'PCI Express link state power management off',
+    summary: 'Stops the graphics slot from saving power while you play.',
     evidence: 'situational',
     what: 'On the active plan, turns PCIe link power saving off (plugged in) while the game runs.',
     evidenceNote: 'Mostly relevant to laptops and some boards; many desktops already have it off.',
@@ -212,6 +221,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'game.fullscreenOptOff',
     title: 'Fullscreen optimizations off for this game',
+    summary: 'Runs the game in true fullscreen (applies the next time it starts).',
     evidence: 'situational',
     what: 'Adds the "Disable fullscreen optimizations" compatibility flag for this game\'s exe (current user).',
     evidenceNote: 'Some games run with less input latency in exclusive fullscreen, some are slower, many do not change. The flag only applies the next time the game starts.',
@@ -222,6 +232,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'game.cpuSetPCores',
     title: 'Prefer performance cores (hybrid CPUs only)',
+    summary: 'On CPUs with fast and slow cores, prefers the fast ones.',
     evidence: 'situational',
     what: 'On a CPU with performance and efficiency cores, sets the game\'s default CPU set (a soft preference, not a hard affinity) to one thread of each performance core.',
     evidenceNote: 'Windows 11 already steers games to performance cores on most chips; gains are rare. Skipped when the core types cannot be read reliably.',
@@ -232,6 +243,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'bg.trimWorkingSet',
     title: 'Trim background working sets',
+    summary: 'Frees memory in background apps. Looks good, does not raise FPS.',
     evidence: 'placebo',
     what: 'Asks Windows to move the ticked background apps\' memory out of their working sets once when the boost is applied.',
     evidenceNote: 'RAM looks freer but the pages fault back in; it does not raise FPS. Offered because other tools do it, and kept out of every preset.',
@@ -242,6 +254,7 @@ export const TWEAKS: readonly TweakDef[] = [
   {
     id: 'timer.resolution',
     title: 'Timer resolution 0.5 ms',
+    summary: 'Asks for a faster system timer. Does not help the game on current Windows.',
     evidence: 'placebo',
     what: 'Asks for a 0.5 ms system timer from this app while the game runs.',
     evidenceNote: 'Since Windows 10 version 2004 and in Windows 11 a timer request only applies to the process that made it (and only while its window is in front), so this app asking does not change the game\'s timers. Kept out of every preset.',

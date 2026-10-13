@@ -218,14 +218,14 @@ try {
 
   // apply (safe mode: logged, not done) then restore
   await page.getByRole('button', { name: 'Apply now' }).last().click()
-  await page.getByText(/Applied now for|Left on until/).waitFor({ timeout: 30000 })
+  await page.getByText(/Applied now to|Left on for/).waitFor({ timeout: 30000 })
   const sessionFile = path.join(dataDir, 'boost2-session.json')
   check(fs.existsSync(sessionFile), 'the restore record boost2-session.json was written')
   const rec = JSON.parse(fs.readFileSync(sessionFile, 'utf8'))
   console.log('restore record items:', rec.items.length, rec.items.map((i) => `${i.tweak}:${i.status}`).join(', '))
   await shot('applied', page.locator('.card', { hasText: 'Advanced boost for' }))
   await page.getByRole('button', { name: 'Restore everything now' }).click()
-  await page.getByText('Nothing from the advanced boost is applied').or(page.getByText(/Last restore/)).first().waitFor({ timeout: 30000 })
+  await page.getByText(/Nothing is applied/).or(page.getByText(/Last restore/)).first().waitFor({ timeout: 30000 })
   check(!fs.existsSync(sessionFile), 'the restore record is gone after "Restore everything now"')
   await shot('restored', page.locator('.card', { hasText: 'Advanced boost for' }))
 

@@ -39,6 +39,7 @@ import { addOptionsSchema, categoryPatchSchema, playInCategorySchema, soundPatch
 // sounds: end
 // sessions: begin
 import { quickActionIdSchema, quickOwnIdSchema } from '../shared/quick-actions'
+import { guidePatchSchema } from '../shared/guide' // guide: import
 // sessions: end
 // boost2: begin
 import { configPatchSchema } from '../shared/boost2'
@@ -175,8 +176,13 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'boost2:compareStart': z.tuple([idSchema, z.number().int().min(30).max(3600)]),
   'boost2:compareStop': z.tuple([idSchema]),
   'boost2:compareDelete': z.tuple([idSchema, idSchema]),
-  'boost2:compareClear': z.tuple([idSchema])
+  'boost2:compareClear': z.tuple([idSchema]),
   // boost2: end
+  // guide: begin
+  'guide:get': none,
+  'guide:update': z.tuple([guidePatchSchema]),
+  'guide:resetBroken': none
+  // guide: end
 }
 
 export class IpcValidationError extends Error {
