@@ -57,4 +57,11 @@ describe('shared UI components', () => {
     expect(main.indexOf('skip-link')).toBeLessThan(main.indexOf('<TitleBar />'))
     expect(css).toMatch(/\.skip-link:focus \{[^}]*transform: none/)
   })
+
+  it('the microphone waveform canvas follows its displayed size and the display scale (it was a fixed 640x96 bitmap, blurry at 125-200%)', () => {
+    const live = readFileSync(new URL('../src/renderer/src/pages/MicrophoneLive.tsx', import.meta.url), 'utf8')
+    expect(live).not.toMatch(/<canvas[^>]*width=\{640\}/)
+    expect(live).toContain('devicePixelRatio')
+    expect(live).toContain("addEventListener('resize'")
+  })
 })
