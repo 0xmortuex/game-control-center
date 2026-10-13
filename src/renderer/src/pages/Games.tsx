@@ -4,9 +4,10 @@ import type { GameProfile, GammaPresetId } from '../../../shared/schemas'
 import type { ProcessGroup } from '../../../shared/types'
 import { invoke } from '../api'
 import { useApp } from '../state'
-import { AsyncButton, Badge, Button, Card, Field, Modal, PageHead, Spinner, Switch } from '../components/ui'
+import { AsyncButton, Badge, Button, Card, Field, Modal, Notice, PageHead, Spinner, Switch } from '../components/ui'
 import { CrosshairGameChoice } from '../components/CrosshairGame'
 import { slug } from '../format'
+import { checkNewGame, MAX_GAME_EXE, MAX_GAME_NAME } from './games-logic'
 
 function newGame(name: string, exe: string): GameProfile {
   return {
@@ -21,14 +22,14 @@ function newGame(name: string, exe: string): GameProfile {
 }
 
 function AddGameModal({ onClose }: { onClose: () => void }): ReactNode {
-  const { run } = useApp()
+  const { run, data } = useApp()
   const [name, setName] = useState('')
   const [exe, setExe] = useState('')
   const [groups, setGroups] = useState<ProcessGroup[] | null>(null)
   useEffect(() => {
     void run('List processes', () => invoke('processes:list')).then((g) => setGroups(g ?? []))
   }, [run])
-  const valid = name.trim() !== '' && /^[^\\/:*?"<>|]+\.exe$/i.test(exe.trim())
+  const check = checkNewGame(name, exe, data.games)
   return (
     <Modal
       title="Add a game"
@@ -40,7 +41,7 @@ function AddGameModal({ onClose }: { onClose: () => void }): ReactNode {
           </Button>
           <AsyncButton
             variant="primary"
-            disabled={!valid}
+            disabled={!check.ok}
             onRun={async () => {
               const r = await run('Add game', () => invoke('games:save', newGame(name.trim(), exe.trim())), `${name.trim()} added`)
               if (r) onClose()
@@ -52,11 +53,28 @@ function AddGameModal({ onClose }: { onClose: () => void }): ReactNode {
       }
     >
       <div className="stack">
-        <Field label="Name" htmlFor="ng-name">
-          <input id="ng-name" className="input" value={name} placeholder="e.g. Valorant" onChange={(e) => setName(e.target.value)} />
+        {check.listProblem && <Notice tone="warn">{check.listProblem}</Notice>}
+        <Field label="Name" htmlFor="ng-name" hint={check.nameProblem ?? undefined}>
+          <input
+            id="ng-name"
+            className="input"
+            value={name}
+            placeholder="e.g. Valorant"
+            maxLength={MAX_GAME_NAME + 20}
+            aria-invalid={check.nameProblem ? true : undefined}
+            onChange={(e) => setName(e.target.value)}
+          />
         </Field>
-        <Field label="Game exe (file name only)" htmlFor="ng-exe" hint="Start the game first to pick it from the list below.">
-          <input id="ng-exe" className="input mono" value={exe} placeholder="e.g. VALORANT-Win64-Shipping.exe" onChange={(e) => setExe(e.target.value)} />
+        <Field label="Game exe (file name only)" htmlFor="ng-exe" hint={check.exeProblem ?? 'Start the game first to pick it from the list below.'}>
+          <input
+            id="ng-exe"
+            className="input mono"
+            value={exe}
+            placeholder="e.g. VALORANT-Win64-Shipping.exe"
+            maxLength={MAX_GAME_EXE + 20}
+            aria-invalid={check.exeProblem ? true : undefined}
+            onChange={(e) => setExe(e.target.value)}
+          />
         </Field>
         <div className="field">
           <span className="label">Running now</span>
