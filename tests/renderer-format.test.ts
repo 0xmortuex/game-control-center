@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { acceleratorFromEvent, formatUptime, ms, pct, pretty, slug } from '../src/renderer/src/format'
 import { acceleratorSchema, idSchema } from '../src/shared/schemas'
-import { errorMessage } from '../src/renderer/src/api'
+import { errorMessage } from '../src/renderer/src/errors'
 
 const key = (code: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }> = {}) => ({
   ctrlKey: false,
