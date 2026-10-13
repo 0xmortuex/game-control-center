@@ -4,6 +4,7 @@ import { CHECK_GROUP_LABELS, type BackupExportResult, type CheckGroup, type Chec
 import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, Modal, Notice, PageHead, Spinner } from '../components/ui'
+import { FpsDiagPanel } from '../components/FpsDiagPanel'
 import './doctor.css'
 
 const STATUS_LABEL: Record<CheckStatus, string> = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' }
@@ -152,6 +153,8 @@ export function DoctorPage(): ReactNode {
             </ul>
           </Card>
         ))}
+
+        <FpsDiagPanel />
 
         <Card title="Back up and restore settings" icon={FileDown}>
           <p className="small muted">

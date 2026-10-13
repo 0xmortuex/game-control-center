@@ -13,6 +13,8 @@ export function createDoctorHandlers(doctor: DoctorService): DoctorHandlers {
     'doctor:backupPreview': () => doctor.previewRestore(),
     'doctor:backupApply': (id) => doctor.applyRestore(id),
     'doctor:backupCancel': () => doctor.cancelRestore(),
-    'doctor:diagnostics': () => doctor.writeDiagnostics()
+    'doctor:diagnostics': () => doctor.writeDiagnostics(),
+    'doctor:fpsDiag': () => doctor.fpsDiag(),
+    'doctor:fpsTest': () => doctor.fpsTest()
   }
 }

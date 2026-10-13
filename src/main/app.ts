@@ -819,6 +819,8 @@ export async function startApp(): Promise<void> {
         }
       },
       legacy: () => zapret.legacyScan(),
+      fpsDiag: () => controller.fpsDiagState(),
+      fpsTest: () => controller.testFpsCapture(),
       fpsCapture: async () => {
         const sourceFile = path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'), 'presentmon', PRESENTMON_SHIPPED_NAME)
         if (!fs.existsSync(sourceFile)) return { sourceFile, exists: false, sha256: null, signatureProblem: null }

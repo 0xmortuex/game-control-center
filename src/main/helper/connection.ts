@@ -140,9 +140,9 @@ export class HelperConnection extends EventEmitter<{ status: []; event: [HelperE
     }
   }
 
-  async request<C extends HelperCommand>(command: C): Promise<HelperResults[C['type']]> {
+  async request<C extends HelperCommand>(command: C, timeoutMs?: number): Promise<HelperResults[C['type']]> {
     const client = await this.ensure()
-    return client.request(command)
+    return client.request(command, timeoutMs)
   }
 
   /** Request only if already connected (used for optional extras like FPS). */

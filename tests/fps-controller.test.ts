@@ -179,17 +179,17 @@ describe('FPS capture lifecycle', () => {
     await tick(t, [])
     await tick(t, [101])
     expect(t.helper.calls.filter((c) => c.type === 'fps.start')).toHaveLength(2)
-    expect(t.ctl.currentFps().fps.unavailable).toMatch(/not presenting through DXGI\/Vulkan|starting the frame capture/)
+    expect(t.ctl.currentFps().fps.unavailable).toMatch(/has not reported a frame yet|starting the frame capture/)
   })
 
-  it('no frame after a few seconds says the game is not presenting', async () => {
+  it('no frame after a few seconds says how long PresentMon has run without one (details: fps-diag-controller.test.ts)', async () => {
     const t = setup()
     t.ctl.setOverlay(true)
     await tick(t, [100])
     t.clock.now += 20_000
     const f = t.ctl.currentFps()
-    expect(f.fps.short).toBe('game not presenting')
-    expect(f.fps.unavailable).toMatch(/DXGI\/Vulkan/)
+    expect(f.fps.short).toBe('no frames (20 s)')
+    expect(f.fps.unavailable).toMatch(/running for 20 s and has not reported a single frame from any program/)
   })
 
   it('PresentMon ending on its own is reported with its reason', async () => {
@@ -197,7 +197,7 @@ describe('FPS capture lifecycle', () => {
     t.ctl.setOverlay(true)
     await tick(t, [100])
     t.helper.event({ type: 'fps.exit', code: 1, reason: 'Access denied' })
-    expect(t.ctl.currentFps().fps.unavailable).toMatch(/capture stopped: Access denied/)
+    expect(t.ctl.currentFps().fps.unavailable).toMatch(/capture stopped \(exit code 1\): Access denied/)
   })
 
   it('frames that stop arriving read as stalled, not as the old number', async () => {

@@ -92,7 +92,7 @@ describe('FpsTracker', () => {
 
   it('has the given reason when nothing arrived yet, and clears on reset', () => {
     const tr = new FpsTracker()
-    const idle = { short: 'starting capture', long: 'FPS: starting the frame capture.' }
+    const idle = { short: 'starting capture', long: 'FPS: starting the frame capture.', stage: 'starting' as const }
     expect(tr.snapshot(t0, idle).fps).toEqual({ value: null, unavailable: idle.long, short: idle.short })
     tr.add([{ pid: 1, swapChain: 'a', frametimesMs: [10] }], t0)
     tr.reset()

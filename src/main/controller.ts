@@ -27,9 +27,10 @@ import {
   FpsTracker,
   helperErrorReason,
   missing as fpsMissing,
-  NO_FRAMES_AFTER_MS,
   type FpsReason
 } from './overlay/fps'
+import { CaptureLog, noFramesVerdict, plainDiagnosis, shapeTestResult, todoForStage, type NoFramesVerdict } from './overlay/fps-diag'
+import type { FpsCaptureStats, FpsDiagnosis, FpsDiagState, FpsTestResult } from '../shared/fps-diag'
 import type { WeakReason } from '../shared/weak-names'
 // sessions: begin
 import { emptyApplied, type Applied } from '../shared/sessions'
@@ -140,7 +141,15 @@ export class AppController {
   private fpsReason: FpsReason = FPS_REASONS.hidden
   /** The program (lower-case exe name) the capture was asked for; null = no capture running or starting. */
   private fpsExe: string | null = null
-  private fpsStartedAt = 0
+  /** When PresentMon was started (the helper answered the request); null while it is still being prepared. */
+  private fpsSpawnedAt: number | null = null
+  /** The program name as the helper read it from the process list ("Game.exe"); null until it answered. */
+  private fpsProgram: string | null = null
+  /** The helper's latest counts of PresentMon's rows. */
+  private fpsStats: FpsCaptureStats | null = null
+  /** What the capture did, newest last: shown in the Doctor and in the diagnostics report. */
+  private readonly fpsLog = new CaptureLog()
+  private fpsTestRunning = false
   /** Bumped by every start and stop of a capture; an answer from an older one is ignored. */
   private fpsGeneration = 0
   /** The program a capture could not be started for; it is not retried until a game or overlay event. */
@@ -161,7 +170,11 @@ export class AppController {
       if (!d.helper.isConnected()) {
         d.bypass.onHelperClosed()
         if (this.fpsExe !== null) {
-          this.dropFpsCapture({ short: 'helper stopped', long: 'FPS: the admin helper stopped, so the frame capture ended. It starts again with the next game start or when the overlay is shown again.' })
+          this.dropFpsCapture({
+            short: 'helper stopped',
+            long: 'FPS: the admin helper stopped, so the frame capture ended. It starts again with the next game start or when the overlay is shown again.',
+            stage: 'helper-error'
+          })
         }
       }
       const st = d.helper.status.state
@@ -171,8 +184,12 @@ export class AppController {
     d.helper.on('event', (e) => {
       if (e.type === 'fps.frames') {
         if (this.fpsExe !== null) this.fpsTracker.add(e.streams, this.nowMs())
+      } else if (e.type === 'fps.stats') {
+        if (this.fpsExe !== null) this.fpsStats = e.stats
+      } else if (e.type === 'fps.log') {
+        this.fpsLog.add(this.nowMs(), e.line)
       } else if (e.type === 'fps.exit') {
-        if (this.fpsExe !== null) this.dropFpsCapture(captureStoppedReason(e.reason))
+        if (this.fpsExe !== null) this.dropFpsCapture(captureStoppedReason(e.reason, e.code))
       } else {
         d.bypass.onHelperEvent(e)
       }
@@ -579,14 +596,22 @@ export class AppController {
   private async startFps(key: string, pid: number): Promise<void> {
     const generation = ++this.fpsGeneration
     this.fpsExe = key
-    this.fpsStartedAt = this.nowMs()
+    this.fpsSpawnedAt = null
+    this.fpsProgram = null
+    this.fpsStats = null
     this.fpsTracker.reset()
     this.fpsReason = this.d.helper.isConnected() ? FPS_REASONS.startingCapture : FPS_REASONS.waitingHelper
+    this.fpsLog.add(this.nowMs(), `app: capture requested for ${key} (PID ${pid}); helper ${this.d.helper.status.state}${this.d.helper.status.elevated === false ? ', NOT elevated' : ''}`)
     this.d.ui.statusChanged()
     try {
-      await this.d.helper.request({ type: 'fps.start', pid })
+      // The helper verifies and copies PresentMon first (icacls, a signature check): allow it more than the default 20 s.
+      const started = await this.d.helper.request({ type: 'fps.start', pid }, 45_000)
       if (generation !== this.fpsGeneration) return // stopped (and told to stop) while it was starting
+      // Counted from here: the helper may have spent seconds verifying and copying PresentMon first.
+      this.fpsSpawnedAt = this.nowMs()
+      this.fpsProgram = started.exe
       this.fpsReason = FPS_REASONS.notPresenting
+      this.fpsLog.add(this.nowMs(), `app: helper started PresentMon (PID ${started.pid}) for ${started.exe}`)
     } catch (err) {
       if (generation !== this.fpsGeneration) return
       this.fpsExe = null
@@ -594,6 +619,7 @@ export class AppController {
       const message = msg(err)
       const st = this.d.helper.status.state
       this.fpsReason = st === 'not-installed' ? FPS_REASONS.setupHelper : this.d.helper.isConnected() ? captureRefusedReason(message) : helperErrorReason(message)
+      this.fpsLog.add(this.nowMs(), `app: capture did not start: ${message}`)
     }
     this.d.ui.statusChanged()
   }
@@ -605,6 +631,7 @@ export class AppController {
     this.fpsFailedExe = null
     this.fpsTracker.reset()
     this.fpsReason = reason
+    this.fpsLog.add(this.nowMs(), `app: capture ended: ${reason.long}`)
     this.d.ui.statusChanged()
   }
 
@@ -613,10 +640,18 @@ export class AppController {
     this.fpsReason = reason
     if (this.fpsExe === null) return
     this.fpsGeneration++
+    this.fpsLog.add(this.nowMs(), `app: capture stopped: ${reason.long}`)
     this.fpsExe = null
     this.fpsTracker.reset()
     const client = this.d.helper.connectedClient()
     if (client) void client.request({ type: 'fps.stop' }).catch((e: unknown) => this.reportError(`Stop FPS: ${msg(e)}`))
+  }
+
+  /** What the running capture can say about having no frames (counts since PresentMon started). */
+  private noFramesNow(): NoFramesVerdict {
+    const exe = this.fpsProgram ?? this.fpsExe ?? 'the game'
+    if (this.fpsSpawnedAt === null) return { reason: this.fpsReason, details: [`Watching: ${exe}`], todo: null }
+    return noFramesVerdict({ exe, sinceStartMs: this.nowMs() - this.fpsSpawnedAt, stats: this.fpsStats })
   }
 
   /** FPS, 1% low and 0.1% low with the reason for each one that is missing. */
@@ -625,10 +660,75 @@ export class AppController {
       const none = fpsMissing(this.fpsReason)
       return { fps: none, low1: none, low01: none, source: null }
     }
-    const waited = this.nowMs() - this.fpsStartedAt
-    const idle = this.fpsReason === FPS_REASONS.notPresenting && waited < NO_FRAMES_AFTER_MS ? FPS_REASONS.startingCapture : this.fpsReason
-    const snap = this.fpsTracker.snapshot(this.nowMs(), idle)
+    const snap = this.fpsTracker.snapshot(this.nowMs(), this.noFramesNow().reason)
     return { fps: snap.fps, low1: snap.low1, low01: snap.low01, source: snap.pid === null ? null : `${this.fpsExe}, PID ${snap.pid}` }
+  }
+
+  /** The specific state of the FPS capture, with the facts behind it. */
+  fpsDiagnosis(): FpsDiagnosis {
+    if (this.fpsExe === null) {
+      return plainDiagnosis(this.fpsReason, [], todoForStage(this.fpsReason.stage))
+    }
+    const verdict = this.noFramesNow()
+    const snap = this.fpsTracker.snapshot(this.nowMs(), verdict.reason)
+    const s = this.fpsStats
+    if (snap.fps.value !== null) {
+      const details = [`Watching: ${this.fpsProgram ?? this.fpsExe}`, `Frames from PID ${snap.pid ?? '?'}`]
+      if (s) details.push(`Rows received from all programs: ${s.rows}, for the game: ${s.matchedRows}`)
+      return { stage: 'ok', headline: `FPS: ${snap.fps.value} from ${this.fpsProgram ?? this.fpsExe}.`, details, todo: null }
+    }
+    // Frames had arrived and stopped: the tracker's own wording, with the counts behind it.
+    if (snap.fps.short === FPS_REASONS.stalled.short) {
+      return plainDiagnosis(FPS_REASONS.stalled, verdict.details, todoForStage('stalled'))
+    }
+    return { stage: verdict.reason.stage, headline: verdict.reason.long, details: verdict.details, todo: verdict.todo ?? todoForStage(verdict.reason.stage) }
+  }
+
+  /** The panel's data: diagnosis, the capture log and whether the test can run now. */
+  fpsDiagState(): FpsDiagState {
+    const blocked = this.fpsTestBlocked()
+    return { diagnosis: this.fpsDiagnosis(), log: this.fpsLog.all(), test: { allowed: blocked === null, reason: blocked } }
+  }
+
+  /** Why a test capture cannot run now, or null when it can. */
+  private fpsTestBlocked(): string | null {
+    const st = this.d.helper.status.state
+    if (this.d.safeMode || st === 'safe-mode') return 'Safe mode keeps the admin helper off, so there is no FPS capture to test.'
+    if (st === 'not-installed') return 'The admin helper is not set up. Set it up in Settings first.'
+    if (!this.d.helper.isConnected()) return `The admin helper is not connected (${st}).`
+    if (this.fpsTestRunning) return 'A test is already running.'
+    if (!this.runningGames().some((g) => g.pids.length > 0)) return 'No game from your list is running. Start the game, then test.'
+    return null
+  }
+
+  /**
+   * Run a 5-second capture of the running game through the admin helper and say what happened.
+   * Raises (with the reason) when it cannot run; the result is data, never a guess.
+   */
+  async testFpsCapture(): Promise<FpsTestResult> {
+    const blocked = this.fpsTestBlocked()
+    if (blocked !== null) throw new Error(blocked)
+    const game = this.runningGames().find((g) => g.pids.length > 0)
+    const client = this.d.helper.connectedClient()
+    if (!game || !client) throw new Error('No game is running or the helper is not connected.')
+    const pid = game.pids[0] as number
+    this.fpsTestRunning = true
+    this.fpsLog.add(this.nowMs(), `app: test capture requested for ${game.exe} (PID ${pid})`)
+    this.d.ui.statusChanged()
+    try {
+      // The helper verifies and copies PresentMon first (seconds), then captures for 5 s.
+      const raw = await client.request({ type: 'fps.test', pid }, 60_000)
+      const stillRunning = this.runningGames().some((g) => g.exe.toLowerCase() === game.exe.toLowerCase() && g.pids.length > 0)
+      const result = shapeTestResult(raw, stillRunning)
+      this.fpsLog.add(this.nowMs(), `app: test result: ${result.verdict}: ${result.summary}`)
+      return result
+    } catch (err) {
+      this.fpsLog.add(this.nowMs(), `app: test could not run: ${msg(err)}`)
+      throw err
+    } finally {
+      this.fpsTestRunning = false
+      this.d.ui.statusChanged()
+    }
   }
 
   private overlayStatus(): AppStatus['overlay'] {

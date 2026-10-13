@@ -10,5 +10,7 @@ export const doctorIpcArgSchemas: { [C in DoctorChannel]: z.ZodType<InvokeMap[C]
   'doctor:backupPreview': none,
   'doctor:backupApply': z.tuple([z.string().regex(/^restore-\d{1,9}$/)]),
   'doctor:backupCancel': none,
-  'doctor:diagnostics': none
+  'doctor:diagnostics': none,
+  'doctor:fpsDiag': none,
+  'doctor:fpsTest': none
 }

@@ -8,6 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { BackupExportResult, DiagnosticsResult, DoctorReport, RestorePreview, BackupRestoreResult } from '../../shared/doctor'
+import type { FpsDiagState, FpsTestResult } from '../../shared/fps-diag'
 import type { HelperStatus, HotkeyStatus } from '../../shared/types'
 import type { LegacyReport } from '../../shared/zapret'
 import {
@@ -33,6 +34,10 @@ export interface DoctorReaders {
   zapret(): Promise<ZapretFacts>
   legacy(): Promise<LegacyReport>
   fpsCapture(): Promise<FpsCaptureFacts>
+  /** What the live FPS capture is doing and the capture log (in memory, no disk or process access). */
+  fpsDiag(): FpsDiagState
+  /** A 5-second capture of the running game through the helper; raises with the reason when it cannot run. */
+  fpsTest(): Promise<FpsTestResult>
   powerPlan(): Promise<{ guid: string; name: string }>
   gameMode(): Promise<number | null>
   freeSpace(): Promise<{ drive: string; freeBytes: number; totalBytes: number }>
@@ -116,6 +121,26 @@ export class DoctorService {
   async run(): Promise<DoctorReport> {
     const report = buildReport(await this.snapshot(), this.deps.now())
     return { ...report, restoreStaged: stagedRestoreExists(this.deps.dataDir) }
+  }
+
+  // ---- FPS capture -----------------------------------------------------------------
+
+  fpsDiag(): FpsDiagState {
+    return this.deps.readers.fpsDiag()
+  }
+
+  /** The state now and the capture log, as lines for the diagnostics report (masked with the rest of it). */
+  private captureSection(): string[] {
+    const s = this.deps.readers.fpsDiag()
+    const lines = [`Now: ${s.diagnosis.headline}`, ...s.diagnosis.details.map((d) => `  ${d}`)]
+    if (s.diagnosis.todo) lines.push(`  To do: ${s.diagnosis.todo}`)
+    return [...lines, ...(s.log.length === 0 ? ['(no capture ran since the app started)'] : s.log)]
+  }
+
+  async fpsTest(): Promise<FpsTestResult> {
+    const result = await this.deps.readers.fpsTest()
+    this.deps.log(`doctor: FPS test: ${result.verdict} (${result.rows} rows, ${result.frames} frames for ${result.exe})`)
+    return result
   }
 
   // ---- backup ----------------------------------------------------------------------
@@ -208,6 +233,7 @@ export class DoctorService {
       report,
       env: this.deps.env,
       log: { lines: log.lines, lineLimit: LOG_TAIL_LINES, source: log.source },
+      captureLog: this.captureSection(),
       now,
       redact
     })

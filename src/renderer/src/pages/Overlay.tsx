@@ -6,6 +6,7 @@ import { invoke, on } from '../api'
 import { useApp, useNow } from '../state'
 import { AsyncButton, Card, Field, HotkeyInput, Notice, PageHead, SwitchRow } from '../components/ui'
 import { OverlayCard, overlayNotes } from '../overlay-view'
+import { FpsDiagPanel } from '../components/FpsDiagPanel'
 import '../overlay.css'
 
 const CORNERS: { id: OverlayPosition; label: string }[] = [
@@ -104,6 +105,7 @@ export function OverlayPage(): ReactNode {
           )}
         </Card>
       </div>
+      <FpsDiagPanel />
     </div>
   )
 }

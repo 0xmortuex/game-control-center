@@ -9,6 +9,7 @@
  *  - a game can have several processes and several swap chains (launcher, overlays, a browser
  *    view): the one that presents the most frames is the game's.
  */
+import type { FpsStage } from '../../shared/fps-diag'
 import type { Metric } from '../../shared/types'
 
 export const AVG_WINDOW_MS = 1000
@@ -17,8 +18,11 @@ export const LOW_WINDOW_MS = 60_000
 export const STALE_AFTER_MS = 2500
 export const MIN_FRAMES_LOW1 = 100
 export const MIN_FRAMES_LOW01 = 1000
-/** A capture with no frame after this long is "not presenting yet". */
-export const NO_FRAMES_AFTER_MS = 6000
+/**
+ * A capture with no frame after this long (counted from the moment PresentMon was started, not
+ * from the request: the helper may spend seconds verifying and copying it first) is "no frames".
+ */
+export const NO_FRAMES_AFTER_MS = 8000
 
 export interface FrameStream {
   pid: number
@@ -70,32 +74,45 @@ export function lowFps(frametimesMs: readonly number[], fraction: number): numbe
 export interface FpsReason {
   long: string
   short: string
+  /** Which step of the capture this reason belongs to (the diagnostics panel groups by it). */
+  stage: FpsStage
 }
 
 export const FPS_REASONS = {
-  noGame: { short: 'no game running', long: 'FPS: waiting for a game from your list to start.' },
-  safeMode: { short: 'off in safe mode', long: 'FPS: off in safe mode (the admin helper is disabled there).' },
-  setupHelper: { short: 'set up helper first', long: 'FPS: set up the admin helper first (Settings). PresentMon needs admin rights to read Windows frame events.' },
-  waitingHelper: { short: 'waiting for helper', long: 'FPS: waiting for the admin helper to start.' },
-  startingCapture: { short: 'starting capture', long: 'FPS: starting the frame capture.' },
-  notPresenting: {
-    short: 'game not presenting',
-    long: 'FPS: the game is not presenting through DXGI/Vulkan yet. It shows as soon as the game draws frames (a launcher, a loading screen or an unsupported graphics API sends none).'
+  noGame: { short: 'no game running', long: 'FPS: waiting for a game from your list to start.', stage: 'no-game' },
+  safeMode: { short: 'off in safe mode', long: 'FPS: off in safe mode (the admin helper is disabled there).', stage: 'safe-mode' },
+  setupHelper: {
+    short: 'set up helper first',
+    long: 'FPS: set up the admin helper first (Settings). PresentMon needs admin rights to read Windows frame events.',
+    stage: 'helper-missing'
   },
-  stalled: { short: 'no new frames', long: 'FPS: no new frames in the last seconds (the game is paused, minimised or stopped presenting).' },
-  hidden: { short: 'overlay hidden', long: 'FPS: the capture only runs while the overlay is shown.' }
+  waitingHelper: { short: 'waiting for helper', long: 'FPS: waiting for the admin helper to start.', stage: 'helper-waiting' },
+  startingCapture: { short: 'starting capture', long: 'FPS: starting the frame capture.', stage: 'starting' },
+  /**
+   * The capture runs and nothing has been counted yet. The controller replaces this by the
+   * specific no-rows / no-match / no-usable reason from the helper's counts (see fps-diag.ts).
+   */
+  notPresenting: {
+    short: 'no frames yet',
+    long: 'FPS: PresentMon is running but has not reported a frame yet. It shows as soon as the game draws frames (a launcher or a loading screen sends none).',
+    stage: 'no-rows'
+  },
+  stalled: { short: 'no new frames', long: 'FPS: no new frames in the last seconds (the game is paused, minimised or stopped presenting).', stage: 'stalled' },
+  hidden: { short: 'overlay hidden', long: 'FPS: the capture only runs while the overlay is shown.', stage: 'hidden' }
 } as const satisfies Record<string, FpsReason>
 
 export function helperErrorReason(message: string): FpsReason {
-  return { short: 'helper problem', long: `FPS: the admin helper has a problem: ${message}` }
+  return { short: 'helper problem', long: `FPS: the admin helper has a problem: ${message}`, stage: 'helper-error' }
 }
 
 export function captureRefusedReason(message: string): FpsReason {
-  return { short: 'capture refused', long: `FPS: ${message}` }
+  return { short: 'capture refused', long: `FPS: ${message}`, stage: 'launch-failed' }
 }
 
-export function captureStoppedReason(detail: string | null): FpsReason {
-  return { short: 'capture stopped', long: `FPS: the capture stopped${detail ? `: ${detail}` : '.'}` }
+/** PresentMon ended on its own. `code` is its exit code, `detail` the last thing it wrote to stderr. */
+export function captureStoppedReason(detail: string | null, code: number | null = null): FpsReason {
+  const exit = code === null ? '' : ` (exit code ${code})`
+  return { short: code === null ? 'capture stopped' : `PresentMon exited (${code})`, long: `FPS: the capture stopped${exit}${detail ? `: ${detail}` : '.'}`, stage: 'exited' }
 }
 
 export function missing(reason: FpsReason): Metric {

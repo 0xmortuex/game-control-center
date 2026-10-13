@@ -8,13 +8,17 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import readline from 'node:readline'
-import type { FpsFrameStream, HelperCommand, HelperEvent, HelperResults, WinwsStatus } from '../main/helper/protocol'
+import path from 'node:path'
+import type { HelperCommand, HelperEvent, HelperResults, WinwsStatus } from '../main/helper/protocol'
+import type { FpsTestRaw } from '../shared/fps-diag'
 import { buildWinwsCommand, winwsExePath } from '../main/bypass/winws-args'
 import { listProcesses } from '../main/processes/list'
 import { runFile, runPowerShell } from '../main/exec'
 import { buildResetDnsScript, buildSetDnsScript } from '../main/network/dns'
 import { sha256File } from '../main/helper/setup'
-import { isSafeExeName, PresentMonParser, presentMonArgs } from '../main/overlay/presentmon'
+import { LIVE_SESSION_NAME, TEST_SESSION_NAME, isSafeExeName, presentMonCaptureArgs } from '../main/overlay/presentmon'
+import { TEST_SECONDS } from '../main/overlay/fps-diag'
+import { PresentMonCapture } from './fps-capture'
 import type { PriorityLevel } from '../main/boost/executor'
 // boost2: begin
 import { POWER_SETTINGS } from '../shared/boost2'
@@ -43,6 +47,13 @@ export interface HandlerContext {
    * do not exercise FPS.
    */
   presentMon?: { sourceFile: string; prepare: () => Promise<string> }
+  /** Replace the process list / process start for the FPS capture (tests). */
+  fpsHooks?: {
+    listProcesses?: () => Promise<{ name: string; pid: number }[]>
+    spawn?: (file: string, args: string[]) => ChildProcess
+    /** Length of a test capture in ms (default TEST_SECONDS). */
+    testMs?: number
+  }
   // zapret: begin
   /** Registers/removes the logon task. Absent in tests that do not exercise it. */
   autostart?: Pick<BypassAutostart, 'enable' | 'disable'>
@@ -51,10 +62,11 @@ export interface HandlerContext {
 
 export class HelperHandlers {
   private winws: { child: ChildProcess; pid: number; startedAt: string } | null = null
-  private fps: ChildProcess | null = null
+  private fps: { child: ChildProcess; capture: PresentMonCapture } | null = null
+  /** The running test capture, if any (one at a time). */
+  private fpsTest: PresentMonCapture | null = null
   /** Bumped by every start and stop, so a start that was overtaken by a stop knows it. */
   private fpsGeneration = 0
-  private readonly fpsStoppedOnPurpose = new WeakSet<ChildProcess>()
 
   constructor(private readonly ctx: HandlerContext) {}
 
@@ -99,6 +111,8 @@ export class HelperHandlers {
         return this.startFps(cmd.pid)
       case 'fps.stop':
         return { stopped: this.stopFps() }
+      case 'fps.test':
+        return this.testFps(cmd.pid)
       // zapret: begin
       case 'bypass.autostart.enable':
         return this.requireAutostart().enable(cmd.profileId)
@@ -177,81 +191,123 @@ export class HelperHandlers {
   }
 
   /**
-   * Watch the frames of the program that owns `pid`. PresentMon is asked for the program NAME (read
-   * here from the process list, never taken from the app), so a game that restarts under a new
-   * PID, or presents from a second process, is still seen; each CSV line carries the PID and swap
-   * chain that presented it and the app picks the one that really presents.
+   * Watch the frames of the program that owns `pid`. The program NAME is read here from the
+   * process list (never taken from the app). PresentMon is not limited to that name: every row is
+   * counted per program, and only the rows of the named program (or of that PID) become frames,
+   * so a game that restarts under a new PID is still followed and "frames, but not from your
+   * game" can be told apart from "no frames at all" (see src/helper/fps-capture.ts).
    */
   private async startFps(pid: number): Promise<{ pid: number; exe: string }> {
     const gate = this.ctx.presentMon
     if (!gate) throw new Error('this helper was started without PresentMon support')
     const generation = ++this.fpsGeneration
     this.stopFpsProcess()
-    const proc = (await listProcesses()).find((p) => p.pid === pid)
+    const proc = (await (this.ctx.fpsHooks?.listProcesses ?? listProcesses)()).find((p) => p.pid === pid)
     if (!proc) throw new Error(`process ${pid} is not running, so there is nothing to capture`)
     if (!isSafeExeName(proc.name)) throw new Error(`refusing to capture "${proc.name}": not a plain program name`)
+    const log = (line: string): void => this.ctx.emit({ type: 'fps.log', line })
+    log(`helper: capture requested for ${proc.name} (PID ${pid}); elevated: ${this.ctx.elevated ? 'yes' : 'no'}`)
     const file = await gate.prepare()
     if (generation !== this.fpsGeneration) throw new Error('the FPS capture was cancelled while it was starting')
-    const child = spawn(file, presentMonArgs(proc.name), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
-    this.fps = child
-    const parser = new PresentMonParser()
-    const batch = new Map<string, FpsFrameStream>()
-    let stderrTail = ''
-    let failure: string | null = null
-    const flush = setInterval(() => {
-      if (batch.size > 0) {
-        this.ctx.emit({ type: 'fps.frames', streams: [...batch.values()] })
-        batch.clear()
+    const args = presentMonCaptureArgs(LIVE_SESSION_NAME)
+    log(`helper: starting ${path.basename(file)} ${args.join(' ')}`)
+    const child = this.spawnPresentMon(file, args)
+    const capture = new PresentMonCapture(child, {
+      target: proc.name,
+      targetPid: pid,
+      sink: {
+        frames: (streams) => this.ctx.emit({ type: 'fps.frames', streams }),
+        stats: (stats) => this.ctx.emit({ type: 'fps.stats', stats }),
+        log,
+        exit: (code, reason) => this.ctx.emit({ type: 'fps.exit', code, reason })
       }
-    }, 250)
-    if (child.stdout) {
-      readline.createInterface({ input: child.stdout }).on('line', (line) => {
-        if (failure !== null) return
-        try {
-          const f = parser.feed(line)
-          if (f === null) return
-          const key = `${f.pid}:${f.swapChain}`
-          let stream = batch.get(key)
-          if (!stream) {
-            if (batch.size >= 16) return
-            stream = { pid: f.pid, swapChain: f.swapChain.slice(0, 64), frametimesMs: [] }
-            batch.set(key, stream)
-          }
-          if (stream.frametimesMs.length < 4000) stream.frametimesMs.push(Math.round(f.ms * 1000) / 1000)
-        } catch (err) {
-          failure = (err as Error).message
-          child.kill()
-        }
-      })
-    }
-    child.stderr?.on('data', (d: Buffer) => {
-      stderrTail = (stderrTail + d.toString()).slice(-500)
     })
-    child.on('error', (err) => {
-      clearInterval(flush)
-      if (this.fps === child) this.fps = null
-      this.ctx.emit({ type: 'fps.exit', code: null, reason: err.message })
-    })
-    child.on('exit', (code) => {
-      clearInterval(flush)
-      if (this.fps === child) this.fps = null
-      // A capture the app asked to stop (or replace) is not news.
-      if (this.fpsStoppedOnPurpose.has(child)) return
-      this.ctx.emit({ type: 'fps.exit', code, reason: failure ?? (stderrTail.trim() || null) })
+    this.fps = { child, capture }
+    void capture.done.then(() => {
+      if (this.fps?.capture === capture) this.fps = null
     })
     return { pid: child.pid ?? -1, exe: proc.name }
   }
 
+  /**
+   * A bounded capture of the program that owns `pid`, to answer "does FPS capture work on this
+   * PC right now?". It uses its own trace session name, so the live capture keeps running, and it
+   * ends after TEST_SECONDS. Returns what was counted; the app words the verdict.
+   */
+  private async testFps(pid: number): Promise<FpsTestRaw> {
+    const gate = this.ctx.presentMon
+    if (!gate) throw new Error('this helper was started without PresentMon support')
+    if (this.fpsTest) throw new Error('an FPS test is already running')
+    const proc = (await (this.ctx.fpsHooks?.listProcesses ?? listProcesses)()).find((p) => p.pid === pid)
+    if (!proc) throw new Error(`process ${pid} is not running, so there is nothing to test`)
+    if (!isSafeExeName(proc.name)) throw new Error(`refusing to capture "${proc.name}": not a plain program name`)
+    const log = (line: string): void => this.ctx.emit({ type: 'fps.log', line: `test: ${line}` })
+    const testMs = this.ctx.fpsHooks?.testMs ?? TEST_SECONDS * 1000
+    log(`capture of ${proc.name} (PID ${pid}) for ${testMs / 1000} s`)
+    const file = await gate.prepare()
+    if (this.fpsTest) throw new Error('an FPS test is already running')
+    const args = presentMonCaptureArgs(TEST_SESSION_NAME)
+    log(`starting ${path.basename(file)} ${args.join(' ')}`)
+    const child = this.spawnPresentMon(file, args)
+    let spawned = false
+    child.once('spawn', () => {
+      spawned = true
+    })
+    const capture = new PresentMonCapture(child, {
+      target: proc.name,
+      targetPid: pid,
+      sink: { frames: () => undefined, stats: () => undefined, log, exit: () => undefined }
+    })
+    this.fpsTest = capture
+    try {
+      const ended = await Promise.race([capture.done, new Promise<null>((resolve) => setTimeout(() => resolve(null), testMs))])
+      let result = ended
+      if (ended === null) {
+        capture.stop()
+        result = await Promise.race([capture.done, new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))])
+      }
+      const endedEarly = ended !== null
+      const stats = capture.stats()
+      log(`finished: ${stats.rows} rows, ${stats.matchedRows} for the game, ${stats.bytes} bytes${endedEarly ? `, PresentMon ended by itself (exit code ${ended.code ?? 'none'})` : ''}`)
+      return {
+        exe: proc.name,
+        targetPid: pid,
+        seconds: testMs / 1000,
+        spawned,
+        startError: ended !== null && !spawned ? (ended.error ?? 'PresentMon could not be started') : null,
+        endedEarly,
+        exitCode: endedEarly ? ended.code : (result?.code ?? null),
+        stderr: capture.recentStderr(),
+        preamble: capture.recentPreamble(),
+        stats,
+        avgFps: capture.averageFps()
+      }
+    } finally {
+      this.fpsTest = null
+    }
+  }
+
+  private spawnPresentMon(file: string, args: string[]): ChildProcess {
+    const hook = this.ctx.fpsHooks?.spawn
+    return hook ? hook(file, args) : spawn(file, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  }
+
+  /** Stops the live capture (a running test capture is left alone). */
   stopFps(): boolean {
     this.fpsGeneration++
     return this.stopFpsProcess()
   }
 
+  /** Stops the live capture and a test capture: the app is going away. */
+  stopAllFps(): void {
+    this.stopFps()
+    this.fpsTest?.stop()
+  }
+
   private stopFpsProcess(): boolean {
     if (!this.fps) return false
-    const child = this.fps
+    const { capture } = this.fps
     this.fps = null
-    this.fpsStoppedOnPurpose.add(child)
-    return child.kill()
+    return capture.stop()
   }
 }

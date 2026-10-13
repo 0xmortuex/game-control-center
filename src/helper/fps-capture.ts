@@ -1,0 +1,204 @@
+/**
+ * One PresentMon process and everything read from it: the CSV on stdout, the messages on stderr,
+ * how it ended. Used by the admin helper for the live capture and for the bounded test capture.
+ * The child is passed in (a real process, or a fake with two streams in tests).
+ *
+ * What it keeps: the frames of the game (by program name, case and ".exe" ignored, or by the PID
+ * the capture was started for), and counts of every row of every program so "no frames" can be
+ * told apart from "frames, but not from your game".
+ */
+import { EventEmitter } from 'node:events'
+import readline from 'node:readline'
+import type { Readable } from 'node:stream'
+import type { FpsCaptureStats } from '../shared/fps-diag'
+import type { FpsFrameStream } from '../main/helper/protocol'
+import { StatsAccumulator } from '../main/overlay/fps-diag'
+import { PresentMonParser, sameProgram } from '../main/overlay/presentmon'
+
+/** What a capture needs from the process: two output streams, a way to end it, and its events. */
+export interface CaptureChild extends EventEmitter {
+  stdout: Readable | null
+  stderr: Readable | null
+  pid?: number | undefined
+  kill(): boolean
+}
+
+export interface CaptureSink {
+  frames(streams: FpsFrameStream[]): void
+  stats(stats: FpsCaptureStats): void
+  log(line: string): void
+  /** PresentMon ended or could not run, and nobody asked it to. */
+  exit(code: number | null, reason: string | null): void
+}
+
+export interface CaptureOptions {
+  /** The program the capture is for (the library's name for it, or the one read from the PID). */
+  target: string
+  /** The PID the capture was started for; its frames count even when PresentMon cannot name it. */
+  targetPid: number
+  sink: CaptureSink
+  /** Frame flush and stats interval; tests pass small numbers. */
+  flushMs?: number
+  statsMs?: number
+  now?: () => number
+}
+
+const MAX_STDERR_LINES = 8
+const MAX_PREAMBLE_LINES = 6
+const MAX_STREAMS_PER_BATCH = 16
+const MAX_FRAMES_PER_STREAM = 4000
+
+export class PresentMonCapture {
+  private readonly parser = new PresentMonParser()
+  private readonly acc = new StatsAccumulator()
+  private readonly batch = new Map<string, FpsFrameStream>()
+  private readonly stderrLines: string[] = []
+  private readonly preamble: string[] = []
+  private readonly flushTimer: NodeJS.Timeout
+  private readonly statsTimer: NodeJS.Timeout
+  private failure: string | null = null
+  private loggedFirstRow = false
+  private stoppedOnPurpose = false
+  private ended = false
+  private frameMsSum = 0
+  private frameCount = 0
+  /** Resolves when PresentMon is gone (exit or failed start); the value is how it ended. */
+  readonly done: Promise<{ code: number | null; error: string | null; onPurpose: boolean }>
+  private finish!: (v: { code: number | null; error: string | null; onPurpose: boolean }) => void
+
+  constructor(
+    private readonly child: CaptureChild,
+    private readonly opts: CaptureOptions
+  ) {
+    this.done = new Promise((resolve) => {
+      this.finish = resolve
+    })
+    this.flushTimer = setInterval(() => this.flush(), opts.flushMs ?? 250)
+    this.statsTimer = setInterval(() => opts.sink.stats(this.acc.snapshot()), opts.statsMs ?? 1000)
+    this.flushTimer.unref()
+    this.statsTimer.unref()
+
+    if (child.stdout) {
+      child.stdout.on('data', (d: Buffer | string) => this.acc.addBytes(Buffer.byteLength(d)))
+      readline.createInterface({ input: child.stdout }).on('line', (line) => this.onStdoutLine(line))
+    }
+    if (child.stderr) {
+      readline.createInterface({ input: child.stderr }).on('line', (line) => {
+        const t = line.trim()
+        if (t === '') return
+        this.stderrLines.push(t)
+        if (this.stderrLines.length > MAX_STDERR_LINES) this.stderrLines.shift()
+        opts.sink.log(`PresentMon stderr: ${t.slice(0, 300)}`)
+      })
+    }
+    child.on('error', (err: Error) => {
+      this.end(null, err.message)
+    })
+    // 'exit' can come before the last output has been read; 'close' comes after it. The timer is
+    // only for a child whose streams never close.
+    child.on('exit', (code: number | null) => {
+      setTimeout(() => this.end(code, null), 500).unref()
+    })
+    child.on('close', (code: number | null) => {
+      this.end(code, null)
+    })
+  }
+
+  private onStdoutLine(line: string): void {
+    if (this.failure !== null) return
+    const hadHeader = this.parser.hasHeader()
+    try {
+      const row = this.parser.feedRow(line)
+      if (!hadHeader && this.parser.hasHeader()) {
+        this.acc.markHeader()
+        this.opts.sink.log(`CSV header received: ${this.parser.columnCount()} columns, frame time column "${this.parser.frameTimeColumn() ?? ''}"`)
+        this.opts.sink.stats(this.acc.snapshot())
+        return
+      }
+      if (row === null) {
+        const t = line.trim()
+        if (!hadHeader && t !== '' && this.preamble.length < MAX_PREAMBLE_LINES) {
+          this.preamble.push(t.slice(0, 300))
+          this.opts.sink.log(`PresentMon stdout (before the CSV header): ${t.slice(0, 300)}`)
+        }
+        return
+      }
+      const matched = sameProgram(row.app, this.opts.target) || (row.pid !== null && row.pid === this.opts.targetPid)
+      const usable = row.ms !== null && row.pid !== null && row.swapChain !== ''
+      this.acc.addRow(row.app, matched, usable)
+      if (!this.loggedFirstRow) {
+        this.loggedFirstRow = true
+        this.opts.sink.log(`first row: ${row.app || '(no name)'}, PID ${row.pid ?? '?'}, frame time ${row.ms === null ? 'NA' : `${row.ms} ms`}${matched ? ' (the game)' : ' (not the game)'}`)
+        this.opts.sink.stats(this.acc.snapshot())
+      }
+      if (!matched || !usable || row.ms === null || row.pid === null) return
+      this.frameMsSum += row.ms
+      this.frameCount++
+      const key = `${row.pid}:${row.swapChain}`
+      let stream = this.batch.get(key)
+      if (!stream) {
+        if (this.batch.size >= MAX_STREAMS_PER_BATCH) return
+        stream = { pid: row.pid, swapChain: row.swapChain.slice(0, 64), frametimesMs: [] }
+        this.batch.set(key, stream)
+      }
+      if (stream.frametimesMs.length < MAX_FRAMES_PER_STREAM) stream.frametimesMs.push(Math.round(row.ms * 1000) / 1000)
+    } catch (err) {
+      this.failure = (err as Error).message
+      this.opts.sink.log(`stopping: ${this.failure}`)
+      this.child.kill()
+    }
+  }
+
+  /** Send the frames collected since the last flush. */
+  flush(): void {
+    if (this.batch.size === 0) return
+    this.opts.sink.frames([...this.batch.values()])
+    this.batch.clear()
+  }
+
+  private end(code: number | null, error: string | null): void {
+    if (this.ended) return
+    this.ended = true
+    clearInterval(this.flushTimer)
+    clearInterval(this.statsTimer)
+    const onPurpose = this.stoppedOnPurpose
+    // A capture the app replaced or stopped says nothing more: its last counts would only be read as the new one's.
+    if (!onPurpose) {
+      this.flush()
+      this.opts.sink.stats(this.acc.snapshot())
+      const tail = this.stderrLines.join(' | ').slice(-500)
+      const reason = this.failure ?? error ?? (tail === '' ? null : tail)
+      this.opts.sink.log(error !== null ? `PresentMon could not run: ${error}` : `PresentMon exited on its own, exit code ${code ?? 'none'}${reason ? `: ${reason}` : ''}`)
+      this.opts.sink.exit(code, reason)
+    }
+    this.finish({ code, error: this.failure ?? error, onPurpose })
+  }
+
+  /** End PresentMon because the app (or the end of a test) asked for it. */
+  stop(): boolean {
+    if (this.ended) return false
+    this.stoppedOnPurpose = true
+    return this.child.kill()
+  }
+
+  stats(): FpsCaptureStats {
+    return this.acc.snapshot()
+  }
+
+  /** Average FPS of the game's frames since the capture started; null with none. */
+  averageFps(): number | null {
+    return this.frameCount > 0 && this.frameMsSum > 0 ? (1000 * this.frameCount) / this.frameMsSum : null
+  }
+
+  recentStderr(): string[] {
+    return [...this.stderrLines]
+  }
+
+  recentPreamble(): string[] {
+    return [...this.preamble]
+  }
+
+  get hasEnded(): boolean {
+    return this.ended
+  }
+}

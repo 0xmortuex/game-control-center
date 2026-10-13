@@ -1,0 +1,23 @@
+/* FPS capture diagnostics panel (Doctor and Overlay pages). Shared tokens only. */
+
+.fps-diag-facts {
+  margin: 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.fps-diag-log summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.fps-diag-log pre {
+  margin: 8px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}

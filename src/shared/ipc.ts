@@ -27,6 +27,7 @@ import type {
 // zapret: end
 // doctor: begin (imports)
 import type { BackupExportResult, BackupRestoreResult, DiagnosticsResult, DoctorReport, RestorePreview } from './doctor'
+import type { FpsDiagState, FpsTestResult } from './fps-diag'
 // doctor: end (imports)
 // netq: begin (imports)
 import type { DnsBenchResult, NetDoctorReport, NetqGameServer, NetqSettings, NetqSnapshot, NetqTargetInput } from './netq'
@@ -141,6 +142,10 @@ export interface DoctorInvokeMap {
   'doctor:backupCancel': { args: []; result: void }
   /** Ask where to save and write a masked text report; null when cancelled. Never uploaded. */
   'doctor:diagnostics': { args: []; result: DiagnosticsResult | null }
+  /** What the FPS capture is doing and why there is no number, with the capture log. Read only. */
+  'doctor:fpsDiag': { args: []; result: FpsDiagState }
+  /** A 5-second capture of the running game through the admin helper, and what it found. Raises with the reason when it cannot run. */
+  'doctor:fpsTest': { args: []; result: FpsTestResult }
 }
 
 export const DOCTOR_INVOKE_CHANNELS = [
@@ -149,7 +154,9 @@ export const DOCTOR_INVOKE_CHANNELS = [
   'doctor:backupPreview',
   'doctor:backupApply',
   'doctor:backupCancel',
-  'doctor:diagnostics'
+  'doctor:diagnostics',
+  'doctor:fpsDiag',
+  'doctor:fpsTest'
 ] as const satisfies readonly (keyof DoctorInvokeMap)[]
 export type DoctorChannel = (typeof DOCTOR_INVOKE_CHANNELS)[number]
 // doctor: end (types)

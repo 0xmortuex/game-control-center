@@ -36,6 +36,12 @@ function readers(over: Partial<DoctorReaders> = {}): DoctorReaders {
     zapret: () => Promise.resolve({ settingsDir: 'C:\\z', pointsAtAppCopy: false, imported: false, missingFiles: [], verify: null, goodbyeDpiPids: [] }),
     legacy: () => Promise.resolve({ at: 'x', items: [], problems: [], duplicateWarning: null, deleteCommands: '' }),
     fpsCapture: () => Promise.resolve({ sourceFile: 'C:\\app\\resources\\presentmon\\PresentMon.exe', exists: false, sha256: null, signatureProblem: null }),
+    fpsDiag: () => ({
+      diagnosis: { stage: 'no-game', headline: 'FPS: waiting for a game from your list to start.', details: [], todo: null },
+      log: [],
+      test: { allowed: false, reason: 'No game from your list is running. Start the game, then test.' }
+    }),
+    fpsTest: () => Promise.reject(new Error('no game')),
     powerPlan: () => Promise.resolve({ guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced' }),
     gameMode: () => Promise.resolve(1),
     freeSpace: () => Promise.resolve({ drive: 'C:', freeBytes: 100 * 1024 ** 3, totalBytes: 500 * 1024 ** 3 }),

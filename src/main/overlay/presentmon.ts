@@ -10,8 +10,8 @@
 
 import { parseCsvLine } from '../processes/list'
 
-/** Columns of the CSV that matter. FrameTime is PresentMon 2.x, MsBetweenPresents the 1.x name. */
-const FRAME_TIME_COLUMNS = ['FrameTime', 'MsBetweenPresents'] as const
+/** Columns of the CSV that matter. FrameTime is PresentMon 2.x, MsBetweenPresents the 1.x name (1.x spells it msBetweenPresents). */
+const FRAME_TIME_COLUMNS = ['frametime', 'msbetweenpresents'] as const
 
 /** One presented frame. */
 export interface PresentedFrame {
@@ -23,42 +23,86 @@ export interface PresentedFrame {
   ms: number
 }
 
+/** One data line of the CSV, usable or not: the diagnostics count every one of them. */
+export interface PresentMonRow {
+  /** The Application column: the program's image name as PresentMon knows it ("<unknown>" when it could not tell). */
+  app: string
+  /** Null when the ProcessID column is not a positive number. */
+  pid: number | null
+  swapChain: string
+  /** Null for NA, zero, negative or absurd frame times. */
+  ms: number | null
+}
+
 export class PresentMonParser {
-  private cols: { frameTime: number; pid: number; swapChain: number } | null = null
+  private cols: { frameTime: number; pid: number; swapChain: number; app: number; frameTimeName: string; count: number } | null = null
 
   /**
-   * Feed one CSV line. Returns the frame for a data line, null for the header and for lines that
-   * hold no usable number (PresentMon writes NA for a frame it could not time).
+   * Feed one CSV line. Returns the row for a data line, null for the header, for blank lines and
+   * for anything before the header (warnings PresentMon may print).
    * Raises when the header is there but lacks the columns this parser needs.
    */
-  feed(line: string): PresentedFrame | null {
-    const text = line.trim()
+  feedRow(line: string): PresentMonRow | null {
+    // A byte order mark or a stray carriage return must not hide the header.
+    const text = line.replace(/^\uFEFF/, '').trim()
     if (text === '') return null
     const fields = parseCsvLine(text)
     if (this.cols === null) {
       // The first line that names the Application column is the header; anything before it is noise.
-      if (!fields.includes('Application')) return null
-      const frameTime = FRAME_TIME_COLUMNS.map((n) => fields.indexOf(n)).find((i) => i >= 0) ?? -1
-      const pid = fields.indexOf('ProcessID')
-      const swapChain = fields.indexOf('SwapChainAddress')
+      const lower = fields.map((f) => f.trim().toLowerCase())
+      const app = lower.indexOf('application')
+      if (app < 0) return null
+      const frameTime = FRAME_TIME_COLUMNS.map((n) => lower.indexOf(n)).find((i) => i >= 0) ?? -1
+      const pid = lower.indexOf('processid')
+      const swapChain = lower.indexOf('swapchainaddress')
       if (frameTime < 0 || pid < 0 || swapChain < 0) {
         const missing = [frameTime < 0 ? 'FrameTime' : '', pid < 0 ? 'ProcessID' : '', swapChain < 0 ? 'SwapChainAddress' : ''].filter((s) => s !== '')
         throw new Error(`PresentMon's CSV header lacks the column(s) ${missing.join(', ')} (header: ${text.slice(0, 200)})`)
       }
-      this.cols = { frameTime, pid, swapChain }
+      this.cols = { frameTime, pid, swapChain, app, frameTimeName: fields[frameTime] ?? 'FrameTime', count: fields.length }
       return null
     }
-    const ms = Number(fields[this.cols.frameTime])
-    const pid = Number(fields[this.cols.pid])
-    const swapChain = fields[this.cols.swapChain]
-    if (!Number.isFinite(ms) || ms <= 0 || ms >= 10000) return null
-    if (!Number.isInteger(pid) || pid <= 0 || swapChain === undefined || swapChain === '') return null
-    return { pid, swapChain, ms }
+    const msRaw = Number(fields[this.cols.frameTime])
+    const pidRaw = Number(fields[this.cols.pid])
+    return {
+      app: (fields[this.cols.app] ?? '').trim(),
+      pid: Number.isInteger(pidRaw) && pidRaw > 0 ? pidRaw : null,
+      swapChain: fields[this.cols.swapChain] ?? '',
+      ms: Number.isFinite(msRaw) && msRaw > 0 && msRaw < 10000 ? msRaw : null
+    }
+  }
+
+  /** The row as a presented frame, null for a line without a usable frame time, PID or swap chain. */
+  feed(line: string): PresentedFrame | null {
+    const row = this.feedRow(line)
+    if (row === null || row.ms === null || row.pid === null || row.swapChain === '') return null
+    return { pid: row.pid, swapChain: row.swapChain, ms: row.ms }
   }
 
   hasHeader(): boolean {
     return this.cols !== null
   }
+
+  /** The header's own spelling of the frame time column ("FrameTime"), null before the header. */
+  frameTimeColumn(): string | null {
+    return this.cols?.frameTimeName ?? null
+  }
+
+  /** How many columns the header has, 0 before the header. */
+  columnCount(): number {
+    return this.cols?.count ?? 0
+  }
+}
+
+/** "Game.exe", " game " and "GAME.EXE" are the same program. */
+export function normalizeProgramName(name: string): string {
+  return name.trim().replace(/\.exe$/i, '').toLowerCase()
+}
+
+/** Whether PresentMon's Application value names the program the capture is for (case and .exe do not matter). */
+export function sameProgram(application: string, target: string): boolean {
+  const a = normalizeProgramName(application)
+  return a !== '' && a === normalizeProgramName(target)
 }
 
 /** A program name PresentMon may be asked to watch: a file name, never a path or an option. */
@@ -70,12 +114,28 @@ export function isSafeExeName(name: string): boolean {
   return true
 }
 
+/** Session name of the live capture. A leftover trace session of that name is replaced. */
+export const LIVE_SESSION_NAME = 'GameControlCenter'
+/** Session name of a "Test FPS capture" run, so it never stops the live capture's trace session. */
+export const TEST_SESSION_NAME = 'GameControlCenterTest'
+
 /**
- * Arguments for watching every process of one program. Capturing by program name (not PID)
- * follows the game across a restart and across its helper processes; the CSV says which process
- * presented each frame. The session name is fixed so a leftover trace session can be replaced.
+ * Arguments for watching every presenting program. The capture is NOT limited with --process_name:
+ * the helper keeps only the game's rows, but it has to see the others to say "frames arrive, just
+ * not from your game" and to list which programs do present (a game started by a stub program
+ * presents from a different executable than the one in the library). The CSV says which process
+ * presented each frame, so a game that restarts under a new PID is still followed.
+ */
+export function presentMonCaptureArgs(sessionName: string = LIVE_SESSION_NAME): string[] {
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(sessionName)) throw new Error(`refusing to give PresentMon the session name "${sessionName}"`)
+  return ['--output_stdout', '--no_console_stats', '--v2_metrics', '--stop_existing_session', '--session_name', sessionName]
+}
+
+/**
+ * Arguments for watching one program only (PresentMon filters by image name itself). Kept for
+ * callers that want the cheaper, filtered capture; the helper uses presentMonCaptureArgs.
  */
 export function presentMonArgs(exeName: string): string[] {
   if (!isSafeExeName(exeName)) throw new Error(`refusing to give PresentMon the program name "${exeName}"`)
-  return ['--process_name', exeName, '--output_stdout', '--no_console_stats', '--v2_metrics', '--stop_existing_session', '--session_name', 'GameControlCenter']
+  return ['--process_name', exeName, ...presentMonCaptureArgs()]
 }

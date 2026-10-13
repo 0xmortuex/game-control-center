@@ -68,7 +68,7 @@ const LHM_NEEDED = {
 
 /** What the reader needs from the outside; the defaults are the real thing, tests pass fakes. */
 export interface SensorDeps {
-  cpu: Pick<CpuUtilitySampler, 'start' | 'stop' | 'read' | 'failure'>
+  cpu: Pick<CpuUtilitySampler, 'start' | 'stop' | 'read' | 'failure'> & { readRaw?: () => number | null }
   gpu: Pick<GpuEngineSampler, 'tick' | 'stop' | 'read' | 'failure' | 'hasNoEngines'>
   hasNvidia: boolean
   /** The older "% Processor Time" estimate, used only when the counter cannot be read. */
@@ -136,7 +136,15 @@ export class SensorReader {
   private async cpuLoad(): Promise<Metric> {
     this.deps.cpu.start()
     const v = this.deps.cpu.read()
-    if (v !== null) return ok(v)
+    if (v !== null) {
+      // Windows' CPU Utility counter goes above 100 when the CPU boosts past its base clock; Task Manager
+      // and the overlay show it capped at 100. The uncapped number is kept as a note, never hidden.
+      const raw = this.deps.cpu.readRaw?.() ?? null
+      if (raw !== null && raw > 100) {
+        return ok(v, `Windows' CPU Utility counter reads ${raw}% (above 100 while the CPU runs faster than its base clock). It is shown capped at 100, like Task Manager shows it.`)
+      }
+      return ok(v)
+    }
     const why = this.deps.cpu.failure
     if (why === null) return missing('CPU load: reading started, the first value comes within a second.', 'starting')
     this.tell(`CPU load: ${why}. Showing the older estimate instead (it reads higher under game load than Task Manager).`)

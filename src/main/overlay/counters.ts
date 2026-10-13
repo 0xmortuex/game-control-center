@@ -201,6 +201,8 @@ export const RESTART_BACKOFF_MS = 10_000
 export class CpuUtilitySampler {
   private stream: CounterStream | null = null
   private last: Reading | null = null
+  /** The same reading before the cap at 100 (Utility is above 100 while the CPU runs faster than its base clock). */
+  private lastRaw: Reading | null = null
   private problem: string | null = null
   private startedAt = -Infinity
   /** Resolving the counter name failed: that does not get better by trying again. */
@@ -232,7 +234,11 @@ export class CpuUtilitySampler {
       {
         onValues: (values) => {
           const v = values[0]
-          if (v !== null && v !== undefined) this.last = { at: this.deps.now(), value: Math.min(100, Math.max(0, v)) }
+          if (v !== null && v !== undefined) {
+            const at = this.deps.now()
+            this.last = { at, value: Math.min(100, Math.max(0, v)) }
+            this.lastRaw = { at, value: Math.max(0, v) }
+          }
         },
         onProblem: (m) => {
           this.problem = m
@@ -248,11 +254,18 @@ export class CpuUtilitySampler {
     this.stream?.stop()
     this.stream = null
     this.last = null
+    this.lastRaw = null
   }
 
   read(): number | null {
     if (!this.last || this.deps.now() - this.last.at > STALE_MS) return null
     return Math.round(this.last.value)
+  }
+
+  /** The reading before the cap at 100, null when there is no fresh one. */
+  readRaw(): number | null {
+    if (!this.lastRaw || this.deps.now() - this.lastRaw.at > STALE_MS) return null
+    return Math.round(this.lastRaw.value)
   }
 }
 

@@ -103,7 +103,7 @@ function realActions(ctx: HandlerContext): HelperActions {
   return {
     handle: (cmd) => handlers.handle(cmd),
     stopAll: async () => {
-      handlers.stopFps()
+      handlers.stopAllFps()
       await handlers.stopWinws()
     }
   }

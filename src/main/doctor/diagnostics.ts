@@ -29,7 +29,15 @@ export function tailLines(text: string, count: number): string[] {
   return lines.slice(-count)
 }
 
-export function buildDiagnostics(input: { report: DoctorReport; env: DiagnosticsEnv; log: DiagnosticsLog; now: Date; redact: (text: string) => string }): string {
+export function buildDiagnostics(input: {
+  report: DoctorReport
+  env: DiagnosticsEnv
+  log: DiagnosticsLog
+  /** The FPS capture log (what PresentMon printed and what the capture did), oldest first. */
+  captureLog?: readonly string[]
+  now: Date
+  redact: (text: string) => string
+}): string {
   const { report, env, log } = input
   // The header is fixed text and is not masked (a user called "User" would otherwise turn its words into <user>).
   const head: string[] = []
@@ -55,6 +63,11 @@ export function buildDiagnostics(input: { report: DoctorReport; env: Diagnostics
     }
     out.push(`[${c.status.toUpperCase()}] ${c.title}: ${c.detail}`)
     if (c.todo) out.push(`        To do: ${c.todo}`)
+  }
+  if (input.captureLog !== undefined) {
+    out.push('')
+    out.push('FPS capture (state now and the capture log, kept in memory since the app started)')
+    out.push(...input.captureLog)
   }
   out.push('')
   out.push(`Log (${log.source}, last ${log.lineLimit} lines${log.lines.length < log.lineLimit ? `, ${log.lines.length} found` : ''})`)

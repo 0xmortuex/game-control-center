@@ -5,6 +5,7 @@
  * strict object, so unknown commands and unknown fields are rejected.
  */
 import { z } from 'zod'
+import type { FpsCaptureStats, FpsTestRaw } from '../../shared/fps-diag'
 import { idSchema, ipv4Schema } from '../../shared/schemas'
 import { GUID_RE } from '../power/powercfg'
 import { priorityLevels } from '../boost/executor'
@@ -29,6 +30,8 @@ export const helperCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('dns.reset'), interfaceIndex: ifIndexSchema }).strict(),
   z.object({ type: z.literal('fps.start'), pid: pidSchema }).strict(),
   z.object({ type: z.literal('fps.stop') }).strict(),
+  // A bounded test capture of one running program (fixed length, own trace session). The program name is read by the helper from the PID.
+  z.object({ type: z.literal('fps.test'), pid: pidSchema }).strict(),
   // boost2: begin (advanced boost: fixed, typed commands; the power setting is a name from a table, never a GUID from the app)
   z
     .object({ type: z.literal('process.setThrottling'), pid: pidSchema, controlMask: z.number().int().min(0).max(7), stateMask: z.number().int().min(0).max(7) })
@@ -73,6 +76,7 @@ export interface HelperResults {
   'dns.reset': Record<string, never>
   'fps.start': { pid: number; exe: string }
   'fps.stop': { stopped: boolean }
+  'fps.test': FpsTestRaw
   // boost2: begin
   'process.setThrottling': Record<string, never>
   'process.setCpuSets': Record<string, never>
@@ -96,6 +100,8 @@ export type HelperEvent =
   | { type: 'winws.exit'; pid: number; code: number | null }
   | { type: 'fps.frames'; streams: FpsFrameStream[] }
   | { type: 'fps.exit'; code: number | null; reason: string | null }
+  | { type: 'fps.stats'; stats: FpsCaptureStats }
+  | { type: 'fps.log'; line: string }
 
 /**
  * Roles: the APP creates and owns the pipe (it runs as the normal user, and a
@@ -115,7 +121,24 @@ const helperEventSchema = z.discriminatedUnion('type', [
         .max(16)
     })
     .strict(),
-  z.object({ type: z.literal('fps.exit'), code: z.number().int().nullable(), reason: z.string().nullable() }).strict()
+  z.object({ type: z.literal('fps.exit'), code: z.number().int().nullable(), reason: z.string().nullable() }).strict(),
+  z
+    .object({
+      type: z.literal('fps.stats'),
+      stats: z
+        .object({
+          rows: z.number().int().nonnegative(),
+          bytes: z.number().int().nonnegative(),
+          headerSeen: z.boolean(),
+          matchedRows: z.number().int().nonnegative(),
+          usableFrames: z.number().int().nonnegative(),
+          apps: z.array(z.object({ name: z.string().max(120), rows: z.number().int().nonnegative() }).strict()).max(12),
+          appsOther: z.number().int().nonnegative()
+        })
+        .strict()
+    })
+    .strict(),
+  z.object({ type: z.literal('fps.log'), line: z.string().max(600) }).strict()
 ])
 
 /** Messages the helper sends to the app. The first one must be `auth`. */
