@@ -61,12 +61,13 @@ export function Button({ variant = 'default', size = 'normal', icon: Icon, busy,
 export function AsyncButton({ onRun, ...rest }: Omit<BtnProps, 'onClick' | 'busy'> & { onRun: () => Promise<unknown> }): ReactNode {
   const [busy, setBusy] = useState(false)
   const mounted = useRef(true)
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Set again on mount: React StrictMode (dev) runs the cleanup once before the real mount.
+    mounted.current = true
+    return () => {
       mounted.current = false
-    },
-    []
-  )
+    }
+  }, [])
   return (
     <Button
       {...rest}
