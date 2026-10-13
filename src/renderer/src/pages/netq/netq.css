@@ -1,0 +1,18 @@
+/* Network quality tabs. Uses the shared tokens from styles.css; nothing here changes another page. */
+
+.netq-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* "min / avg / max" is three numbers in one cell: keep it on one line and a bit smaller. */
+.stat .value.netq-triple {
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+
+.netq-tabs {
+  margin-bottom: 16px;
+}

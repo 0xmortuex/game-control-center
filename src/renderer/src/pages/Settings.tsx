@@ -5,6 +5,9 @@ import { invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Card, Field, HotkeyInput, Notice, PageHead, Segmented, SwitchRow } from '../components/ui'
 import { HelperBadge } from '../components/status'
+// netq: begin
+import { NetqSettingsCard } from './netq/SettingsCard'
+// netq: end
 
 export function SettingsPage(): ReactNode {
   const { data, status, info, run } = useApp()
@@ -101,6 +104,10 @@ export function SettingsPage(): ReactNode {
             {status.hotkeys.crosshair && <Notice tone="warn">{status.hotkeys.crosshair}</Notice>}
           </div>
         </Card>
+
+        {/* netq: begin */}
+        <NetqSettingsCard />
+        {/* netq: end */}
 
         <Card title="Zapret" icon={FolderCog} className="span-all">
           <div className="stack">

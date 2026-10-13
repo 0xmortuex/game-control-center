@@ -4,8 +4,14 @@ import type { AdapterDns, DnsPresetId } from '../../../shared/types'
 import { invoke } from '../api'
 import { useApp } from '../state'
 import { useNetworkSamples } from '../hooks'
-import { AsyncButton, Badge, Button, Card, Field, LatencyGraph, Notice, PageHead, Spinner } from '../components/ui'
+import { AsyncButton, Badge, Button, Card, Field, LatencyGraph, Notice, PageHead, Segmented, Spinner } from '../components/ui'
 import { ms, slug } from '../format'
+// netq: begin (imports)
+import { DnsBenchCard } from './netq/DnsBench'
+import { DoctorTab } from './netq/Doctor'
+import { QualityTab } from './netq/Quality'
+import './netq/netq.css'
+// netq: end (imports)
 
 const DNS_PRESETS: { id: DnsPresetId; label: string; servers: string }[] = [
   { id: 'cloudflare', label: 'Cloudflare', servers: '1.1.1.1, 1.0.0.1' },
@@ -110,7 +116,8 @@ function DnsCard(): ReactNode {
   )
 }
 
-export function NetworkPage(): ReactNode {
+/** The original live-ping cards. They (and the overlay's ping) only run while this tab is mounted. */
+function PingTab(): ReactNode {
   const { data, run } = useApp()
   const { targets, error } = useNetworkSamples()
   const [label, setLabel] = useState('')
@@ -118,19 +125,29 @@ export function NetworkPage(): ReactNode {
   const targetsCfg = data.settings.pingTargets
 
   const add = async (): Promise<void> => {
-    const id = slug(label || host)
-    await run(
+    const hostText = host.trim()
+    const same = targetsCfg.find((t) => t.host.toLowerCase() === hostText.toLowerCase())
+    // Two targets with one id would share a graph and be removed together, so ids are made unique.
+    const taken = new Set(targetsCfg.map((t) => t.id))
+    const base = slug(label || host)
+    let id = base
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
+    const ok = await run(
       'Add target',
-      () => invoke('settings:update', { pingTargets: [...targetsCfg, { id, label: label.trim() || host.trim(), host: host.trim() }] }),
+      async () => {
+        if (same) throw new Error(`"${same.label}" already pings ${same.host}.`)
+        return invoke('settings:update', { pingTargets: [...targetsCfg, { id, label: label.trim() || hostText, host: hostText }] })
+      },
       'Target added'
     )
-    setLabel('')
-    setHost('')
+    if (ok) {
+      setLabel('')
+      setHost('')
+    }
   }
 
   return (
-    <div className="page">
-      <PageHead title="Network" sub="Ping, jitter and packet loss, sampled once per second while this page is open (and while the overlay shows)." />
+    <>
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="grid cols-2">
         {targets.map((t) => (
@@ -199,8 +216,48 @@ export function NetworkPage(): ReactNode {
             </div>
           </form>
         </Card>
-        <DnsCard />
       </div>
+    </>
+  )
+}
+
+// netq: begin (page)
+type NetTab = 'ping' | 'quality' | 'dns' | 'doctor'
+
+export function NetworkPage(): ReactNode {
+  const [tab, setTab] = useState<NetTab>('ping')
+  const sub: Record<NetTab, string> = {
+    ping: 'Ping, jitter and packet loss, sampled once per second while this tab is open (and while the overlay shows).',
+    quality: 'Round-trip time, jitter and loss over a rolling window, with a plain verdict. Measures only while this tab is open, or in the background while a game runs if you turn that on.',
+    dns: 'See and switch the DNS servers, and measure which public DNS is fastest from this PC.',
+    doctor: 'Read-only checks of your router, internet, DNS and HTTPS, with advice. Nothing is changed.'
+  }
+  return (
+    <div className="page">
+      <PageHead title="Network" sub={sub[tab]} />
+      <div className="netq-tabs">
+        <Segmented<NetTab>
+          label="Network view"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'ping', label: 'Live ping' },
+            { value: 'quality', label: 'Quality monitor' },
+            { value: 'dns', label: 'DNS' },
+            { value: 'doctor', label: 'Doctor' }
+          ]}
+        />
+      </div>
+      {tab === 'ping' && <PingTab />}
+      {tab === 'quality' && <QualityTab />}
+      {tab === 'dns' && (
+        <div className="grid cols-2">
+          <DnsCard />
+          <DnsBenchCard />
+        </div>
+      )}
+      {tab === 'doctor' && <DoctorTab onOpenDns={() => setTab('dns')} />}
     </div>
   )
 }
+// netq: end (page)
