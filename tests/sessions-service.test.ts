@@ -188,9 +188,9 @@ describe('a damaged or newer file', () => {
   })
 
   it('refuses a file from a newer app with a clear sentence', () => {
-    fs.writeFileSync(file, JSON.stringify({ version: 5, sessions: [], active: [] }))
+    fs.writeFileSync(file, JSON.stringify({ version: 6, sessions: [], active: [] }))
     expect(open().snapshot().loadError).toMatch(/newer version/)
-    expect(() => parseVersioned(SESSIONS_SPEC, { version: 5 })).toThrow(VersionedFileError)
+    expect(() => parseVersioned(SESSIONS_SPEC, { version: 6 })).toThrow(VersionedFileError)
   })
 
   it('names the first schema problem', () => {

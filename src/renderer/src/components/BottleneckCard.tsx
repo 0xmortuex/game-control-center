@@ -8,6 +8,7 @@ import { useApp } from '../state'
 import { useSessions } from '../hooks'
 import { AsyncButton, Badge, Button, Card, Notice } from './ui'
 import './bottleneck.css'
+import { ThrottleLine } from './ThrottleCard' // throttle
 
 // bottleneck: begin
 
@@ -170,6 +171,7 @@ export function BottleneckCard({ session, gameName }: { session: SessionRecord |
   return (
     <Card title="Why is my game limited?" icon={Gauge}>
       <BottleneckBody session={session} gameName={gameName} />
+      <ThrottleLine session={session} /> {/* throttle */}
     </Card>
   )
 }

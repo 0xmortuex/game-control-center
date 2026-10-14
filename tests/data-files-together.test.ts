@@ -52,7 +52,7 @@ describe('older files load without losing anything', () => {
     expect(store.get().sessions.every((s) => s.summary === null)).toBe(true)
     // the old file is kept next to the new one
     expect(fs.existsSync(`${file}.v1.bak`)).toBe(true)
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).version).toBe(4) // 1 -> 2 summary, 2 -> 3 bottleneck verdict, 3 -> 4 lag detective switches
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).version).toBe(5) // 1 -> 2 summary, 2 -> 3 bottleneck, 3 -> 4 lag switches, 4 -> 5 throttle
   })
 
   it('sessions.json version 1 arrives AGAIN after an upgrade (an old backup is restored): still opens, both copies kept', () => {

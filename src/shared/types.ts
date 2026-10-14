@@ -4,6 +4,7 @@
  */
 import type { GamePreset } from './preset-schema'
 import type { CrosshairStatus, GammaPresetId } from './schemas'
+import type { ThrottleSensor } from './throttle' // throttle
 
 export interface ProcessInfo {
   pid: number
@@ -95,6 +96,10 @@ export interface SensorReading {
   gpuClock?: Metric
   gpuClockMax?: Metric
   // bottleneck: end
+  // throttle: begin
+  /** Throttle reasons, power limit and AC/battery for the Throttle view. */
+  throttle?: ThrottleSensor
+  // throttle: end
 }
 
 export type DnsPresetId = 'cloudflare' | 'google' | 'quad9' | 'isp'

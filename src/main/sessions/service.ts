@@ -55,8 +55,23 @@ export const SESSIONS_MIGRATIONS: Record<number, (raw: unknown) => unknown> = {
   3: (raw) => {
     if (typeof raw !== 'object' || raw === null) return raw
     return { ...(raw as object), version: 4, lag: defaultLagSettings() }
-  }
+  },
   // lag: end
+  // throttle: begin
+  /** 4 -> 5: a frame summary may carry a throttle summary; the old ones have none. */
+  4: (raw) => {
+    const f = raw as { sessions?: unknown }
+    if (!Array.isArray(f.sessions)) return raw
+    return {
+      ...(raw as object),
+      version: 5,
+      sessions: f.sessions.map((s: unknown) => {
+        const rec = s as { summary?: unknown }
+        return rec.summary && typeof rec.summary === 'object' ? { ...rec, summary: { ...(rec.summary as object), throttle: null } } : rec
+      })
+    }
+  }
+  // throttle: end
 }
 
 export const SESSIONS_SPEC: VersionedFileSpec<SessionsFile> = {

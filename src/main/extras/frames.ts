@@ -10,7 +10,10 @@
 import { MIN_FRAMES_LOW01, MIN_FRAMES_LOW1, MIN_SPIKE_MS, SPIKE_FACTOR } from '../../shared/frame-stats'
 import type { SessionSummary } from '../../shared/sessions'
 // bottleneck: begin
-import { boundSamples, classifyBottleneck, MAX_SAMPLES, type BnSample } from '../../shared/bottleneck'
+import { boundSamples, classifyBottleneck, MAX_SAMPLES, throttleSeries, type BnSample } from '../../shared/bottleneck'
+// throttle: begin
+import { summarizeThrottle } from '../../shared/throttle'
+// throttle: end
 // bottleneck: end
 
 export const BIN_MS = 0.25
@@ -240,7 +243,8 @@ export class FrameCollector {
       maxFrametimeMs: round(main.maxMs),
       avgCpuLoad: run.cpuN > 0 ? round(run.cpuSum / run.cpuN) : null,
       avgGpuLoad: run.gpuN > 0 ? round(run.gpuSum / run.gpuN) : null,
-      bottleneck: classifyBottleneck(run.samples, { logicalCores: this.logicalCores }) // bottleneck
+      bottleneck: classifyBottleneck(run.samples, { logicalCores: this.logicalCores }), // bottleneck
+      throttle: summarizeThrottle(throttleSeries(run.samples)) // throttle
     }
   }
 }

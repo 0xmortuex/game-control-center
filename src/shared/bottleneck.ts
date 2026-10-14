@@ -12,6 +12,9 @@
  *  - "Network-bound" only describes the connection; it makes no claim about FPS.
  */
 import { z } from 'zod'
+// throttle: begin
+import { classifyThrottle, mergeReadings, type ThCore, type ThReading, type ThSecond } from './throttle'
+// throttle: end
 
 // bottleneck: begin
 
@@ -80,6 +83,9 @@ export interface BnSample {
   clockMhz: number | null
   clockMaxMhz: number | null
   ping: number | null
+  // throttle: begin (the richer readings the throttle explainer uses; absent on older samples)
+  thr?: ThReading | null
+  // throttle: end
 }
 
 export interface BnContext {
@@ -198,9 +204,23 @@ export function mergeSamples(a: BnSample, b: BnSample): BnSample {
     cpuTemp: max(a.cpuTemp, b.cpuTemp),
     clockMhz: min(a.clockMhz, b.clockMhz),
     clockMaxMhz: max(a.clockMaxMhz, b.clockMaxMhz),
-    ping: max(a.ping, b.ping)
+    ping: max(a.ping, b.ping),
+    thr: mergeReadings(a.thr, b.thr) // throttle
   }
 }
+
+// throttle: begin
+/** The readings the throttle explainer takes from a coach sample. */
+export function throttleCore(s: BnSample): ThCore {
+  return { gpuLoad: s.gpu, cpuLoad: s.cpu, gpuTemp: s.gpuTemp, cpuTemp: s.cpuTemp, clock: s.clockMhz, clockMax: s.clockMaxMhz }
+}
+
+/** The run as seconds for the throttle summary; `play` marks the same steady-state seconds the verdict uses. */
+export function throttleSeries(samples: readonly BnSample[]): ThSecond[] {
+  const steady = new Set<BnSample>(steadyStateSamples(samples))
+  return samples.map((s) => ({ w: s.w, play: steady.has(s), core: throttleCore(s), thr: s.thr ?? null }))
+}
+// throttle: end
 
 /** Keep at most MAX_SAMPLES by merging neighbours; returns a new array when it had to. */
 export function boundSamples(samples: BnSample[]): BnSample[] {
@@ -253,12 +273,10 @@ function hasCoreData(samples: readonly BnSample[]): boolean {
 }
 
 function label(s: BnSample, ctx: BnContext, coreData: boolean): { label: Label; inferred: boolean } {
-  const clk = clockRatio(s)
-  // Thermal: clocks fell while the part is hot. The GPU needs both readings; the CPU only counts at its limit.
-  if (clk !== null && clk < GPU_CLOCK_DROP && s.gpuTemp !== null && s.gpuTemp >= GPU_HOT_C && (s.gpu === null || s.gpu >= 70)) {
-    return { label: 'thermal', inferred: false }
-  }
-  if (s.cpuTemp !== null && s.cpuTemp >= CPU_AT_LIMIT_C && (s.cpu ?? 0) >= 70) return { label: 'thermal', inferred: false }
+  // throttle: begin (one explainer decides heat and power limits: reported reasons first, clocks + temperature otherwise)
+  const th = classifyThrottle(throttleCore(s), s.thr)
+  if (th.limiting && (th.kind === 'thermal' || th.kind === 'power-limit')) return { label: 'thermal', inferred: false }
+  // throttle: end
   if ((s.ramFreePct !== null && s.ramFreePct < RAM_LOW_FREE_PCT) || (s.commitPct !== null && s.commitPct > COMMIT_HIGH_PCT)) {
     return { label: 'memory-pressure', inferred: false }
   }

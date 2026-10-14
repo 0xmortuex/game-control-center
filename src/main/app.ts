@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, Notification, screen, session, shell, type Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, Notification, powerMonitor, screen, session, shell, type Tray } from 'electron'
 import { APP_ID, APP_NAME, DATA_FILE, GAMMA_RESTORE_FILE, HELPER_LOG_FILE, HELPER_SESSION_FILE } from '../shared/app'
 import type { EventChannel, EventMap } from '../shared/ipc'
 import { APP_DATA_VERSION, type AppData } from '../shared/schemas'
@@ -51,6 +51,7 @@ import { DNS_PRESETS, readDns } from './network/dns'
 import { PingMonitor } from './network/monitor'
 import { pingOnce } from './network/ping'
 import { realSensorDeps, SensorReader } from './overlay/sensors'
+import { throttleFixtureReading } from './overlay/throttle-fixture' // throttle
 import { localCounterPath } from './native/pdh'
 import type { OverlayMetrics } from '../shared/types'
 import { listPowerPlans } from './power/powercfg'
@@ -370,14 +371,17 @@ export async function startApp(): Promise<void> {
   hookMainWindow(mainWindow)
 
   // ---- overlay -------------------------------------------------------------
-  const sensors = new SensorReader(realSensorDeps(localCounterPath, (message) => controller.reportError(`Overlay: ${message}`)))
+  const sensors = new SensorReader(
+    realSensorDeps(localCounterPath, (message) => controller.reportError(`Overlay: ${message}`), () => powerMonitor.isOnBatteryPower()) // throttle: AC/battery
+  )
   let metricsTimer: NodeJS.Timeout | null = null
   let reading = false
   const pushMetrics = async (): Promise<void> => {
     if (reading || !overlayWindow) return
     reading = true
     try {
-      const sensorsNow = await sensors.read()
+      let sensorsNow = await sensors.read()
+      if (throttleFixture) sensorsNow = throttleFixtureReading(throttleTick++, sensorsNow) // throttle: safe-mode demo only
       const first = ping.data()[0]
       const fps = controller.currentFps()
       // extras: begin (the frame-time graph and the session summary's load averages)
@@ -408,7 +412,8 @@ export async function startApp(): Promise<void> {
           cpuTemp: m.cpuTemp.value,
           clockMhz: m.gpuClock?.value ?? null,
           clockMaxMhz: m.gpuClockMax?.value ?? null,
-          ping: first?.stats.last ?? null
+          ping: first?.stats.last ?? null,
+          thr: m.throttle?.reading ?? null // throttle
         }, recentFrames)
       }
       // bottleneck: end
@@ -590,6 +595,10 @@ export async function startApp(): Promise<void> {
   // GCC_FRAMES_FIXTURE=1 (safe mode only): synthetic frames so the Overlay page's graph can be shown without a game.
   const framesFixture = safeMode && process.env['GCC_FRAMES_FIXTURE'] === '1'
   let fixtureTick = 0
+  // throttle: begin (GCC_THROTTLE_FIXTURE=1, safe mode only: made-up throttle readings for screenshots)
+  const throttleFixture = safeMode && process.env['GCC_THROTTLE_FIXTURE'] === '1'
+  let throttleTick = 0
+  // throttle: end
   // Safe mode never asks Windows to change the display: the mode lives in memory.
   const display = new DisplayService({
     filePath: path.join(dataDir, DISPLAY_FILE),

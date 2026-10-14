@@ -14,6 +14,7 @@ import {
   type BnSample,
   type BottleneckKind
 } from '../src/shared/bottleneck'
+import { emptyReading } from '../src/shared/throttle' // throttle
 
 // A small deterministic noise source so series are reproducible.
 function rng(seed: number): () => number {
@@ -102,6 +103,24 @@ function cases(): Case[] {
     out.push({ name: `memory #${v}`, expected: 'memory-pressure', samples: series(480, { gpu: 70, cpu: 50, maxCore: 60, ramFreePct: 3 + d, commitPct: 96, fps: 64 + d, cv: 0.5 }, seed) })
     out.push({ name: `frame-cap #${v}`, expected: 'frame-cap', samples: series(480, { fps: [60, 144, 120][v] as number, cv: 0.02, gpu: 55, cpu: 30, maxCore: 50 }, seed) })
     out.push({ name: `thermal #${v}`, expected: 'thermal', samples: series(480, { gpu: 99, cpu: 40, maxCore: 60, gpuTemp: 84 + d, clock: 1350 + d * 20, clockMax: 1950, fps: 70 }, seed) })
+    // throttle: the driver's reported reasons decide, with no hot reading at all
+    out.push({
+      name: `thermal by reported reason #${v}`,
+      expected: 'thermal',
+      samples: series(480, { gpu: 99, cpu: 40, maxCore: 60, gpuTemp: 70, clock: 1500 + d * 20, clockMax: 1950, fps: 70 }, seed).map((s) => ({
+        ...s,
+        thr: { ...emptyReading(), gpuVendor: 'nvidia' as const, gpuReasons: [0x20, 0x40, 0x4][v] as number, gpuReasonsKnown: 0xff }
+      }))
+    })
+    // throttle: idle power saving at low load is not a limit
+    out.push({
+      name: `idle power saving #${v}`,
+      expected: 'unclear',
+      samples: series(480, { gpu: 60, cpu: 30, maxCore: 50, gpuTemp: 60, clock: 500, clockMax: 1950, fps: 55 + d * 3, cv: 0.3 }, seed).map((s) => ({
+        ...s,
+        thr: { ...emptyReading(), gpuVendor: 'nvidia' as const, gpuReasons: 0x1, gpuReasonsKnown: 0xff }
+      }))
+    })
     out.push({
       name: `disk-stalls #${v}`,
       expected: 'disk-stalls',

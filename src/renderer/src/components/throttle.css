@@ -1,0 +1,112 @@
+/* Throttle view. Tokens from styles.css only, so both themes and the contrast check apply.
+   Every segment has a colour AND a different fill pattern/height, so colour is never the only cue. */
+.th-strip {
+  display: flex;
+  gap: 1px;
+  align-items: flex-end;
+  height: 28px;
+  padding: 3px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--input);
+}
+.th-seg {
+  flex: 1 1 0;
+  min-width: 2px;
+  border-radius: 2px;
+  height: 40%;
+  background: var(--panel-border-strong);
+}
+.th-seg.th-fine {
+  height: 40%;
+  background: var(--ok);
+}
+.th-seg.th-saving {
+  height: 25%;
+  background: var(--text-faint);
+}
+.th-seg.th-hot {
+  height: 100%;
+  background: var(--danger);
+}
+.th-seg.th-power {
+  height: 80%;
+  background: var(--warn);
+}
+.th-seg.th-mode {
+  height: 65%;
+  background: var(--cyan);
+}
+.th-seg.th-unknown {
+  height: 55%;
+  background: var(--accent);
+}
+.th-seg.th-driver {
+  height: 50%;
+  background: var(--accent-strong);
+}
+.th-seg.th-nodata {
+  height: 10%;
+  background: var(--panel-border);
+}
+.th-legend {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.th-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.th-key.th-fine {
+  background: var(--ok);
+}
+.th-key.th-saving {
+  background: var(--text-faint);
+}
+.th-key.th-hot {
+  background: var(--danger);
+}
+.th-key.th-power {
+  background: var(--warn);
+}
+.th-key.th-mode {
+  background: var(--cyan);
+}
+.th-key.th-unknown {
+  background: var(--accent);
+}
+.th-key.th-driver {
+  background: var(--accent-strong);
+}
+.th-key.th-nodata {
+  background: var(--panel-border);
+}
+.th-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0;
+}
+.th-facts dt {
+  color: var(--text-muted);
+}
+.th-facts dd {
+  margin: 0;
+  color: var(--text);
+}
+.th-steps,
+.th-reasons {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+.th-steps li,
+.th-reasons li {
+  margin-bottom: 4px;
+}

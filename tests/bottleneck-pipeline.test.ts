@@ -37,8 +37,8 @@ describe('sessions.json 3 (bottleneck verdict on the summary)', () => {
     const v2 = { version: 2, sessions: [{ ...rec, summary: baseSummary }, { ...rec, id: 's-2', summary: null }], active: [] }
     const { file, migratedFrom } = parseVersioned(SESSIONS_SPEC, v2)
     expect(migratedFrom).toBe(2)
-    expect(file.version).toBe(4)
-    expect(file.sessions[0]?.summary).toEqual({ ...baseSummary, bottleneck: null })
+    expect(file.version).toBe(5)
+    expect(file.sessions[0]?.summary).toEqual({ ...baseSummary, bottleneck: null, throttle: null })
     expect(file.sessions[1]?.summary).toBeNull()
   })
 
@@ -46,7 +46,7 @@ describe('sessions.json 3 (bottleneck verdict on the summary)', () => {
     const v1 = { version: 1, sessions: [rec], active: [] }
     const { file, migratedFrom } = parseVersioned(SESSIONS_SPEC, v1)
     expect(migratedFrom).toBe(1)
-    expect(file.version).toBe(4)
+    expect(file.version).toBe(5)
     expect(file.sessions[0]?.summary).toBeNull()
   })
 
@@ -120,7 +120,16 @@ describe('per-core and disk counters', () => {
     let now = 1000
     const s = new CoreLoadSampler({ localPath: (e) => `L:${e}`, now: () => now, spawnFn: f.spawnFn, exe: 'typeperf.exe' })
     s.start()
-    expect(f.calls[0]).toEqual(['L:\\Processor Information(*)\\% Processor Utility', 'L:\\PhysicalDisk(_Total)\\% Disk Time', '-si', '1'])
+    // throttle: the CPU frequency counters ride on the same process, after the disk column
+    expect(f.calls[0]).toEqual([
+      'L:\\Processor Information(*)\\% Processor Utility',
+      'L:\\PhysicalDisk(_Total)\\% Disk Time',
+      'L:\\Processor Information(_Total)\\% Processor Performance',
+      'L:\\Processor Information(_Total)\\% of Maximum Frequency',
+      'L:\\Processor Information(_Total)\\% Performance Limit',
+      '-si',
+      '1'
+    ])
     f.line(`"(PDH-CSV 4.0)",${paths.map((p) => `"${p}"`).join(',')}`)
     f.line('"t","30","91","60","60","42"')
     await new Promise((r) => setTimeout(r, 20))
@@ -129,6 +138,22 @@ describe('per-core and disk counters', () => {
     now += 10_000
     expect(s.readMaxCore()).toBeNull() // stale
   })
+
+  // throttle: begin
+  it('reads the CPU frequency columns appended after the disk column, and the cores still work', async () => {
+    const f = fake()
+    const s = new CoreLoadSampler({ localPath: (e) => e, now: () => 1000, spawnFn: f.spawnFn, exe: 'typeperf.exe' })
+    s.start()
+    const T = '\\\\PC\\Processor Information(_Total)'
+    const all = [...paths, `${T}\\% Processor Performance`, `${T}\\% of Maximum Frequency`, `${T}\\% Performance Limit`]
+    f.line(`"(PDH-CSV 4.0)",${all.map((p) => `"${p}"`).join(',')}`)
+    f.line('"t","30","91","60","60","42","155","72","90"')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(s.readMaxCore()).toBe(91)
+    expect(s.readDisk()).toBe(42)
+    expect(s.readFreq()).toEqual({ perfPct: 155, freqPct: 72, limitPct: 90 })
+  })
+  // throttle: end
 
   it('runs without the disk column when it cannot be resolved, and says why', () => {
     const f = fake()
@@ -142,7 +167,7 @@ describe('per-core and disk counters', () => {
       exe: 'typeperf.exe'
     })
     s.start()
-    expect(f.calls[0]).toHaveLength(3)
+    expect(f.calls[0]).toHaveLength(6) // core + 3 frequency counters + -si 1 (throttle)
     expect(s.diskWhy).toMatch(/disk counter could not be resolved/)
   })
 

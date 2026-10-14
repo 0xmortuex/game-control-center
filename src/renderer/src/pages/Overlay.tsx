@@ -11,6 +11,7 @@ import { FpsDiagPanel } from '../components/FpsDiagPanel'
 import { FrametimeCard } from '../components/FrametimeCard' // extras
 import { LagLiveBadge } from '../components/LagPanels' // lag
 import { useLagLive } from '../hooks' // lag
+import { ThrottleLive } from '../components/ThrottleCard' // throttle
 import '../overlay.css'
 
 const CORNERS: { id: OverlayPosition; label: string }[] = [
@@ -132,6 +133,9 @@ export function OverlayPage(): ReactNode {
         <LagLiveBadge live={lagLive} />
       </Card>
       {/* lag: end */}
+      {/* throttle: begin */}
+      <ThrottleLive metrics={metrics} />
+      {/* throttle: end */}
       <FpsDiagPanel />
     </div>
   )

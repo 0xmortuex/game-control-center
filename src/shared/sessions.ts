@@ -13,7 +13,11 @@ import { verdictSchema } from './bottleneck'
 import { defaultLagSettings, lagIncidentSchema, lagSettingsSchema, MAX_INCIDENTS_PER_SESSION, type LagSettings } from './lag' // lag
 
 export const SESSIONS_FILE = 'sessions.json'
-export const SESSIONS_FILE_VERSION = 4
+// throttle: begin
+import { throttleSummarySchema } from './throttle'
+// throttle: end
+
+export const SESSIONS_FILE_VERSION = 5 // throttle: 4 -> 5
 /** The history keeps this many finished sessions; the oldest are dropped. */
 export const MAX_SESSIONS = 500
 /** Games can run side by side; this only bounds the file. */
@@ -60,8 +64,12 @@ export const sessionSummarySchema = z
     avgGpuLoad: z.number().min(0).max(100).nullable(),
     // bottleneck: begin (version 3)
     /** What limited the game (Bottleneck coach); null/absent when the run was too short or had no samples. */
-    bottleneck: verdictSchema.nullable().optional()
+    bottleneck: verdictSchema.nullable().optional(),
     // bottleneck: end
+    // throttle: begin (version 4)
+    /** Why clocks fell (Throttle view); null/absent when there was too little play or no readings. */
+    throttle: throttleSummarySchema.nullable().optional()
+    // throttle: end
   })
   .strict()
 export type SessionSummary = z.infer<typeof sessionSummarySchema>

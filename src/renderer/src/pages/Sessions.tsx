@@ -12,6 +12,7 @@ import { LagSettingsCard } from '../components/LagPanels' // lag
 import { BlackBoxTimeline } from '../components/BlackBoxTimeline'
 import { requestDoctorHistory } from '../restore-nav'
 // blackbox: end
+import { ThrottleBody } from '../components/ThrottleCard' // throttle
 import { invoke } from '../api'
 import { useLagLive, useSessions } from '../hooks'
 import { useApp, useNow } from '../state'
@@ -58,6 +59,12 @@ function Detail({ s }: { s: SessionRecord }): ReactNode {
       </section>
       {/* bottleneck: end */}
       <LagIncidentList incidents={s.incidents} /> {/* lag */}
+      {/* throttle: begin */}
+      <section className="sessions-gap" aria-label="Throttling">
+        <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Throttling</h3>
+        <ThrottleBody session={s} />
+      </section>
+      {/* throttle: end */}
       {s.clockWarning && (
         <Notice tone="warn" title="The PC clock was set back while this ran">
           The length shown is what the app saw before that; the real play time may be longer.
