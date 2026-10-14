@@ -3,6 +3,9 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { appliedParts, appliedShort, filterSessions, formatDuration, gameTotals, longestSession, type SessionFilter } from '../../../shared/sessions-logic'
 import type { SessionRecord } from '../../../shared/sessions'
 import { SummaryBlock } from '../components/SessionSummary' // extras
+// bottleneck: begin
+import { BottleneckBody } from '../components/BottleneckCard'
+// bottleneck: end
 import { invoke } from '../api'
 import { useSessions } from '../hooks'
 import { useApp, useNow } from '../state'
@@ -42,6 +45,12 @@ function Detail({ s }: { s: SessionRecord }): ReactNode {
         <dd>{parts.length === 0 ? 'Nothing was applied for this game.' : parts.join(', ')}</dd>
       </dl>
       <SummaryBlock summary={s.summary} /> {/* extras */}
+      {/* bottleneck: begin */}
+      <section className="sessions-gap" aria-label="Why is my game limited?">
+        <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Why is my game limited?</h3>
+        <BottleneckBody session={s} />
+      </section>
+      {/* bottleneck: end */}
       {s.clockWarning && (
         <Notice tone="warn" title="The PC clock was set back while this ran">
           The length shown is what the app saw before that; the real play time may be longer.

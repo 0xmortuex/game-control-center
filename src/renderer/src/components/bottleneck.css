@@ -1,0 +1,83 @@
+/* Bottleneck coach card. Tokens from styles.css only, so both themes and the contrast check apply. */
+.bn-kind {
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--text);
+}
+.bn-h {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--text);
+}
+.bn-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.bn-bar-row {
+  display: grid;
+  grid-template-columns: 130px 1fr 44px;
+  align-items: center;
+  gap: 10px;
+}
+.bn-bar-label {
+  font-size: 13px;
+  color: var(--text);
+}
+.bn-bar-track {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--input);
+  border: 1px solid var(--panel-border);
+  overflow: hidden;
+}
+.bn-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.bn-bar-fill.hot {
+  background: var(--warn);
+}
+.bn-bar-num {
+  text-align: right;
+  font-size: 13px;
+  color: var(--text);
+}
+.bn-bar-none {
+  grid-column: 2 / 4;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.bn-evidence,
+.bn-list {
+  margin: 0;
+  padding-left: 18px;
+}
+.bn-list li {
+  margin-bottom: 6px;
+}
+.bn-effect {
+  display: inline-block;
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  color: var(--text);
+  white-space: nowrap;
+}
+.bn-effect.high {
+  border-color: var(--accent);
+}
+.bn-missing summary {
+  cursor: pointer;
+  color: var(--text);
+}
+.bn-line {
+  padding: 8px 0;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--panel-border);
+}

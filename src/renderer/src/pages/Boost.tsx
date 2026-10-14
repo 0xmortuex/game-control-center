@@ -11,6 +11,9 @@ import { AdvancedBoost, useAdvancedModel } from './Boost2'
 // boost2: end
 // guide: begin
 import { BoostGuide } from './BoostGuide'
+// bottleneck: begin
+import { BottleneckForGame } from '../components/BottleneckCard'
+// bottleneck: end
 import { GUIDE_TARGETS } from './guide-logic'
 // guide: end
 
@@ -334,6 +337,12 @@ export function BoostPage(): ReactNode {
         <AdvancedBoost gameId={gameId} gameName={game.name} model={advanced} />
       </div>
       {/* boost2: end */}
+
+      {/* bottleneck: begin */}
+      <div style={{ marginTop: 16 }}>
+        <BottleneckForGame gameId={gameId} gameName={game.name} />
+      </div>
+      {/* bottleneck: end */}
 
       {picker && (
         <ProcessPicker

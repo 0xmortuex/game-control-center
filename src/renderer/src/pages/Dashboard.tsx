@@ -9,6 +9,7 @@ import { ReadyCard, SetupCard } from '../components/ReadySetup'
 import { Term } from '../components/Term'
 import { BypassBadge, HelperBadge } from '../components/status'
 import { QuickStrip } from '../components/QuickStrip' // quick: the strip
+import { BottleneckLine } from '../components/BottleneckCard' // bottleneck
 import { formatUptime, ms, pretty } from '../format'
 
 export function Dashboard(): ReactNode {
@@ -226,6 +227,9 @@ export function Dashboard(): ReactNode {
             <EmptyState title="No sessions yet">Each time one of your games runs, the app writes down how long and what it changed. They show up here.</EmptyState>
           ) : (
             <div className="list">
+              {/* bottleneck: begin */}
+              <BottleneckLine session={recent[0] ?? null} />
+              {/* bottleneck: end */}
               {recent.map((s) => (
                 <div key={s.id} className="list-item" style={{ cursor: 'default' }}>
                   <History size={18} aria-hidden="true" />
