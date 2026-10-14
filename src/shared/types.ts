@@ -86,6 +86,15 @@ export interface SensorReading {
   cpuTemp: Metric
   gpuLoad: Metric
   gpuTemp: Metric
+  // bottleneck: begin (Bottleneck coach; absent on readers that do not provide them)
+  /** Busiest logical processor, percent. */
+  cpuMaxCore?: Metric
+  /** Total disk activity, percent. */
+  diskBusy?: Metric
+  /** GPU core clock and its maximum, MHz (nvidia-smi). */
+  gpuClock?: Metric
+  gpuClockMax?: Metric
+  // bottleneck: end
 }
 
 export type DnsPresetId = 'cloudflare' | 'google' | 'quad9' | 'isp'

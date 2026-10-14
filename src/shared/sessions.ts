@@ -7,9 +7,12 @@
  */
 import { z } from 'zod'
 import { gammaPresetIdSchema } from './schemas'
+// bottleneck: begin
+import { verdictSchema } from './bottleneck'
+// bottleneck: end
 
 export const SESSIONS_FILE = 'sessions.json'
-export const SESSIONS_FILE_VERSION = 2
+export const SESSIONS_FILE_VERSION = 3
 /** The history keeps this many finished sessions; the oldest are dropped. */
 export const MAX_SESSIONS = 500
 /** Games can run side by side; this only bounds the file. */
@@ -53,7 +56,11 @@ export const sessionSummarySchema = z
     maxFrametimeMs: z.number().min(0).max(1000000).nullable(),
     /** Mean CPU / GPU load in percent over the readings taken while the overlay was shown. */
     avgCpuLoad: z.number().min(0).max(100).nullable(),
-    avgGpuLoad: z.number().min(0).max(100).nullable()
+    avgGpuLoad: z.number().min(0).max(100).nullable(),
+    // bottleneck: begin (version 3)
+    /** What limited the game (Bottleneck coach); null/absent when the run was too short or had no samples. */
+    bottleneck: verdictSchema.nullable().optional()
+    // bottleneck: end
   })
   .strict()
 export type SessionSummary = z.infer<typeof sessionSummarySchema>

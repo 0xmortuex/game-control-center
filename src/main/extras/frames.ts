@@ -9,6 +9,9 @@
  */
 import { MIN_FRAMES_LOW01, MIN_FRAMES_LOW1, MIN_SPIKE_MS, SPIKE_FACTOR } from '../../shared/frame-stats'
 import type { SessionSummary } from '../../shared/sessions'
+// bottleneck: begin
+import { boundSamples, classifyBottleneck, MAX_SAMPLES, type BnSample } from '../../shared/bottleneck'
+// bottleneck: end
 
 export const BIN_MS = 0.25
 export const MAX_BIN_MS = 500
@@ -86,10 +89,13 @@ interface GameRun {
   cpuN: number
   gpuSum: number
   gpuN: number
+  // bottleneck: begin
+  samples: BnSample[]
+  // bottleneck: end
 }
 
 function newRun(): GameRun {
-  return { streams: new Map(), cpuSum: 0, cpuN: 0, gpuSum: 0, gpuN: 0 }
+  return { streams: new Map(), cpuSum: 0, cpuN: 0, gpuSum: 0, gpuN: 0, samples: [] }
 }
 
 /** The game's own swap chain is the one that presented the most frames (launchers and overlays present few). */
@@ -101,6 +107,10 @@ function dominant(run: GameRun): FrameAccumulator | null {
 
 export class FrameCollector {
   private readonly runs = new Map<string, GameRun>()
+
+  // bottleneck: begin
+  constructor(private readonly logicalCores: number | null = null) {}
+  // bottleneck: end
 
   /** A game started: forget what an earlier run of the same program left. */
   begin(exe: string): void {
@@ -153,6 +163,22 @@ export class FrameCollector {
     }
   }
 
+  // bottleneck: begin
+  /**
+   * One second of system readings for the Bottleneck coach, with the frames that arrived in it
+   * (what drainRecent returned). Readings that were not available stay null, never zero.
+   */
+  onSystem(exes: readonly string[], tick: BnTick, frametimesMs: readonly number[]): void {
+    const sample = toSample(tick, frametimesMs)
+    for (const exe of exes) {
+      const run = this.runs.get(exe.toLowerCase())
+      if (!run) continue
+      run.samples.push(sample)
+      if (run.samples.length > MAX_SAMPLES) run.samples = boundSamples(run.samples)
+    }
+  }
+  // bottleneck: end
+
   /** Frames since the last call from the game's own swap chain, for the live graph. Empty when there are none. */
   drainRecent(exes: readonly string[]): number[] {
     for (const exe of exes) {
@@ -184,10 +210,26 @@ export class FrameCollector {
       spikes: main.spikes,
       maxFrametimeMs: round(main.maxMs),
       avgCpuLoad: run.cpuN > 0 ? round(run.cpuSum / run.cpuN) : null,
-      avgGpuLoad: run.gpuN > 0 ? round(run.gpuSum / run.gpuN) : null
+      avgGpuLoad: run.gpuN > 0 ? round(run.gpuSum / run.gpuN) : null,
+      bottleneck: classifyBottleneck(run.samples, { logicalCores: this.logicalCores }) // bottleneck
     }
   }
 }
+
+// bottleneck: begin
+/** The readings of one second, before the frames of that second are added. */
+export type BnTick = Omit<BnSample, 'w' | 'frames' | 'meanMs' | 'p99Ms' | 'cv'>
+
+function toSample(tick: BnTick, frametimesMs: readonly number[]): BnSample {
+  const ft = frametimesMs.filter((v) => Number.isFinite(v) && v > 0 && v <= 60_000)
+  if (ft.length === 0) return { ...tick, w: 1, frames: 0, meanMs: null, p99Ms: null, cv: null }
+  const mean = ft.reduce((a, b) => a + b, 0) / ft.length
+  const sorted = [...ft].sort((a, b) => a - b)
+  const p99 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))] as number
+  const variance = ft.reduce((a, b) => a + (b - mean) * (b - mean), 0) / ft.length
+  return { ...tick, w: 1, frames: ft.length, meanMs: mean, p99Ms: p99, cv: mean > 0 ? Math.sqrt(variance) / mean : null }
+}
+// bottleneck: end
 
 /** Safe-mode demo only (GCC_FRAMES_FIXTURE=1): the program name the made-up frames belong to. */
 export const FRAMES_FIXTURE_EXE = 'gcc-frames-fixture.exe'

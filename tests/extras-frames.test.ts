@@ -148,17 +148,17 @@ describe('sessions.json version 2', () => {
   it('upgrades a version 1 file: every old session gets summary null', () => {
     const { file, migratedFrom } = parseVersioned(SESSIONS_SPEC, v1)
     expect(migratedFrom).toBe(1)
-    expect(file.version).toBe(2)
+    expect(file.version).toBe(3) // bottleneck: the file is now version 3 (1 -> 2 -> 3)
     expect(file.sessions[0]?.summary).toBeNull()
     expect(file.sessions[0]?.gameName).toBe('Counter-Strike 2')
   })
 
-  it('a version 2 file with a summary reads as it is', () => {
+  it('a version 2 file with a summary is upgraded to 3 and gains an empty bottleneck verdict', () => {
     const summary = { frames: 1000, avgFps: 144.2, low1Fps: 90.1, low01Fps: null, spikes: 4, maxFrametimeMs: 61.5, avgCpuLoad: 31, avgGpuLoad: 77 }
     const v2 = { ...v1, version: 2, sessions: [{ ...v1.sessions[0], summary }] }
     const { file, migratedFrom } = parseVersioned(SESSIONS_SPEC, v2)
-    expect(migratedFrom).toBeNull()
-    expect(file.sessions[0]?.summary).toEqual(summary)
+    expect(migratedFrom).toBe(2)
+    expect(file.sessions[0]?.summary).toEqual({ ...summary, bottleneck: null })
   })
 
   it('refuses a version 2 session without the summary key', () => {

@@ -104,8 +104,14 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     required: false,
     currentVersion: SESSIONS_FILE_VERSION,
     describe(v, raw) {
-      // A version 1 file is upgraded by the app at its next start (with its own copy), so it is valid here too.
-      const upgraded = v === 1 ? (SESSIONS_MIGRATIONS[1] as (r: unknown) => unknown)(raw) : raw
+      // An older file is upgraded by the app at its next start (with its own copy), so it is valid here too.
+      // bottleneck: begin (every step from the file's version up to the current one, not only 1 -> 2)
+      let upgraded: unknown = raw
+      for (let from = v; from < SESSIONS_FILE_VERSION; from++) {
+        const step = SESSIONS_MIGRATIONS[from]
+        if (step) upgraded = step(upgraded)
+      }
+      // bottleneck: end
       const d = sessionsFileSchema.parse(upgraded)
       return [plural(d.sessions.length, 'recorded session')]
     }

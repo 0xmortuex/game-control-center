@@ -315,6 +315,33 @@ export async function startApp(): Promise<void> {
       if (framesFixture) frames.onFrames(FRAMES_FIXTURE_EXE, [{ pid: 1, swapChain: 'fixture', frametimesMs: syntheticFrames(fixtureTick++) }])
       frames.onSensors(runningExes, sensorsNow.cpuLoad.value, sensorsNow.gpuLoad.value)
       const recentFrames = frames.drainRecent(framesFixture ? [FRAMES_FIXTURE_EXE] : runningExes)
+      // bottleneck: begin (one second of system readings for the Bottleneck coach; unread values stay null)
+      {
+        let ramFreePct: number | null = null
+        let commitPct: number | null = null
+        try {
+          const mem = readMemoryInfo()
+          ramFreePct = mem.totalBytes > 0 ? (mem.availableBytes / mem.totalBytes) * 100 : null
+          commitPct = mem.commitLimitBytes > 0 ? (mem.committedBytes / mem.commitLimitBytes) * 100 : null
+        } catch {
+          // memory not readable this second: the sample says so with nulls, the verdict lists "ram" as missing
+        }
+        const m = sensorsNow
+        frames.onSystem(framesFixture ? [FRAMES_FIXTURE_EXE] : runningExes, {
+          cpu: m.cpuLoad.value,
+          maxCore: m.cpuMaxCore?.value ?? null,
+          gpu: m.gpuLoad.value,
+          ramFreePct,
+          commitPct,
+          disk: m.diskBusy?.value ?? null,
+          gpuTemp: m.gpuTemp.value,
+          cpuTemp: m.cpuTemp.value,
+          clockMhz: m.gpuClock?.value ?? null,
+          clockMaxMhz: m.gpuClockMax?.value ?? null,
+          ping: first?.stats.last ?? null
+        }, recentFrames)
+      }
+      // bottleneck: end
       // extras: end
       const metrics: OverlayMetrics = {
         at: Date.now(),
@@ -470,7 +497,7 @@ export async function startApp(): Promise<void> {
     // Logged, not reported again: a report would itself become a notice.
     if (problem) helperLog.error(`Notification centre: ${problem}`)
   }
-  const frames = new FrameCollector()
+  const frames = new FrameCollector(os.cpus().length) // bottleneck: logical processors
   // GCC_FRAMES_FIXTURE=1 (safe mode only): synthetic frames so the Overlay page's graph can be shown without a game.
   const framesFixture = safeMode && process.env['GCC_FRAMES_FIXTURE'] === '1'
   let fixtureTick = 0

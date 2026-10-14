@@ -12,6 +12,9 @@ import si from 'systeminformation'
 import type { Metric, SensorReading } from '../../shared/types'
 import { runFile, runPowerShell } from '../exec'
 import { CpuUtilitySampler, GpuEngineSampler } from './counters'
+// bottleneck: begin
+import { CoreLoadSampler } from './core-counters'
+// bottleneck: end
 
 export type { Metric, SensorReading }
 
@@ -19,16 +22,19 @@ const ok = (value: number, note?: string): Metric => (note === undefined ? { val
 const missing = (why: string, short: string): Metric => ({ value: null, unavailable: why, short })
 
 /** Parse `nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader,nounits` (first GPU). */
-export function parseNvidiaSmi(text: string): { load: number | null; temp: number | null } {
+export function parseNvidiaSmi(text: string): { load: number | null; temp: number | null; clock?: number | null; clockMax?: number | null } {
   const line = text.split(/\r?\n/).find((l) => l.trim() !== '')
   if (!line) throw new Error('nvidia-smi printed nothing')
-  const [load, temp] = line.split(',').map((s) => s.trim())
+  const [load, temp, clock, clockMax] = line.split(',').map((s) => s.trim())
   const num = (s: string | undefined): number | null => {
     if (s === undefined || s === '' || /N\/A/i.test(s)) return null
     const v = Number(s)
     if (!Number.isFinite(v)) throw new Error(`unexpected nvidia-smi value "${s}"`)
     return v
   }
+  // bottleneck: begin (clocks are only there when the query asked for them)
+  if (clock !== undefined) return { load: num(load), temp: num(temp), clock: num(clock), clockMax: num(clockMax) }
+  // bottleneck: end
   return { load: num(load), temp: num(temp) }
 }
 
@@ -71,6 +77,9 @@ export interface SensorDeps {
   cpu: Pick<CpuUtilitySampler, 'start' | 'stop' | 'read' | 'failure'> & { readRaw?: () => number | null }
   gpu: Pick<GpuEngineSampler, 'tick' | 'stop' | 'read' | 'failure' | 'hasNoEngines'>
   hasNvidia: boolean
+  // bottleneck: begin
+  cores?: Pick<CoreLoadSampler, 'start' | 'stop' | 'readMaxCore' | 'readDisk' | 'failure' | 'diskWhy'>
+  // bottleneck: end
   /** The older "% Processor Time" estimate, used only when the counter cannot be read. */
   legacyCpuLoad: () => Promise<number>
   nvidiaSmi: () => Promise<string>
@@ -86,9 +95,10 @@ export function realSensorDeps(localPath: (english: string) => string, onProblem
   return {
     cpu: new CpuUtilitySampler({ localPath, now }),
     gpu: new GpuEngineSampler({ localPath, now }),
+    cores: new CoreLoadSampler({ localPath, now }), // bottleneck
     hasNvidia: fs.existsSync(NVIDIA_SMI),
     legacyCpuLoad: async () => (await si.currentLoad()).currentLoad,
-    nvidiaSmi: async () => (await runFile(NVIDIA_SMI, ['--query-gpu=utilization.gpu,temperature.gpu', '--format=csv,noheader,nounits'], 5000)).stdout,
+    nvidiaSmi: async () => (await runFile(NVIDIA_SMI, ['--query-gpu=utilization.gpu,temperature.gpu,clocks.sm,clocks.max.sm', '--format=csv,noheader,nounits'], 5000)).stdout,
     lhmPresent: async () =>
       /true/i.test(await runPowerShell("[bool](Get-CimInstance -Namespace root -ClassName __Namespace -Filter \"Name='LibreHardwareMonitor'\")")),
     lhmSensors: async () => {
@@ -118,14 +128,41 @@ export class SensorReader {
   stop(): void {
     this.deps.cpu.stop()
     this.deps.gpu.stop()
+    this.deps.cores?.stop() // bottleneck
   }
 
   async read(): Promise<SensorReading> {
     const [cpuLoad, gpu, lhm] = await Promise.all([this.cpuLoad(), this.gpu(), this.lhmReading()])
     const cpuTemp = lhm.cpu !== null ? ok(Math.round(lhm.cpu)) : lhm.cpuWhy
     const gpuTemp = gpu.temp ?? (lhm.gpu !== null ? ok(Math.round(lhm.gpu)) : lhm.gpuWhy)
-    return { cpuLoad, cpuTemp, gpuLoad: gpu.load, gpuTemp }
+    return { cpuLoad, cpuTemp, gpuLoad: gpu.load, gpuTemp, ...this.coachReadings(gpu.clock) } // bottleneck
   }
+
+  // bottleneck: begin
+  /** Busiest core, disk activity and GPU clocks for the Bottleneck coach, each with the reason when missing. */
+  private coachReadings(clocks: { clock: number | null; clockMax: number | null } | null): Pick<SensorReading, 'cpuMaxCore' | 'diskBusy' | 'gpuClock' | 'gpuClockMax'> {
+    const out: Pick<SensorReading, 'cpuMaxCore' | 'diskBusy' | 'gpuClock' | 'gpuClockMax'> = {}
+    const cores = this.deps.cores
+    if (cores) {
+      cores.start()
+      const core = cores.readMaxCore()
+      const why = cores.failure
+      out.cpuMaxCore =
+        core !== null
+          ? ok(core)
+          : missing(why === null ? 'Per-core CPU load: reading started, the first value comes within a second.' : `Per-core CPU load: ${why}`, why === null ? 'starting' : 'counter error')
+      const disk = cores.readDisk()
+      out.diskBusy =
+        disk !== null
+          ? ok(disk)
+          : missing(cores.diskWhy ?? (why === null ? 'Disk activity: reading started, the first value comes within a second.' : `Disk activity: ${why}`), 'not read')
+    }
+    const noClock = missing('GPU clock speed is only readable with nvidia-smi (NVIDIA cards).', 'needs NVIDIA')
+    out.gpuClock = clocks && clocks.clock !== null ? ok(clocks.clock) : noClock
+    out.gpuClockMax = clocks && clocks.clockMax !== null ? ok(clocks.clockMax) : noClock
+    return out
+  }
+  // bottleneck: end
 
   private tell(message: string): void {
     if (this.told.has(message)) return
@@ -157,32 +194,32 @@ export class SensorReader {
   }
 
   /** `temp` is null when LibreHardwareMonitor should be asked. */
-  private async gpu(): Promise<{ load: Metric; temp: Metric | null }> {
+  private async gpu(): Promise<{ load: Metric; temp: Metric | null; clock: { clock: number | null; clockMax: number | null } | null }> {
     if (this.deps.hasNvidia) {
       try {
         const r = parseNvidiaSmi(await this.deps.nvidiaSmi())
         const na = missing('GPU: nvidia-smi reports N/A for this value (the driver gives no reading).', 'n/a from driver')
         const load = r.load === null ? na : ok(r.load)
         const temp = r.temp === null ? na : ok(r.temp)
-        return { load, temp }
+        return { load, temp, clock: { clock: r.clock ?? null, clockMax: r.clockMax ?? null } }
       } catch (err) {
         this.tell(`GPU (nvidia-smi): ${(err as Error).message}`)
         const m = missing(`GPU: nvidia-smi failed: ${(err as Error).message}`, 'nvidia-smi failed')
-        return { load: m, temp: m }
+        return { load: m, temp: m, clock: null }
       }
     }
     this.deps.gpu.tick()
     const v = this.deps.gpu.read()
-    if (v !== null) return { load: ok(v), temp: null }
+    if (v !== null) return { load: ok(v), temp: null, clock: null }
     const why = this.deps.gpu.failure
     if (why !== null) {
       this.tell(`GPU load: ${why}`)
-      return { load: missing(`GPU load: ${why}`, 'counter error'), temp: null }
+      return { load: missing(`GPU load: ${why}`, 'counter error'), temp: null, clock: null }
     }
     if (this.deps.gpu.hasNoEngines) {
-      return { load: missing('GPU load: Windows lists no GPU engine counters on this PC (the graphics driver may be too old or a basic display driver is in use).', 'no GPU counters'), temp: null }
+      return { load: missing('GPU load: Windows lists no GPU engine counters on this PC (the graphics driver may be too old or a basic display driver is in use).', 'no GPU counters'), temp: null, clock: null }
     }
-    return { load: missing('GPU load: reading started, the first value comes within a few seconds.', 'starting'), temp: null }
+    return { load: missing('GPU load: reading started, the first value comes within a few seconds.', 'starting'), temp: null, clock: null }
   }
 
   /** Temperatures from LibreHardwareMonitor, with the reason for each missing one. */

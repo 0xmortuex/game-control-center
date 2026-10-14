@@ -32,7 +32,22 @@ export const SESSIONS_MIGRATIONS: Record<number, (raw: unknown) => unknown> = {
     const f = raw as { sessions?: unknown }
     if (!Array.isArray(f.sessions)) return raw
     return { ...(raw as object), version: 2, sessions: f.sessions.map((s: unknown) => ({ ...(s as object), summary: null })) }
+  },
+  // bottleneck: begin
+  /** 2 -> 3: a frame summary may carry a bottleneck verdict; the old ones have none. */
+  2: (raw) => {
+    const f = raw as { sessions?: unknown }
+    if (!Array.isArray(f.sessions)) return raw
+    return {
+      ...(raw as object),
+      version: 3,
+      sessions: f.sessions.map((s: unknown) => {
+        const rec = s as { summary?: unknown }
+        return rec.summary && typeof rec.summary === 'object' ? { ...rec, summary: { ...(rec.summary as object), bottleneck: null } } : rec
+      })
+    }
   }
+  // bottleneck: end
 }
 
 export const SESSIONS_SPEC: VersionedFileSpec<SessionsFile> = {
