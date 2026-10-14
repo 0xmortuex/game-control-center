@@ -49,6 +49,7 @@ import { quickActionIdSchema, quickOwnIdSchema } from '../shared/quick-actions'
 import { guidePatchSchema } from '../shared/guide' // guide: import
 // sessions: end
 import { lagExportRequestSchema, lagNeighbourhoodRequestSchema, lagSettingsSchema } from '../shared/lag' // lag: import (flight: export + neighbourhood)
+import { cardIncludeSchema, cardUserInputSchema } from '../shared/runcard' // runcard: import
 // boost2: begin
 import { configPatchSchema } from '../shared/boost2'
 // boost2: end
@@ -188,6 +189,16 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'sessions:clear': none,
   'sessions:export': none,
   'sessions:resetBroken': none,
+  // runcard: begin
+  'runcard:prepare': z.tuple([idSchema, cardUserInputSchema]),
+  'runcard:make': z.tuple([idSchema, cardUserInputSchema, cardIncludeSchema]),
+  'runcard:saveFile': z.tuple([idSchema, cardUserInputSchema, cardIncludeSchema]),
+  'runcard:copyCode': z.tuple([idSchema, cardUserInputSchema, cardIncludeSchema]),
+  'runcard:list': none,
+  'runcard:importText': z.tuple([z.string().max(70000)]),
+  'runcard:importFile': none,
+  'runcard:remove': z.tuple([z.string().min(1).max(64)]),
+  // runcard: end
   // lag: begin
   'lag:get': none,
   'lag:setSettings': z.tuple([lagSettingsSchema]),

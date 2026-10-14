@@ -40,6 +40,7 @@ import type { IspReportOptions, IspReportResult, IspSnapshot, RouteRequest, Rout
 import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
 import type { SessionsSnapshot } from './sessions'
 // sessions: end
+import type { CardInclude, CardMade, CardPrepared, CardUserInput, CardImportResult, StoredCard } from './runcard' // runcard
 // lag: begin (imports)
 import type { LagExportRequest, LagExportResult, LagLive, LagNeighbourhood, LagNeighbourhoodRequest, LagSettings } from './lag'
 // lag: end (imports)
@@ -511,6 +512,22 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** sessions.json could not be read: move it aside (never deleted) and start with an empty history. */
   'sessions:resetBroken': { args: []; result: SessionsSnapshot }
   // sessions: end
+  // runcard: begin
+  /** What could go on the card for a session (nothing is written). */
+  'runcard:prepare': { args: [string, CardUserInput]; result: CardPrepared }
+  /** The sealed card, its code (or why there is none) and file text, with the switched-off fields blanked. */
+  'runcard:make': { args: [string, CardUserInput, CardInclude]; result: CardMade }
+  /** Ask where to save and write the card file; the path, or null when cancelled. */
+  'runcard:saveFile': { args: [string, CardUserInput, CardInclude]; result: string | null }
+  /** Put the compact code on the clipboard; refuses with a sentence when it is over the size limit. */
+  'runcard:copyCode': { args: [string, CardUserInput, CardInclude]; result: string }
+  'runcard:list': { args: []; result: StoredCard[] }
+  /** Read a pasted code (or pasted card-file text) and keep the card. Refusals raise with a sentence. */
+  'runcard:importText': { args: [string]; result: CardImportResult }
+  /** Ask which card file to open; null when cancelled. */
+  'runcard:importFile': { args: []; result: CardImportResult | null }
+  'runcard:remove': { args: [string]; result: StoredCard[] }
+  // runcard: end
   // lag: begin
   /** The lag detective's live state: switches, this session's event counts, the measured cost of reading. */
   'lag:get': { args: []; result: LagLive }
@@ -703,6 +720,16 @@ export const INVOKE_CHANNELS = [
   'sessions:export',
   'sessions:resetBroken',
   // sessions: end
+  // runcard: begin
+  'runcard:prepare',
+  'runcard:make',
+  'runcard:saveFile',
+  'runcard:copyCode',
+  'runcard:list',
+  'runcard:importText',
+  'runcard:importFile',
+  'runcard:remove',
+  // runcard: end
   // lag: begin
   'lag:get',
   'lag:setSettings',

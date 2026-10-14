@@ -17,7 +17,8 @@ export class CrosshairCodeError extends Error {
 
 export const SHARE_CODE_PREFIX = 'GCC-XH1-'
 
-function crc16(bytes: Uint8Array): number {
+// runcard: the three helpers below are exported so Run Card codes use the same checksum and encoding.
+export function crc16(bytes: Uint8Array): number {
   let crc = 0xffff
   for (const b of bytes) {
     crc ^= b << 8
@@ -34,13 +35,13 @@ function bytesToHex(b: readonly number[]): string {
   return `#${b.map((v) => v.toString(16).padStart(2, '0')).join('')}`
 }
 
-function toBase64Url(bytes: Uint8Array): string {
+export function toBase64Url(bytes: Uint8Array): string {
   let bin = ''
   for (const b of bytes) bin += String.fromCharCode(b)
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-function fromBase64Url(text: string): Uint8Array {
+export function fromBase64Url(text: string): Uint8Array {
   const b64 = text.replace(/-/g, '+').replace(/_/g, '/')
   if (b64.length % 4 === 1) throw new CrosshairCodeError('The code has a character count that no crosshair code can have; a character is missing. Copy it again.')
   const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))

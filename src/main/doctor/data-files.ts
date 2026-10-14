@@ -25,6 +25,7 @@ import { NETQ_FILE } from '../netq/store'
 import { ISP_FILE, ISP_FILE_VERSION, ispFileSchema } from '../../shared/isp'
 // isp: end
 import { SESSIONS_MIGRATIONS } from '../sessions/service'
+import { RUNCARDS_FILE, RUNCARDS_FILE_VERSION, runcardsFileSchema } from '../../shared/runcard' // runcard
 // restore: begin
 import { JOURNAL_FILE, JOURNAL_FILE_VERSION, journalFileSchema } from '../../shared/restore'
 // restore: end
@@ -223,6 +224,18 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // extras: end
+  // runcard: begin
+  {
+    name: RUNCARDS_FILE,
+    label: 'Run Cards (cards you imported)',
+    required: false,
+    currentVersion: RUNCARDS_FILE_VERSION,
+    describe(_v, raw) {
+      const d = runcardsFileSchema.parse(raw)
+      return [plural(d.cards.length, 'imported card')]
+    }
+  },
+  // runcard: end
   // restore: begin
   {
     name: JOURNAL_FILE,

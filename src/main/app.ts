@@ -95,6 +95,12 @@ import { applyStagedRestore, STAGED_DIR } from './doctor/backup'
 import { parseActiveScheme, parseGameMode } from './doctor/checks'
 import { createDoctorHandlers } from './doctor/handlers'
 import { DoctorService } from './doctor/service'
+// runcard: begin
+import { createRedactor } from './doctor/redact'
+import { PRESETS, TWEAKS, matchingPreset } from '../shared/boost2'
+import { RUNCARDS_FILE } from '../shared/runcard'
+import { RunCardService } from './runcard/service'
+// runcard: end
 import { ExecError, runPowerShell } from './exec'
 import { hashFileSha256 } from './mic/discovery'
 import { PRESENTMON_SHIPPED_NAME, signatureNote } from './overlay/presentmon-gate'
@@ -1180,6 +1186,84 @@ export async function startApp(): Promise<void> {
   })
   // doctor: end
 
+  // runcard: begin (Run Card: own file runcards.json; a card leaves this PC only as a file or text the person copies)
+  let runcardSeq = 0
+  const runcardRedactor = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
+  const runcards = new RunCardService({
+    filePath: path.join(dataDir, RUNCARDS_FILE),
+    appVersion: app.getVersion(),
+    now: () => new Date(),
+    newId: () => `rc-${Date.now().toString(36)}-${(runcardSeq++).toString(36)}`,
+    sessions: () => sessionsService.snapshot().sessions,
+    gameLabel: (gameId) => {
+      const presetId = store.get().games.find((g) => g.id === gameId)?.presetId
+      return presetId ? (library.snapshot().presets.find((p) => p.id === presetId)?.name ?? null) : null
+    },
+    boostFor: (gameId) => {
+      if (!store.get().games.some((g) => g.id === gameId)) return { preset: null, tweaks: [] }
+      const cfg = advanced.config(gameId)
+      const matched = matchingPreset(cfg.tweaks)
+      return {
+        preset: matched ? (PRESETS.find((p) => p.id === matched)?.title ?? null) : null,
+        tweaks: cfg.tweaks.map((id) => TWEAKS.find((t) => t.id === id)?.title ?? id)
+      }
+    },
+    hardware: async () => {
+      const problems: string[] = []
+      const cpus = os.cpus()
+      let gpu: string | null = null
+      try {
+        // Read-only. The display reader is not needed here, so it is stubbed (the facts record that it was not read).
+        const facts = await readGameReadyFacts(() => {
+          throw new Error('display not needed for a Run Card')
+        })
+        const names = [...new Set(facts.gpus.map((g) => g.name).filter((n) => n !== '' && !/basic render|remote display|virtual/i.test(n)))]
+        gpu = names.length > 0 ? names.join(' + ').slice(0, 120) : null
+        if (gpu === null) problems.push('The graphics card model could not be read, so the card has none.')
+      } catch (err) {
+        problems.push(`The graphics card model could not be read (${(err as Error).message}), so the card has none.`)
+      }
+      return {
+        hardware: {
+          gpu,
+          cpu: cpus[0]?.model.replace(/\s+/g, ' ').trim() || null,
+          ramGb: Math.max(1, Math.round(os.totalmem() / 1024 ** 3)),
+          osBuild: `Windows ${os.release()}`
+        },
+        problems
+      }
+    },
+    redact: runcardRedactor,
+    chooseSavePath: async (defaultName) => {
+      // Safe mode shows no dialog; a probe names the file with GCC_RUNCARD_SAVE_FILE.
+      if (safeMode) {
+        const forced = process.env['GCC_RUNCARD_SAVE_FILE']
+        if (forced) return forced
+        throw new Error('Safe mode: file dialogs are disabled.')
+      }
+      const options = { title: 'Save Run Card', defaultPath: defaultName, filters: [{ name: 'Run Card', extensions: ['json'] }] }
+      const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+      return r.canceled || !r.filePath ? null : r.filePath
+    },
+    chooseOpenPath: async () => {
+      if (safeMode) {
+        const forced = process.env['GCC_RUNCARD_OPEN_FILE']
+        if (forced) return forced
+        throw new Error('Safe mode: file dialogs are disabled.')
+      }
+      const options = { title: 'Open a Run Card', properties: ['openFile' as const], filters: [{ name: 'Run Card', extensions: ['json'] }] }
+      const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
+    },
+    copyText: (text) => {
+      // Safe mode only: a probe names a file to receive the text, so the person's real clipboard is not touched.
+      const sink = safeMode ? process.env['GCC_RUNCARD_CLIPBOARD_FILE'] : undefined
+      if (sink) fs.writeFileSync(sink, text, 'utf8')
+      else clipboard.writeText(text)
+    }
+  })
+  // runcard: end
+
   // netq: begin (service)
   // Nothing here measures until the Network page asks or "monitor while a game runs" is on and a game runs.
   const netqFixture = loadNetqFixture(process.env, safeMode)
@@ -1564,6 +1648,16 @@ export async function startApp(): Promise<void> {
     'sessions:clear': () => sessionsService.clear(),
     'sessions:export': () => sessionsService.exportCsv(),
     'sessions:resetBroken': () => sessionsService.resetBroken(),
+    // runcard: begin
+    'runcard:prepare': (id, user) => runcards.prepare(id, user),
+    'runcard:make': (id, user, include) => runcards.make(id, user, include),
+    'runcard:saveFile': (id, user, include) => runcards.saveFile(id, user, include),
+    'runcard:copyCode': (id, user, include) => runcards.copyCode(id, user, include),
+    'runcard:list': () => runcards.list(),
+    'runcard:importText': (text) => runcards.importText(text),
+    'runcard:importFile': () => runcards.importFile(),
+    'runcard:remove': (id) => runcards.remove(id),
+    // runcard: end
     // lag: begin
     'lag:get': () => (lagRecorder as LagRecorder).live(),
     'lag:setSettings': (settings) => {

@@ -68,8 +68,15 @@ export const sessionSummarySchema = z
     // bottleneck: end
     // throttle: begin (version 4)
     /** Why clocks fell (Throttle view); null/absent when there was too little play or no readings. */
-    throttle: throttleSummarySchema.nullable().optional()
+    throttle: throttleSummarySchema.nullable().optional(),
     // throttle: end
+    // runcard: begin
+    /**
+     * Frame-time histogram for the Run Card: 24 whole numbers, thousandths of the frames per
+     * bin (see HIST_EDGES_MS in runcard.ts). Optional and unversioned: older sessions have none.
+     */
+    histogram: z.array(z.number().int().min(0).max(1000)).length(24).optional()
+    // runcard: end
   })
   .strict()
 export type SessionSummary = z.infer<typeof sessionSummarySchema>

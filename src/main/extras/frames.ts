@@ -9,6 +9,7 @@
  */
 import { MIN_FRAMES_LOW01, MIN_FRAMES_LOW1, MIN_SPIKE_MS, SPIKE_FACTOR } from '../../shared/frame-stats'
 import type { SessionSummary } from '../../shared/sessions'
+import { HIST_BINS, histBin, sharesFromCounts } from '../../shared/runcard' // runcard
 // bottleneck: begin
 import { boundSamples, classifyBottleneck, MAX_SAMPLES, throttleSeries, type BnSample } from '../../shared/bottleneck'
 // throttle: begin
@@ -67,6 +68,22 @@ export class FrameAccumulator {
     this.lagFrames.push(ms) // lag
     if (this.lagFrames.length > MAX_LAG_FRAMES) this.lagFrames.splice(0, this.lagFrames.length - MAX_LAG_FRAMES) // lag
   }
+
+  // runcard: begin
+  /** Thousandths of the frames per Run Card bin (HIST_EDGES_MS), or null when nothing was counted. */
+  compactHistogram(): number[] | null {
+    const counts = new Array<number>(HIST_BINS).fill(0)
+    for (let i = 0; i < BIN_COUNT; i++) {
+      const c = this.hist[i] ?? 0
+      if (c === 0) continue
+      // The bin's mid-point decides the card bin; every card edge is a multiple of 0.25 ms.
+      const idx = histBin(i * BIN_MS + BIN_MS / 2)
+      counts[idx] = (counts[idx] ?? 0) + c
+    }
+    counts[HIST_BINS - 1] = (counts[HIST_BINS - 1] ?? 0) + this.overflow
+    return sharesFromCounts(counts)
+  }
+  // runcard: end
 
   /** FPS of the mean of the slowest `fraction` of all frames seen (at least one frame). */
   low(fraction: number): number | null {
@@ -234,6 +251,7 @@ export class FrameCollector {
     if (!main || main.count < MIN_SUMMARY_FRAMES) return null
     const avg = main.sumMs > 0 ? (1000 * main.count) / main.sumMs : null
     const round = (v: number | null): number | null => (v === null ? null : Math.round(v * 10) / 10)
+    const histogram = main.compactHistogram() // runcard
     return {
       frames: main.count,
       avgFps: round(avg),
@@ -244,7 +262,8 @@ export class FrameCollector {
       avgCpuLoad: run.cpuN > 0 ? round(run.cpuSum / run.cpuN) : null,
       avgGpuLoad: run.gpuN > 0 ? round(run.gpuSum / run.gpuN) : null,
       bottleneck: classifyBottleneck(run.samples, { logicalCores: this.logicalCores }), // bottleneck
-      throttle: summarizeThrottle(throttleSeries(run.samples)) // throttle
+      throttle: summarizeThrottle(throttleSeries(run.samples)), // throttle
+      ...(histogram ? { histogram } : {}) // runcard
     }
   }
 }
