@@ -237,7 +237,39 @@ export const NETQ_INVOKE_CHANNELS = [
 export type NetqChannel = (typeof NETQ_INVOKE_CHANNELS)[number]
 // netq: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, ExtrasInvokeMap {
+// restore: begin (types)
+import type { PutBackPreview, RestoreSnapshot, ThreeWay, UndoBatchResult } from './restore'
+
+export interface RestoreInvokeMap {
+  /** The change journal, newest first. Reads only. */
+  'restore:get': { args: []; result: RestoreSnapshot }
+  /** before / now / after for one entry; reads the live value through the feature that made the change. */
+  'restore:inspect': { args: [string]; result: ThreeWay }
+  /** Undo these entries through the features that made them. The second argument is "restore anyway" for entries that changed since. */
+  'restore:undo': { args: [string[], boolean]; result: UndoBatchResult }
+  /** What "Put my PC back" would restore and what it cannot. Changes nothing. */
+  'restore:previewPutBack': { args: []; result: PutBackPreview }
+  /** Restore everything still applied that has not been changed by something else since. */
+  'restore:putBack': { args: []; result: UndoBatchResult }
+  /** Ask where to save and write the history as a masked text report; null when cancelled. */
+  'restore:export': { args: []; result: DiagnosticsResult | null }
+  /** journal.json could not be read: move it aside (never deleted) and start empty. */
+  'restore:resetBroken': { args: []; result: RestoreSnapshot }
+}
+
+export const RESTORE_INVOKE_CHANNELS = [
+  'restore:get',
+  'restore:inspect',
+  'restore:undo',
+  'restore:previewPutBack',
+  'restore:putBack',
+  'restore:export',
+  'restore:resetBroken'
+] as const satisfies readonly (keyof RestoreInvokeMap)[]
+export type RestoreChannel = (typeof RESTORE_INVOKE_CHANNELS)[number]
+// restore: end (types)
+
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, ExtrasInvokeMap, RestoreInvokeMap {
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -529,6 +561,7 @@ export const INVOKE_CHANNELS = [
   ...DOCTOR_INVOKE_CHANNELS, // doctor: registered here
   ...NETQ_INVOKE_CHANNELS, // netq: registered here
   ...EXTRAS_INVOKE_CHANNELS, // extras: registered here
+  ...RESTORE_INVOKE_CHANNELS, // restore: registered here
   // sounds: begin
   'sounds:get',
   'sounds:pickFiles',

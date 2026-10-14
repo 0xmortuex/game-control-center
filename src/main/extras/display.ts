@@ -14,6 +14,7 @@ import {
   type DisplayState
 } from '../../shared/extras'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import type { ChangeRecorder } from '../restore/types' // restore
 
 export interface DisplayBackend {
   /** The primary display's mode right now. */
@@ -39,6 +40,8 @@ export interface DisplayDeps {
   safeMode: boolean
   backend: DisplayBackend
   log: (line: string) => void
+  /** The change journal (restore points). */
+  recorder?: ChangeRecorder // restore
 }
 
 export interface DisplayGameRef {
@@ -112,9 +115,24 @@ export class DisplayService {
     }
     // The previous mode is on disk before Windows is asked to change anything.
     this.store.update((s) => ({ ...s, active: { gameId: game.id, gameName: game.name, previous: current, appliedHz: hz } }))
+    let jid = '' // restore
     try {
+      // restore: begin
+      jid =
+        this.d.recorder?.begin({
+          source: 'display',
+          what: `Changed the refresh rate to ${hz} Hz for ${game.name}`,
+          target: 'refresh rate of the main display',
+          before: `${current.refreshHz} Hz`,
+          after: `${hz} Hz`,
+          reversible: 'yes',
+          ref: { gameId: game.id }
+        }) ?? ''
+      // restore: end
       this.d.backend.setRefreshHz(hz)
+      if (jid) this.d.recorder?.applied(jid) // restore
     } catch (err) {
+      if (jid) this.d.recorder?.failed(jid, (err as Error).message) // restore
       this.store.update((s) => ({ ...s, active: null }))
       throw err
     }
@@ -128,6 +146,24 @@ export class DisplayService {
     if (a === null || a.gameId !== game.id) return []
     return this.restoreActive()
   }
+
+  // restore: begin
+  /** The refresh rate in the journal's wording, and whether this app has a change on record. */
+  restorePoint(): { now: string | null; active: boolean } {
+    const active = this.store.get().active !== null
+    try {
+      return { now: `${this.d.backend.current().refreshHz} Hz`, active }
+    } catch {
+      return { now: null, active }
+    }
+  }
+
+  /** Put the refresh rate back now (restore points). Raises with what could not be put back. */
+  restoreNow(): void {
+    const problems = this.store.get().active === null ? [] : this.restoreActive()
+    if (problems.length > 0) throw new Error(problems.join(' '))
+  }
+  // restore: end
 
   /** The app is quitting: put it back whatever game changed it. */
   shutdown(): string[] {
@@ -155,11 +191,14 @@ export class DisplayService {
         now = this.d.backend.current()
       }
       if (now.refreshHz !== a.previous.refreshHz) {
+        this.d.recorder?.reverted('display', 'refresh rate of the main display', { ok: false, error: `the refresh rate is ${now.refreshHz} Hz, not ${a.previous.refreshHz} Hz` }) // restore
         return [`display: the refresh rate is ${now.refreshHz} Hz, not the ${a.previous.refreshHz} Hz it was before ${a.gameName}. It will be tried again at the next start.`]
       }
     } catch (err) {
+      this.d.recorder?.reverted('display', 'refresh rate of the main display', { ok: false, error: (err as Error).message }) // restore
       return [`display: could not put the refresh rate back to ${a.previous.refreshHz} Hz: ${(err as Error).message}. It will be tried again at the next start.`]
     }
+    this.d.recorder?.reverted('display', 'refresh rate of the main display', { ok: true }) // restore
     this.store.update((s) => ({ ...s, active: null }))
     this.d.log(`display: refresh rate back to ${a.previous.refreshHz} Hz`)
     return []

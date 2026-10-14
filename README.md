@@ -558,6 +558,18 @@ The **Tools** page (wrench icon) has four built-in tools (disk cleaner, space vi
 **Diagnostics report.** **Save a diagnostics report** writes a text file to a place you choose: app, Electron, Node and Windows versions, every check result, and the last 200 lines of `helper.log` (the shared app and helper log, with `helper.log.1` when needed). It masks your Windows user name, your profile folder (as `%USERPROFILE%`), other profile names under `C:\Users`, the computer name, e-mail addresses, `password`/`token`/`secret`/`api_key` values, `Bearer` tokens and long hex or Base64-like strings. It is only written to that file; nothing is uploaded or sent anywhere. Read it before you share it.
 
 **Safe mode.** The checks still read this PC. `GCC_DOCTOR_DIR=<folder>` (safe mode only) replaces the Save and Open dialogs: backups and reports are written into that folder and a restore reads `restore.gcc-backup.json` from it. Without it, safe mode refuses the dialogs like the crosshair export does.
+### Restore points (Doctor, History tab)
+
+One timeline of everything the app has changed on this PC, in `journal.json` (versioned, at most 2,000 entries / 2 MB; only old, already-restored entries are ever dropped). Each feature writes its line BEFORE it changes anything: what, the target, the value before, the value set, whether it can be undone, and the game session it belongs to. Each feature keeps its own restore path as the source of truth; the journal records how it ended.
+
+- **Journalled:** the basic boost (power plan, priority, paused and closed apps), the advanced boost (every step), start-up toggles, refresh rate per game, DNS, screen colours (gamma) and the microphone preset per game. The overlay and crosshair are windows, not settings, so they are not journalled; starting and stopping the bypass is a process, not a changed setting.
+- **Undo** always goes through the feature's own restore function, never a raw write. If the value now is no longer what the app set, the undo is refused with the three values (before / now / after) and "Restore anyway" is offered per entry.
+- **Put my PC back** previews what will be restored, what changed since (left alone) and what cannot be undone (for example an app the boost closed), then restores the rest. A failure on one entry does not stop the others.
+- **Persistent changes** (start-up choices, DNS, fullscreen flags) are listed in one card with their age and a Revert button.
+- A change whose outcome was never written (the app stopped mid-way) is settled at the next start from the owning feature's record.
+- "Save the history as text" writes a masked report (also included in the diagnostics report). `journal.json` is part of the backup. A missing journal is simply empty. If `journal.json` is damaged the app refuses to change anything until it is moved aside from the History tab, because it could not write the change down first.
+- Screenshots and the probe use `GCC_RESTORE_FIXTURE=1` with `GCC_SAFE_MODE=1` (a made-up history over in-memory owners): `node scripts/restore-probe.mjs`.
+
 ### Sessions
 
 ![Sessions](docs/screenshots/sessions-page.png)

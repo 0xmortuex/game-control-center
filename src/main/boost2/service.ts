@@ -44,7 +44,8 @@ import type { RestoreResult } from '../../shared/types'
 import { readJsonFile, removeFile, writeJsonFile } from '../json-file'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { CompareRecorder, compareRuns, type Reading } from './compare'
-import { accessDeniedNote, applyAdvanced, isProcessStep, restoreAdvanced, revertItem, type AdvancedOps } from './executor'
+import { accessDeniedNote, applyAdvanced, isProcessStep, journalCurrent, restoreAdvanced, revertItem, type AdvancedOps } from './executor'
+import type { ChangeRecorder } from '../restore/types' // restore
 import { buildAdvancedPlan, exeBelongsToGame, type HybridInfo, type PlanEnv, type PowerRead, type ProcRow, type RegRead } from './logic'
 import type { AdvancedReader } from './real-ops'
 
@@ -101,6 +102,8 @@ export interface AdvancedDeps {
   runningPids: (gameId: string) => number[]
   helperConnected: () => boolean
   changed: () => void
+  /** The change journal (restore points); without one nothing is written down. */
+  recorder?: ChangeRecorder // restore
   now?: () => Date
   newId?: () => string
 }
@@ -271,7 +274,7 @@ export class AdvancedBoostService {
       if (exePath && exeBelongsToGame(exePath, game.exe) && exePath !== this.config(gameId).exePath) {
         this.configStore.update((f) => ({ ...f, games: { ...f.games, [gameId]: { ...(f.games[gameId] ?? defaultGameConfig()), exePath } } }))
       }
-      const session = await applyAdvanced(plan, this.d.ops, this.persist, () => this.now(), this.session, (name) => this.denied.add(name.toLowerCase()))
+      const session = await applyAdvanced(plan, this.d.ops, this.persist, () => this.now(), this.session, (name) => this.denied.add(name.toLowerCase()), this.d.recorder)
       this.persist(session)
       if (repaired.notes.length + repaired.problems.length === 0) this.last = null
       this.d.changed()
@@ -282,6 +285,47 @@ export class AdvancedBoostService {
       this.busy = false
     }
   }
+
+  // restore: begin (restore points: one step at a time, through the same restore function)
+  private liveSession(): AdvancedSession | null {
+    return this.session ?? readJsonFile(this.sessionFile, advancedSessionSchema)
+  }
+
+  private findItem(seq: number, spec: StepSpec): AppliedItem | undefined {
+    return this.liveSession()?.items.find((i) => i.seq === seq && JSON.stringify(i.spec) === JSON.stringify(spec))
+  }
+
+  /** Is this step still on the restore record? */
+  hasItem(seq: number, spec: StepSpec): boolean {
+    return this.findItem(seq, spec) !== undefined
+  }
+
+  /** The value now for a step, worded like the journal's before / after. */
+  currentFor(spec: StepSpec): Promise<string> {
+    return journalCurrent(spec, this.d.ops)
+  }
+
+  /** Put ONE recorded step back and take it off the record. Raises with the reason when it cannot. */
+  async undoItem(seq: number, spec: StepSpec): Promise<void> {
+    if (this.busy) throw new Error('Another advanced boost step is still running.')
+    this.busy = true
+    try {
+      const session = this.liveSession()
+      const item = session?.items.find((i) => i.seq === seq && JSON.stringify(i.spec) === JSON.stringify(spec))
+      if (!session || !item) throw new Error('The advanced boost no longer has this step on its restore record (it was already put back).')
+      const r = await revertItem(item, this.d.ops, this.d.recorder)
+      if (!r.done) throw new Error(r.error ?? 'The step could not be put back.')
+      const remaining = session.items.filter((i) => i !== item)
+      if (remaining.length === 0) {
+        removeFile(this.sessionFile)
+        this.session = null
+      } else this.persist({ ...session, items: remaining })
+      this.d.changed()
+    } finally {
+      this.busy = false
+    }
+  }
+  // restore: end
 
   /** Restores everything this feature changed, "stays until undone" entries included. */
   async restoreNow(): Promise<RestoreResult> {
@@ -295,7 +339,7 @@ export class AdvancedBoostService {
       this.session = null
       return { errors: [], notes: ['The advanced boost is not on.'] }
     }
-    const r = await restoreAdvanced(session, this.d.ops, { includePersistent })
+    const r = await restoreAdvanced(session, this.d.ops, { includePersistent }, this.d.recorder)
     const remaining: AppliedItem[] = [...r.kept, ...r.failed].sort((a, b) => a.seq - b.seq)
     if (remaining.length === 0) {
       removeFile(this.sessionFile)
@@ -324,7 +368,7 @@ export class AdvancedBoostService {
       const spec = item.spec
       if (spec.kind !== 'registry' || spec.target !== 'compatLayer' || spec.valueName === null) continue
       if (exeBelongsToGame(spec.valueName, game.exe)) continue
-      const r = await revertItem(item, this.d.ops)
+      const r = await revertItem(item, this.d.ops, this.d.recorder)
       if (r.done) {
         session.items.splice(session.items.indexOf(item), 1)
         notes.push(`The fullscreen setting for ${spec.valueName} did not belong to ${game.name} (${game.exe}); it was put back to what it was.`)

@@ -3,8 +3,10 @@ import { FileDown, FileUp, RefreshCw, ScrollText, Stethoscope } from 'lucide-rea
 import { CHECK_GROUP_LABELS, type BackupExportResult, type CheckGroup, type CheckStatus, type DiagnosticsResult, type DoctorCheck, type DoctorReport, type RestorePreview, type BackupRestoreResult } from '../../../shared/doctor'
 import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
-import { AsyncButton, Badge, Button, Card, Modal, Notice, PageHead, Spinner } from '../components/ui'
+import { AsyncButton, Badge, Button, Card, Modal, Notice, PageHead, Segmented, Spinner } from '../components/ui'
 import { FpsDiagPanel } from '../components/FpsDiagPanel'
+import { RestoreHistory } from '../components/RestoreHistory' // restore
+import { takeDoctorTabRequest } from '../restore-nav' // restore
 import './doctor.css'
 
 const STATUS_LABEL: Record<CheckStatus, string> = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' }
@@ -86,6 +88,9 @@ export function DoctorPage(): ReactNode {
   const [restored, setRestored] = useState<BackupRestoreResult | null>(null)
   const [diag, setDiag] = useState<DiagnosticsResult | null>(null)
   const busy = useRef(false)
+  // restore: the History tab (restore points); Settings can ask for it
+  const [view, setView] = useState<'checks' | 'history'>(() => takeDoctorTabRequest() ?? 'checks')
+  // restore: end
 
   const check = useCallback(async () => {
     if (busy.current) return
@@ -117,7 +122,17 @@ export function DoctorPage(): ReactNode {
           </AsyncButton>
         }
       />
-      <div className="stack">
+      <Segmented<'checks' | 'history'>
+        label="Doctor view"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'checks', label: 'Checks' },
+          { value: 'history', label: 'History' }
+        ]}
+      />
+      {view === 'history' && <RestoreHistory />}
+      <div className="stack" hidden={view !== 'checks'}>
         {error && (
           <Notice tone="danger" title="The checks could not run">
             {error}

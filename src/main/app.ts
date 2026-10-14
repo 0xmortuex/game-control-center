@@ -124,6 +124,14 @@ import { NotificationsService } from './extras/notifications'
 import { StartupService } from './extras/startup'
 import { createRealStartupRegistry, sampleStartupRegistry } from './extras/startup-real'
 // extras: end
+// restore: begin (restore points)
+import { JOURNAL_FILE } from '../shared/restore'
+import { ChangeJournal } from './restore/journal'
+import { createRestoreHandlers } from './restore/handlers'
+import { fixtureJournalFile, fixtureOwners } from './restore/fixture'
+import { boost2Owner, boostOwner, displayOwner, dnsOwner, gammaOwner, micOwner, startupOwner } from './restore/owners'
+import { RestoreService } from './restore/service'
+// restore: end
 // sessions: end
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
@@ -191,13 +199,31 @@ export async function startApp(): Promise<void> {
     return
   }
 
+  // restore: begin (the change journal; every feature below writes to it BEFORE it changes anything)
+  // GCC_RESTORE_FIXTURE=1 (safe mode only) starts from a made-up history so the page can be shown without changing anything.
+  const restoreFixture = safeMode && process.env['GCC_RESTORE_FIXTURE'] === '1'
+  const journalFile = path.join(dataDir, JOURNAL_FILE)
+  if (restoreFixture) writeJsonFile(journalFile, fixtureJournalFile(new Date()))
+  const restoreProblems: string[] = []
+  let restoreLog: (line: string) => void = (line) => void restoreProblems.push(line)
+  let journalSeq = 0
+  const journal = new ChangeJournal({
+    filePath: journalFile,
+    now: () => new Date(),
+    newId: () => `j-${Date.now().toString(36)}-${(journalSeq++).toString(36)}`,
+    context: () => restoreService.context(),
+    onProblem: (line) => restoreLog(line)
+  })
+  const restoreService: RestoreService = new RestoreService({ journal, now: () => new Date(), safeMode, log: (line) => restoreLog(line) })
+  // restore: end
+
   // ---- system pieces (real or safe-mode) -----------------------------------
   const gammaFile = path.join(dataDir, GAMMA_RESTORE_FILE)
   const gamma = new GammaController(safeMode ? memoryGammaDevice() : { read: readGammaRamp, write: writeGammaRamp }, {
     load: () => readJsonFile(gammaFile, gammaRestoreSchema),
     save: (d) => writeJsonFile(gammaFile, d),
     clear: () => removeFile(gammaFile)
-  })
+  }, undefined, journal) // restore: the change journal
 
   // Last line of defence: put the screen back even if the app crashes.
   process.on('uncaughtException', (err) => {
@@ -212,6 +238,10 @@ export async function startApp(): Promise<void> {
   })
 
   const helperLog = new HelperLog(path.join(dataDir, HELPER_LOG_FILE), 'app')
+  // restore: begin (what the journal could not write before the log existed, then everything after)
+  restoreLog = (line) => helperLog.error(line)
+  for (const line of restoreProblems.splice(0)) helperLog.error(line)
+  // restore: end
   // The packaged app keeps one Start menu shortcut with its app identity, so a taskbar pin is this app and not "Electron".
   if (app.isPackaged && !safeMode && process.platform === 'win32') {
     try {
@@ -506,6 +536,7 @@ export async function startApp(): Promise<void> {
     filePath: path.join(dataDir, DISPLAY_FILE),
     safeMode,
     backend: safeMode ? new MemoryDisplayBackend() : createRealDisplayBackend(),
+    recorder: journal, // restore
     log: (line) => helperLog.info(line)
   })
   let startupSeq = 0
@@ -529,10 +560,10 @@ export async function startApp(): Promise<void> {
     now: () => new Date(),
     newId: () => `c-${Date.now().toString(36)}-${(startupSeq++).toString(36)}`,
     self: { names: [APP_NAME, 'GameControlCenter', 'game-control-center'], exePath: process.execPath },
+    recorder: journal, // restore
     log: (line) => helperLog.info(line)
   })
   // extras: end
-
   // boost2: begin (advanced boost: its own files boost2.json, boost2-session.json and boost-compare.json)
   const advancedOps = safeMode
     ? createSafeModeAdvancedOps((line) => console.log(line))
@@ -558,7 +589,8 @@ export async function startApp(): Promise<void> {
     ownPids: new Set([process.pid]),
     runningPids: (gameId) => controller.runningGames().find((g) => g.gameId === gameId)?.pids ?? [],
     helperConnected: () => helper.isConnected(),
-    changed: () => controller.notifyChanged()
+    changed: () => controller.notifyChanged(),
+    recorder: journal // restore
   })
   // boost2: end
 
@@ -582,6 +614,7 @@ export async function startApp(): Promise<void> {
     advanced, // boost2: advanced boost
     frames, // extras: frame summary
     display, // extras: display refresh rate
+    restore: { recorder: journal, gameStarted: (g) => restoreService.gameStarted(g), gameExited: (g) => restoreService.gameExited(g) }, // restore: restore points
     notices: recordNotice, // extras: notification centre
     // audio: begin (a microphone preset per game; the hub exists once the microphone and the sounds are up)
     audio: {
@@ -903,7 +936,8 @@ export async function startApp(): Promise<void> {
     mic,
     sounds: soundsRuntime.service,
     reportError: (message) => controller.reportError(message),
-    log: (line) => helperLog.info(line)
+    log: (line) => helperLog.info(line),
+    recorder: journal // restore
   })
   audioHub.start()
   // audio: end
@@ -1014,6 +1048,7 @@ export async function startApp(): Promise<void> {
     env: { appName: APP_NAME, electron: process.versions.electron, node: process.versions.node, os: `${os.type()} ${os.release()}`, arch: process.arch },
     identity: { userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() },
     logFiles: [helperLog.file, `${helperLog.file}.1`],
+    restoreLines: () => restoreService.reportLines(), // restore
     pickSavePath: saveDialog,
     pickOpenPath: openDialog,
     restart: () => {
@@ -1124,6 +1159,7 @@ export async function startApp(): Promise<void> {
     },
     // extras: end
     ...createDoctorHandlers(doctor), // doctor: handlers
+    ...createRestoreHandlers(restoreService, journal, doctor), // restore: handlers
     ...createNetqHandlers(netq), // netq: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),
@@ -1379,6 +1415,30 @@ export async function startApp(): Promise<void> {
 
   applyHotkeys()
   await controller.init()
+  // restore: begin (the owners can be asked now; entries whose outcome was never written are settled from their record)
+  if (restoreFixture) {
+    for (const o of fixtureOwners(journal)) restoreService.register(o)
+  } else {
+    restoreService.register(boost2Owner(advanced))
+    restoreService.register(boostOwner(controller))
+    restoreService.register(startupOwner(startup))
+    restoreService.register(displayOwner(display))
+    restoreService.register(dnsOwner({ dnsNow: (i) => controller.dnsNow(i), hasDnsSnapshot: () => controller.hasDnsSnapshot(), restoreDns: () => controller.restoreDns() }))
+    restoreService.register(
+      gammaOwner({
+        active: () => gamma.getStatus().active,
+        off: () => controller.applyGamma('off'),
+        hasRestoreFile: () => readJsonFile(gammaFile, gammaRestoreSchema) !== null
+      })
+    )
+    restoreService.register(micOwner({ restorePoint: () => (audioHub as AudioHub).microphoneRestorePoint(), undoGamePreset: () => (audioHub as AudioHub).undoGamePreset() }))
+  }
+  try {
+    for (const note of await restoreService.resolvePending()) helperLog.info(`restore: ${note}`)
+  } catch (err) {
+    helperLog.error(`restore: could not settle the changes left unconfirmed by the last run: ${(err as Error).message}`)
+  }
+  // restore: end
   if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems()) // mic: arg
   // audio: the earlier microphone settings of a game preset are put back inside controller.init() (before the watcher starts)
   mic.autoStart() // mic: start microphone processing at startup when the option is on

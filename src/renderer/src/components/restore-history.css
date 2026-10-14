@@ -1,0 +1,176 @@
+/* History tab of the Doctor page (restore points). Tokens only; nothing here changes another page. */
+
+.rh-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rh-hero .btn.primary {
+  align-self: flex-start;
+  padding: 12px 22px;
+  font-size: 1.05em;
+}
+
+.rh-h3 {
+  margin: 0;
+  font-size: 1em;
+  font-weight: 650;
+}
+
+.rh-day {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rh-day-head {
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.rh-group {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  background: var(--panel-raised);
+}
+
+.rh-group-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.rh-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.rh-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.rh-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.rh-entry,
+.rh-persist {
+  padding: 8px 0;
+  border-top: 1px solid var(--panel-border);
+}
+
+.rh-entry:first-child,
+.rh-persist:first-child {
+  border-top: 0;
+}
+
+.rh-entry-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.rh-entry-head .rh-toggle {
+  flex: 1 1 260px;
+}
+
+.rh-time {
+  color: var(--text-muted);
+}
+
+.rh-what {
+  overflow-wrap: anywhere;
+}
+
+.rh-values {
+  margin: 2px 0 0 30px;
+  overflow-wrap: anywhere;
+}
+
+.rh-detail {
+  margin: 6px 0 0 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rh-three {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.rh-three > div {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+
+.rh-three dt {
+  font-size: 0.82em;
+  color: var(--text-muted);
+}
+
+.rh-three dd {
+  margin: 2px 0 0;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.rh-three .rh-differs {
+  color: var(--warn);
+}
+
+.rh-three .rh-ok {
+  color: var(--ok);
+}
+
+.rh-persist {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.rh-persist-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rh-refusal {
+  grid-column: 1 / -1;
+  color: var(--warn);
+  margin: 0;
+}
+
+.rh-plain {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

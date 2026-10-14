@@ -18,6 +18,7 @@ import type { GammaController } from './gamma/controller'
 import type { HelperConnection } from './helper/connection'
 import { readJsonFile, removeFile, writeJsonFile } from './json-file'
 import { dnsSnapshotSchema, presetAction, restoreActions, type DnsAction } from './network/dns'
+import type { ChangeRecorder } from './restore/types' // restore
 import type { PingMonitor } from './network/monitor'
 import { ProcessWatcher, type Scheduler, type WatchEvent } from './processes/watcher'
 import type { DataStore } from './store'
@@ -110,6 +111,15 @@ export interface DisplayHooks {
 export type NoticeSink = (kind: NoticeKind, title: string, body: string) => void
 // extras: end
 
+// restore: begin
+/** Restore points: the change journal and the game session new changes belong to. */
+export interface RestoreHooks {
+  recorder: ChangeRecorder
+  gameStarted(game: { id: string; name: string }): void
+  gameExited(game: { id: string }): void
+}
+// restore: end
+
 // boost2: begin
 /**
  * The advanced boost as the controller sees it. Each call can raise; the controller reports that,
@@ -160,6 +170,7 @@ export interface ControllerDeps {
   display?: DisplayHooks // extras: display refresh rate
   notices?: NoticeSink // extras: notification centre
   audio?: AudioHooks // audio: microphone preset per game
+  restore?: RestoreHooks // restore: restore points
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -172,6 +183,12 @@ export interface ControllerDeps {
 function msg(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
+
+// restore: begin (the journal's wording for DNS)
+const DNS_AUTOMATIC = 'automatic (DHCP)'
+const dnsTargetOf = (a: Pick<AdapterDns, 'alias' | 'interfaceIndex'>): string => `DNS of ${a.alias} (adapter ${a.interfaceIndex})`
+const dnsWording = (a: AdapterDns): string => (a.isStatic && a.servers.length > 0 ? a.servers.join(', ') : DNS_AUTOMATIC)
+// restore: end
 
 export class AppController {
   readonly watcher: ProcessWatcher
@@ -302,7 +319,7 @@ export class AppController {
     }
     const leftover = readJsonFile(this.path(BOOST_SESSION_FILE), boostSessionSchema)
     if (leftover) {
-      const result = await restoreBoost(leftover, this.d.boostOps)
+      const result = await restoreBoost(leftover, this.d.boostOps, this.d.restore?.recorder) // restore: recorder
       removeFile(this.path(BOOST_SESSION_FILE))
       this.boost.last = { at: new Date().toISOString(), gameName: `${leftover.gameName} (left over from last run)`, ...result }
       if (result.errors.length > 0) this.reportError(`Restoring the last boost: ${result.errors.join('; ')}`)
@@ -443,6 +460,7 @@ export class AppController {
   }
 
   private async onGameStarted(game: GameProfile): Promise<void> {
+    this.d.restore?.gameStarted(game) // restore: changes from here on belong to this game's session
     this.d.frames?.begin(game.exe) // extras: a fresh frame record for this run
     this.sessionHook('start', (s) => s.gameStarted(game, this.captureApplied(game))) // sessions: the clock starts now
     if (game.bypassProfileId) {
@@ -577,6 +595,7 @@ export class AppController {
       this.d.notices?.('restore', `Not everything was put back after ${game.name}`, problems.join('; '))
     }
     // extras: end
+    this.d.restore?.gameExited(game) // restore: the session of changes ends
     this.sessionHook('exit', (s) => s.gameExited(game, appliedAtExit, problems, summary)) // sessions: end of this game's session
   }
 
@@ -623,7 +642,7 @@ export class AppController {
     const plan = await this.previewBoost(gameId)
     if (isEmptyPlan(plan)) throw new Error(`Nothing to do for ${plan.gameName}: ${plan.warnings.join(' ') || 'no running apps match.'}`)
     const file = this.path(BOOST_SESSION_FILE)
-    const session = await executeBoost(plan, this.d.boostOps, (s) => writeJsonFile(file, s))
+    const session = await executeBoost(plan, this.d.boostOps, (s) => writeJsonFile(file, s), undefined, this.d.restore?.recorder) // restore: recorder
     this.boostSession = session
     this.boost = { ...this.boost, pendingGameId: null, active: { gameId, gameName: plan.gameName, startedAt: session.startedAt, errors: session.errors } }
     this.d.notices?.('boost', `Boost applied for ${plan.gameName}`, session.errors.length > 0 ? `Partly failed: ${session.errors.join('; ')}` : 'Everything it changed is put back when the game exits.') // extras
@@ -634,7 +653,7 @@ export class AppController {
   async restoreBoostNow(): Promise<RestoreResult> {
     const session = this.boostSession ?? readJsonFile(this.path(BOOST_SESSION_FILE), boostSessionSchema)
     if (!session) return { errors: [], notes: ['No boost is active.'] }
-    const result = await restoreBoost(session, this.d.boostOps)
+    const result = await restoreBoost(session, this.d.boostOps, this.d.restore?.recorder) // restore: recorder
     removeFile(this.path(BOOST_SESSION_FILE))
     this.boostSession = null
     this.boost = { ...this.boost, active: null, last: { at: new Date().toISOString(), gameName: session.gameName, ...result } }
@@ -887,13 +906,55 @@ export class AppController {
     const file = this.path(DNS_SNAPSHOT_FILE)
     const adapters = await this.d.readDns()
     if (!adapters.some((a) => a.interfaceIndex === interfaceIndex)) throw new Error(`No active network adapter with index ${interfaceIndex}.`)
-    if (!readJsonFile(file, dnsSnapshotSchema)) {
+    const firstChange = !readJsonFile(file, dnsSnapshotSchema) // restore
+    if (firstChange) {
       // Keep the very first state so "Restore" always goes back to before the app touched DNS.
       writeJsonFile(file, { takenAt: new Date().toISOString(), adapters })
     }
-    await this.runDnsAction(presetAction(interfaceIndex, preset))
+    const action = presetAction(interfaceIndex, preset)
+    // restore: begin (written before the helper is asked to change DNS)
+    const adapter = adapters.find((a) => a.interfaceIndex === interfaceIndex) as AdapterDns
+    const dnsTarget = dnsTargetOf(adapter)
+    const jid =
+      this.d.restore?.recorder.begin({
+        source: 'dns',
+        what: `Set DNS to ${action.kind === 'set' ? action.servers.join(', ') : 'automatic (DHCP)'} on ${adapter.alias}`,
+        target: dnsTarget,
+        before: dnsWording(adapter),
+        after: action.kind === 'set' ? action.servers.join(', ') : DNS_AUTOMATIC,
+        reversible: firstChange ? 'yes' : 'partly',
+        persistent: true,
+        ...(firstChange ? {} : { note: 'Putting it back returns to how DNS was before the app first changed it.' }),
+        ref: { interfaceIndex }
+      }) ?? ''
+    // restore: end
+    try {
+      await this.runDnsAction(action)
+    } catch (err) {
+      if (jid) this.d.restore?.recorder.failed(jid, msg(err)) // restore
+      throw err
+    }
+    if (jid) this.d.restore?.recorder.applied(jid) // restore
     this.d.ui.statusChanged()
   }
+
+  // restore: begin (restore points: what the owner needs to read and undo a DNS change)
+  /** The servers of one adapter now, in the journal's wording; null when the adapter is gone. */
+  async dnsNow(interfaceIndex: number): Promise<string | null> {
+    const a = (await this.d.readDns()).find((x) => x.interfaceIndex === interfaceIndex)
+    return a ? dnsWording(a) : null
+  }
+
+  /** Does the app still hold a saved DNS state to go back to? */
+  hasDnsSnapshot(): boolean {
+    return readJsonFile(this.path(DNS_SNAPSHOT_FILE), dnsSnapshotSchema) !== null
+  }
+
+  /** The game a live legacy boost belongs to, or null. */
+  boostGameId(): string | null {
+    return this.boostSession?.gameId ?? readJsonFile(this.path(BOOST_SESSION_FILE), boostSessionSchema)?.gameId ?? null
+  }
+  // restore: end
 
   async restoreDns(): Promise<void> {
     const file = this.path(DNS_SNAPSHOT_FILE)
@@ -901,9 +962,12 @@ export class AppController {
     if (!snap) throw new Error('There is no saved DNS state to restore; the app has not changed DNS.')
     const errors: string[] = []
     for (const a of restoreActions(snap)) {
+      const snapAdapter = snap.adapters.find((x) => x.interfaceIndex === a.interfaceIndex) // restore
       try {
         await this.runDnsAction(a)
+        if (snapAdapter) this.d.restore?.recorder.reverted('dns', dnsTargetOf(snapAdapter), { ok: true }) // restore
       } catch (err) {
+        if (snapAdapter) this.d.restore?.recorder.reverted('dns', dnsTargetOf(snapAdapter), { ok: false, error: msg(err) }) // restore
         errors.push(`adapter ${a.interfaceIndex}: ${msg(err)}`)
       }
     }

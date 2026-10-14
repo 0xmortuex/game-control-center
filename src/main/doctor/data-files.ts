@@ -21,6 +21,9 @@ import { QUICK_FILE, QUICK_FILE_VERSION, quickFileSchema } from '../../shared/qu
 import { SESSIONS_FILE, SESSIONS_FILE_VERSION, sessionsFileSchema } from '../../shared/sessions'
 import { NETQ_FILE } from '../netq/store'
 import { SESSIONS_MIGRATIONS } from '../sessions/service'
+// restore: begin
+import { JOURNAL_FILE, JOURNAL_FILE_VERSION, journalFileSchema } from '../../shared/restore'
+// restore: end
 // extras: begin
 import { DISPLAY_FILE, DISPLAY_FILE_VERSION, displayFileSchema, NOTIFICATIONS_FILE, NOTIFICATIONS_FILE_VERSION, notificationsFileSchema, STARTUP_FILE, STARTUP_FILE_VERSION, startupFileSchema } from '../../shared/extras'
 // extras: end
@@ -188,6 +191,19 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // extras: end
+  // restore: begin
+  {
+    name: JOURNAL_FILE,
+    label: 'Change history (restore points)',
+    required: false,
+    currentVersion: JOURNAL_FILE_VERSION,
+    describe(_v, raw) {
+      const d = journalFileSchema.parse(raw)
+      const on = d.entries.filter((e) => e.status === 'applied' || e.status === 'persistent').length
+      return [plural(d.entries.length, 'recorded change'), `${on} still applied`]
+    }
+  },
+  // restore: end
   {
     name: GUIDE_FILE,
     label: 'Getting-started help (checklist and tour)',

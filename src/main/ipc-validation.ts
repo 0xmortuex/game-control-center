@@ -31,6 +31,7 @@ import { zapretIpcArgSchemas } from './zapret/ipc-schemas'
 import { toolsIpcArgSchemas } from './tools/ipc-schemas' // tools: import
 import { extrasIpcArgSchemas } from './extras/ipc-schemas' // extras: import
 import { doctorIpcArgSchemas } from './doctor/ipc-schemas' // doctor: import
+import { restoreIpcArgSchemas } from './restore/ipc-schemas' // restore: import
 // netq: begin
 import { netqGameServerSchema, netqSettingsSchema, netqTargetInputSchema } from '../shared/netq'
 // netq: end
@@ -127,6 +128,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   ...toolsIpcArgSchemas, // tools: registered here
   ...extrasIpcArgSchemas, // extras: registered here
   ...doctorIpcArgSchemas, // doctor: registered here
+  ...restoreIpcArgSchemas, // restore: registered here
   // netq: begin
   'netq:get': none,
   'netq:subscribe': z.tuple([z.boolean()]),

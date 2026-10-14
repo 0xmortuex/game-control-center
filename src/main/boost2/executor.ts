@@ -5,6 +5,7 @@
  * between, the next start "restores" a value that was never changed, which is harmless.
  */
 import {
+  POWER_SETTINGS,
   REGISTRY_TARGETS,
   type AdvancedPlan,
   type AdvancedSession,
@@ -16,6 +17,9 @@ import {
 } from '../../shared/boost2'
 import type { PriorityLevel } from '../boost/executor'
 import type { RegRead } from './logic'
+// restore: begin
+import type { ChangeRecorder } from '../restore/types'
+// restore: end
 
 /** PROCESS_POWER_THROTTLING_EXECUTION_SPEED */
 export const THROTTLE_EXECUTION_SPEED = 0x1
@@ -136,6 +140,74 @@ export function isProcessStep(spec: StepSpec): spec is Extract<StepSpec, { kind:
   return spec.kind === 'throttle' || spec.kind === 'priority' || spec.kind === 'cpuSet'
 }
 
+// restore: begin (the words the change journal uses for a step; one place, so apply, restore and "now" agree)
+/** The journal's target for a step: what a later restore of the same step is matched on. */
+export function journalTarget(spec: StepSpec): string {
+  switch (spec.kind) {
+    case 'throttle':
+      return `efficiency mode of ${spec.name} (PID ${spec.pid})`
+    case 'priority':
+      return `priority of ${spec.name} (PID ${spec.pid})`
+    case 'cpuSet':
+      return `CPU cores of ${spec.name} (PID ${spec.pid})`
+    case 'power':
+      return `power setting ${spec.setting}`
+    case 'registry':
+      return `registry ${REGISTRY_TARGETS[spec.target].key}\\${spec.valueName ?? REGISTRY_TARGETS[spec.target].valueName ?? ''}`
+    case 'timer':
+      return 'timer resolution'
+    case 'trim':
+      return `working set of ${spec.name} (PID ${spec.pid})`
+  }
+}
+
+/** A value read from the PC, in words. */
+export function journalValue(spec: StepSpec, v: Snapshot): string {
+  switch (v.kind) {
+    case 'throttle':
+      return (v.controlMask & THROTTLE_EXECUTION_SPEED) === 0 ? 'system decides' : (v.stateMask & THROTTLE_EXECUTION_SPEED) !== 0 ? 'efficiency mode on' : 'efficiency mode off'
+    case 'priority':
+      return v.level
+    case 'cpuSet':
+      return v.ids.length === 0 ? 'any core' : `cores ${v.ids.join(',')}`
+    case 'power':
+      return spec.kind === 'power' ? POWER_SETTINGS[spec.setting].describe(v.ac) : String(v.ac)
+    case 'registry':
+      return v.present && v.data !== null ? String(v.data) : 'absent'
+    case 'timer':
+      return `${v.currentHundredNs / 10000} ms`
+    case 'trim':
+      return 'n/a'
+  }
+}
+
+/** What the step sets, worded like `journalValue`. */
+export function journalAfter(spec: StepSpec): string {
+  switch (spec.kind) {
+    case 'throttle':
+      return spec.mode === 'on' ? 'efficiency mode on' : 'efficiency mode off'
+    case 'priority':
+      return spec.to
+    case 'cpuSet':
+      return `cores ${spec.ids.join(',')}`
+    case 'power':
+      return POWER_SETTINGS[spec.setting].describe(spec.value)
+    case 'registry':
+      return String(spec.data)
+    case 'timer':
+      return `${spec.hundredNs / 10000} ms`
+    case 'trim':
+      return 'n/a'
+  }
+}
+
+/** The value now for this step, worded like `journalValue`. The timer is the one value other programs share, so it reports what was asked for. */
+export async function journalCurrent(spec: StepSpec, ops: AdvancedOps): Promise<string> {
+  if (spec.kind === 'timer') return journalAfter(spec)
+  return journalValue(spec, await snapshotOf(spec, ops))
+}
+// restore: end
+
 export interface RevertOutcome {
   /** The item is no longer needed on record (restored, or nothing to restore). */
   done: boolean
@@ -144,7 +216,17 @@ export interface RevertOutcome {
 }
 
 /** Put one item back. Process items are only touched when the PID still belongs to the same program. */
-export async function revertItem(item: AppliedItem, ops: AdvancedOps): Promise<RevertOutcome> {
+export async function revertItem(item: AppliedItem, ops: AdvancedOps, rec?: ChangeRecorder): Promise<RevertOutcome> {
+  const r = await revertItemInner(item, ops)
+  // restore: begin (the journal learns how the step was put back; it never changes the outcome)
+  if (rec && item.spec.kind !== 'trim') {
+    rec.reverted('boost2', journalTarget(item.spec), r.done ? { ok: true, ...(r.note ? { note: r.note } : {}) } : { ok: false, error: r.error ?? 'could not be put back' })
+  }
+  // restore: end
+  return r
+}
+
+async function revertItemInner(item: AppliedItem, ops: AdvancedOps): Promise<RevertOutcome> {
   const spec = item.spec
   const before = item.before
   try {
@@ -178,7 +260,10 @@ export async function applyAdvanced(
   now: () => Date = () => new Date(),
   existing: AdvancedSession | null = null,
   /** Called with the program name when Windows refused a change on it for lack of rights. */
-  onDenied: (name: string) => void = () => undefined
+  onDenied: (name: string) => void = () => undefined,
+  // restore: begin
+  rec?: ChangeRecorder
+  // restore: end
 ): Promise<AdvancedSession> {
   const session: AdvancedSession = existing
     ? { ...existing, gameId: plan.gameId, gameName: plan.gameName, startedAt: now().toISOString(), items: [...existing.items], errors: [], notes: [] }
@@ -198,20 +283,46 @@ export async function applyAdvanced(
     const item: AppliedItem = { seq: seq++, tweak: step.tweak, persistent: step.persistent, status: 'pending', spec: step.spec, before }
     session.items.push(item)
     persist(session) // the snapshot is on disk before the change is made
+    // restore: begin (the journal line is written before the change too; trimming a working set changes nothing to undo)
+    let journalId = ''
+    if (rec && step.spec.kind !== 'trim') {
+      try {
+        journalId = rec.begin({
+          source: 'boost2',
+          what: step.text,
+          target: journalTarget(step.spec),
+          before: journalValue(step.spec, before),
+          after: journalAfter(step.spec),
+          reversible: 'yes',
+          persistent: step.persistent,
+          ref: { seq: item.seq, spec: step.spec, before }
+        })
+      } catch (err) {
+        // Not written down, so not changed: the step is dropped from the record and reported.
+        session.items.splice(session.items.indexOf(item), 1)
+        session.errors.push(`${step.text}: the change journal could not be written, so nothing was changed (${message(err)})`)
+        persist(session)
+        continue
+      }
+    }
+    // restore: end
     try {
       await doStep(step.spec, before, ops)
       item.status = 'applied'
+      if (journalId) rec?.applied(journalId) // restore
     } catch (err) {
       if (isProcessStep(step.spec) && isAccessDenied(message(err))) {
         // A protected program (anti-cheat): refusing is normal. The change was never made, so there is nothing to undo.
         const note = accessDeniedNote(step.spec)
         if (!(session.notes ?? []).includes(note)) session.notes = [...(session.notes ?? []), note]
         session.items.splice(session.items.indexOf(item), 1)
+        if (journalId) rec?.discard(journalId) // restore: nothing was changed
         onDenied(step.spec.name)
         persist(session)
         continue
       }
       session.errors.push(`${step.text}: ${message(err)}`)
+      if (journalId) rec?.failed(journalId, message(err)) // restore
       const back = await revertItem(item, ops)
       if (back.done) session.items.splice(session.items.indexOf(item), 1)
       else if (back.error) session.errors.push(`Could not undo the half-done step: ${back.error}`)
@@ -237,7 +348,8 @@ export interface AdvancedRestoreResult {
 export async function restoreAdvanced(
   session: AdvancedSession,
   ops: AdvancedOps,
-  opts: { includePersistent: boolean }
+  opts: { includePersistent: boolean },
+  rec?: ChangeRecorder // restore
 ): Promise<AdvancedRestoreResult> {
   const errors: string[] = []
   const notes: string[] = []
@@ -248,7 +360,7 @@ export async function restoreAdvanced(
       kept.push(item)
       continue
     }
-    const r = await revertItem(item, ops)
+    const r = await revertItem(item, ops, rec)
     if (r.note) notes.push(r.note)
     if (!r.done) {
       failed.push(item)

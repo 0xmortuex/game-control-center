@@ -60,6 +60,8 @@ export interface DoctorServiceDeps {
   identity: { userName: string; homeDir: string; computerName: string | null }
   /** The shared app/helper log: the file and the older rotated one. */
   logFiles: string[]
+  /** The restore points as report lines (unmasked; the redactor runs over them). */
+  restoreLines?: () => string[] // restore
   /** The Save dialog; null = cancelled. Raises in safe mode (see app.ts). */
   pickSavePath: (opts: { title: string; defaultName: string; filterName: string; extensions: string[] }) => Promise<string | null>
   pickOpenPath: (opts: { title: string; filterName: string; extensions: string[] }) => Promise<string | null>
@@ -251,6 +253,7 @@ export class DoctorService {
       env: this.deps.env,
       log: { lines: log.lines, lineLimit: LOG_TAIL_LINES, source: log.source },
       captureLog: this.captureSection(),
+      ...(this.deps.restoreLines ? { restoreLog: this.deps.restoreLines() } : {}), // restore
       now,
       redact
     })
@@ -265,4 +268,31 @@ export class DoctorService {
     this.deps.log('doctor: diagnostics report written')
     return { path: target, lines: text.split(/\r?\n/).length, masked: [...redact.used] }
   }
+
+  // restore: begin
+  /** Write just the restore points as a masked text report to a file the person chooses. Null when cancelled. */
+  async writeRestoreReport(): Promise<DiagnosticsResult | null> {
+    if (!this.deps.restoreLines) throw new Error('The change history is not available in this run.')
+    const now = this.deps.now()
+    const redact: Redactor = createRedactor(this.deps.identity)
+    const head = [
+      `${this.deps.env.appName} change history`,
+      `Made: ${now.toISOString()}`,
+      'Nothing was uploaded: this text was only written to the file you chose. User names, paths under your user profile and the computer name were masked.',
+      ''
+    ]
+    const body = redact(this.deps.restoreLines().join('\r\n'))
+    const text = `${head.join('\r\n')}\r\n${body}\r\n`
+    const target = await this.deps.pickSavePath({
+      title: 'Save the change history',
+      defaultName: `game-control-center-history-${dayStamp(now)}.txt`,
+      filterName: 'Text file',
+      extensions: ['txt']
+    })
+    if (target === null) return null
+    fs.writeFileSync(target, text, 'utf8')
+    this.deps.log('doctor: change history written')
+    return { path: target, lines: text.split(/\r?\n/).length, masked: [...redact.used] }
+  }
+  // restore: end
 }

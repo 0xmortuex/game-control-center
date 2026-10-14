@@ -10,6 +10,7 @@
  * back only when the last game has exited.
  */
 import type { MicPresetName, MicSettings } from '../../shared/mic'
+import type { ChangeRecorder } from '../restore/types' // restore
 
 export interface GamePresetsMic {
   settings(): MicSettings
@@ -28,7 +29,21 @@ export class GamePresets {
   /** Game ids whose preset is in effect, oldest first. */
   private active: string[] = []
 
-  constructor(private readonly mic: GamePresetsMic) {}
+  /** The journal line of the change in effect (restore points). */
+  private journalId = '' // restore
+
+  constructor(
+    private readonly mic: GamePresetsMic,
+    /** The change journal (restore points). */
+    private readonly recorder?: ChangeRecorder // restore
+  ) {}
+
+  // restore: begin
+  /** Is a game's preset in effect now (the earlier settings are kept)? */
+  get inEffect(): boolean {
+    return this.baseline !== null
+  }
+  // restore: end
 
   /** The game id whose preset is in effect now, or null. */
   get current(): string | null {
@@ -43,9 +58,28 @@ export class GamePresets {
       this.mic.keepRestore(this.baseline)
     }
     this.active = [...this.active.filter((id) => id !== gameId), gameId]
+    let created = false // restore
     try {
+      // restore: begin (written before the engine is asked; one line for the whole time presets are in effect)
+      if (this.recorder && this.journalId === '') {
+        created = true
+        this.journalId = this.recorder.begin({
+          source: 'mic',
+          what: `Microphone preset "${preset}" for a game`,
+          target: 'microphone settings',
+          before: `preset ${this.baseline?.preset ?? 'unknown'}`,
+          after: `preset ${preset}`,
+          reversible: 'yes'
+        })
+      }
+      // restore: end
       await this.mic.setPreset(preset)
+      if (created) this.recorder?.applied(this.journalId) // restore
     } catch (err) {
+      if (created) {
+        this.recorder?.failed(this.journalId, (err as Error).message) // restore
+        this.journalId = '' // restore
+      }
       // The preset did not apply; the earlier settings are untouched, so there is nothing to put back for this game.
       this.active = this.active.filter((id) => id !== gameId)
       await this.finishIfIdle()
@@ -85,8 +119,10 @@ export class GamePresets {
     try {
       await this.mic.restoreSettings(saved)
       this.mic.keepRestore(null)
+      this.recorder?.reverted('mic', 'microphone settings', { ok: true, note: 'Put back at the next start.' }) // restore
       return 'The microphone settings from before the last game were put back (the app ended while a game preset was on).'
     } catch (err) {
+      this.recorder?.reverted('mic', 'microphone settings', { ok: false, error: (err as Error).message }) // restore
       throw new Error(`Could not put back the microphone settings from before the last game: ${(err as Error).message}`, { cause: err })
     }
   }
@@ -97,7 +133,12 @@ export class GamePresets {
     this.baseline = null
     try {
       await this.mic.restoreSettings(saved)
+      this.recorder?.reverted('mic', 'microphone settings', { ok: true }) // restore
+    } catch (err) {
+      this.recorder?.reverted('mic', 'microphone settings', { ok: false, error: (err as Error).message }) // restore
+      throw err
     } finally {
+      this.journalId = '' // restore
       // The copy is cleared even when the engine refused: the app's own file holds the settings now.
       this.mic.keepRestore(null)
     }

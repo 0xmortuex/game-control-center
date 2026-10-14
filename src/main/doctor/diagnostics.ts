@@ -35,6 +35,8 @@ export function buildDiagnostics(input: {
   log: DiagnosticsLog
   /** The FPS capture log (what PresentMon printed and what the capture did), oldest first. */
   captureLog?: readonly string[]
+  /** What the app changed on this PC and how each change ended (the restore points), oldest first. */
+  restoreLog?: readonly string[] // restore
   now: Date
   redact: (text: string) => string
 }): string {
@@ -69,6 +71,13 @@ export function buildDiagnostics(input: {
     out.push('FPS capture (state now and the capture log, kept in memory since the app started)')
     out.push(...input.captureLog)
   }
+  // restore: begin
+  if (input.restoreLog !== undefined) {
+    out.push('')
+    out.push('Changes the app made to this PC (restore points)')
+    out.push(...(input.restoreLog.length === 0 ? ['(nothing recorded)'] : input.restoreLog))
+  }
+  // restore: end
   out.push('')
   out.push(`Log (${log.source}, last ${log.lineLimit} lines${log.lines.length < log.lineLimit ? `, ${log.lines.length} found` : ''})`)
   if (log.lines.length === 0) out.push('(empty or not written yet)')

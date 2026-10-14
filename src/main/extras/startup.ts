@@ -13,6 +13,7 @@
 import { MAX_STARTUP_CHANGES, STARTUP_FILE_VERSION, startupFileSchema, type StartupChange, type StartupEntry, type StartupFile, type StartupList, type StartupSource } from '../../shared/extras'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { impactFor } from './startup-table'
+import type { ChangeRecorder } from '../restore/types' // restore
 
 // ---- the bytes --------------------------------------------------------------------------
 
@@ -124,6 +125,8 @@ export interface StartupDeps {
   /** The names this app's own entry may have, and its program path, to mark it in the list. */
   self: { names: readonly string[]; exePath: string }
   log: (line: string) => void
+  /** The change journal (restore points). */
+  recorder?: ChangeRecorder // restore
 }
 
 const AREA_OF: Partial<Record<StartupSource, ApprovedArea>> = { 'hkcu-run': 'hkcu-run', 'user-folder': 'user-folder' }
@@ -220,15 +223,45 @@ export class StartupService {
     }
     // The record is written before the registry is, so a crash between the two never loses the undo.
     this.store.update((f) => ({ ...f, changes: [...f.changes, change].slice(-MAX_STARTUP_CHANGES) }))
+    let jid = '' // restore
     try {
+      // restore: begin (the journal line is written before the registry is)
+      jid =
+        this.d.recorder?.begin({
+          source: 'startup',
+          what: `Turned ${enabled ? 'on' : 'off'} "${entry.name}" at start-up`,
+          target: `startup ${entry.id}`,
+          before: entry.enabled ? 'on' : 'off',
+          after: enabled ? 'on' : 'off',
+          reversible: 'yes',
+          persistent: true,
+          ref: { changeId: change.id }
+        }) ?? ''
+      // restore: end
       await this.d.registry.writeApproved(area, entry.name, next)
     } catch (err) {
+      if (jid) this.d.recorder?.failed(jid, (err as Error).message) // restore
       this.store.update((f) => ({ ...f, changes: f.changes.filter((c) => c.id !== change.id) }))
       throw err
     }
+    if (jid) this.d.recorder?.applied(jid) // restore
     this.d.log(`startup: ${enabled ? 'enabled' : 'disabled'} "${entry.name}" (${entry.source})`)
     return this.list()
   }
+
+  // restore: begin
+  /** Is this recorded change still on the list and not undone? */
+  hasChange(changeId: string): boolean {
+    const c = this.store.get().changes.find((x) => x.id === changeId)
+    return c !== undefined && !c.undone
+  }
+
+  /** "on" / "off" for one entry now (the journal's wording), or null when the entry is gone. */
+  async stateOf(entryId: string): Promise<string | null> {
+    const e = (await this.list()).entries.find((x) => x.id === entryId)
+    return e ? (e.enabled ? 'on' : 'off') : null
+  }
+  // restore: end
 
   /** Put the bytes back that were there before a change. A value that did not exist is put back as "enabled". */
   async undo(changeId: string): Promise<StartupList> {
@@ -238,7 +271,13 @@ export class StartupService {
     const area = AREA_OF[change.source]
     if (area === undefined) throw new Error(HKLM_REASON)
     const bytes = change.previousHex === null ? encodeEnabled() : fromHex(change.previousHex)
-    await this.d.registry.writeApproved(area, change.name, bytes)
+    try {
+      await this.d.registry.writeApproved(area, change.name, bytes)
+    } catch (err) {
+      this.d.recorder?.reverted('startup', `startup ${change.entryId}`, { ok: false, error: (err as Error).message }) // restore
+      throw err
+    }
+    this.d.recorder?.reverted('startup', `startup ${change.entryId}`, { ok: true }) // restore
     this.store.update((f) => ({ ...f, changes: f.changes.map((c) => (c.id === changeId ? { ...c, undone: true } : c)) }))
     this.d.log(`startup: undid the change to "${change.name}"`)
     return this.list()

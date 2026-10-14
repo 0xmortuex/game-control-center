@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { CircleHelp, FolderCog, KeyRound, Lock, Palette, Wrench } from 'lucide-react'
+import { CircleHelp, FolderCog, History, KeyRound, Lock, Palette, Wrench } from 'lucide-react'
 import { APP_NAME } from '../../../shared/app'
 import { effectiveUiMode } from '../../../shared/friendly'
 import { invoke } from '../api'
@@ -9,13 +9,14 @@ import { useApp } from '../state'
 import { AsyncButton, Button, Card, Field, HotkeyInput, Notice, PageHead, Segmented, SwitchRow } from '../components/ui'
 import { QuickHotkeys } from '../components/QuickHotkeys' // quick: hotkeys
 import { HelperBadge } from '../components/status'
+import { requestDoctorHistory } from '../restore-nav' // restore: link to the History tab
 // netq: begin
 import { NetqSettingsCard } from './netq/SettingsCard'
 // netq: end
 import { hotkeyConflict, normalizeZapretDir, zapretDirProblem, type HotkeyOwner } from './settings-logic'
 
 export function SettingsPage(): ReactNode {
-  const { data, status, info, run } = useApp()
+  const { data, status, info, run, go } = useApp()
   const s = data.settings
   const [zapretDir, setZapretDir] = useState(s.zapretDir)
   const guide = useGuide() // guide: the tour
@@ -161,6 +162,27 @@ export function SettingsPage(): ReactNode {
         {/* netq: begin */}
         <NetqSettingsCard />
         {/* netq: end */}
+
+        {/* restore: begin */}
+        <Card title="Change history" icon={History}>
+          <div className="stack">
+            <p className="muted small" style={{ margin: 0 }}>
+              Everything the app has changed on this PC, what it was before, and one button to put it back. It lives on the Doctor page, under History.
+            </p>
+            <div className="btn-row">
+              <Button
+                icon={History}
+                onClick={() => {
+                  requestDoctorHistory()
+                  go('doctor')
+                }}
+              >
+                Open the change history
+              </Button>
+            </div>
+          </div>
+        </Card>
+        {/* restore: end */}
 
         <Card title="Zapret" icon={FolderCog} className="span-all">
           <div className="stack">

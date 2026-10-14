@@ -7,6 +7,10 @@
 import { z } from 'zod'
 import type { GammaPresetId, GammaSettings } from '../../shared/schemas'
 import { buildRamp, rampFromArray, rampToArray, RAMP_LENGTH } from '../../shared/gamma-curve'
+import type { ChangeRecorder } from '../restore/types' // restore
+
+/** The journal's name for the thing gamma changes. */
+export const GAMMA_TARGET = 'screen colour curve' // restore
 
 export interface GammaDevice {
   read(): Uint16Array
@@ -36,7 +40,9 @@ export class GammaController {
   constructor(
     private readonly device: GammaDevice,
     private readonly store: RestoreStore,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
+    /** The change journal (restore points). */
+    private readonly recorder?: ChangeRecorder // restore
   ) {}
 
   getStatus(): GammaStatus {
@@ -49,6 +55,7 @@ export class GammaController {
     if (!saved) return false
     this.device.write(rampFromArray(saved.ramp))
     this.store.clear()
+    this.recorder?.reverted('gamma', GAMMA_TARGET, { ok: true, note: 'Put back at the next start.' }) // restore
     this.status = { active: 'off', settings: null }
     return true
   }
@@ -58,10 +65,26 @@ export class GammaController {
       this.restore()
       return
     }
-    if (!this.store.load()) {
-      this.store.save({ ramp: rampToArray(this.device.read()), savedAt: this.now().toISOString() })
+    // restore: begin (the journal line is written before the ramp is; a second preset while on only amends it)
+    const first = !this.store.load()
+    let jid = ''
+    if (!first) {
+      this.recorder?.amended('gamma', GAMMA_TARGET, { what: `Changed the screen colours (${preset})`, after: preset })
     }
-    this.device.write(buildRamp(settings))
+    // restore: end
+    if (first) {
+      this.store.save({ ramp: rampToArray(this.device.read()), savedAt: this.now().toISOString() })
+      // restore: begin
+      jid = this.recorder?.begin({ source: 'gamma', what: `Changed the screen colours (${preset})`, target: GAMMA_TARGET, before: 'off', after: preset, reversible: 'yes' }) ?? ''
+      // restore: end
+    }
+    try {
+      this.device.write(buildRamp(settings))
+    } catch (err) {
+      if (jid) this.recorder?.failed(jid, (err as Error).message) // restore
+      throw err
+    }
+    if (jid) this.recorder?.applied(jid) // restore
     this.status = { active: preset, settings }
   }
 
@@ -69,8 +92,14 @@ export class GammaController {
   restore(): void {
     const saved = this.store.load()
     if (saved) {
-      this.device.write(rampFromArray(saved.ramp))
+      try {
+        this.device.write(rampFromArray(saved.ramp))
+      } catch (err) {
+        this.recorder?.reverted('gamma', GAMMA_TARGET, { ok: false, error: (err as Error).message }) // restore
+        throw err
+      }
       this.store.clear()
+      this.recorder?.reverted('gamma', GAMMA_TARGET, { ok: true }) // restore
     }
     this.status = { active: 'off', settings: null }
   }

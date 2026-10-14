@@ -17,6 +17,7 @@ import type { MicPresetName, MicSettings } from '../../shared/mic'
 import type { MicService } from '../mic/service'
 import type { SoundsService } from '../sounds/service'
 import { GamePresets } from './game-presets'
+import type { ChangeRecorder } from '../restore/types' // restore
 
 export interface AudioHubDeps {
   mic: MicService
@@ -25,6 +26,8 @@ export interface AudioHubDeps {
   reportError: (message: string) => void
   log?: (line: string) => void
   timers?: DuckTimers
+  /** The change journal (restore points). */
+  recorder?: ChangeRecorder // restore
 }
 
 export class AudioHub {
@@ -64,8 +67,18 @@ export class AudioHub {
       setPreset: (name: MicPresetName) => mic.setPreset(name),
       restoreSettings: (saved: MicSettings) => mic.restoreSettings(saved),
       keepRestore: (saved) => void mic.saveApp({ gameRestore: saved })
-    })
+    }, d.recorder) // restore: recorder
   }
+
+  // restore: begin (restore points: the preset in effect now, and putting the earlier settings back)
+  microphoneRestorePoint(): { now: string | null; inEffect: boolean } {
+    return { now: `preset ${this.d.mic.store.get().settings.preset}`, inEffect: this.gamePresets.inEffect }
+  }
+
+  async undoGamePreset(): Promise<void> {
+    await this.gamePresets.endAll()
+  }
+  // restore: end
 
   /** Connect the sound bus and the engine's state. Call once, after both services exist. */
   start(): void {
