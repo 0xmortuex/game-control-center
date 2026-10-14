@@ -5,6 +5,7 @@ import { NETQ_MAX_GAME_SERVERS, NETQ_MAX_TARGETS } from '../../../../shared/netq
 import { invoke } from '../../api'
 import { AsyncButton, Badge, Button, Card, Field, LatencyGraph, Notice, SwitchRow } from '../../components/ui'
 import { ms } from '../../format'
+import { Term } from '../../components/Term'
 import { useApp } from '../../state'
 import { useNetqSnapshot } from './useNetq'
 import './netq.css'
@@ -68,11 +69,15 @@ function TargetCard({ t, canRemove, onRemove }: { t: NetqTargetData; canRemove: 
             <span className="value">{ms(t.stats.p95)}</span>
           </div>
           <div className="stat">
-            <span className="label">Jitter</span>
+            <span className="label">
+              <Term id="jitter">Jitter</Term>
+            </span>
             <span className="value">{ms(t.stats.jitter, 1)}</span>
           </div>
           <div className="stat">
-            <span className="label">Loss</span>
+            <span className="label">
+              <Term id="packetLoss">Loss</Term>
+            </span>
             <span className="value" style={{ color: t.stats.lossPercent > 0 ? 'var(--danger)' : undefined }}>
               {t.stats.lossPercent.toFixed(1)}%
             </span>

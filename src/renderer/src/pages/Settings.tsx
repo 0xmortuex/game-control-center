@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { CircleHelp, FolderCog, KeyRound, Lock, Palette, Wrench } from 'lucide-react'
 import { APP_NAME } from '../../../shared/app'
+import { effectiveUiMode } from '../../../shared/friendly'
 import { invoke } from '../api'
 import { useGuide } from '../hooks' // guide: the tour
 import { showTour } from '../components/Tour' // guide: the tour
@@ -85,6 +86,21 @@ export function SettingsPage(): ReactNode {
                 options={[
                   { value: 'dark', label: 'Dark' },
                   { value: 'light', label: 'Light' }
+                ]}
+              />
+            </div>
+            <div className="switch-row">
+              <div className="text">
+                <span>Interface</span>
+                <span className="desc">Simple shows the everyday pages and keeps the rest under More tools. Advanced shows every page. Nothing is removed, and Ctrl+K finds any page.</span>
+              </div>
+              <Segmented
+                label="Interface mode"
+                value={effectiveUiMode(s)}
+                onChange={(uiMode) => void run('Interface mode', () => invoke('settings:update', { uiMode }))}
+                options={[
+                  { value: 'simple', label: 'Simple' },
+                  { value: 'advanced', label: 'Advanced' }
                 ]}
               />
             </div>

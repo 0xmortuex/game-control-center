@@ -3,6 +3,22 @@ import { CircleCheck, CircleX, Info, TriangleAlert, X, type LucideIcon } from 'l
 import type { PingSample } from '../../../shared/types'
 import { useApp } from '../state'
 import { acceleratorFromEvent, pretty } from '../format'
+import './friendly.css'
+
+/**
+ * What a page does, why it is empty, and the one button to start. Used wherever a list can be empty,
+ * so an empty page is never just blank.
+ */
+export function EmptyState({ icon: Icon, title, children, action }: { icon?: LucideIcon; title: string; children: ReactNode; action?: ReactNode }): ReactNode {
+  return (
+    <div className="empty-state">
+      {Icon && <Icon className="empty-icon" size={24} aria-hidden="true" />}
+      <h3>{title}</h3>
+      <p>{children}</p>
+      {action}
+    </div>
+  )
+}
 
 export function Card({ title, icon: Icon, actions, children, className }: { title?: string; icon?: LucideIcon; actions?: ReactNode; children: ReactNode; className?: string }): ReactNode {
   return (
@@ -218,7 +234,18 @@ export function Toasts(): ReactNode {
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}>
           {t.kind === 'error' ? <CircleX size={18} aria-hidden="true" /> : <CircleCheck size={18} aria-hidden="true" />}
-          <div className="grow">{t.text}</div>
+          {t.plain ? (
+            <div className="grow">
+              <div className="plain-what">{t.plain.what}</div>
+              <div>{t.plain.todo}</div>
+              <details>
+                <summary>Details</summary>
+                <code>{t.plain.detail}</code>
+              </details>
+            </div>
+          ) : (
+            <div className="grow">{t.text}</div>
+          )}
           <button type="button" className="btn ghost small icon-only" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>
             <X size={15} aria-hidden="true" />
           </button>

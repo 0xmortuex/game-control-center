@@ -3,6 +3,7 @@ import type { ZapretOverview } from '../../../../shared/zapret'
 import { invoke } from '../../api'
 import { useApp } from '../../state'
 import { Notice, Segmented } from '../../components/ui'
+import { Term } from '../../components/Term'
 import { Autostart } from './Autostart'
 import { Hostlists } from './Hostlists'
 import { OtherStarters } from './OtherStarters'
@@ -29,10 +30,10 @@ export function BypassExtra(): ReactNode {
     <section aria-label="Zapret in the app" style={{ marginTop: 24 }}>
       <h2 style={{ margin: '0 0 4px' }}>Zapret in the app</h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        Keep winws, its hostlists and its sign-in start inside this app instead of a separate folder and scheduled tasks.
+        Keep winws, its <Term id="hostlist">hostlists</Term> and its sign-in start inside this app instead of a separate folder and scheduled tasks.
       </p>
-      <Notice tone="warn" title="One WinDivert user at a time">
-        winws, GoodbyeDPI and other packet tools share the WinDivert driver and conflict if they run together. The app starts only one winws and tells you when another one is already running.
+      <Notice tone="warn" title="Only one packet tool at a time">
+        winws, GoodbyeDPI and other packet tools share the <Term id="windivert" /> driver and conflict if they run together. The app starts only one winws and tells you when another one is already running.
       </Notice>
       <div style={{ margin: '12px 0' }}>
         <Segmented

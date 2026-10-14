@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react'
-import { Activity, Gamepad2, Gauge, Rocket, ShieldCheck, SunMedium, TriangleAlert, Wrench } from 'lucide-react'
+import { Activity, Gamepad2, Gauge, History, Library, Rocket, ShieldCheck, SunMedium, TriangleAlert, Wrench } from 'lucide-react'
+import { formatDuration } from '../../../shared/sessions-logic'
 import { invoke } from '../api'
 import { useApp, useNow } from '../state'
-import { useNetworkSamples } from '../hooks'
-import { AsyncButton, Badge, Button, Card, LatencyGraph, Notice, PageHead, Switch } from '../components/ui'
+import { useNetworkSamples, useSessions } from '../hooks'
+import { AsyncButton, Badge, Button, Card, EmptyState, LatencyGraph, Notice, PageHead, Switch } from '../components/ui'
+import { ReadyCard, SetupCard } from '../components/ReadySetup'
+import { Term } from '../components/Term'
 import { BypassBadge, HelperBadge } from '../components/status'
 import { QuickStrip } from '../components/QuickStrip' // quick: the strip
 import { formatUptime, ms, pretty } from '../format'
@@ -15,21 +18,26 @@ export function Dashboard(): ReactNode {
   const b = status.bypass
   const profileName = data.bypassProfiles.find((p) => p.id === b.profileId)?.name
   const firstProfile = data.bypassProfiles[0]
+  const { snapshot: sessions } = useSessions()
+  const recent = sessions ? [...sessions.sessions].sort((a, c) => Date.parse(c.endedAt) - Date.parse(a.endedAt)).slice(0, 3) : []
 
   return (
     <div className="page">
-      <PageHead title="Dashboard" sub="Everything at a glance. Changes the app makes are undone when a game exits or when you quit from the tray." />
+      <PageHead title="Dashboard" sub="Is your PC ready to play? What the app changes while you play is undone when the game exits or when you quit from the tray." />
+
+      <ReadyCard />
+      <SetupCard />
 
       {info.safeMode && (
         <div style={{ marginBottom: 16 }}>
           <Notice tone="info" title="Safe mode is on">
-            Nothing on this PC is changed: gamma, boost and the admin helper only log what they would do.
+            Nothing on this PC is changed: gamma, boost and the <Term id="helper" /> only log what they would do.
           </Notice>
         </div>
       )}
       {status.lastError && (
         <div style={{ marginBottom: 16 }}>
-          <Notice tone="warn" title="Last problem">
+          <Notice tone="warn" title="The app hit a problem in the background">
             {status.lastError}
           </Notice>
         </div>
@@ -59,12 +67,12 @@ export function Dashboard(): ReactNode {
             )}
             {b.state === 'external' && (
               <p className="muted small" style={{ margin: 0 }}>
-                winws.exe (PID {b.externalPids.join(', ')}) was started outside the app, for example by your Zapret task. It is left alone and the app will not start a second one.
+                A <Term id="bypass" /> (winws.exe, PID {b.externalPids.join(', ')}) was started outside the app, for example by your Zapret task. The app leaves it alone and will not start a second one.
               </p>
             )}
             {(b.state === 'stopped' || b.state === 'error') && (
               <p className="muted small" style={{ margin: 0 }}>
-                {b.message ?? 'No bypass is running.'}
+                {b.message ?? 'The bypass is off. Start it if a game or site is blocked on your network.'}
               </p>
             )}
             <div className="btn-row">
@@ -102,7 +110,7 @@ export function Dashboard(): ReactNode {
               </Notice>
             ) : (
               <p className="muted small" style={{ margin: 0 }}>
-                {status.boost.last ? `Last: ${status.boost.last.gameName}, ${status.boost.last.errors.length === 0 ? 'restored cleanly' : `${status.boost.last.errors.length} problem(s)`}.` : 'No boost has run yet.'}
+                {status.boost.last ? `Last: ${status.boost.last.gameName}, ${status.boost.last.errors.length === 0 ? 'everything was put back' : `${status.boost.last.errors.length} problem(s)`}.` : 'Frees up your PC while a game runs. Nothing has been boosted yet.'}
               </p>
             )}
             <div className="btn-row">
@@ -152,7 +160,7 @@ export function Dashboard(): ReactNode {
 
         <Card title="Overlay" icon={Gauge} actions={<Switch checked={status.overlay.visible} label="Show overlay" onChange={() => void run('Overlay', () => invoke('overlay:toggle'))} />}>
           <p className="muted small" style={{ margin: 0 }}>
-            Hotkey {pretty(data.settings.overlay.hotkey)}. FPS: {status.overlay.fps === 'presentmon' ? 'PresentMon' : status.overlay.fpsNote}
+            Hotkey {pretty(data.settings.overlay.hotkey)}. <Term id="fps" /> comes from {status.overlay.fps === 'presentmon' ? <Term id="presentmon" /> : status.overlay.fpsNote}
           </p>
           {status.hotkeys.overlay && (
             <div style={{ marginTop: 10 }}>
@@ -163,9 +171,21 @@ export function Dashboard(): ReactNode {
 
         <Card title="Running games" icon={Gamepad2} className="span-2">
           {status.runningGames.length === 0 ? (
-            <p className="muted small" style={{ margin: 0 }}>
-              None of your {data.games.length} game{data.games.length === 1 ? '' : 's'} is running. The app checks every 2 seconds.
-            </p>
+            <EmptyState
+              icon={Library}
+              title={data.games.length === 0 ? 'No games yet' : 'No game is running'}
+              action={
+                data.games.length === 0 ? (
+                  <Button variant="primary" onClick={() => go('library')}>
+                    Add a game from the Library
+                  </Button>
+                ) : undefined
+              }
+            >
+              {data.games.length === 0
+                ? 'Add a game and the app will notice when it starts, then apply its boost, overlay and bypass choices.'
+                : `None of your ${data.games.length} game${data.games.length === 1 ? ' is' : 's is'} running. The app checks every 2 seconds and acts when one starts.`}
+            </EmptyState>
           ) : (
             <div className="list">
               {status.runningGames.map((g) => (
@@ -189,14 +209,33 @@ export function Dashboard(): ReactNode {
         <Card title="Admin helper" icon={Wrench} actions={<HelperBadge h={status.helper} />}>
           <p className="muted small" style={{ margin: 0 }}>
             {status.helper.state === 'not-installed'
-              ? 'Needed for the bypass, power plan, priority and DNS. One-time setup with one admin prompt.'
-              : (status.helper.message ?? 'Starts on demand and accepts only a fixed list of commands.')}
+              ? 'Needed for the bypass, power plan, priority and DNS. You set it up once, with one admin prompt.'
+              : (status.helper.message ?? 'Starts when needed and accepts only a short, fixed list of commands.')}
           </p>
           {status.helper.state === 'not-installed' && (
             <div className="btn-row" style={{ marginTop: 12 }}>
               <Button variant="primary" icon={TriangleAlert} onClick={() => go('settings')}>
-                Set up
+                Set up the helper
               </Button>
+            </div>
+          )}
+        </Card>
+
+        <Card title="Recent sessions" icon={History} className="span-2" actions={<Button size="small" variant="ghost" onClick={() => go('sessions')}>All sessions</Button>}>
+          {recent.length === 0 ? (
+            <EmptyState title="No sessions yet">Each time one of your games runs, the app writes down how long and what it changed. They show up here.</EmptyState>
+          ) : (
+            <div className="list">
+              {recent.map((s) => (
+                <div key={s.id} className="list-item" style={{ cursor: 'default' }}>
+                  <History size={18} aria-hidden="true" />
+                  <div className="grow">
+                    <div className="title">{s.gameName}</div>
+                    <div className="sub">{new Date(s.endedAt).toLocaleString()}</div>
+                  </div>
+                  <span className="mono small">{formatDuration(s.durationMs)}</span>
+                </div>
+              ))}
             </div>
           )}
         </Card>

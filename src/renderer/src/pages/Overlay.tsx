@@ -5,6 +5,7 @@ import type { OverlayMetrics } from '../../../shared/types'
 import { invoke, on } from '../api'
 import { useApp, useNow } from '../state'
 import { AsyncButton, Card, Field, HotkeyInput, Notice, PageHead, SwitchRow } from '../components/ui'
+import { Term } from '../components/Term'
 import { OverlayCard, overlayNotes } from '../overlay-view'
 import { FpsDiagPanel } from '../components/FpsDiagPanel'
 import '../overlay.css'
@@ -71,7 +72,21 @@ export function OverlayPage(): ReactNode {
         </Card>
         <Card title="What it shows" icon={Info}>
           <div className="stack tight">
-            <SwitchRow title="FPS, 1% low and 0.1% low" desc={status.overlay.fps === 'presentmon' ? `From PresentMon. ${status.overlay.fpsNote}` : status.overlay.fpsNote} checked={o.showFps} onChange={(v) => save({ showFps: v })} />
+            <SwitchRow
+              title="FPS, 1% low and 0.1% low"
+              desc={
+                <>
+                  {status.overlay.fps === 'presentmon' ? (
+                    <>
+                      From <Term id="presentmon" />. {status.overlay.fpsNote}{' '}
+                    </>
+                  ) : (
+                    <>{status.overlay.fpsNote} </>
+                  )}
+                  The <Term id="low1">1% low</Term> and <Term id="low01">0.1% low</Term> show stutter that the average hides.
+                </>
+              }
+              checked={o.showFps} onChange={(v) => save({ showFps: v })} />
             <SwitchRow title="Ping" desc={`To ${data.settings.pingTargets[0]?.label ?? 'the first target'} (first target on the Network page).`} checked={o.showPing} onChange={(v) => save({ showPing: v })} />
             <SwitchRow
               title="CPU load and temperature"
@@ -89,7 +104,7 @@ export function OverlayPage(): ReactNode {
           </div>
           <div className="divider" />
           <Notice tone="info" title="About FPS">
-            FPS comes only from PresentMon (Intel, open source), which reads Windows' own frame events. No hooks, no injection, nothing an anti-cheat would see as tampering. PresentMon is shipped with the app; it needs admin rights, so set up the admin helper once (Settings). The capture starts by itself when a game from your list runs and the overlay is shown, and stops when the game closes or the overlay is hidden. Exclusive-fullscreen games hide any overlay window; use borderless or windowed fullscreen.
+            <Term id="fps" /> comes only from <Term id="presentmon" /> (Intel, open source), which reads Windows' own frame events (<Term id="etw" />). Nothing is injected into the game, so an anti-cheat has nothing to object to. PresentMon is shipped with the app and needs admin rights, so set up the <Term id="helper" /> once in Settings. The capture starts by itself when a game from your list runs and the overlay is shown, and stops when the game closes or the overlay is hidden. Exclusive-fullscreen games hide any overlay window; use borderless or windowed fullscreen.
           </Notice>
           {notes.length > 0 && (
             <>

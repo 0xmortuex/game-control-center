@@ -4,7 +4,7 @@ import type { GameProfile, GammaPresetId } from '../../../shared/schemas'
 import type { ProcessGroup } from '../../../shared/types'
 import { invoke } from '../api'
 import { useApp } from '../state'
-import { AsyncButton, Badge, Button, Card, Field, Modal, Notice, PageHead, Spinner, Switch } from '../components/ui'
+import { AsyncButton, Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHead, Spinner, Switch } from '../components/ui'
 import { CrosshairGameChoice } from '../components/CrosshairGame'
 import { slug } from '../format'
 import { checkNewGame, MAX_GAME_EXE, MAX_GAME_NAME } from './games-logic'
@@ -208,7 +208,17 @@ export function GamesPage(): ReactNode {
         }
       />
       {data.games.length === 0 ? (
-        <div className="empty">No games yet. Add one to get started.</div>
+        <EmptyState
+          icon={Gamepad2}
+          title="No games yet"
+          action={
+            <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>
+              Add a game
+            </Button>
+          }
+        >
+          A game profile tells the app what to do when that game starts: which bypass to run, what to boost, and whether to show the overlay. You can also pick a game from the Library, which has ready-made suggestions.
+        </EmptyState>
       ) : (
         <div className="grid cols-2">
           {data.games.map((g) => (

@@ -6,6 +6,7 @@ import { useApp } from '../state'
 import { useNetworkSamples } from '../hooks'
 import { AsyncButton, Badge, Button, Card, Field, LatencyGraph, Notice, PageHead, Segmented, Spinner } from '../components/ui'
 import { ms } from '../format'
+import { Term } from '../components/Term'
 // netq: begin (imports)
 import { DnsBenchCard } from './netq/DnsBench'
 import { DoctorTab } from './netq/Doctor'
@@ -177,11 +178,15 @@ function PingTab(): ReactNode {
                   <span className="value">{ms(t.stats.avg, 1)}</span>
                 </div>
                 <div className="stat">
-                  <span className="label">Jitter</span>
+                  <span className="label">
+                    <Term id="jitter">Jitter</Term>
+                  </span>
                   <span className="value">{ms(t.stats.jitter, 1)}</span>
                 </div>
                 <div className="stat">
-                  <span className="label">Loss</span>
+                  <span className="label">
+                    <Term id="packetLoss">Loss</Term>
+                  </span>
                   <span className="value" style={{ color: t.stats.lossPercent > 0 ? 'var(--danger)' : undefined }}>
                     {t.stats.lossPercent.toFixed(1)}%
                   </span>

@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Eye, Gauge, Rocket, Timer, Trash2, Undo2 } from 'lucide-react'
+import { Term } from '../components/Term'
 import {
   BACKGROUND_ALLOW_LIST,
   EVIDENCE_LABEL,
@@ -234,8 +235,12 @@ function ComparePanel({ gameId, gameRunning, handle }: { gameId: string; gameRun
               <th>Boost</th>
               <th>Length</th>
               <th>Avg FPS</th>
-              <th>1% low</th>
-              <th>0.1% low</th>
+              <th>
+                <Term id="low1">1% low</Term>
+              </th>
+              <th>
+                <Term id="low01">0.1% low</Term>
+              </th>
               <th>CPU</th>
               <th>GPU</th>
               <th>

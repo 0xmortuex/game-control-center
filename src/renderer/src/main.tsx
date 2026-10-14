@@ -4,6 +4,7 @@ import './styles.css'
 import { AppProvider, useApp } from './state'
 import { Sidebar, TitleBar } from './components/Shell'
 import { TourHost } from './components/Tour' // guide: the tour
+import { CommandPalette } from './components/CommandPalette' // friendly: quick find (Ctrl+K)
 import { Spinner, Toasts } from './components/ui'
 import { installEditShortcuts } from './edit-shortcuts'
 import { Dashboard } from './pages/Dashboard'
@@ -93,6 +94,7 @@ function App(): ReactNode {
       </div>
       <Toasts />
       <TourHost /> {/* guide: the tour */}
+      <CommandPalette /> {/* friendly: quick find (Ctrl+K) */}
     </div>
   )
 }

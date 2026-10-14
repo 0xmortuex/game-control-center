@@ -93,6 +93,12 @@ export type PingTarget = z.infer<typeof pingTargetSchema>
 
 export const settingsSchema = z.object({
   theme: z.enum(['dark', 'light']),
+  /**
+   * Simple shows the everyday pages and puts the rest under "More tools"; Advanced shows everything.
+   * Absent in a file written before the mode existed: that means Advanced, so nobody's interface
+   * changes. Only a new install is created with 'simple' (src/main/store.ts).
+   */
+  uiMode: z.enum(['simple', 'advanced']).optional(),
   startMinimized: z.boolean(),
   zapretDir: z.string().min(3).max(260),
   overlay: z.object({

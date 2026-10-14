@@ -4,6 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppData } from '../../shared/schemas'
+import { plainErrorOrNull, type PlainError } from '../../shared/friendly'
 import type { AppInfo, AppStatus } from '../../shared/types'
 import { errorMessage, invoke, on } from './api'
 
@@ -12,6 +13,8 @@ export interface Toast {
   id: number
   kind: 'error' | 'ok'
   text: string
+  /** For a failure written in technical words: what happened, what to do, and the original text. */
+  plain?: PlainError
 }
 
 interface AppState {
@@ -47,10 +50,10 @@ export function AppProvider({ children }: { children: (ready: boolean) => ReactN
   const [toasts, setToasts] = useState<Toast[]>([])
   const [fatal, setFatal] = useState<string | null>(null)
 
-  const pushToast = useCallback((kind: Toast['kind'], text: string) => {
+  const pushToast = useCallback((kind: Toast['kind'], text: string, plain?: PlainError) => {
     const id = ++toastId
-    setToasts((t) => [...t.slice(-3), { id, kind, text }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 9000 : 3500)
+    setToasts((t) => [...t.slice(-3), { id, kind, text, ...(plain ? { plain } : {}) }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? (plain ? 15000 : 9000) : 3500)
   }, [])
 
   useEffect(() => {
@@ -89,7 +92,9 @@ export function AppProvider({ children }: { children: (ready: boolean) => ReactN
         if (okText) pushToast('ok', okText)
         return r
       } catch (err) {
-        pushToast('error', `${label}: ${errorMessage(err)}`)
+        const raw = errorMessage(err)
+        const plain = plainErrorOrNull(label, raw)
+        pushToast('error', plain ? `${plain.what} ${plain.todo}` : `${label}: ${raw}`, plain ?? undefined)
         return undefined
       }
     },

@@ -1,7 +1,12 @@
-import type { ReactNode } from 'react'
-import { Activity, AudioLines, CircleHelp, Crosshair, Gamepad2, Gauge, History, LayoutDashboard, Library, Mic, Minus, Rocket, Settings, ShieldCheck, Square, Stethoscope, SunMedium, Wrench, X, type LucideIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Activity, AudioLines, ChevronRight, CircleHelp, Crosshair, Gamepad2, Gauge, History, LayoutDashboard, Library, Mic, Minus, Rocket, Search, Settings, ShieldCheck, Square, Stethoscope, SunMedium, Wrench, X, type LucideIcon } from 'lucide-react'
 import { APP_NAME } from '../../../shared/app'
+import { effectiveUiMode, splitNav } from '../../../shared/friendly'
 import { useApp, type PageId } from '../state'
+import './friendly.css'
+
+/** The quick find (Ctrl+K) listens for this; the title bar button fires it. */
+export const SHOW_PALETTE_EVENT = 'gcc:show-palette'
 import { HelperBadge } from './status'
 import { invoke } from '../api'
 import { showTour } from './Tour' // guide: the tour
@@ -34,6 +39,9 @@ export function TitleBar(): ReactNode {
       </div>
       <div className="spacer" />
       <div className="win-buttons">
+        <button type="button" aria-label="Quick find (Ctrl+K)" title="Quick find (Ctrl+K)" onClick={() => window.dispatchEvent(new Event(SHOW_PALETTE_EVENT))}>
+          <Search size={16} aria-hidden="true" />
+        </button>
         {/* guide: begin */}
         <button type="button" aria-label="Show the getting-started tour" title="Getting-started tour" onClick={showTour}>
           <CircleHelp size={16} aria-hidden="true" />
@@ -53,7 +61,7 @@ export function TitleBar(): ReactNode {
   )
 }
 
-const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
+export const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'games', label: 'Games', icon: Gamepad2 },
   { id: 'library', label: 'Library', icon: Library },
@@ -72,7 +80,22 @@ const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
 ]
 
 export function Sidebar(): ReactNode {
-  const { page, go, status } = useApp()
+  const { page, go, status, data } = useApp()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const split = splitNav(effectiveUiMode(data.settings), NAV.map((n) => n.id), page)
+  const showMore = moreOpen || split.moreForcedOpen
+  const item = (n: (typeof NAV)[number]): ReactNode => (
+    <button key={n.id} type="button" className="nav-item" data-nav={n.id} aria-current={page === n.id ? 'page' : undefined} onClick={() => go(n.id)}>
+      <n.icon size={18} aria-hidden="true" />
+      <span>{n.label}</span>
+      {active[n.id] && (
+        <>
+          <span className="nav-dot" title="Active" aria-hidden="true" />
+          <span className="sr-only">(active)</span>
+        </>
+      )}
+    </button>
+  )
   const active: Partial<Record<PageId, boolean>> = {
     bypass: status.bypass.state === 'running',
     boost: status.boost.active !== null,
@@ -83,18 +106,20 @@ export function Sidebar(): ReactNode {
   }
   return (
     <nav className="sidebar" aria-label="Main">
-      {NAV.map((n) => (
-        <button key={n.id} type="button" className="nav-item" data-nav={n.id} aria-current={page === n.id ? 'page' : undefined} onClick={() => go(n.id)}>
-          <n.icon size={18} aria-hidden="true" />
-          <span>{n.label}</span>
-          {active[n.id] && (
-            <>
-              <span className="nav-dot" title="Active" aria-hidden="true" />
-              <span className="sr-only">(active)</span>
-            </>
+      {NAV.filter((n) => split.primary.includes(n.id)).map(item)}
+      {split.more.length > 0 && (
+        <>
+          <button type="button" className="nav-more" aria-expanded={showMore} aria-controls="nav-more-list" disabled={split.moreForcedOpen} onClick={() => setMoreOpen((o) => !o)}>
+            <ChevronRight size={16} aria-hidden="true" />
+            <span>More tools</span>
+          </button>
+          {showMore && (
+            <div className="nav-group" id="nav-more-list">
+              {NAV.filter((n) => split.more.includes(n.id)).map(item)}
+            </div>
           )}
-        </button>
-      ))}
+        </>
+      )}
       <div className="grow" />
       <div className="sidebar-foot">
         <div className="row between">

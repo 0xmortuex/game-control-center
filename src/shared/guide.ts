@@ -20,7 +20,13 @@ export const guideFileSchema = z
     /** The Game boost "How to use this page" list. Open until the owner closes it. */
     boostGuideOpen: z.boolean(),
     /** The newest tour the owner finished or skipped; 0 = never. */
-    tourSeenVersion: z.number().int().min(0).max(1_000_000)
+    tourSeenVersion: z.number().int().min(0).max(1_000_000),
+    /** "Set up" card on the Dashboard: steps the person skipped. Absent in older files = none. */
+    setupSkipped: z.array(z.enum(['helper', 'game', 'overlay'])).max(3).optional(),
+    /** The person closed the "Set up" card. */
+    setupClosed: z.boolean().optional(),
+    /** The overlay was on at least once while the "Set up" card was showing. */
+    overlayEverOn: z.boolean().optional()
   })
   .strict()
 export type GuideFile = z.infer<typeof guideFileSchema>
@@ -32,7 +38,10 @@ export function createDefaultGuideFile(): GuideFile {
 export const guidePatchSchema = z
   .object({
     boostGuideOpen: z.boolean().optional(),
-    tourSeenVersion: z.number().int().min(0).max(1_000_000).optional()
+    tourSeenVersion: z.number().int().min(0).max(1_000_000).optional(),
+    setupSkipped: z.array(z.enum(['helper', 'game', 'overlay'])).max(3).optional(),
+    setupClosed: z.boolean().optional(),
+    overlayEverOn: z.boolean().optional()
   })
   .strict()
 export type GuidePatch = z.infer<typeof guidePatchSchema>
@@ -62,6 +71,9 @@ export function applyGuidePatch(file: GuideFile, patch: GuidePatch): GuideFile {
   const next: GuideFile = { ...file }
   if (patch.boostGuideOpen !== undefined) next.boostGuideOpen = patch.boostGuideOpen
   if (patch.tourSeenVersion !== undefined) next.tourSeenVersion = Math.max(file.tourSeenVersion, patch.tourSeenVersion)
+  if (patch.setupSkipped !== undefined) next.setupSkipped = [...new Set(patch.setupSkipped)]
+  if (patch.setupClosed !== undefined) next.setupClosed = patch.setupClosed
+  if (patch.overlayEverOn !== undefined) next.overlayEverOn = patch.overlayEverOn
   return next
 }
 

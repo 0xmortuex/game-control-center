@@ -17,6 +17,7 @@ export function createDefaultData(robloxArgs: readonly string[] = ROBLOX_PRESET_
     version: APP_DATA_VERSION,
     settings: {
       theme: 'dark',
+      uiMode: 'simple',
       startMinimized: false,
       zapretDir: DEFAULT_ZAPRET_DIR,
       overlay: {

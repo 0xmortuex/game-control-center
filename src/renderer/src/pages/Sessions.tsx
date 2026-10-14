@@ -5,7 +5,7 @@ import type { SessionRecord } from '../../../shared/sessions'
 import { invoke } from '../api'
 import { useSessions } from '../hooks'
 import { useApp, useNow } from '../state'
-import { AsyncButton, Badge, Button, Card, Field, Modal, Notice, PageHead, Spinner } from '../components/ui'
+import { AsyncButton, Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHead, Spinner } from '../components/ui'
 import './Sessions.css'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -284,9 +284,15 @@ export function SessionsPage(): ReactNode {
           </p>
 
           {shown.length === 0 ? (
-            <p className="muted small" style={{ margin: 0 }}>
-              {snapshot.sessions.length === 0 ? 'No finished sessions yet.' : 'No session matches these filters.'}
-            </p>
+            snapshot.sessions.length === 0 ? (
+              <EmptyState title="No finished sessions yet.">
+                This page keeps a history of your play: how long each game ran and what the app changed and put back. Start one of your games and it will appear here.
+              </EmptyState>
+            ) : (
+              <p className="muted small" style={{ margin: 0 }}>
+                No session matches these filters.
+              </p>
+            )
           ) : (
             <ul className="sessions-rows">
               {shown.map((s) => {
