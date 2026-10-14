@@ -78,8 +78,11 @@ export class VersionedStore<T> {
       const { file, migratedFrom } = parseVersioned(spec, raw)
       const store = new VersionedStore(filePath, spec, file, null)
       if (migratedFrom !== null) {
-        // Keep the old file next to the new one before it is replaced.
-        fs.copyFileSync(filePath, `${filePath}.v${migratedFrom}.bak`, fs.constants.COPYFILE_EXCL)
+        // Keep the old file next to the new one before it is replaced. An older copy is never overwritten:
+        // a version-N file can come back (an old backup is restored), so a second copy gets a time stamp.
+        const first = `${filePath}.v${migratedFrom}.bak`
+        const target = fs.existsSync(first) ? `${filePath}.v${migratedFrom}-${Date.now()}.bak` : first
+        fs.copyFileSync(filePath, target, fs.constants.COPYFILE_EXCL)
         writeJsonFile(filePath, file)
       }
       return store

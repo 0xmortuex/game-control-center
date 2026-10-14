@@ -73,8 +73,11 @@ export class SoundsStore {
       const { file, migratedFrom } = parseSoundsFile(raw)
       const store = new SoundsStore(filePath, file, null)
       if (migratedFrom !== null) {
-        // Keep the old file next to the new one before it is replaced.
-        fs.copyFileSync(filePath, `${filePath}.v${migratedFrom}.bak`, fs.constants.COPYFILE_EXCL)
+        // Keep the old file next to the new one before it is replaced; an older copy is never overwritten
+        // (a version-N file can come back when an old backup is restored).
+        const first = `${filePath}.v${migratedFrom}.bak`
+        const target = fs.existsSync(first) ? `${filePath}.v${migratedFrom}-${Date.now()}.bak` : first
+        fs.copyFileSync(filePath, target, fs.constants.COPYFILE_EXCL)
         writeJsonFile(filePath, file)
       }
       return store
