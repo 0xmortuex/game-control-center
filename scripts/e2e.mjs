@@ -418,15 +418,19 @@ async function leakCheck(page, run, navList) {
     for (const g of grew) fail(run, 'leak check', g)
     console.log(`leak check ${run}: intervals=${b.intervals}, window/document listener kinds=${Object.keys(b.listeners).length}`)
     // The probe must not be blind: an open dialog adds a document listener, which has to show up, and go again.
-    await page.keyboard.press('Control+K')
-    await page.getByRole('dialog', { name: 'Quick find' }).waitFor({ timeout: 5000 })
+    // (the shared Modal adds a document keydown listener while it is open)
+    await goToPage(page, 'games')
+    const base = await page.evaluate(() => window.__e2e.counts())
+    await page.getByRole('button', { name: 'Add game' }).first().click()
+    await page.getByRole('dialog').waitFor({ timeout: 5000 })
     const open = await page.evaluate(() => window.__e2e.counts())
     await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 5000 })
     await sleep(200)
     const closed = await page.evaluate(() => window.__e2e.counts())
     const total = (c) => Object.values(c.listeners).reduce((x, y) => x + y, 0)
-    if (total(open) <= total(b)) fail(run, 'leak check', 'the listener probe did not see the quick find dialog open (the check is blind)')
-    if (total(closed) > total(b)) fail(run, 'leak check', `closing the quick find left ${total(closed) - total(b)} listener(s) behind`)
+    if (total(open) <= total(base)) fail(run, 'leak check', 'the listener probe did not see the Add game dialog open (the check is blind)')
+    if (total(closed) > total(base)) fail(run, 'leak check', `closing the Add game dialog left ${total(closed) - total(base)} listener(s) behind`)
   } catch (e) {
     row.console = 'FAIL'
     fail(run, 'leak check', `threw: ${String(e.message).split('\n')[0]}`)
