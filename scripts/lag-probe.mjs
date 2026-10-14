@@ -144,7 +144,7 @@ try {
   console.log('row:', rowText)
   check(/4 lag events/.test(rowText), 'the finished session shows "4 lag events" in the history list')
   const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'sessions.json'), 'utf8'))
-  check(saved.version === 3 && saved.lag.enabled === true && saved.lag.sensitivity === 'normal', 'sessions.json is version 3 with the switches')
+  check(saved.version === 5 && saved.lag.enabled === true && saved.lag.sensitivity === 'normal', 'sessions.json is version 5 with the switches')
   const inc = saved.sessions[0].incidents
   check(Array.isArray(inc) && inc.length === 4, 'the session record holds the four incidents')
   console.log(inc.map((i) => `${i.kind}/${i.verdict}: ${i.headline}`).join('\n'))

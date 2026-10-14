@@ -1,4 +1,3 @@
-/* global document */
 // Drives the flight recorder additions in a real window: ranked causes with confidence and evidence,
 // the Black Box perf.hitch line, "Export this incident" and "What else happened around then".
 //
