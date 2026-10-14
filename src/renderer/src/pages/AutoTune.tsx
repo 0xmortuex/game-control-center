@@ -5,7 +5,7 @@
  * and blocks behind it (see effectLabel in src/shared/autotune.ts).
  */
 import { useState, type ReactNode } from 'react'
-import { Check, FlaskConical, Hourglass, Minus, Pause, Play, RotateCcw, X } from 'lucide-react'
+import { Check, FlaskConical, Hourglass, Minus, RotateCcw, X } from 'lucide-react'
 import type { TuneGamePatch, TuneRow, TuneSnapshot } from '../../../shared/autotune'
 import { invoke } from '../api'
 import { useApp } from '../state'
@@ -150,7 +150,7 @@ export function AutoTuneCard({ gameId, gameName }: { gameId: string; gameName: s
         <div className="btn-row">
           <AsyncButton
             variant="primary"
-            icon={s.paused ? Play : Pause}
+            icon={Check}
             disabled={!canApply}
             onRun={async () => {
               const r = await run('Apply what Auto-tune learned', () => invoke('tune:applyLearned', gameId), 'Applied what it learned')

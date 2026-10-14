@@ -454,6 +454,15 @@ describe('the owner stays in charge', () => {
     expect(rig.sys.power.get(`${SCHEME}|minProcessorState`)).toBe(5)
   })
 
+  it('"Apply what it learned now" when the PC already has the values is not an error', async () => {
+    rig.sys.power.set(`${SCHEME}|minProcessorState`, 100)
+    rig.tune.setGame('shooter', { enabled: true })
+    rig.tune.override('shooter', 'power.minProcessor', 'keep')
+    const snap = await rig.tune.applyLearned('shooter')
+    expect(snap.log.at(-1)?.text).toMatch(/already in place/)
+    expect(rig.advanced.currentSession()).toBeNull()
+  })
+
   it('refuses to apply when nothing was kept', async () => {
     rig.tune.setGame('shooter', { enabled: true })
     await expect(rig.tune.applyLearned('shooter')).rejects.toThrow(/Nothing has been kept yet/)

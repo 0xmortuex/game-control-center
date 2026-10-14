@@ -242,12 +242,16 @@ export class AutoTuneService {
     this.d.advanced.setConfig(gameId, { tweaks: kept })
     const running = this.d.runningPids(gameId).length > 0
     let applied = false
+    let inPlace = false
     if (running && !this.d.advanced.currentSession()?.items.some((i) => !i.persistent)) {
-      await this.d.advanced.apply(gameId, kept)
-      applied = true
+      const plan = await this.d.advanced.preview(gameId, kept)
+      if (plan.steps.length > 0) {
+        await this.d.advanced.apply(gameId, kept)
+        applied = true
+      } else inPlace = true
     }
     this.edit(gameId, (t) =>
-      this.logLine(t, applied ? `Applied what it learned to ${game.name} now (${kept.map((k) => tweakDef(k).title).join(', ')}).` : `Saved what it learned as ${game.name}'s advanced boost choices (${kept.map((k) => tweakDef(k).title).join(', ')}); it applies when you press Apply or the game starts.`)
+      this.logLine(t, applied ? `Applied what it learned to ${game.name} now (${kept.map((k) => tweakDef(k).title).join(', ')}).` : inPlace ? `What it learned is already in place for ${game.name}; it is saved as the game's advanced boost choices.` : `Saved what it learned as ${game.name}'s advanced boost choices (${kept.map((k) => tweakDef(k).title).join(', ')}); it applies when you press Apply or the game starts.`)
     )
     this.d.changed()
     return this.snapshot(gameId)
@@ -303,14 +307,14 @@ export class AutoTuneService {
       if (!on && u.off.sessions.length >= g.maxSessionsPerArm) on = true
       arm = on ? 'on' : 'off'
     }
-    const tweaks = [...new Set([...kept, ...(arm === 'on' && trial ? trial.tweaks : [])])]
+    let tweaks = [...new Set([...kept, ...(arm === 'on' && trial ? trial.tweaks : [])])]
     const startedAtMs = this.now().getTime()
     const active: ActiveTune = {
       gameId: game.id,
       gameName: game.name,
       unit: trial?.id ?? null,
       arm,
-      applied: tweaks,
+      applied: [],
       startedAtMs,
       builder: new SteadyBlocks(startedAtMs),
       signature: '',
@@ -318,11 +322,34 @@ export class AutoTuneService {
       note
     }
     this.active = active
-    if (tweaks.length === 0) {
+    // One read-only plan first: a tweak whose value is already what it would be set to is not a change,
+    // so an "on" session for it would measure nothing; and nothing to change is not an error.
+    let plan: AdvancedPlan | null = tweaks.length > 0 ? await this.d.advanced.preview(game.id, tweaks) : null
+    if (arm === 'on' && trial && plan) {
+      const steps = new Set(plan.steps.map((st) => st.tweak))
+      if (!trial.tweaks.some((t) => steps.has(t))) {
+        const why = plan.skipped.find((sk) => trial.tweaks.includes(sk.tweak))?.reason ?? 'there is nothing to change for it right now'
+        const unitId = trial.id
+        this.edit(game.id, (t) => {
+          t.skipped = { ...t.skipped, [unitId]: why }
+        })
+        arm = null
+        active.arm = null
+        active.note = `${trial.title} has nothing to change right now (${why}), so this session is not measured.`
+        tweaks = [...kept]
+        plan = tweaks.length > 0 ? await this.d.advanced.preview(game.id, tweaks) : null
+      }
+    }
+    if (!plan || plan.steps.length === 0) {
+      if (plan) {
+        const nothing = `Nothing to change: ${plan.skipped.map((sk) => sk.reason).join(' ') || 'everything that was kept is already in place.'}`
+        active.note = active.note === null ? nothing : `${active.note} ${nothing}`
+      }
       active.signature = this.signature()
       this.d.changed()
       return
     }
+    active.applied = tweaks
     try {
       await this.d.advanced.apply(game.id, tweaks)
     } catch (err) {
