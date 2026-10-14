@@ -745,3 +745,17 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 Electron security settings: `contextIsolation` on, `nodeIntegration` off, `sandbox` on. The pages have a strict CSP. Every permission request is denied. Navigation and new windows are blocked. IPC is accepted only from the app's own page, on allow-listed channels, with each argument checked against a schema.
 
 **Why React?** It is the most widely used choice with Electron and TypeScript, and lucide has first-class React icons. The UI is plain CSS with design tokens; no CSS framework.
+
+## Lag detective
+
+Explains why a lag spike happened, in plain language. While a game from your list runs, a recorder keeps the last 90 seconds of once-a-second readings in memory: CPU (total and busiest core), GPU load, free memory and commit charge, disk busy time and queue, network bytes and link fill, Windows' performance limit, the game's frame time and FPS (the existing PresentMon capture), ping (the Network monitor) and the busiest programs by CPU and disk traffic. All of it comes from Windows performance counters through the same long-lived typeperf helper the overlay uses; nothing is installed or injected.
+
+A long frame (over 3 times usual and over 50 ms), an FPS drop episode or a ping spike (over 3 times usual and over 80 ms) freezes 10 seconds before and 5 seconds after as an **incident**: a one-line verdict, a mini timeline, the busiest programs (names only, never paths or command lines) and, where there is a safe one, a suggestion such as "Windows Update ran during the game: pause updates while gaming". It is only ever text; the app changes nothing because of it. The wording follows the evidence: one clear cause is stated as the most likely reason, several candidates are "probably" with the others as "coincided with", and when nothing readable moved it says **Nothing obvious**.
+
+Incidents are listed in a session's detail on the **Sessions** page (stored in that session's record in sessions.json version 3: at most 30 per session and 1000 in the whole history). The **Overlay** page shows a live "N lag events this session" badge. Settings are on the Sessions page: on or off (default on), sensitivity Low / Normal / High, and **Clear incidents**.
+
+What it cannot know: which program used the network or the memory (no per-program counter is read), a game's own loading or a server-side problem, temperatures without LibreHardwareMonitor, or anything while a reading is missing. Frame-time and FPS events need the existing FPS capture (overlay shown, admin helper set up); without it only ping events can fire. A program that started less than 30 seconds before an event may not be named (the program list is refreshed every 30 s). Measured cost: about 0.2 ms of this app's time per second, plus roughly 1.6% of one CPU core for the three typeperf readers in steady state and about 4% of a core for their restarts, only while a game runs.
+
+![Incident](docs/screenshots/lag-incident-open.png)
+![Settings](docs/screenshots/lag-settings.png)
+![Overlay badge](docs/screenshots/lag-overlay-badge.png)
