@@ -33,6 +33,7 @@ import { extrasIpcArgSchemas } from './extras/ipc-schemas' // extras: import
 import { acgateIpcArgSchemas } from './acgate/ipc-schemas' // acgate: import
 import { doctorIpcArgSchemas } from './doctor/ipc-schemas' // doctor: import
 import { restoreIpcArgSchemas } from './restore/ipc-schemas' // restore: import
+import { blackboxIpcArgSchemas } from './blackbox/ipc-schemas' // blackbox: import
 // netq: begin
 import { netqGameServerSchema, netqSettingsSchema, netqTargetInputSchema } from '../shared/netq'
 // netq: end
@@ -135,6 +136,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   ...acgateIpcArgSchemas, // acgate: registered here
   ...doctorIpcArgSchemas, // doctor: registered here
   ...restoreIpcArgSchemas, // restore: registered here
+  ...blackboxIpcArgSchemas, // blackbox: registered here
   // netq: begin
   'netq:get': none,
   'netq:subscribe': z.tuple([z.boolean()]),

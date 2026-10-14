@@ -9,6 +9,7 @@ import { useApp } from '../state'
 import { AsyncButton, Button, Card, Field, HotkeyInput, Notice, PageHead, Segmented, SwitchRow } from '../components/ui'
 import { QuickHotkeys } from '../components/QuickHotkeys' // quick: hotkeys
 import { HelperBadge } from '../components/status'
+import { BlackBoxSettingsCard } from '../components/BlackBoxSettings' // blackbox
 import { requestDoctorHistory } from '../restore-nav' // restore: link to the History tab
 // netq: begin
 import { NetqSettingsCard } from './netq/SettingsCard'
@@ -183,6 +184,10 @@ export function SettingsPage(): ReactNode {
           </div>
         </Card>
         {/* restore: end */}
+
+        {/* blackbox: begin */}
+        <BlackBoxSettingsCard />
+        {/* blackbox: end */}
 
         <Card title="Zapret" icon={FolderCog} className="span-all">
           <div className="stack">

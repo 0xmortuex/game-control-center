@@ -25,6 +25,9 @@ import { SESSIONS_MIGRATIONS } from '../sessions/service'
 // restore: begin
 import { JOURNAL_FILE, JOURNAL_FILE_VERSION, journalFileSchema } from '../../shared/restore'
 // restore: end
+// blackbox: begin
+import { BLACKBOX_FILE, BLACKBOX_FILE_VERSION, blackBoxFileSchema } from '../../shared/blackbox'
+// blackbox: end
 // extras: begin
 import { DISPLAY_FILE, DISPLAY_FILE_VERSION, displayFileSchema, NOTIFICATIONS_FILE, NOTIFICATIONS_FILE_VERSION, notificationsFileSchema, STARTUP_FILE, STARTUP_FILE_VERSION, startupFileSchema } from '../../shared/extras'
 // extras: end
@@ -218,6 +221,18 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // restore: end
+  // blackbox: begin (settings only; the events are in the shared PCBlackBox folder and are never part of a backup)
+  {
+    name: BLACKBOX_FILE,
+    label: 'PC Black Box (on/off and how long events are kept)',
+    required: false,
+    currentVersion: BLACKBOX_FILE_VERSION,
+    describe(_v, raw) {
+      const d = blackBoxFileSchema.parse(raw)
+      return [d.enabled ? 'on' : 'off', `kept ${d.retentionDays} days or ${d.maxMegabytes} MB`]
+    }
+  },
+  // blackbox: end
   {
     name: GUIDE_FILE,
     label: 'Getting-started help (checklist and tour)',

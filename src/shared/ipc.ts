@@ -291,7 +291,36 @@ export const RESTORE_INVOKE_CHANNELS = [
 export type RestoreChannel = (typeof RESTORE_INVOKE_CHANNELS)[number]
 // restore: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap {
+// blackbox: begin (types)
+import type { BlackBoxEvents, BlackBoxQuery, BlackBoxSettingsPatch, BlackBoxSnapshot } from './blackbox'
+
+export interface BlackboxInvokeMap {
+  /** Settings and what is in the Black Box folder. Reads only. */
+  'blackbox:get': { args: []; result: BlackBoxSnapshot }
+  /** Switch it on or off, or change how long events are kept. */
+  'blackbox:set': { args: [BlackBoxSettingsPatch]; result: BlackBoxSnapshot }
+  /** Events newest first, for the Timeline. Reads only. */
+  'blackbox:events': { args: [BlackBoxQuery]; result: BlackBoxEvents }
+  /** Show the folder in Explorer. */
+  'blackbox:openFolder': { args: []; result: void }
+  /** Delete every event file (settings stay). */
+  'blackbox:clear': { args: []; result: BlackBoxSnapshot }
+  /** blackbox.json could not be read: move it aside (never deleted) and start with the defaults. */
+  'blackbox:resetBroken': { args: []; result: BlackBoxSnapshot }
+}
+
+export const BLACKBOX_INVOKE_CHANNELS = [
+  'blackbox:get',
+  'blackbox:set',
+  'blackbox:events',
+  'blackbox:openFolder',
+  'blackbox:clear',
+  'blackbox:resetBroken'
+] as const satisfies readonly (keyof BlackboxInvokeMap)[]
+export type BlackboxChannel = (typeof BLACKBOX_INVOKE_CHANNELS)[number]
+// blackbox: end (types)
+
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, BlackboxInvokeMap { // blackbox
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -607,6 +636,7 @@ export const INVOKE_CHANNELS = [
   ...EXTRAS_INVOKE_CHANNELS, // extras: registered here
   ...RESTORE_INVOKE_CHANNELS, // restore: registered here
   ...ACGATE_INVOKE_CHANNELS, // acgate: registered here
+  ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
   // sounds: begin
   'sounds:get',
   'sounds:pickFiles',

@@ -37,6 +37,8 @@ export function buildDiagnostics(input: {
   captureLog?: readonly string[]
   /** What the app changed on this PC and how each change ended (the restore points), oldest first. */
   restoreLog?: readonly string[] // restore
+  /** The PC Black Box state and its latest event kinds (never the event payloads). */
+  blackboxLog?: readonly string[] // blackbox
   now: Date
   redact: (text: string) => string
 }): string {
@@ -78,6 +80,13 @@ export function buildDiagnostics(input: {
     out.push(...(input.restoreLog.length === 0 ? ['(nothing recorded)'] : input.restoreLog))
   }
   // restore: end
+  // blackbox: begin
+  if (input.blackboxLog !== undefined) {
+    out.push('')
+    out.push('PC Black Box (event timeline kept on this PC)')
+    out.push(...input.blackboxLog)
+  }
+  // blackbox: end
   out.push('')
   out.push(`Log (${log.source}, last ${log.lineLimit} lines${log.lines.length < log.lineLimit ? `, ${log.lines.length} found` : ''})`)
   if (log.lines.length === 0) out.push('(empty or not written yet)')

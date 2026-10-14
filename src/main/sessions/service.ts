@@ -149,6 +149,18 @@ export class SessionsService {
     if (closed.length > 0) this.persist(closed)
   }
 
+  // blackbox: begin (read-only lookups the Black Box adapter uses; the history decides nothing differently)
+  activeSessions(): { id: string; gameId: string; gameName: string; exe: string }[] {
+    return this.tracker.list().map((s) => ({ id: s.id, gameId: s.gameId, gameName: s.gameName, exe: s.exe }))
+  }
+
+  finished(id: string): SessionRecord | undefined {
+    const list = this.store.get().sessions
+    for (let i = list.length - 1; i >= 0; i--) if ((list[i] as SessionRecord).id === id) return list[i]
+    return undefined
+  }
+  // blackbox: end
+
   /** Called about once a minute: writes the heartbeat while a game runs. */
   tick(): void {
     if (this.tracker.heartbeat()) this.persist()

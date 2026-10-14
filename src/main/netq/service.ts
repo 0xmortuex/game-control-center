@@ -59,6 +59,10 @@ export interface NetqDeps {
   now?: () => number
   send: (snapshot: NetqSnapshot) => void
   reportError: (message: string) => void
+  // blackbox: begin (what the doctor and the benchmark concluded; a failure there never blocks them)
+  onDoctor?: (report: NetDoctorReport) => void
+  onBench?: (result: DnsBenchResult) => void
+  // blackbox: end
 }
 
 function slug(text: string): string {
@@ -287,6 +291,7 @@ export class NetqService {
       else presets.push({ id: 'current', label: 'Your current DNS', servers: current, presetId: null })
     }
     this.lastBench = await benchmarkDns(presets, this.deps.dnsNames ?? BENCH_NAMES, BENCH_DEFAULT_RUNS, this.deps.bench, this.now())
+    this.tell(() => this.deps.onBench?.(this.lastBench as DnsBenchResult)) // blackbox
     return this.lastBench
   }
 
@@ -342,8 +347,20 @@ export class NetqService {
 
     const [g, n, d, h] = await Promise.all([gatewayTask(), internetTask(), dnsTask(), this.deps.https()])
     const monitor = this.monitor.data().map((t) => ({ label: t.label, stats: t.stats, source: t.source }))
-    return diagnose({ ...g, ...n, dns: d, https: h, monitor, bench: this.lastBench }, this.now())
+    const report = diagnose({ ...g, ...n, dns: d, https: h, monitor, bench: this.lastBench }, this.now())
+    this.tell(() => this.deps.onDoctor?.(report)) // blackbox
+    return report
   }
+
+  // blackbox: begin
+  private tell(fn: () => void): void {
+    try {
+      fn()
+    } catch (err) {
+      this.deps.reportError(`PC Black Box (network verdict): ${(err as Error).message}`)
+    }
+  }
+  // blackbox: end
 }
 
 /** What the default dependencies read from the system (no fakes). */

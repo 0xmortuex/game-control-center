@@ -68,6 +68,60 @@
   flex-direction: column;
   gap: 10px;
 }
+/* blackbox: begin (Timeline) */
+.bb-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+.bb-item {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 10px;
+  padding: 0 0 14px;
+  position: relative;
+}
+.bb-item::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 14px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--panel-border);
+}
+.bb-item:last-child::before {
+  display: none;
+}
+.bb-dot {
+  width: 10px;
+  height: 10px;
+  margin: 5px 4px 0;
+  border-radius: 50%;
+  background: var(--text-muted, var(--text));
+  position: relative;
+  z-index: 1;
+}
+.bb-ok .bb-dot {
+  background: var(--ok, var(--accent));
+}
+.bb-warn .bb-dot {
+  background: var(--warn, var(--accent));
+}
+.bb-danger .bb-dot {
+  background: var(--danger, var(--accent));
+}
+.bb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bb-title {
+  font-weight: 600;
+}
+/* blackbox: end */
 @media (max-width: 900px) {
   .sessions-row-head {
     grid-template-columns: 16px 1fr auto;

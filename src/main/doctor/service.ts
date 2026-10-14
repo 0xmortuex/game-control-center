@@ -31,6 +31,8 @@ import type { DoctorCheck } from '../../shared/doctor'
 import type { DriverScanResult, GateGameRow } from '../../shared/acgate'
 import { driverScanChecks, gameAntiCheatCheck } from '../acgate/doctor-rows'
 // acgate: end
+import { blackBoxCheck } from '../blackbox/doctor' // blackbox
+import type { BlackBoxFacts } from '../../shared/blackbox' // blackbox
 
 /** Everything the checks read from this PC. Each is called at most once per run and may reject. */
 export interface DoctorReaders {
@@ -56,6 +58,9 @@ export interface DoctorReaders {
   acDrivers?(): Promise<DriverScanResult>
   acGames?(): GateGameRow[]
   // acgate: end
+  // blackbox: begin (the PC Black Box row; optional so a test without it still builds)
+  blackbox?(): BlackBoxFacts
+  // blackbox: end
 }
 
 export interface DoctorServiceDeps {
@@ -71,6 +76,8 @@ export interface DoctorServiceDeps {
   logFiles: string[]
   /** The restore points as report lines (unmasked; the redactor runs over them). */
   restoreLines?: () => string[] // restore
+  /** PC Black Box lines for the diagnostics (counts and the latest kinds; unmasked, the redactor runs over them). */
+  blackboxLines?: () => string[] // blackbox
   /** The Save dialog; null = cancelled. Raises in safe mode (see app.ts). */
   pickSavePath: (opts: { title: string; defaultName: string; filterName: string; extensions: string[] }) => Promise<string | null>
   pickOpenPath: (opts: { title: string; filterName: string; extensions: string[] }) => Promise<string | null>
@@ -160,6 +167,13 @@ export class DoctorService {
       for (const c of rows) report.counts[c.status] += 1
     }
     // acgate: end
+    // blackbox: begin (read-only)
+    if (r.blackbox) {
+      const b = blackBoxCheck(r.blackbox())
+      report.checks.push(b)
+      report.counts[b.status] += 1
+    }
+    // blackbox: end
     return { ...report, restoreStaged: stagedRestoreExists(this.deps.dataDir) }
   }
 
@@ -275,6 +289,7 @@ export class DoctorService {
       log: { lines: log.lines, lineLimit: LOG_TAIL_LINES, source: log.source },
       captureLog: this.captureSection(),
       ...(this.deps.restoreLines ? { restoreLog: this.deps.restoreLines() } : {}), // restore
+      ...(this.deps.blackboxLines ? { blackboxLog: this.deps.blackboxLines() } : {}), // blackbox
       now,
       redact
     })

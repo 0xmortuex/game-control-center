@@ -31,6 +31,9 @@ export interface NotificationsDeps {
   now: () => number
   newId: () => string
   emit: (snapshot: NotificationsSnapshot) => void
+  // blackbox: begin (told once per notice that was really added; a failure there never blocks the centre)
+  onAdded?: (notice: Notice) => void
+  // blackbox: end
 }
 
 function clip(text: string, max: number): string {
@@ -64,6 +67,13 @@ export class NotificationsService {
       return (err as Error).message
     }
     this.d.emit(this.snapshot())
+    // blackbox: begin
+    try {
+      this.d.onAdded?.(notice)
+    } catch {
+      // the observer reports its own problems; the centre must not fail because of it
+    }
+    // blackbox: end
     return null
   }
 

@@ -8,6 +8,10 @@ import { BottleneckBody } from '../components/BottleneckCard'
 // bottleneck: end
 import { LagIncidentList } from '../components/LagIncidents' // lag
 import { LagSettingsCard } from '../components/LagPanels' // lag
+// blackbox: begin
+import { BlackBoxTimeline } from '../components/BlackBoxTimeline'
+import { requestDoctorHistory } from '../restore-nav'
+// blackbox: end
 import { invoke } from '../api'
 import { useLagLive, useSessions } from '../hooks'
 import { useApp, useNow } from '../state'
@@ -80,7 +84,7 @@ function Detail({ s }: { s: SessionRecord }): ReactNode {
 }
 
 export function SessionsPage(): ReactNode {
-  const { run } = useApp()
+  const { run, go } = useApp() // blackbox: go
   const now = useNow(30000)
   const { snapshot, error, setSnapshot } = useSessions()
   const { live: lagLive } = useLagLive() // lag
@@ -91,6 +95,22 @@ export function SessionsPage(): ReactNode {
   const [open, setOpen] = useState<string | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [exported, setExported] = useState<string | null>(null)
+  // blackbox: begin (the Timeline links to a session row through its ref)
+  const [linkProblem, setLinkProblem] = useState<string | null>(null)
+  const showSession = (id: string): void => {
+    if (!snapshot?.sessions.some((x) => x.id === id)) {
+      setLinkProblem('That session is no longer in the history (it keeps only the most recent ones).')
+      return
+    }
+    setLinkProblem(null)
+    setGameId('')
+    setPeriod('all')
+    setRestore('all')
+    setHas('')
+    setOpen(id)
+    window.setTimeout(() => document.getElementById(`sess-${id}`)?.scrollIntoView({ block: 'center' }), 50)
+  }
+  // blackbox: end
 
   const sessions = snapshot?.sessions
   const totals = useMemo(() => gameTotals(sessions ?? [], now), [sessions, now])
@@ -320,7 +340,7 @@ export function SessionsPage(): ReactNode {
                 const expanded = open === s.id
                 const parts = appliedParts(s.applied)
                 return (
-                  <li key={s.id} className="sessions-row">
+                  <li key={s.id} id={`sess-${s.id}`} className="sessions-row">
                     <button type="button" className="sessions-row-head" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : s.id)}>
                       {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
                       <span className="sessions-game">{s.gameName}</span>
@@ -338,6 +358,24 @@ export function SessionsPage(): ReactNode {
           )}
         </Card>
       </div>
+
+      {/* blackbox: begin */}
+      <div className="sessions-gap">
+        {linkProblem && (
+          <Notice tone="warn" title="Session not found">
+            {linkProblem}
+          </Notice>
+        )}
+        <BlackBoxTimeline
+          refreshKey={`${snapshot.sessions.length}:${snapshot.active.length}`}
+          onOpenSession={showSession}
+          onOpenJournal={() => {
+            requestDoctorHistory()
+            go('doctor')
+          }}
+        />
+      </div>
+      {/* blackbox: end */}
 
       {confirmClear && (
         <Modal

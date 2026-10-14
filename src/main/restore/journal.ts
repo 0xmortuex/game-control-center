@@ -29,6 +29,9 @@ export interface JournalDeps {
   context: () => { sessionId: string; gameName: string } | null
   /** A journal write failed during a restore (which must not be blocked). Logged, never hidden. */
   onProblem: (line: string) => void
+  // blackbox: begin (PC Black Box listens; it never changes what the journal does)
+  observe?: (o: { type: 'applied' | 'restored' | 'restore-failed'; entry: JournalEntry }) => void
+  // blackbox: end
   maxEntries?: number
   maxBytes?: number
 }
@@ -122,7 +125,21 @@ export class ChangeJournal implements ChangeRecorder {
 
   applied(id: string, note?: string): void {
     this.patch(id, (e) => ({ ...e, status: e.persistent ? 'persistent' : 'applied', ...(note ? { note } : {}) }))
+    this.tell('applied', id) // blackbox
   }
+
+  // blackbox: begin
+  /** Tell the observer (a failure is logged and never blocks the journal or the change). */
+  private tell(type: 'applied' | 'restored' | 'restore-failed', id: string): void {
+    if (!this.d.observe) return
+    try {
+      const entry = this.find(id)
+      if (entry) this.d.observe({ type, entry })
+    } catch (err) {
+      this.d.onProblem(`restore journal: the observer failed: ${(err as Error).message}`)
+    }
+  }
+  // blackbox: end
 
   failed(id: string, error: string): void {
     this.patch(id, (e) => ({ ...e, status: 'failed', failedAt: 'apply', note: error.slice(0, 600), settledAt: this.d.now().toISOString() }))
@@ -153,8 +170,10 @@ export class ChangeJournal implements ChangeRecorder {
           void _drop
           return { ...rest, status: 'restored', settledAt: at, ...(outcome.note ? { note: outcome.note } : {}) }
         })
+        this.tell('restored', e.id) // blackbox
       } else {
         this.patch(e.id, (x) => ({ ...x, status: 'failed', failedAt: 'restore', settledAt: at, note: (outcome.error ?? 'put back failed').slice(0, 600) }))
+        this.tell('restore-failed', e.id) // blackbox
       }
     } catch (err) {
       this.d.onProblem(`restore journal: could not record that ${target} was put back: ${(err as Error).message}`)
@@ -178,5 +197,9 @@ export class ChangeJournal implements ChangeRecorder {
       if (change.status !== undefined && change.failedAt === undefined && change.status !== 'failed') delete next.failedAt
       return next
     })
+    // blackbox: begin (an undo from the History tab settles through here)
+    if (change.status === 'restored') this.tell('restored', id)
+    else if (change.status === 'failed' && change.failedAt === 'restore') this.tell('restore-failed', id)
+    // blackbox: end
   }
 }

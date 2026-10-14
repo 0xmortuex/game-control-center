@@ -148,6 +148,14 @@ import { boost2Owner, boostOwner, displayOwner, dnsOwner, gammaOwner, micOwner, 
 import { RestoreService } from './restore/service'
 // restore: end
 // sessions: end
+// blackbox: begin (PC Black Box: one local event timeline in the shared PCBlackBox folder)
+import { BLACKBOX_FILE } from '../shared/blackbox'
+import { queryEvents, resolveDir } from '../shared/pcbb'
+import { benchVerdictEvent, doctorVerdictEvent, journalObserver, noticeEvent, sessionHooksWithBlackBox } from './blackbox/adapter'
+import { blackBoxDiagnosticsLines } from './blackbox/doctor'
+import { createBlackboxHandlers } from './blackbox/handlers'
+import { BlackBoxService } from './blackbox/service'
+// blackbox: end
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
@@ -221,13 +229,30 @@ export async function startApp(): Promise<void> {
   if (restoreFixture) writeJsonFile(journalFile, fixtureJournalFile(new Date()))
   const restoreProblems: string[] = []
   let restoreLog: (line: string) => void = (line) => void restoreProblems.push(line)
+  // blackbox: begin (the folder is PCBB_DIR, else %LOCALAPPDATA%\PCBlackBox; safe mode NEVER touches the real one)
+  const blackboxDir = safeMode && !process.env['PCBB_DIR'] ? path.join(dataDir, 'pcbb-safe') : resolveDir()
+  const blackbox = new BlackBoxService({
+    settingsFile: path.join(dataDir, BLACKBOX_FILE),
+    dir: blackboxDir,
+    safeMode,
+    onProblem: (m) => restoreLog(m),
+    openFolder: (dir) => shell.openPath(dir)
+  })
+  let blackboxSessions: SessionsService | null = null // set below, once the history exists
+  const blackboxJournalObserver = journalObserver(
+    blackbox,
+    (gameName) => blackboxSessions?.activeSessions().find((s) => s.gameName === gameName)?.id ?? null,
+    (m) => restoreLog(m)
+  )
+  // blackbox: end
   let journalSeq = 0
   const journal = new ChangeJournal({
     filePath: journalFile,
     now: () => new Date(),
     newId: () => `j-${Date.now().toString(36)}-${(journalSeq++).toString(36)}`,
     context: () => restoreService.context(),
-    onProblem: (line) => restoreLog(line)
+    onProblem: (line) => restoreLog(line),
+    observe: blackboxJournalObserver // blackbox
   })
   const restoreService: RestoreService = new RestoreService({ journal, now: () => new Date(), safeMode, log: (line) => restoreLog(line) })
   // restore: end
@@ -531,6 +556,21 @@ export async function startApp(): Promise<void> {
     }
   })
   // sessions: end
+  blackboxSessions = sessionsService // blackbox
+  // blackbox: begin (OS build, GPU driver and app version are compared once with the last start; one read, no timer)
+  void (async () => {
+    let gpuDriver: string | null = null
+    if (!safeMode) {
+      try {
+        const { stdout } = await runFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_VideoController | Select-Object -First 1).DriverVersion'], 8000)
+        gpuDriver = stdout.trim() === '' ? null : stdout.trim().slice(0, 40)
+      } catch (err) {
+        restoreLog(`PC Black Box: the GPU driver version could not be read: ${(err as Error).message}`)
+      }
+    }
+    blackbox.startup({ osBuild: os.release(), gpuDriver, appVersion: app.getVersion() })
+  })()
+  // blackbox: end
 
   // extras: begin (notification centre, frame summary, per-game refresh rate, startup manager; each has its own file)
   let noticeSeq = 0
@@ -538,7 +578,8 @@ export async function startApp(): Promise<void> {
     filePath: path.join(dataDir, NOTIFICATIONS_FILE),
     now: () => Date.now(),
     newId: () => `n-${Date.now().toString(36)}-${(noticeSeq++).toString(36)}`,
-    emit: (snapshot) => send(mainWindow, 'notifications:snapshot', snapshot)
+    emit: (snapshot) => send(mainWindow, 'notifications:snapshot', snapshot),
+    onAdded: (n) => blackbox.emit(noticeEvent(n.id, n.kind, n.title)) // blackbox
   })
   const recordNotice = (kind: NoticeKind, title: string, body: string): void => {
     const problem = notifications.add(kind, title, body)
@@ -649,7 +690,7 @@ export async function startApp(): Promise<void> {
     listPowerPlans,
     readDns,
     crosshair: crosshairService,
-    sessions: sessionsService, // sessions: history
+    sessions: sessionHooksWithBlackBox(sessionsService, blackbox, (m) => restoreLog(m)), // sessions: history (blackbox: listening)
     advanced: tune.wrapHooks(advanced, () => store.get().games), // boost2: advanced boost (tune: Auto-tune decides the start of the games it tunes)
     frames, // extras: frame summary
     display, // extras: display refresh rate
@@ -1084,6 +1125,7 @@ export async function startApp(): Promise<void> {
       acGames: () =>
         store.get().games.map((g) => gameGateRow(g.name, acgate.profileForGame(g), g, controller.configuredFeatures(g))),
       // acgate: end
+      blackbox: () => blackbox.facts(), // blackbox
       freeSpace: () => {
         const drive = process.env['SystemDrive']
         if (!drive) throw new Error('The SystemDrive environment variable is not set.')
@@ -1095,6 +1137,9 @@ export async function startApp(): Promise<void> {
     identity: { userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() },
     logFiles: [helperLog.file, `${helperLog.file}.1`],
     restoreLines: () => restoreService.reportLines(), // restore
+    // blackbox: begin (state and the latest kinds/times; never the event payloads)
+    blackboxLines: () => blackBoxDiagnosticsLines(blackbox.facts(), queryEvents(blackbox.dir, { limit: 20, newestFirst: true }).events),
+    // blackbox: end
     pickSavePath: saveDialog,
     pickOpenPath: openDialog,
     restart: () => {
@@ -1130,7 +1175,9 @@ export async function startApp(): Promise<void> {
     internetHost: netqFixture?.internet,
     dnsNames: netqFixture?.dnsNames,
     send: (snapshot) => send(mainWindow, 'netq:snapshot', snapshot),
-    reportError: (message) => controller.reportError(message)
+    reportError: (message) => controller.reportError(message),
+    onDoctor: (r) => blackbox.emit(doctorVerdictEvent(r)), // blackbox
+    onBench: (r) => blackbox.emit(benchVerdictEvent(r)) // blackbox
   })
   // "Monitor while a game runs" follows the process watcher, which has no hook for this.
   setInterval(() => netq.syncGate(), 2000).unref()
@@ -1252,6 +1299,7 @@ export async function startApp(): Promise<void> {
     ...createAcgateHandlers({ gate: acgate, skipSession: (gameId) => controller.skipRiskyThisSession(gameId) }), // acgate: handlers
     ...createDoctorHandlers(doctor), // doctor: handlers
     ...createRestoreHandlers(restoreService, journal, doctor), // restore: handlers
+    ...createBlackboxHandlers(blackbox), // blackbox: handlers
     ...createNetqHandlers(netq), // netq: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),
