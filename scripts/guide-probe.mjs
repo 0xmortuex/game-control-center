@@ -202,11 +202,11 @@ try {
   await dialog.getByRole('button', { name: 'Next' }).click()
   check((await dialog.getByRole('heading', { level: 2 }).innerText()) === 'Dashboard', 'Next goes to the Dashboard step')
   check((await page.locator('[data-nav="dashboard"]').getAttribute('data-tour')) === 'on', 'the Dashboard item in the sidebar is highlighted')
-  // walk to the Sounds/Microphone/Tools step: three items lit
+  // walk to the Audio/Tools step: two items lit
   for (let i = 0; i < 8; i++) await dialog.getByRole('button', { name: 'Next' }).click()
-  check((await dialog.getByRole('heading', { level: 2 }).innerText()) === 'Sounds, Microphone and Tools', 'the extras step is reached')
+  check((await dialog.getByRole('heading', { level: 2 }).innerText()) === 'Audio and Tools', 'the extras step is reached')
   const lit = await page.locator('[data-tour="on"]').count()
-  check(lit === 3, `three sidebar items are highlighted on that step (saw ${lit})`)
+  check(lit === 2, `two sidebar items are highlighted on that step (saw ${lit})`)
   await shot('tour-extras')
   await dialog.getByRole('button', { name: 'Back' }).click()
   await dialog.getByRole('button', { name: 'Skip the tour' }).click()

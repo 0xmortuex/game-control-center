@@ -1,6 +1,6 @@
 # Game Control Center
 
-A Windows 11 desktop app for one gaming PC. It brings six things together in one place, plus a library of ready-made suggestions for each game and three tools (Microphone, Tools, Sounds, described under [Features in detail](#features-in-detail)):
+A Windows 11 desktop app for one gaming PC. It brings six things together in one place, plus a library of ready-made suggestions for each game and two more pages (Audio, which is the microphone and the soundboard together, and Tools; described under [Features in detail](#features-in-detail)):
 
 1. **Bypass control.** Start and stop Zapret `winws` profiles (your Roblox preset, Discord, or your own). It can start a profile on its own when a game launches, and it shows live status and the winws log.
 2. **Game boost.** Close or freeze chosen apps, raise the game's priority and switch the power plan while you play. Everything is put back when the game exits. You always see a preview first.
@@ -39,7 +39,8 @@ The screenshots were taken in **safe mode** (see below), so no admin helper is c
 | `pnpm typecheck` | Runs strict TypeScript on the main, preload and renderer code. |
 | `pnpm contrast` | Checks that the theme colours meet a 4.5:1 contrast ratio, including the Library's cards, badges and links. |
 | `pnpm presets:index` | Validates `resources/game-presets/*.json` and rewrites `index.json`. `pnpm presets:check` only checks. |
-| `node scripts/sounds-probe.mjs` | Drives the Sounds page in a safe-mode dev run against fixture sound files and a **fake** Soundpad pipe, asserts the controls and saves `docs/screenshots/sounds-*.png`. It plays only digital silence, keeps the cable output off, and closes what it started by PID. Does not build the app. |
+| `node scripts/audio-probe.mjs` | Drives the Audio page in a safe-mode dev run on the fake microphone engine and fixture sound files: the strip on every tab, Test my mic, a preset per game, favourites, a folder import, category order and colour, a route, the Routing tab, a refused duplicate hotkey, and `docs/screenshots/audio-*.png`. **It plays no sound.** Ends what it started one PID at a time after reading each PID's live command line again. Does not build the app. |
+| `node scripts/sounds-probe.mjs` | Drives the soundboard (Audio page) in a safe-mode dev run against fixture sound files and a **fake** Soundpad pipe, asserts the controls and saves `docs/screenshots/sounds-*.png`. It plays only digital silence, keeps the cable output off, and closes what it started by PID. Does not build the app. |
 | `node scripts/sessions-probe.mjs` | Drives the Sessions page and the Dashboard's quick-action strip in a safe-mode dev run: stand-in "games" (copies of node.exe with names no real program has) start and stop, two at once, an export to a throwaway CSV, the clear confirmation, the Settings hotkey refusals, and a **crash** (the app is killed by PID while a game runs, then started again: the session must come back as "Recovered at next start"). Takes about two minutes because it waits for one heartbeat. Saves `docs/screenshots/sessions-*.png`, never opens the Microphone page or clicks its action, and closes what it started by PID. Does not build the app. |
 | `pnpm library:shots` | Takes `docs/screenshots/library-*.png` from a dev run in safe mode against a fixture Steam library (does not build the app). |
 | `node scripts/tools-probe.mjs` | Drives the Tools page in a dev run in safe mode against a throwaway fixture tree, checks what it does (counts in the confirmation, only ticked files removed, cookies untouched, drill-down, Recycle Bin action, protected processes disabled) and takes `docs/screenshots/tools-*.png`. Does not build the app. |
@@ -258,7 +259,7 @@ Each step shows **Done**, **Not yet** or **Blocked**, in words as well as by ico
 
 ### Getting-started tour
 
-A short, skippable tour of the sidebar (Dashboard, Games, Library, Bypass, Game boost, Overlay, Network, Doctor, Sounds, Microphone and Tools), with the sidebar item it talks about highlighted. It opens by itself the first time the app starts after this feature arrived, and again only when a newer tour exists. You can open it any time from the **?** button in the title bar or **Settings > Getting started > Show the tour again**. Esc closes it and puts focus back where it was; skipping counts as seen. In safe mode (the demo and diagnostics mode) it does not open by itself, but it is still one click away.
+A short, skippable tour of the sidebar (Dashboard, Games, Library, Bypass, Game boost, Overlay, Network, Doctor, Audio and Tools), with the sidebar item it talks about highlighted. It opens by itself the first time the app starts after this feature arrived, and again only when a newer tour exists. You can open it any time from the **?** button in the title bar or **Settings > Getting started > Show the tour again**. Esc closes it and puts focus back where it was; skipping counts as seen. In safe mode (the demo and diagnostics mode) it does not open by itself, but it is still one click away.
 
 ![The tour](docs/screenshots/guide-tour-welcome.png)
 
@@ -408,18 +409,69 @@ A crosshair of your own design, drawn over the game by a separate window. **Noth
   - on the next start, if the app died without restoring
 - If Windows or the driver rejects a ramp (HDR or some drivers do), you see the error. The app never guesses.
 
-### Microphone
+### Audio
 
-![Microphone page, running](docs/screenshots/microphone-running.png)
+Your microphone and your soundboard in one page (sidebar: **Audio**). The microphone engine cleans up and levels your voice and sends it to the VB-Audio Virtual Cable; the soundboard plays your own sound files into the same cable (so Discord and games hear them with your voice) and into your headphones (so you hear them too). The page has four tabs and a strip that is on every tab.
+
+![Audio page, Microphone tab](docs/screenshots/audio-microphone-running.png)
+
+| | |
+|---|---|
+| ![Test my mic](docs/screenshots/audio-test-mic.png) | ![Soundboard](docs/screenshots/audio-soundboard.png) |
+| ![Routing and devices](docs/screenshots/audio-routing.png) | ![Hotkeys](docs/screenshots/audio-hotkeys.png) |
+
+- **The strip (every tab).** The microphone engine's state with **Start/Stop**, a live level meter of your voice, what the soundboard is playing, a "Mic lowered" badge while ducking is active, and **Stop all sounds**.
+- **Tabs.** *Microphone* (presets, sliders, live meters, devices, startup, import, plus **Test my mic** and **a preset per game**), *Soundboard* (the board and the Soundpad bridge), *Routing and devices* (where your voice and your sounds go, the cable detected state, both features' devices, master volume, ducking) and *Hotkeys* (the sound hotkeys, the microphone start/stop key, category keys and a key per sound).
+- **Old links still work.** The page ids `microphone` and `sounds` (deep links, the tray, quick actions, tests) open the Audio page on the Microphone and Soundboard tabs; `audio:<tab>` names a tab (`src/shared/audio-hub.ts`, `resolveAudioPage`).
+- **How voice and sounds are mixed.** They are **two writers into the same cable**: the microphone engine sends your voice to `CABLE Input`, and the soundboard's hidden player window plays the sounds to the same `CABLE Input`. Windows mixes them there; the engine does not mix sounds. The Routing tab says this in plain words and warns when the engine's output and the soundboard's cable are two different devices (the call can only listen to one). Each sound can go to **both** (default), **headphones only** (you hear it, the call does not) or **the microphone cable only** (the call hears it, you do not); the route narrows the two outputs of the settings and never switches an output on that the settings have off, and a route that needs an output that is off says so when you press play.
+- **Duck the mic while a sound plays.** Off by default (the old "Lower my voice while a sound plays" switch). While a sound plays, one number of the microphone engine goes down by the chosen dB (default 12, 0 to 30) over the attack time (default 80 ms) and comes back over the release time (default 500 ms): the loudness target while *Steady volume* is on, the fixed gain while it is off. It uses the engine's normal `set` command, so it needs the engine running (it never starts it). **What is saved is always the real number:** the ducked value is never written to `mic.json`, the way back sends the exact number that was there (and the preset name again, so it is not left as "Custom"), a sound that ends mid-duck turns the ramp around from where it is, a slider moved while lowered becomes the number that comes back, stopping the microphone puts the real number back at once, and after an engine crash the engine starts again from the app's file (the real number) and is lowered again if a sound is still playing. The engine's range floor can stop it short of the asked amount (a loudness target cannot go below -30 dB).
+- **Test my mic.** About five seconds of the engine's own level meters (no recording, nothing stored), then a verdict: *Good*, *Too quiet*, *Noisy room*, *Too loud* or *Nothing heard*, with the numbers it read and a preset to try (Natural for a loud voice, Clear for a noisy room, Loud or Max for a quiet one). The rules are in `src/shared/audio-test.ts` (`MIC_TEST_THRESHOLDS`). If the microphone is off it is switched on for the test and off again.
+- **A preset per game.** On the Microphone tab, pick a preset for each game on your Games list. It is applied when the game starts and your **whole earlier microphone settings** (not just the preset name) come back when it exits. With two games running, the last started decides. The earlier settings are also kept in `mic.json` (`app.gameRestore`) so an app crash during a game is repaired at the next start.
+- **First-visit card and "Check my setup".** "Your voice goes through GCC, then into the virtual cable; set the microphone in Discord or your game to `CABLE Output (VB-Audio Virtual Cable)`" with a copy button. **Check my setup** runs the Doctor's cable and microphone-engine checks (read only) and shows them there with what to do next. The card can be hidden; **How this works** brings it back.
+- **Soundboard.** Add files or a whole folder (user files only, sub-folders three levels deep, at most 500 files; nothing is downloaded), a **favourites** row, per-category **colours**, categories reordered by drag or with Move earlier / Move later, **Match volumes** (sets each sound's volume from its peak so the loudest moment is about -3 dB; your files are not changed) and a button per playing pad to stop just that sound.
+
+#### Microphone engine
+
+![Microphone tab](docs/screenshots/microphone-running.png)
 
 Controls the micboost sound engine (`micboost-engine.exe`, the window-less build of the owner's micboost) and sends the processed voice to the VB-Audio Virtual Cable.
 
 - **Engine.** One child process, started with `shell: false` and a hidden window, speaking newline-delimited JSON on stdin/stdout (micboost's `docs/ENGINE_PROTOCOL.md`, protocol 1). The program is the path you choose on the page, else `resources\engine\micboost-engine.exe`, else `%USERPROFILE%\mic-boost\dist\micboost-engine.exe`. If its SHA-256 is not the build this page was tested with you get a warning, never a block.
-- **Its own file.** The engine is always started with `--settings <data folder>\mic-engine.json`. The app's own record is `mic.json` (version, start-up options, last known settings, unknown keys from an import). micboost's `settings.json` is only ever read, by **Import from micboost**.
+- **Its own file.** The engine is always started with `--settings <data folder>\mic-engine.json`. The app's own record is `mic.json` (version, start-up options, last known settings, per-game presets, unknown keys from an import). micboost's `settings.json` is only ever read, by **Import from micboost**.
 - **Safety.** A bad line from the engine is logged, never a crash. A crashed engine is restarted three times with a growing delay, then the page says so; a fatal error is not retried. A stream that dies on its own shows the error and waits for you to press Start. On quit the engine gets `quit`, is waited for, and only the process this app started is ended (`taskkill /T /F /PID` of that PID). Its stderr goes to `helper.log` with token-like strings masked.
 - **One at a time.** If `micboost.exe` (or another engine) is already running, two programs would fight over the cable, so the engine is not started and the page names the process. In safe mode the engine runs on its synthetic microphone, so this is shown but does not block.
-- **Page.** Presets (Natural, Clear, Loud, Broadcast, Max), the main sliders with plain names, Steady volume, Noise gate, Call safe, an Advanced section, device pickers with a clear "VB-Audio Virtual Cable not found" state, Hear yourself (headphones only, off during calls), live meters, a waveform and a clipping counter. Moving a slider switches the preset to Custom, as micboost does. The tray menu has Start/Stop and a preset submenu.
+- **Page.** Presets (Natural, Clear, Loud, Broadcast, Max), the main sliders with plain names, Steady volume, Noise gate, Call safe, an Advanced section, device pickers with a clear "VB-Audio Virtual Cable not found" state, Hear yourself (headphones only, off during calls), live meters, a waveform and a clipping counter. Moving a slider switches the preset to Custom, as micboost does. The tray menu has Start/Stop, a preset submenu and **Audio: microphone and sounds**, which opens this page.
 - **Screenshots** come from `node scripts/mic-screenshots.mjs` (safe mode, a fake engine, no audio device).
+
+#### Soundboard
+
+![Soundboard](docs/screenshots/sounds-board.png)
+
+| | |
+|---|---|
+| ![Editor](docs/screenshots/sounds-editor.png) | ![Routing and devices](docs/screenshots/sounds-outputs.png) |
+| ![Soundpad bridge](docs/screenshots/sounds-soundpad.png) | ![Soundpad not reachable](docs/screenshots/sounds-soundpad-missing.png) |
+
+- **Adding sounds.** Drag files onto the page, press **Add sounds**, or **Add a folder**. mp3, wav, ogg, flac, m4a, aac and opus work. By default a sound is kept **by reference** (the file stays where it is); tick "Copy files into the app's data folder" to make the app keep its own copy in `sounds\files`. A file that is missing is shown as missing (and cannot be played) instead of breaking the page. Removing a sound deletes only the app's own copy, never your original.
+- **Each sound** has a name, a category (a tab), a volume (0 to 200%), an optional hotkey, optional loop, an optional **trim** (start and end, set on a waveform or in seconds), a colour, a **route** (both, headphones only, microphone cable only) and a **favourite** flag. Drag a pad onto another to reorder, or use Move earlier / Move later in the editor. Search and categories narrow the list. Each category can have a **play next** and a **play random** hotkey, and buttons on the page.
+- **Two outputs at once.** The hidden player window opens one audio output per device (Web Audio with a separate output device for each). Output 1 is the virtual cable: by default the app picks the device whose name contains "CABLE Input" or "VB-Audio Virtual Cable"; you can choose another. Output 2 is your headphones (default: the Windows default device). Each output has an on/off switch and its own volume, and there is a master volume. If an output cannot be used the page says why, and the other still plays. The headphones output refuses the virtual cable itself (you would hear nothing), and one device is never played twice.
+- **Overlap.** "Stop the previous" (default) or "Play on top". **Stop all** is a button, an optional hotkey and a tray item.
+- **Hotkeys** use the same Windows global-shortcut mechanism as the overlay and gamma hotkeys. The app refuses a key another sound or the overlay/gamma hotkey already uses, refuses combinations Windows or every program owns (Alt+F4, Ctrl+C/V/X/A/Z/Y, anything with the Windows key), and says "already taken by another app" when Windows refuses a key. Hotkeys are saved. A master **Sound hotkeys** switch (page and tray menu) unregisters all of them. "Always" (default on) can be turned off so they only work while a game from the Games page is running.
+- **No push-to-play.** Windows reports that a global shortcut was pressed, not that it was released, so "play while the key is held" is not possible this way. It is not faked: a hotkey starts a sound and Stop all stops it. The microphone's key is a start/stop switch for the same reason.
+- **Ducking.** See above: the "a sound is playing" event (`src/main/sounds/ducking.ts`) is connected to the microphone engine by `src/main/audio/hub.ts`.
+- **Soundpad bridge.** See below.
+
+**Soundpad bridge.** Soundpad (leppsoft.com) has a documented remote-control interface: a named pipe, `\\.\pipe\sp_remote_control`, with text commands such as `DoPlaySound(3)`, `DoStopSound()`, `DoTogglePause()`, `GetSoundlist()`, `GetCategories(true, false)`, `GetVolume()` and `SetVolume(70)`, and replies that start with `R-200` for success (source: Leppsoft's official Java client, `https://www.leppsoft.com/soundpad/files/rc/SoundpadRemoteControl.java`, remote control 1.1.2, and `https://www.leppsoft.com/soundpad/rc`). The Soundpad bridge view connects to it for each action and closes the connection again, lists Soundpad's sounds and categories, plays by number, plays a random sound of a category, stops, pauses, mutes, sets Soundpad's volume, and shows its state. If the pipe is missing it says "Soundpad is not running" (with steps) or that the remote-control pipe cannot be reached. **Open Soundpad** starts exactly the detected `Soundpad.exe` (`C:\Program Files\Soundpad\Soundpad.exe` or the Steam copy), with no shell and no arguments. Soundpad's documentation describes no setting that switches the remote-control interface on or off, so the app does not tell you to look for one.
+
+**Limits.**
+
+- The sounds are **your own files**. The app does not ship, download or search for sound clips.
+- The virtual cable device (for example VB-Audio Virtual Cable) must already be installed; the app does not install it. In Discord or a game, choose "CABLE Output (VB-Audio Virtual Cable)" as the microphone to let the cable carry your voice and the sounds.
+- A file is decoded to raw samples in memory when it first plays: files over 150 MB are refused, and the player keeps about 600 MB of decoded audio at most.
+- Playback, device routing and ducking were covered by tests against a fake audio backend and the fake microphone engine (real pipes, no audio) and by safe-mode runs that play nothing; how it sounds on your real cable and headphones, and whether your real engine lowers smoothly, is for you to hear. Real audio devices were not exercised by the build that added the Audio page.
+- Ducking changes the engine's loudness number in steps of about 40 ms; it is a level change, not a mixer: it cannot make your voice duck by the sound's own level (no side-chain).
+- Safe mode: hotkeys are not registered, Soundpad is not contacted and **Open Soundpad** is refused.
+
 ### Tools
 
 The **Tools** page (wrench icon) has four built-in tools (disk cleaner, space viewer, memory, startup) and three launcher cards. It runs in the normal app, without admin rights, and has its own data file (`tools.json`, version 1, holding only the clean-up log), so it does not touch `data.json`.
@@ -473,36 +525,6 @@ The **Tools** page (wrench icon) has four built-in tools (disk cleaner, space vi
 **Installed tools.** Cards for Wise Disk Cleaner, WizTree and Wise Memory Optimizer. Each is found through its usual folder, the Windows installed-programs registry keys, or a Start menu shortcut. Only a file whose name is exactly one of `WiseDiskCleaner.exe`, `WizTree64.exe`, `WizTree.exe`, `WiseMemoryOptimzer.exe` or `WiseMemoryOptimizer.exe`, with an absolute path that exists, is ever started, with `shell: false`, detached and without arguments. The page only sends a tool id; the path is looked up again in the main process. A tool that is not installed shows "Not installed" with its vendor.
 
 **Safe mode.** Scanning, the space viewer, the memory list and the launcher detection read this PC; cleaning, trimming, the Recycle Bin, Explorer and launching all refuse. `GCC_TOOLS_FIXTURE=<folder>` (safe mode only) points the cleaner and the space viewer at a throwaway tree (`Local\Temp`, `Local\CrashDumps`, `Space\...` and so on) and lets them delete there directly, which is how `node scripts/tools-probe.mjs` drives the page and takes `docs/screenshots/tools-*.png`.
-### Sounds
-
-A soundboard that plays your own sound files into your **virtual microphone cable** (so Discord and games hear them mixed with your voice) and into your **headphones** (so you hear them too), with global hotkeys and a bridge to **Soundpad**.
-
-![Soundboard](docs/screenshots/sounds-board.png)
-
-| | |
-|---|---|
-| ![Editor](docs/screenshots/sounds-editor.png) | ![Outputs and hotkeys](docs/screenshots/sounds-outputs.png) |
-| ![Soundpad bridge](docs/screenshots/sounds-soundpad.png) | ![Soundpad not reachable](docs/screenshots/sounds-soundpad-missing.png) |
-
-- **Adding sounds.** Drag files onto the page or press **Add sounds**. mp3, wav, ogg, flac, m4a, aac and opus work. By default a sound is kept **by reference** (the file stays where it is); tick "Copy files into the app's data folder" to make the app keep its own copy in `sounds\files`. A file that is missing is shown as missing (and cannot be played) instead of breaking the page. Removing a sound deletes only the app's own copy, never your original.
-- **Each sound** has a name, a category (a tab), a volume (0 to 200%), an optional hotkey, optional loop, an optional **trim** (start and end, set on a waveform or in seconds) and a colour. Drag a pad onto another to reorder, or use Move earlier / Move later in the editor. Search and categories narrow the list. Each category can have a **play next** and a **play random** hotkey, and buttons on the page.
-- **Two outputs at once.** The hidden player window opens one audio output per device (Web Audio with a separate output device for each). Output 1 is the virtual cable: by default the app picks the device whose name contains "CABLE Input" or "VB-Audio Virtual Cable"; you can choose another. Output 2 is your headphones (default: the Windows default device). Each output has an on/off switch and its own volume, and there is a master volume. If an output cannot be used the page says why, and the other still plays. The headphones output refuses the virtual cable itself (you would hear nothing), and one device is never played twice.
-- **Overlap.** "Stop the previous" (default) or "Play on top". **Stop all** is a button, an optional hotkey and a tray item.
-- **Hotkeys** use the same Windows global-shortcut mechanism as the overlay and gamma hotkeys. The app refuses a key another sound or the overlay/gamma hotkey already uses, refuses combinations Windows or every program owns (Alt+F4, Ctrl+C/V/X/A/Z/Y, anything with the Windows key), and says "already taken by another app" when Windows refuses a key. Hotkeys are saved. A master **Sound hotkeys** switch (page and tray menu) unregisters all of them. "Always" (default on) can be turned off so they only work while a game from the Games page is running.
-- **No push-to-play.** Windows reports that a global shortcut was pressed, not that it was released, so "play while the key is held" is not possible this way. It is not faked: a hotkey starts a sound and Stop all stops it.
-- **Lower my voice while a sound plays** only sends an internal event (`src/main/sounds/ducking.ts`: `DuckingBus.subscribe({ setDucked })`) when the first sound starts and when the last one ends. There is no microphone engine in this feature; a later integration connects to that event.
-- **Soundpad bridge.** See below.
-
-**Soundpad bridge.** Soundpad (leppsoft.com) has a documented remote-control interface: a named pipe, `\\.\pipe\sp_remote_control`, with text commands such as `DoPlaySound(3)`, `DoStopSound()`, `DoTogglePause()`, `GetSoundlist()`, `GetCategories(true, false)`, `GetVolume()` and `SetVolume(70)`, and replies that start with `R-200` for success (source: Leppsoft's official Java client, `https://www.leppsoft.com/soundpad/files/rc/SoundpadRemoteControl.java`, remote control 1.1.2, and `https://www.leppsoft.com/soundpad/rc`). The Soundpad tab connects to it for each action and closes the connection again, lists Soundpad's sounds and categories, plays by number, plays a random sound of a category, stops, pauses, mutes, sets Soundpad's volume, and shows its state. If the pipe is missing it says "Soundpad is not running" (with steps) or that the remote-control pipe cannot be reached. **Open Soundpad** starts exactly the detected `Soundpad.exe` (`C:\Program Files\Soundpad\Soundpad.exe` or the Steam copy), with no shell and no arguments. Soundpad's documentation describes no setting that switches the remote-control interface on or off, so the app does not tell you to look for one.
-
-**Limits.**
-
-- The sounds are **your own files**. The app does not ship, download or search for sound clips.
-- The virtual cable device (for example VB-Audio Virtual Cable) must already be installed; the app does not install it. In Discord or a game, choose "CABLE Output (VB-Audio Virtual Cable)" as the microphone to let the cable carry your voice and the sounds.
-- A file is decoded to raw samples in memory when it first plays: files over 150 MB are refused, and the player keeps about 600 MB of decoded audio at most.
-- Playback and device routing were covered by tests against a fake audio backend and by a safe-mode run that plays silence; how it sounds on your real cable and headphones is for you to hear.
-- Safe mode: hotkeys are not registered, Soundpad is not contacted and **Open Soundpad** is refused.
-
 ### Doctor, backup and diagnostics
 
 ![Doctor](docs/screenshots/doctor-checks.png)
@@ -513,7 +535,7 @@ A soundboard that plays your own sound files into your **virtual microphone cabl
 |---|---|
 | Admin helper | The helper state the app already tracks (`not-installed`, `installed`, `connected`, `error`, safe mode) and, once connected, whether it answered as elevated. The Doctor does not start the helper (starting it is a real action, not a read), so "elevated" is only known after the first use or **Settings > Admin helper > Test connection**. |
 | Virtual audio cable | `Get-PnpDevice -Class AudioEndpoint -PresentOnly` names: both "CABLE Input" and "CABLE Output" must be present. |
-| Microphone engine | The engine location the Microphone page uses (setting, `resources\engine`, `mic-boost\dist`) and the SHA-256 of that file against the build the page was tested with. A different build is a WARN, as on the Microphone page. |
+| Microphone engine | The engine location the Audio page uses (setting, `resources\engine`, `mic-boost\dist`) and the SHA-256 of that file against the build the page was tested with. A different build is a WARN, as on the Audio page. |
 | Zapret files | `winws.exe`, `WinDivert.dll`, `WinDivert64.sys`, `cygwin1.dll` in `<Settings > Zapret folder>\binaries\windows-x86_64`. |
 | Zapret copy inside the app | The existing "Verify" (hashes of the app's copy against the import record). |
 | Other WinDivert programs | The existing GoodbyeDPI process scan. |
@@ -580,7 +602,7 @@ The Dashboard has a strip of the things the app already does, each with its curr
 | Gamma light | Turns the gamma light on or off. | the existing gamma hotkey |
 | Crosshair | Shows or hides the default crosshair. | the existing crosshair hotkey |
 | Overlay | Shows or hides the stats overlay. | the existing overlay hotkey |
-| Stop all sounds | Stops every sound. | the "Stop all" hotkey on the Sounds page |
+| Stop all sounds | Stops every sound. | the "Stop all" hotkey on the Audio page (Hotkeys tab) |
 | Microphone | Starts or stops the microphone engine. Only listed when the engine file exists. | new (Settings) |
 
 - **New hotkeys.** Three optional hotkeys (bypass, restore boost, microphone) are set in Settings > Hotkeys and saved in `quick.json`. They use the same rules as the Sounds hotkeys: a key Windows or every program owns (Alt+F4, Ctrl+C/V/X/A/Z/Y, anything with the Windows key) is refused, and so is a key the overlay, gamma, crosshair, a sound or another quick action already uses, each time with the reason. When Windows refuses a key because another app has it, the strip and Settings say "already taken by another app" for that key only; the others keep working. A press that fails (for example the bypass without the admin helper) is shown as the Dashboard's "Last problem".
@@ -609,13 +631,13 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 
 | File | What it holds |
 |---|---|
-| `mic.json`, `mic-engine.json` | The Microphone page: its own record (version 1) and the settings file handed to the engine. Never micboost's own files. |
+| `mic.json`, `mic-engine.json` | The Audio page's microphone: its own record (version 1: start-up options, last known settings, a preset per game, the settings kept while a game's preset is on) and the settings file handed to the engine. Never micboost's own files. Files from before per-game presets read with none chosen (no migration needed). |
 | `data.json` | Settings, bypass profiles, games, the Library's confirmed program names and your saved crosshairs (version 3). It is validated with zod. If it cannot be read, the app asks whether to quit or to keep a copy and start fresh. It never overwrites the file silently. |
 | `data.json.v1.bak`, `data.json.v2.bak` | The older file, copied byte for byte the first time a newer app upgraded `data.json` (version 1 before the library, version 2 before the crosshair section). A second backup of the same version is kept as `data.json.v<N>-<time>.bak`. Going back to an older app means putting that file back as `data.json`. |
 | `bypass-extra.json` | The Zapret-in-the-app data, in its own file and version (1): what was imported (files, SHA-256, where from), the last 10 hostlist edits for undo, and the profile chosen for sign-in autostart. |
 | `tools.json` | The Tools page's own record (version 1): the clean-up log shown under **What was removed**. It does not touch `data.json`. |
 | `zapret\` | The app's own copy of winws.exe, WinDivert, cygwin1.dll and the hostlists (`binaries\windows-x86_64`), plus `NOTICE.txt`. |
-| `sounds.json` | The Sounds page: the sound list (with each sound's path, volume, hotkey, trim and colour), categories and the sound settings. It has its **own version** (1) and its own validation and never touches `data.json`. If it cannot be read, or was written by a newer app, the page says so, nothing is overwritten, and you can choose "Keep a copy and start fresh" (the old file is renamed `sounds.json.broken-<time>`). |
+| `sounds.json` | The Audio page's soundboard: the sound list (with each sound's path, volume, hotkey, trim, colour, route and favourite flag), categories (with colours) and the sound settings (outputs, ducking amount and speed). Files from before routing, favourites, colours and ducking amounts read with the defaults (no migration needed); the file keeps its name and version. It has its **own version** (1) and its own validation and never touches `data.json`. If it cannot be read, or was written by a newer app, the page says so, nothing is overwritten, and you can choose "Keep a copy and start fresh" (the old file is renamed `sounds.json.broken-<time>`). |
 | `sounds\files\` | The app's own copies of sounds you chose to copy in. |
 | `netq.json` | The network quality tooling, with its **own version** (1) and its own validation: the monitor targets, the servers you typed per game and the "monitor while a game runs" setting. It never touches `data.json`. If it cannot be read, or was written by a newer app, the Network page says so and nothing is overwritten. |
 | `sessions.json` | Play-session history (see [Sessions](#sessions)): the last 500 finished sessions (with their frame summary when there was one) and the games running right now (for crash recovery). Its **own version** (2; `sessions.json.v1.bak` is the copy made when version 1 was upgraded) and its own validation; it never touches `data.json`. A file that cannot be read, or was written by a newer app, is not overwritten: the Sessions page says so and offers "Keep a copy and start fresh" (the old file is renamed `sessions.json.broken-<time>`). |
@@ -639,7 +661,8 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `src/shared` | The app name, zod schemas, shared types, the IPC contract and the gamma curve math. `crosshair-*.ts` hold the crosshair schema, stock presets, geometry and window-bounds maths, share codes and the in-game helpers (CS2, VALORANT). `preset-schema.ts` is the game preset schema; `library.ts` is the Library's search, program-name, label and profile-building logic; `weak-names.ts` holds the weak (shared or generic) program-name rules. |
 | `src/main` | The app's main process: `controller.ts` (what happens when games start and exit), the managers (bypass, helper connection, ping), `ipc.ts` (allow-list, trusted-sender check, argument validation), windows, tray and hotkeys. |
 | `src/main/crosshair` | The crosshair service: what shows, on which display, and when (tested with a fake window and displays). |
-| `src/main/mic` | The Microphone page: engine discovery and SHA-256 check, the child-process manager and its JSON protocol, the settings store (`mic.json`), the tray entries and the service behind the `mic:*` IPC handlers. `src/shared/mic.ts` holds its types and presets. |
+| `src/main/audio`, `src/shared/audio-*.ts`, `src/renderer/src/pages/Audio` | The Audio page: the hub that connects the microphone and the soundboard (ducking, a preset per game, Test my mic), the pure rules (`audio-duck.ts` the ramp, `audio-test.ts` the verdict, `audio-hub.ts` tabs, old page ids, routes, normalising) and the page's tabs. Registered at the places marked `// audio: begin` / `// audio: end`. |
+| `src/main/mic` | The Microphone engine: engine discovery and SHA-256 check, the child-process manager and its JSON protocol, the settings store (`mic.json`), the tray entries and the service behind the `mic:*` IPC handlers. `src/shared/mic.ts` holds its types and presets. |
 | `src/main/library` | Loads the presets, reads Steam's VDF/ACF files and the other launchers' manifests, lists program files, and builds profiles from ticked choices. |
 | `src/main/netq`, `src/shared/netq.ts`, `src/renderer/src/pages/netq` | Network quality: `stats.ts` (percentiles, jitter, loss, verdict), `probes.ts` (ping.exe parsing and TCP connect timing), `monitor.ts` (the rolling-window monitor and its demand rules), `dns-bench.ts`, `doctor.ts` (checks and advice), `store.ts` (`netq.json`), `service.ts`, `fixture.ts` (loopback test fixture, safe mode only). The tabs are on the Network page; the switch is also in Settings. Registered at the places marked `// netq: begin` / `// netq: end`. |
 | `src/main/boost2`, `src/shared/boost2.ts`, `src/renderer/src/pages/Boost2.tsx` | The advanced boost: `logic.ts` (parsers, topology, the allow-list and the plan), `executor.ts` (snapshot-first apply and restore), `real-ops.ts` (reg.exe, powercfg, native calls), `compare.ts` (recorder and statistics), `service.ts` (files, crash recovery, IPC). The catalog, presets and file schemas are in `src/shared/boost2.ts`. Registered at the places marked `// boost2: begin` / `// boost2: end`. |
@@ -647,7 +670,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `resources/game-presets` | One JSON file per game and `index.json` (see [Game library](#game-library)). |
 | `src/helper` | The elevated helper: its argument parsing and command handlers, and `standalone.ts` (the `--start-bypass` sign-in mode). |
 | `src/main/zapret` | Zapret in the app: `bundle.ts` (import with hash confirmation), `hostlist.ts` (editor and undo), `autostart.ts` (the sign-in task), `legacy.ts` (the read-only other-starters scan), `extra-store.ts` (`bypass-extra.json`), `service.ts` (the IPC glue). |
-| `src/main/sounds`, `src/shared/sound*.ts`, `src/shared/soundpad.ts`, `src/renderer/src/pages/Sounds` | The Sounds feature: library file, hotkeys, hidden player window, Soundpad bridge, and the page. Registered in the app at the places marked `// sounds: begin` / `// sounds: end`. |
+| `src/main/sounds`, `src/shared/sound*.ts`, `src/shared/soundpad.ts`, `src/renderer/src/pages/Sounds` | The soundboard: library file, hotkeys, hidden player window, Soundpad bridge, and the soundboard views that the Audio page shows. Registered in the app at the places marked `// sounds: begin` / `// sounds: end`. |
 | `src/main/doctor`, `src/shared/doctor.ts`, `src/renderer/src/pages/Doctor.tsx` | The Doctor: `checks.ts` (pure check rules and the small parsers), `data-files.ts` (the app's own data files and how each is validated), `backup.ts` (backup file, preview, staging and applying a restore), `redact.ts` and `diagnostics.ts` (the masked report), `service.ts` (the readers and dialogs are injected), `handlers.ts` and `ipc-schemas.ts`. Registered at the places marked `// doctor: begin` / `// doctor: end`. |
 | `src/helper` | The elevated helper: its argument parsing and command handlers. |
 | `src/main/sessions`, `src/shared/sessions*.ts`, `src/renderer/src/pages/Sessions.tsx` | Play-session history: the pure state machine (`tracker.ts`, fake clock in the tests), the service and `sessions.json`, aggregation and CSV (`sessions-logic.ts`), and the page. The controller reports to it through `SessionHooks`. Registered at the places marked `// sessions: begin` / `// sessions: end`. |

@@ -13,9 +13,12 @@
 //  - Does NOT build the app and does not touch dist\.
 //  - Closes what it started by its exact PID (and that process's own children).
 //
-// Run: node scripts/sounds-probe.mjs [--out <dir>] [--port 9344]
+// Playback: the steps that PLAY a sound (even digital silence opens the default output device) run only
+// with --play. Without it the probe checks everything that needs no audio output.
+//
+// Run: node scripts/sounds-probe.mjs [--out <dir>] [--port 9344] [--play]
 /* global DataTransfer, DragEvent, document */
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
@@ -23,6 +26,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { stopDevApp } from './lib/probe-stop.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argValue = (name) => {
@@ -31,6 +35,7 @@ const argValue = (name) => {
 }
 const outDir = argValue('--out') ?? path.join(root, 'docs', 'screenshots')
 const port = Number(argValue('--port') ?? 9344)
+const play = process.argv.includes('--play')
 fs.mkdirSync(outDir, { recursive: true })
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-sounds-probe-'))
 const media = path.join(dataDir, 'fixture-sounds')
@@ -165,8 +170,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function stop() {
   if (pid === undefined) return
-  const r = spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { encoding: 'utf8' })
-  console.log('stopped PID', pid, (r.stdout || r.stderr || '').trim().split(/\r?\n/)[0] ?? '')
+  // Each PID is ended on its own after its live command line proves it is this run's; no tree kill, nothing by name.
+  const r = stopDevApp({ pid, port, cli, dataDir, root })
+  if (r.notKilled.length > 0) console.log('NOT ended:', r.notKilled.join(', '))
 }
 const check = (cond, what) => {
   if (!cond) throw new Error(`CHECK FAILED: ${what}`)
@@ -212,7 +218,8 @@ ${log.slice(-3000)}`)
   const toastText = async () => (await page.locator('.toast').allInnerTexts()).join(' | ')
 
   // 1. the soundboard ------------------------------------------------------------------
-  await page.locator('nav .nav-item', { hasText: 'Sounds' }).first().click()
+  await page.locator('nav .nav-item', { hasText: 'Audio' }).first().click()
+  await page.getByRole('button', { name: 'Soundboard', exact: true }).click()
   await page.waitForSelector('.snd-grid', { timeout: 30000 })
   check((await page.locator('.snd-pad').count()) === 4, 'four sounds on the board')
   const gone = page.locator('.snd-pad', { hasText: 'Deleted clip' })
@@ -220,26 +227,30 @@ ${log.slice(-3000)}`)
   check(await gone.locator('.snd-pad-main').isDisabled(), 'a missing sound cannot be played')
   await shot('board')
 
-  // 2. play a (silent) sound through the hidden player window ----------------------------
-  const click = page.locator('.snd-pad', { hasText: 'Silent click' })
-  await click.getByRole('button', { name: 'Play Silent click' }).click()
-  await page.locator('.snd-pad.is-playing', { hasText: 'Silent click' }).waitFor({ timeout: 20000 })
-  console.log('ok: the pad shows playing while the sound plays on the default output')
-  await page.locator('.snd-pad.is-playing', { hasText: 'Silent click' }).waitFor({ state: 'detached', timeout: 10000 })
-  console.log('ok: the pad goes back to idle when the file ends')
-  const warnings = await page.locator('text=Played with a problem').count()
-  check(warnings === 0, `no playback warning (got ${warnings})`)
-  const shotInfo = JSON.parse(fs.readFileSync(path.join(dataDir, 'sounds.json'), 'utf8'))
-  check(shotInfo.sounds.find((s) => s.id === 's-click').durationMs > 1000, 'the length was measured and saved (sounds.json)')
+  if (play) {
+    // 2. play a (silent) sound through the hidden player window ----------------------------
+    const click = page.locator('.snd-pad', { hasText: 'Silent click' })
+    await click.getByRole('button', { name: 'Play Silent click' }).click()
+    await page.locator('.snd-pad.is-playing', { hasText: 'Silent click' }).waitFor({ timeout: 20000 })
+    console.log('ok: the pad shows playing while the sound plays on the default output')
+    await page.locator('.snd-pad.is-playing', { hasText: 'Silent click' }).waitFor({ state: 'detached', timeout: 10000 })
+    console.log('ok: the pad goes back to idle when the file ends')
+    const warnings = await page.locator('text=Played with a problem').count()
+    check(warnings === 0, `no playback warning (got ${warnings})`)
+    const shotInfo = JSON.parse(fs.readFileSync(path.join(dataDir, 'sounds.json'), 'utf8'))
+    check(shotInfo.sounds.find((s) => s.id === 's-click').durationMs > 1000, 'the length was measured and saved (sounds.json)')
 
-  // loop + stop
-  await page.locator('.snd-pad', { hasText: 'Silent long' }).getByRole('button', { name: 'Play Silent long (loops)' }).click()
-  await page.locator('.snd-pad.is-playing', { hasText: 'Silent long' }).waitFor({ timeout: 20000 })
-  await sleep(2600) // longer than the 2.0 s file: a loop must still be playing
-  check(await page.locator('.snd-pad.is-playing', { hasText: 'Silent long' }).count() === 1, 'a looping sound is still playing after its length')
-  await page.getByRole('button', { name: 'Stop all' }).click()
-  await page.locator('.snd-pad.is-playing').waitFor({ state: 'detached', timeout: 10000 })
-  console.log('ok: Stop all stops the loop')
+    // loop + stop
+    await page.locator('.snd-pad', { hasText: 'Silent long' }).getByRole('button', { name: 'Play Silent long (loops)' }).click()
+    await page.locator('.snd-pad.is-playing', { hasText: 'Silent long' }).waitFor({ timeout: 20000 })
+    await sleep(2600) // longer than the 2.0 s file: a loop must still be playing
+    check(await page.locator('.snd-pad.is-playing', { hasText: 'Silent long' }).count() === 1, 'a looping sound is still playing after its length')
+    await page.getByRole('button', { name: 'Stop all sounds' }).click()
+    await page.locator('.snd-pad.is-playing').waitFor({ state: 'detached', timeout: 10000 })
+    console.log('ok: Stop all stops the loop')
+  } else {
+    console.log('skipped: playing a sound (use --play; even silence opens the default output device)')
+  }
 
   // 3. the editor: waveform, trim, hotkey conflict ------------------------------------------
   await page.locator('.snd-pad', { hasText: 'Air horn' }).getByRole('button', { name: 'Edit Air horn' }).click()
@@ -259,7 +270,7 @@ ${log.slice(-3000)}`)
   check(/already used by the gamma hotkey/.test(t), 'a hotkey that the gamma hotkey owns is refused')
   await page.locator('.toast .btn').first().click()
   // now clear the hotkey and save only the trim
-  await page.getByRole('button', { name: 'Clear' }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear' }).first().click()
   await page.getByRole('button', { name: 'Save' }).click()
   await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 10000 })
   const after = JSON.parse(fs.readFileSync(path.join(dataDir, 'sounds.json'), 'utf8')).sounds.find((s) => s.id === 's-horn')
@@ -286,19 +297,22 @@ ${log.slice(-3000)}`)
   console.log('ok: a dropped item that is not a file on disk is reported')
 
   // 6. outputs and hotkeys ---------------------------------------------------------------
-  await page.getByRole('button', { name: 'Outputs and hotkeys' }).click()
-  await page.getByText('1. Virtual microphone cable').waitFor()
+  await page.getByRole('button', { name: 'Routing and devices' }).click()
+  await page.getByText('Sounds into the virtual microphone cable').waitFor()
   await page.waitForSelector('#out-headphones-dev')
   await sleep(800)
   const options = await page.locator('#out-headphones-dev option').allInnerTexts()
   console.log('output devices seen by the player window:', JSON.stringify(options))
   const hidden = await page.getByText('Device names are hidden').count()
   check(hidden === 0, 'the player window can read device names (media permission granted to it only)')
-  check(await page.getByText('Hotkeys are off in safe mode.').isVisible(), 'safe mode says why no hotkey is registered')
   await shot('outputs')
+  await page.getByRole('button', { name: 'Hotkeys', exact: true }).click()
+  await page.getByText('Hotkeys are off in safe mode.').waitFor({ timeout: 10000 })
+  console.log('ok: safe mode says why no hotkey is registered')
 
   // 7. Soundpad bridge against the fake pipe ------------------------------------------------
-  await page.getByRole('button', { name: 'Soundpad', exact: true }).click()
+  await page.getByRole('button', { name: 'Soundboard', exact: true }).click()
+  await page.getByRole('button', { name: 'Soundpad bridge', exact: true }).click()
   await page.getByText('Connected to Soundpad.').waitFor({ timeout: 15000 })
   check((await page.locator('.sp-row').count()) === 3, 'the three Soundpad sounds are listed')
   await page.getByRole('button', { name: 'Play Rimshot in Soundpad' }).click()
@@ -326,7 +340,7 @@ ${log.slice(-3000)}`)
   await page.locator('nav .nav-item', { hasText: 'Settings' }).first().click()
   await page.getByRole('button', { name: 'Light', exact: true }).click()
   await sleep(500)
-  await page.locator('nav .nav-item', { hasText: 'Sounds' }).first().click()
+  await page.locator('nav .nav-item', { hasText: 'Audio' }).first().click()
   await page.waitForSelector('.snd-grid')
   await shot('board-light')
   await page.locator('nav .nav-item', { hasText: 'Settings' }).first().click()

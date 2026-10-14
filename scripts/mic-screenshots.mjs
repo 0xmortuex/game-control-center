@@ -10,12 +10,13 @@
 //  - Does NOT build the app. Closes what it started by its exact PID (and that process's children).
 //
 // Run: node scripts/mic-screenshots.mjs [--out <dir>] [--port 9344]
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { stopDevApp } from './lib/probe-stop.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argValue = (name) => {
@@ -54,9 +55,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function stop() {
   if (pid === undefined) return
-  // /T = this PID and the processes it started; nothing is selected by name.
-  const r = spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { encoding: 'utf8' })
-  console.log('stopped PID', pid, (r.stdout || r.stderr || '').trim().split(/\r?\n/)[0] ?? '')
+  // Each PID is ended on its own after its live command line proves it is this run's; no tree kill, nothing by name.
+  const r = stopDevApp({ pid, port, cli, dataDir, root })
+  if (r.notKilled.length > 0) console.log('NOT ended:', r.notKilled.join(', '))
 }
 
 let browser
@@ -94,19 +95,20 @@ try {
     console.log('ok:', what)
   }
 
-  await page.locator('nav .nav-item', { hasText: 'Microphone' }).first().click()
-  await page.getByRole('heading', { name: 'Microphone', level: 1 }).waitFor({ timeout: 15000 })
+  await page.locator('nav .nav-item', { hasText: 'Audio' }).first().click()
+  await page.getByRole('heading', { name: 'Audio', level: 1 }).waitFor({ timeout: 15000 })
+  await page.getByRole('button', { name: 'Microphone', exact: true }).click() // the Microphone tab
   // Opening the page starts the (idle) engine so the device lists are real.
-  await page.waitForFunction(() => document.querySelectorAll('select option').length > 3, null, { timeout: 30000 })
+  await page.waitForFunction(() => [...document.querySelectorAll('select option')].some((o) => (o.textContent ?? '').includes('Fake USB Mic')), null, { timeout: 30000 })
   const inputs = await page.locator('select').first().locator('option').allInnerTexts()
   console.log('input options:', inputs.join(' | '))
   expect(inputs.some((t) => t.includes('Fake USB Mic')), 'the fake engine device list reaches the page')
   await shot('idle')
 
   await page.getByRole('button', { name: 'Start', exact: true }).click()
-  await page.getByText('Processing', { exact: true }).waitFor({ timeout: 15000 })
+  await page.getByText('Microphone on', { exact: true }).waitFor({ timeout: 15000 })
   await sleep(2500)
-  const meter = await page.getByRole('meter', { name: 'Mic' }).getAttribute('aria-valuetext')
+  const meter = await page.getByRole('meter', { name: 'Mic', exact: true }).getAttribute('aria-valuetext')
   console.log('mic meter:', meter)
   expect(meter !== null && meter !== 'silent', 'the mic meter moves while running')
   await shot('running')
@@ -137,16 +139,16 @@ try {
   await page.locator('nav .nav-item', { hasText: 'Settings' }).first().click()
   await page.getByRole('button', { name: 'Light', exact: true }).click()
   await sleep(500)
-  await page.locator('nav .nav-item', { hasText: 'Microphone' }).first().click()
-  await page.getByRole('heading', { name: 'Microphone', level: 1 }).waitFor()
+  await page.locator('nav .nav-item', { hasText: 'Audio' }).first().click()
+  await page.getByRole('heading', { name: 'Audio', level: 1 }).waitFor()
   await sleep(1500)
   await shot('light')
   await page.locator('nav .nav-item', { hasText: 'Settings' }).first().click()
   await page.getByRole('button', { name: 'Dark', exact: true }).click()
-  await page.locator('nav .nav-item', { hasText: 'Microphone' }).first().click()
+  await page.locator('nav .nav-item', { hasText: 'Audio' }).first().click()
   await sleep(500)
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
-  await page.getByText('Stopped', { exact: true }).waitFor({ timeout: 10000 })
+  await page.getByText('Microphone off', { exact: true }).waitFor({ timeout: 10000 })
   console.log('probe finished')
 } catch (err) {
   failed = true

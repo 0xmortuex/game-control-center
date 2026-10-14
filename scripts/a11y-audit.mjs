@@ -478,7 +478,7 @@ try {
     if (only && !only.includes(label)) continue
     await page.locator('nav .nav-item', { hasText: new RegExp(`^\\s*${label}`) }).first().click()
     await sleep(900)
-    if (label === 'Tools' || label === 'Library' || label === 'Microphone') await sleep(1500)
+    if (label === 'Tools' || label === 'Library' || label === 'Audio') await sleep(1500)
     // tabs inside the page
     const tabButtons = await page.locator('main .segmented button').allInnerTexts()
     const views = [{ name: label, tab: null }]
