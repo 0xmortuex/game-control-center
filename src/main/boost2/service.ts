@@ -44,7 +44,7 @@ import type { RestoreResult } from '../../shared/types'
 import { readJsonFile, removeFile, writeJsonFile } from '../json-file'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { CompareRecorder, compareRuns, type Reading } from './compare'
-import { applyAdvanced, restoreAdvanced, type AdvancedOps } from './executor'
+import { accessDeniedNote, applyAdvanced, isProcessStep, restoreAdvanced, type AdvancedOps } from './executor'
 import { buildAdvancedPlan, type HybridInfo, type PlanEnv, type PowerRead, type ProcRow, type RegRead } from './logic'
 import type { AdvancedReader } from './real-ops'
 
@@ -115,6 +115,8 @@ export class AdvancedBoostService {
   private readonly recorder: CompareRecorder
   private recordingProblem: string | null = null
   private busy = false
+  /** Programs (lower case) that refused a change this run: protected, skipped in later plans. */
+  private readonly denied = new Set<string>()
   private idSeq = 0
 
   constructor(private readonly d: AdvancedDeps) {
@@ -221,6 +223,12 @@ export class AdvancedBoostService {
     const config = this.config(gameId)
     const { env } = await this.gatherEnv(game, config)
     const plan = buildAdvancedPlan(game, config, env)
+    // A program that already refused a change this run is protected: say so up front and skip it.
+    plan.steps = plan.steps.filter((s) => {
+      if (!isProcessStep(s.spec) || !this.denied.has(s.spec.name.toLowerCase())) return true
+      plan.skipped.push({ tweak: s.tweak, reason: accessDeniedNote(s.spec) })
+      return false
+    })
     if (config.tweaks.some((t) => tweakDef(t).needsHelper) && !this.d.helperConnected()) {
       plan.warnings.push('The admin helper is not connected, so steps that need it will fail. Connect it in Settings first.')
     }
@@ -258,7 +266,7 @@ export class AdvancedBoostService {
       if (exePath && exePath !== this.config(gameId).exePath) {
         this.configStore.update((f) => ({ ...f, games: { ...f.games, [gameId]: { ...(f.games[gameId] ?? defaultGameConfig()), exePath } } }))
       }
-      const session = await applyAdvanced(plan, this.d.ops, this.persist, () => this.now(), this.session)
+      const session = await applyAdvanced(plan, this.d.ops, this.persist, () => this.now(), this.session, (name) => this.denied.add(name.toLowerCase()))
       this.persist(session)
       this.last = null
       this.d.changed()
@@ -462,7 +470,8 @@ export class AdvancedBoostService {
               gameName: s.gameName,
               startedAt: s.startedAt,
               itemCount: s.items.length,
-              errors: s.errors
+              errors: s.errors,
+              notes: s.notes ?? []
             }
           : null,
       last: this.last,

@@ -430,7 +430,9 @@ export const advancedSessionSchema = z
     gameName: z.string().max(80),
     startedAt: z.string(),
     items: z.array(appliedItemSchema).max(500),
-    errors: z.array(z.string().max(400)).max(100)
+    errors: z.array(z.string().max(400)).max(100),
+    /** Steps Windows did not allow on a protected program (nothing was changed): shown, not counted as problems. */
+    notes: z.array(z.string().max(400)).max(100).optional()
   })
   .strict()
 export type AdvancedSession = z.infer<typeof advancedSessionSchema>
@@ -487,6 +489,8 @@ export interface AdvancedStatusView {
   startedAt: string
   itemCount: number
   errors: string[]
+  /** Steps that were skipped on purpose (a protected program); nothing was changed for them. */
+  notes?: string[]
 }
 
 export interface Boost2Snapshot {

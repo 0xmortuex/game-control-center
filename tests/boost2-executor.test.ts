@@ -301,3 +301,52 @@ describe('service: crash recovery and the restore record', () => {
     expect(s1.rows.find((r) => r.tweak === 'power.minProcessor')?.applied).toMatchObject({ before: '5%', after: '100%' })
   })
 })
+
+describe('a protected program that refuses a change', () => {
+  it('is a plain skip, not a problem, and nothing is left on record for it', async () => {
+    const plan = await planAll()
+    const ops = sys.ops()
+    ops.setThrottle = (pid) => {
+      if (pid === 200) return Promise.reject(new Error('SetProcessInformation(200) failed (Win32 error 5)'))
+      return sys.ops().setThrottle(pid, 1, 1)
+    }
+    const denied: string[] = []
+    const session = await applyAdvanced(plan, ops, () => undefined, () => new Date(), null, (n) => denied.push(n))
+    expect(session.errors.join(' ')).not.toMatch(/Win32 error 5/)
+    expect(session.notes?.join(' ')).toMatch(/Windows does not allow changing the power mode of Shooter\.exe; it is protected by its anti-cheat\. Nothing was changed\./)
+    expect(denied).toContain('Shooter.exe')
+    expect(session.items.some((i) => i.spec.kind === 'throttle' && i.spec.pid === 200)).toBe(false)
+  })
+
+  it('other failures on a game process are still problems', async () => {
+    const plan = await planAll()
+    const ops = sys.ops()
+    ops.setThrottle = (pid) => (pid === 200 ? Promise.reject(new Error('the disk is on fire')) : Promise.resolve())
+    const session = await applyAdvanced(plan, ops, () => undefined)
+    expect(session.errors.join(' ')).toMatch(/disk is on fire/)
+  })
+
+  it('the next preview warns up front and drops the steps for that program', async () => {
+    const failing = new FakeSystem()
+    failing.procs = sys.procs
+    const realOps = failing.ops()
+    realOps.setThrottle = (pid) => (pid === 200 ? Promise.reject(new Error('Access is denied')) : Promise.resolve())
+    const s2 = new AdvancedBoostService({
+      dataDir: dir,
+      ops: realOps,
+      reader: sys.reader(),
+      games: () => [GAME],
+      ownPids: new Set([999]),
+      runningPids: () => [200],
+      helperConnected: () => true,
+      changed: () => undefined
+    })
+    s2.setConfig('shooter', { tweaks: ['game.ecoQosOff'] as TweakId[] })
+    const first = await s2.preview('shooter')
+    expect(first.steps.some((s) => s.spec.kind === 'throttle' && s.spec.name === 'Shooter.exe')).toBe(true)
+    await s2.apply('shooter').catch(() => undefined)
+    const second = await s2.preview('shooter')
+    expect(second.steps.some((s) => s.spec.kind === 'throttle' && s.spec.name === 'Shooter.exe')).toBe(false)
+    expect(second.skipped.map((k) => k.reason).join(' ')).toMatch(/protected by its anti-cheat/)
+  })
+})

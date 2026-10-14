@@ -119,6 +119,23 @@ async function doStep(spec: StepSpec, before: Snapshot, ops: AdvancedOps): Promi
   }
 }
 
+/** The message of a failed change says Windows refused it for lack of rights (Win32 error 5, EACCES, "access is denied"). */
+export function isAccessDenied(text: string): boolean {
+  return /Win32 error 5(?!\d)|\bEACCES\b|\bEPERM\b|access is denied|access denied|permission denied|0xc0000022/i.test(text)
+}
+
+/** The plain sentence for a step on a protected program that Windows refused. Nothing was changed. */
+export function accessDeniedNote(spec: StepSpec): string {
+  const what = spec.kind === 'throttle' ? 'power mode' : spec.kind === 'priority' ? 'priority' : spec.kind === 'cpuSet' ? 'CPU core choice' : 'settings'
+  const name = 'name' in spec ? spec.name : 'this program'
+  return `Windows does not allow changing the ${what} of ${name}; it is protected by its anti-cheat. Nothing was changed.`
+}
+
+/** Steps on one other program, the only kinds a protected program can refuse. */
+export function isProcessStep(spec: StepSpec): spec is Extract<StepSpec, { kind: 'throttle' | 'priority' | 'cpuSet' }> {
+  return spec.kind === 'throttle' || spec.kind === 'priority' || spec.kind === 'cpuSet'
+}
+
 export interface RevertOutcome {
   /** The item is no longer needed on record (restored, or nothing to restore). */
   done: boolean
@@ -159,11 +176,13 @@ export async function applyAdvanced(
   ops: AdvancedOps,
   persist: (session: AdvancedSession) => void,
   now: () => Date = () => new Date(),
-  existing: AdvancedSession | null = null
+  existing: AdvancedSession | null = null,
+  /** Called with the program name when Windows refused a change on it for lack of rights. */
+  onDenied: (name: string) => void = () => undefined
 ): Promise<AdvancedSession> {
   const session: AdvancedSession = existing
-    ? { ...existing, gameId: plan.gameId, gameName: plan.gameName, startedAt: now().toISOString(), items: [...existing.items], errors: [] }
-    : { gameId: plan.gameId, gameName: plan.gameName, startedAt: now().toISOString(), items: [], errors: [] }
+    ? { ...existing, gameId: plan.gameId, gameName: plan.gameName, startedAt: now().toISOString(), items: [...existing.items], errors: [], notes: [] }
+    : { gameId: plan.gameId, gameName: plan.gameName, startedAt: now().toISOString(), items: [], errors: [], notes: [] }
   let seq = session.items.reduce((m, i) => Math.max(m, i.seq + 1), 0)
   persist(session)
 
@@ -183,6 +202,15 @@ export async function applyAdvanced(
       await doStep(step.spec, before, ops)
       item.status = 'applied'
     } catch (err) {
+      if (isProcessStep(step.spec) && isAccessDenied(message(err))) {
+        // A protected program (anti-cheat): refusing is normal. The change was never made, so there is nothing to undo.
+        const note = accessDeniedNote(step.spec)
+        if (!(session.notes ?? []).includes(note)) session.notes = [...(session.notes ?? []), note]
+        session.items.splice(session.items.indexOf(item), 1)
+        onDenied(step.spec.name)
+        persist(session)
+        continue
+      }
       session.errors.push(`${step.text}: ${message(err)}`)
       const back = await revertItem(item, ops)
       if (back.done) session.items.splice(session.items.indexOf(item), 1)

@@ -359,6 +359,11 @@ export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gam
           <Notice tone={banner.tone} title={banner.title}>
             {banner.body}
           </Notice>
+          {sess && (sess.notes?.length ?? 0) > 0 && (
+            <Notice tone="info" title="Skipped on purpose">
+              {(sess.notes ?? []).join(' ')}
+            </Notice>
+          )}
           {!snap.helperConnected && (
             <Notice tone="warn" title="The admin helper is not connected">
               Tweaks marked &quot;needs helper&quot; will fail until it is (Settings). The registry tweaks do not need it.
