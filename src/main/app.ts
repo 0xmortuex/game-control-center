@@ -37,6 +37,7 @@ import { writeSession } from './helper/session'
 import { isHelperTaskInstalled, runHelperTask } from './helper/setup'
 import { registerHotkeys } from './hotkeys'
 import { registerIpc, type IpcHandlers } from './ipc'
+import { installUnhandledRejectionReporter } from './unhandled'
 import { InvalidDataFileError, readJsonFile, removeFile, writeJsonFile } from './json-file'
 import { realDetectFs } from './library/detect'
 import { fixtureDetectContext } from './library/fixture'
@@ -601,6 +602,11 @@ export async function startApp(): Promise<void> {
   const showError = (title: string, err: unknown): void => {
     controller.reportError(`${title}: ${(err as Error).message}`)
   }
+  // A promise nobody awaited that rejects is shown as the dashboard's last problem (and kept in the log), not lost.
+  installUnhandledRejectionReporter(process, (message) => {
+    helperLog.error(message)
+    controller.reportError(message)
+  })
   // sounds: begin
   let sounds: SoundsRuntime | null = null // set below; the tray and hotkey code runs before and after it
   // sounds: end
