@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Activity, AudioLines, ChevronRight, CircleHelp, Crosshair, Gamepad2, Gauge, History, LayoutDashboard, Library, Mic, Minus, Rocket, Search, Settings, ShieldCheck, Square, Stethoscope, SunMedium, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Activity, AudioLines, ChevronRight, CircleHelp, Crosshair, Gamepad2, Gauge, History, LayoutDashboard, Library, Minus, Rocket, Search, Settings, ShieldCheck, Square, Stethoscope, SunMedium, Wrench, X, type LucideIcon } from 'lucide-react'
 import { APP_NAME } from '../../../shared/app'
 import { effectiveUiMode, splitNav } from '../../../shared/friendly'
 import { useApp, type PageId } from '../state'
