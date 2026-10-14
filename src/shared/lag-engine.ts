@@ -13,6 +13,9 @@
 import {
   LAG_AFTER_SECONDS,
   LAG_BEFORE_SECONDS,
+  LAG_WINDOW_SECONDS, // flight
+  LONG_STEP_SECONDS, // flight
+  MAX_LONG_POINTS, // flight
   MAX_INCIDENTS_PER_SESSION,
   type LagCauseKind,
   type LagIncident,
@@ -46,6 +49,10 @@ export interface LagSample {
   netSat: number | null
   /** Windows' "% performance limit": under 100 means the CPU was held back (heat or a power limit). */
   perfLimit: number | null
+  // flight: begin
+  /** The graphics card's clock as a percent of its maximum (the Bottleneck coach's reading, never a new one). Absent or null when unknown. */
+  gpuClockPct?: number | null
+  // flight: end
   fps: number | null
   /** The longest frame of this second, and the middle one. */
   frametimeMs: number | null
@@ -284,7 +291,49 @@ export interface Cause {
   kind: LagCauseKind
   score: number
   text: string
+  // flight: begin
+  confidence?: number
+  evidence?: string[]
+  // flight: end
 }
+
+// flight: begin (ranked causes with a confidence)
+/** A cause as the analysis builds it, before confidence is worked out. `signals` = independent readings that point at it. */
+interface Draft extends Cause {
+  signals: number
+}
+
+/** One reading alone can never be more sure than this; several agreeing readings can reach the higher cap. */
+export const CONFIDENCE_CAP_ONE_SIGNAL = 0.6
+export const CONFIDENCE_CAP_CORROBORATED = 0.9
+/** With no "normal" window before the event to compare against, nothing is more sure than this. */
+export const CONFIDENCE_CAP_NO_BASELINE = 0.5
+
+/**
+ * Confidence = the cause's own score, shrunk when other causes coincide (the weight of the evidence
+ * is shared out), then capped by how many independent readings back it and whether a "before" exists.
+ * Pure and deterministic; the same score always gives the same confidence for the same company.
+ */
+export function rankWithConfidence(drafts: readonly Draft[], hasBaseline: boolean): Cause[] {
+  const sum = drafts.reduce((a, d) => a + d.score, 0)
+  return drafts.map((d) => {
+    const share = sum > 0 ? d.score / sum : 1
+    const raw = d.score * (0.55 + 0.45 * share)
+    let cap = d.signals >= 2 ? CONFIDENCE_CAP_CORROBORATED : CONFIDENCE_CAP_ONE_SIGNAL
+    if (!hasBaseline) cap = Math.min(cap, CONFIDENCE_CAP_NO_BASELINE)
+    const { signals: _s, ...rest } = d
+    void _s
+    return { ...rest, confidence: Math.round(Math.min(cap, raw) * 100) / 100 }
+  })
+}
+
+/** Seconds of the window in which a program used at least `minCpu` percent of the CPU. */
+function secondsAbove(w: readonly LagSample[], name: string, minCpu: number): number {
+  let n = 0
+  for (const s of w) if (s.procs.some((p) => p.name === name && p.cpu >= minCpu)) n++
+  return n
+}
+// flight: end
 
 export interface Suspect {
   name: string
@@ -413,7 +462,7 @@ function availability(w: readonly LagSample[]): { have: string[]; lack: string[]
 
 export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Analysis {
   const { w, b } = splitWindows(samples, ev)
-  const causes: Cause[] = []
+  const causes: Draft[] = [] // flight: Draft (a Cause plus how many readings back it)
   const suspects: Suspect[] = []
 
   // --- programs: CPU and disk, game and this app already left out by the reader
@@ -429,10 +478,19 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
   if (topCpu) {
     const delta = topCpu.w - topCpu.b
     const score = Math.min(0.9, 0.45 + (delta - 8) / 40)
+    // flight: begin (evidence; a rise of the whole CPU is a second, independent reading)
+    const wholeCpu = maxOf(nums(w, (s) => s.cpu))
+    const wholeBefore = meanOf(nums(b, (s) => s.cpu))
+    const cpuRose = wholeCpu !== null && wholeBefore !== null && wholeCpu - wholeBefore >= 15
+    const evidence = [`CPU '${topCpu.name}' ${pct(topCpu.w)} for ${Math.max(1, secondsAbove(w, topCpu.name, 12))} s`]
+    if (cpuRose) evidence.push(`whole CPU ${pct(wholeBefore)} before, ${pct(wholeCpu)} during`)
+    // flight: end
     causes.push({
       kind: 'cpu-process',
       score,
-      text: `${displayName(topCpu.name)} was using about ${pct(topCpu.w)} of the CPU (${topCpu.b < 1 ? 'almost nothing' : `about ${pct(topCpu.b)}`} just before)`
+      text: `${displayName(topCpu.name)} was using about ${pct(topCpu.w)} of the CPU (${topCpu.b < 1 ? 'almost nothing' : `about ${pct(topCpu.b)}`} just before)`,
+      evidence, // flight
+      signals: cpuRose ? 2 : 1 // flight
     })
     for (const c of cpuCandidates.slice(0, 3)) suspects.push({ name: c.name, what: 'cpu', share: Math.min(100, Math.round(c.w)) })
   }
@@ -447,10 +505,18 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
     ioList.sort((x, y) => y.io - x.io)
     const ioTotal = ioList.reduce((a, p) => a + p.io, 0)
     const named = ioList[0] && ioTotal > 0 ? `, mostly ${displayName(ioList[0].name)}` : ''
+    // flight: begin
+    const evidence = [`disk ${pct(wBusy)} busy`]
+    if (queue >= 1) evidence.push(`disk queue ${queue.toFixed(1)}`)
+    const ioTop = ioList[0]
+    if (ioTop && ioTotal > 0) evidence.push(`'${ioTop.name}' ${(ioTop.io / 1_000_000).toFixed(1)} MB/s of disk traffic`)
+    // flight: end
     causes.push({
       kind: 'disk',
       score,
-      text: `The disk was ${pct(wBusy)} busy${queue >= 2 ? ` with ${queue.toFixed(queue >= 10 ? 0 : 1)} requests waiting` : ''}${bBusy < 30 ? ` (about ${pct(bBusy)} just before)` : ''}${named}`
+      text: `The disk was ${pct(wBusy)} busy${queue >= 2 ? ` with ${queue.toFixed(queue >= 10 ? 0 : 1)} requests waiting` : ''}${bBusy < 30 ? ` (about ${pct(bBusy)} just before)` : ''}${named}`,
+      evidence, // flight
+      signals: 1 + (queue >= 2 ? 1 : 0) + (ioTop && ioTotal > 0 ? 1 : 0) // flight: busy time, queue length and traffic are three readings
     })
     if (ioTotal > 0) {
       for (const p of ioList.slice(0, 3)) {
@@ -465,16 +531,24 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
   const gpuMean = meanOf(nums(w, (s) => s.gpu))
   const bCpu = meanOf(nums(b, (s) => s.cpu))
   const bCore = maxOf(nums(b, (s) => s.cpuMaxCore))
-  let cpuBound: Cause | null = null
+  let cpuBound: Draft | null = null // flight: Draft
   if (sysMax !== null && sysMax >= 95) {
     const score = 0.5 + (bCpu !== null && bCpu <= sysMax - 25 ? 0.2 : 0)
-    cpuBound = { kind: 'cpu-bound', score, text: `The whole CPU was at ${pct(sysMax)}${bCpu !== null ? ` (about ${pct(bCpu)} just before)` : ''}` }
+    cpuBound = {
+      kind: 'cpu-bound',
+      score,
+      text: `The whole CPU was at ${pct(sysMax)}${bCpu !== null ? ` (about ${pct(bCpu)} just before)` : ''}`,
+      evidence: [`CPU ${pct(sysMax)}${bCpu !== null ? ` (${pct(bCpu)} before)` : ''}`, ...(coreMax !== null ? [`busiest core ${pct(coreMax)}`] : [])], // flight
+      signals: coreMax !== null && coreMax >= 90 ? 2 : 1 // flight
+    }
   } else if (coreMax !== null && coreMax >= 97 && (gpuMean === null || gpuMean < 90)) {
     const changed = bCore === null || bCore < 90
     cpuBound = {
       kind: 'cpu-bound',
       score: changed ? 0.55 : 0.25,
-      text: `One CPU core was at ${pct(coreMax)} while the graphics card was not full${changed ? '' : ' (it was already like that before, so this is background, not the trigger)'}: the game was waiting on one thread`
+      text: `One CPU core was at ${pct(coreMax)} while the graphics card was not full${changed ? '' : ' (it was already like that before, so this is background, not the trigger)'}: the game was waiting on one thread`,
+      evidence: [`one core ${pct(coreMax)}`, ...(gpuMean !== null ? [`GPU ${pct(gpuMean)}`] : [])], // flight
+      signals: gpuMean !== null ? 2 : 1 // flight: a pegged core AND a card that was not full
     }
   }
   if (cpuBound) {
@@ -487,10 +561,17 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
   if (wGpu !== null && wGpu >= 97) {
     const bGpu = meanOf(nums(b, (s) => s.gpu))
     const wasFull = bGpu !== null && bGpu >= 92
+    // flight: begin
+    const clockNow = minOf(nums(w, (s) => s.gpuClockPct ?? null))
+    const evidence = [`GPU ${pct(wGpu)}${bGpu !== null ? ` (${pct(bGpu)} before)` : ''}`]
+    if (clockNow !== null) evidence.push(`GPU clock ${pct(clockNow)} of max`)
+    // flight: end
     causes.push({
       kind: 'gpu-bound',
       score: wasFull ? 0.2 : bGpu !== null && bGpu <= 85 ? 0.7 : 0.45,
-      text: `The graphics card was at ${pct(wGpu)}${bGpu !== null ? ` (about ${pct(bGpu)} just before)` : ''}${wasFull ? '; it was full before as well, so the game is simply GPU-limited here' : ''}`
+      text: `The graphics card was at ${pct(wGpu)}${bGpu !== null ? ` (about ${pct(bGpu)} just before)` : ''}${wasFull ? '; it was full before as well, so the game is simply GPU-limited here' : ''}`,
+      evidence, // flight
+      signals: bGpu !== null && bGpu <= 85 ? 2 : 1 // flight: it ROSE; a card that was always full is one reading
     })
   }
 
@@ -507,7 +588,14 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
     memScore = Math.max(memScore, maxCommit >= 95 ? 0.7 : 0.5)
     memBits.push(`${pct(maxCommit)} of the commit limit was in use`)
   }
-  if (memScore > 0) causes.push({ kind: 'memory', score: memScore, text: `Memory was tight: ${memBits.join(', ')}` })
+  if (memScore > 0) {
+    // flight: begin
+    const evidence: string[] = []
+    if (minAvail !== null && minAvail < 1000) evidence.push(`${Math.round(minAvail)} MB free`)
+    if (maxCommit !== null && maxCommit >= 90) evidence.push(`commit ${pct(maxCommit)}`)
+    // flight: end
+    causes.push({ kind: 'memory', score: memScore, text: `Memory was tight: ${memBits.join(', ')}`, evidence, signals: evidence.length }) // flight
+  }
 
   // --- network
   const wSat = maxOf(nums(w, (s) => s.netSat))
@@ -515,27 +603,56 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
   const bBytes = meanOf(nums(b, (s) => s.netBytes)) ?? 0
   let netScore = 0
   let netText = ''
+  const netEvidence: string[] = [] // flight
   if (wSat !== null && wSat >= 70) {
     const bSat = meanOf(nums(b, (s) => s.netSat)) ?? 0
     netScore = 0.5 + (wSat - bSat >= 30 ? 0.2 : 0)
     netText = `The network connection was ${pct(wSat)} full`
+    netEvidence.push(`network link ${pct(wSat)} full`) // flight
+    if (wBytes !== null && wBytes >= 8_000_000) netEvidence.push(`${(wBytes / 1_000_000).toFixed(0)} MB/s of traffic`) // flight
   } else if (wBytes !== null && wBytes >= 8_000_000 && wBytes >= 3 * Math.max(bBytes, 1_000_000)) {
     netScore = 0.4
     netText = `Network traffic jumped to ${(wBytes / 1_000_000).toFixed(0)} MB/s (${(bBytes / 1_000_000).toFixed(1)} MB/s just before)`
+    netEvidence.push(`${(wBytes / 1_000_000).toFixed(0)} MB/s of traffic (${(bBytes / 1_000_000).toFixed(1)} before)`) // flight
   }
-  if (netScore > 0) causes.push({ kind: 'network', score: ev.kind === 'ping' ? netScore : netScore * 0.6, text: netText })
+  if (netScore > 0) {
+    // flight: begin (a ping spike that coincides with a full link is two readings agreeing)
+    if (ev.kind === 'ping') netEvidence.push(`ping ${Math.round(ev.value)} ms${ev.normal !== null ? ` (${Math.round(ev.normal)} usual)` : ''}`)
+    // flight: end
+    causes.push({ kind: 'network', score: ev.kind === 'ping' ? netScore : netScore * 0.6, text: netText, evidence: netEvidence, signals: ev.kind === 'ping' ? 2 : 1 }) // flight
+  }
 
   // --- thermal or power limit
   const minLimit = minOf(nums(w, (s) => s.perfLimit))
-  if (minLimit !== null && minLimit < 85) {
-    const bLimit = meanOf(nums(b, (s) => s.perfLimit))
-    if (bLimit === null || bLimit >= 95) {
-      causes.push({ kind: 'throttle', score: minLimit < 60 ? 0.65 : 0.45, text: `Windows held the CPU at ${pct(minLimit)} of its speed (a heat or power limit)` })
+  // flight: begin (the card's own clock falling away from its maximum while it is busy is the same kind of cause: a heat or power limit)
+  const clockMin = minOf(nums(w, (s) => s.gpuClockPct ?? null))
+  const gpuBusy = meanOf(nums(w, (s) => s.gpu))
+  const clockBefore = meanOf(nums(b, (s) => s.gpuClockPct ?? null))
+  const gpuHeld = clockMin !== null && clockMin < 85 && gpuBusy !== null && gpuBusy >= 85 && (clockBefore === null || clockBefore >= 95)
+  // flight: end
+  const cpuHeld = minLimit !== null && minLimit < 85 && (meanOf(nums(b, (s) => s.perfLimit)) === null || (meanOf(nums(b, (s) => s.perfLimit)) as number) >= 95) // flight
+  if (cpuHeld || gpuHeld) {
+    // flight: begin
+    const parts: string[] = []
+    const evidence: string[] = []
+    let score = 0
+    if (cpuHeld) {
+      parts.push(`Windows held the CPU at ${pct(minLimit as number)} of its speed (a heat or power limit)`)
+      evidence.push(`CPU performance limit ${pct(minLimit as number)}`)
+      score = Math.max(score, (minLimit as number) < 60 ? 0.65 : 0.45)
     }
+    if (gpuHeld) {
+      parts.push(`${cpuHeld ? 'the' : 'The'} graphics card's clock fell to ${pct(clockMin as number)} of its maximum while it was at ${pct(gpuBusy as number)} load (a heat or power limit)`)
+      evidence.push(`GPU clock ${pct(clockMin as number)} of max at GPU ${pct(gpuBusy as number)}`)
+      score = Math.max(score, (clockMin as number) < 70 ? 0.65 : 0.45)
+    }
+    causes.push({ kind: 'throttle', score, text: parts.join('; '), evidence, signals: cpuHeld && gpuHeld ? 2 : 1 })
+    // flight: end
   }
 
   causes.sort((x, y) => y.score - x.score)
-  const strong = causes.filter((c) => c.score >= 0.35).slice(0, 4)
+  const strongDrafts = causes.filter((c) => c.score >= 0.35).slice(0, 4) // flight
+  const strong = rankWithConfidence(strongDrafts, b.some((s) => s.cpu !== null || s.gpu !== null || s.diskBusy !== null)) // flight: causes with a confidence
   const top = strong[0]
   const second = strong[1]
 
@@ -568,7 +685,12 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
     verdict,
     headline: clip(headline, 240),
     details: details.slice(0, 5).map((d) => clip(d, 220)),
-    causes: strong.map((c) => ({ ...c, score: Math.round(c.score * 100) / 100, text: clip(c.text, 200) })),
+    causes: strong.map((c) => ({
+      ...c,
+      score: Math.round(c.score * 100) / 100,
+      text: clip(c.text, 200),
+      ...(c.evidence ? { evidence: c.evidence.slice(0, 3).map((e) => clip(e, 140)) } : {}) // flight
+    })),
     suspects: (topSuspects.length > 0 ? topSuspects : verdict === 'nothing-obvious' ? [] : suspects).slice(0, 5),
     suggestion: suggestion === null ? null : clip(suggestion, 260)
   }
@@ -635,6 +757,52 @@ export function buildTimeline(samples: readonly LagSample[], at: number): LagInc
   }
   return { startOffset: -LAG_BEFORE_SECONDS, frametimeMs, fps, pingMs, cpu, gpu, disk }
 }
+
+// flight: begin (pre-spike context: computed once per incident, never per tick)
+/**
+ * The longest frame of every 3 s over the whole recorded window (bounded at MAX_LONG_POINTS), and
+ * the card clock and CPU limit on the timeline's own seconds. Null when there is nothing to keep
+ * beyond what the timeline already holds.
+ */
+export function buildContext(samples: readonly LagSample[], at: number): LagIncident['context'] | undefined {
+  const first = samples[0]
+  if (!first) return undefined
+  const step = LONG_STEP_SECONDS * 1000
+  const buckets: (number | null)[] = []
+  for (const s of samples) {
+    if (s.t > at + LAG_AFTER_SECONDS * 1000) continue
+    const k = Math.floor((s.t - first.t) / step)
+    if (k < 0 || k >= MAX_LONG_POINTS) continue
+    while (buckets.length <= k) buckets.push(null)
+    if (s.frametimeMs !== null && Number.isFinite(s.frametimeMs)) {
+      const prev = buckets[k] ?? null
+      buckets[k] = prev === null ? s.frametimeMs : Math.max(prev, s.frametimeMs)
+    }
+  }
+  const gpuClockPct: (number | null)[] = []
+  const perfLimit: (number | null)[] = []
+  for (let k = -LAG_BEFORE_SECONDS; k <= LAG_AFTER_SECONDS; k++) {
+    const target = at + k * 1000
+    let best: LagSample | null = null
+    for (const s of samples) {
+      const d = Math.abs(s.t - target)
+      if (d <= 500 && (best === null || d < Math.abs(best.t - target))) best = s
+    }
+    gpuClockPct.push(roundInt(best?.gpuClockPct ?? null))
+    perfLimit.push(roundInt(best?.perfLimit ?? null))
+  }
+  const anyLong = buckets.some((v) => v !== null)
+  const anyExtra = gpuClockPct.some((v) => v !== null) || perfLimit.some((v) => v !== null)
+  if (!anyLong && !anyExtra) return undefined
+  const startOffset = Math.round((first.t - at) / 1000)
+  return {
+    frametimeLongMs: buckets.map((v) => round1(v)),
+    longStartOffset: Math.max(-LAG_WINDOW_SECONDS - 10, Math.min(0, startOffset)),
+    gpuClockPct,
+    perfLimit
+  }
+}
+// flight: end
 
 // ---- tracker ---------------------------------------------------------------------------------
 
@@ -744,12 +912,20 @@ export class LagTracker {
       causes: a.causes,
       suspects: a.suspects,
       suggestion: a.suggestion,
-      timeline: buildTimeline(samples, ev.at)
+      timeline: buildTimeline(samples, ev.at),
+      ...contextField(samples, ev.at) // flight
     }
     this.done.push(incident)
     return [incident]
   }
 }
+
+// flight: begin
+function contextField(samples: readonly LagSample[], at: number): { context: NonNullable<LagIncident['context']> } | Record<string, never> {
+  const c = buildContext(samples, at)
+  return c ? { context: c } : {}
+}
+// flight: end
 
 /** How many seconds in a row, from the start of an FPS drop, stayed under its limit. */
 function lowRunLength(samples: readonly LagSample[], ev: SpikeEvent): number {

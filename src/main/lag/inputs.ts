@@ -22,6 +22,10 @@ export interface RealInputsDeps {
   ping: () => number | null
   pingSubscribe: () => void
   pingUnsubscribe: () => void
+  // flight: begin
+  /** The graphics card clock as a percent of its maximum, from the reading the overlay already took this second. Never a new read. */
+  gpuClockPct?: () => number | null
+  // flight: end
 }
 
 export class RealLagInputs implements LagInputs {
@@ -62,6 +66,7 @@ export class RealLagInputs implements LagInputs {
       netBytes: sys?.netBytes ?? null,
       netSat: sys?.netSat ?? null,
       perfLimit: sys?.perfLimit ?? null,
+      gpuClockPct: this.d.gpuClockPct?.() ?? null, // flight
       fps: this.d.fps(),
       frametimeMs: frame?.maxMs ?? null,
       frametimeMedMs: frame?.medianMs ?? null,

@@ -127,6 +127,14 @@ import { LagCounterSource } from './lag/counters'
 import { FixtureLagInputs } from './lag/fixture'
 import { RealLagInputs } from './lag/inputs'
 import { LagRecorder, OverheadMeter, type LagInputs } from './lag/recorder'
+// flight: begin (imports)
+import { exportFileName, incidentMarkdown, sessionIncidentsMarkdown } from '../shared/lag-export'
+import { NEIGHBOURHOOD_SECONDS, type LagIncident, type LagNeighbourLine } from '../shared/lag'
+import { eventsAround } from '../shared/pcbb'
+import { maskText } from '../shared/pcbb/registry'
+import { describeEvent as describeBlackBoxEvent } from '../shared/blackbox-logic'
+import { createRedactor } from './doctor/redact'
+// flight: end (imports)
 // lag: end (imports)
 // extras: begin (imports)
 import { DISPLAY_FILE, NOTIFICATIONS_FILE, STARTUP_FILE, type NoticeKind } from '../shared/extras'
@@ -245,6 +253,7 @@ export async function startApp(): Promise<void> {
     openFolder: (dir) => shell.openPath(dir)
   })
   let blackboxSessions: SessionsService | null = null // set below, once the history exists
+  let flightGpuClockPct: number | null = null // flight: the card clock as a percent of its maximum, set by the overlay's own reading each second
   const blackboxJournalObserver = journalObserver(
     blackbox,
     (gameName) => blackboxSessions?.activeSessions().find((s) => s.gameName === gameName)?.id ?? null,
@@ -406,6 +415,13 @@ export async function startApp(): Promise<void> {
           // memory not readable this second: the sample says so with nulls, the verdict lists "ram" as missing
         }
         const m = sensorsNow
+        // flight: begin (the same reading the Bottleneck coach gets; no extra read)
+        {
+          const clk = m.gpuClock?.value ?? null
+          const clkMax = m.gpuClockMax?.value ?? null
+          flightGpuClockPct = clk !== null && clkMax !== null && clkMax > 0 ? Math.min(100, (clk / clkMax) * 100) : null
+        }
+        // flight: end
         frames.onSystem(framesFixture ? [FRAMES_FIXTURE_EXE] : runningExes, {
           cpu: m.cpuLoad.value,
           maxCore: m.cpuMaxCore?.value ?? null,
@@ -1291,7 +1307,8 @@ export async function startApp(): Promise<void> {
           frames: (exe) => frames.lagTake(exe),
           ping: () => ping.data()[0]?.stats.last ?? null,
           pingSubscribe: () => ping.subscribe(),
-          pingUnsubscribe: () => ping.unsubscribe()
+          pingUnsubscribe: () => ping.unsubscribe(),
+          gpuClockPct: () => flightGpuClockPct // flight
         })
     const recorder = new LagRecorder({
       now: () => Date.now(),
@@ -1555,6 +1572,43 @@ export async function startApp(): Promise<void> {
       return snapshot
     },
     'lag:clear': () => sessionsService.clearIncidents().snapshot,
+    // flight: begin (export one incident or a session's incidents; the Black Box neighbourhood of an incident)
+    'lag:export': async (req) => {
+      const rec = sessionsService.finished(req.sessionId)
+      if (!rec) throw new Error('That play session is no longer in the history.')
+      const all: readonly LagIncident[] = rec.incidents ?? []
+      const chosen = req.incidentId === undefined ? all : all.filter((i) => i.id === req.incidentId)
+      const first = chosen[0]
+      if (req.incidentId !== undefined && !first) throw new Error('That lag incident is no longer stored.')
+      const header = { gameName: rec.gameName, startedAt: rec.startedAt, appVersion: app.getVersion() }
+      const plain = req.incidentId === undefined || !first ? sessionIncidentsMarkdown(chosen, header) : incidentMarkdown(first, header)
+      const redact = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
+      const target = await saveDialog({
+        title: req.incidentId === undefined ? 'Export this session\'s lag incidents' : 'Export this lag incident',
+        defaultName: exportFileName(rec.gameName, first ? first.at : rec.startedAt, req.incidentId !== undefined),
+        filterName: 'Markdown',
+        extensions: ['md']
+      })
+      if (target === null) return { saved: false, path: null, incidents: chosen.length }
+      fs.writeFileSync(target, redact(plain), 'utf8')
+      return { saved: true, path: target, incidents: chosen.length }
+    },
+    'lag:neighbourhood': (req) => {
+      const rec = sessionsService.finished(req.sessionId)
+      const inc = rec?.incidents?.find((i) => i.id === req.incidentId)
+      if (!rec || !inc) throw new Error('That lag incident is no longer stored.')
+      const on = blackbox.snapshot().settings.enabled
+      const events = on ? eventsAround(blackbox.dir, inc.at, NEIGHBOURHOOD_SECONDS * 1000, { limit: 60 }) : []
+      const lines: LagNeighbourLine[] = []
+      for (const e of events) {
+        if (e.kind === 'perf.hitch' && e.ref?.id === inc.id) continue // the incident itself
+        const d = describeBlackBoxEvent(e)
+        lines.push({ t: e.t, kind: e.kind, title: maskText(d.title), detail: d.detail === null ? null : maskText(d.detail) })
+      }
+      lines.sort((a, b) => Date.parse(a.t) - Date.parse(b.t))
+      return { blackBoxOn: on, windowSeconds: NEIGHBOURHOOD_SECONDS, events: lines }
+    },
+    // flight: end
     // lag: end
     'quick:state': () => quickService.state(),
     'quick:run': (id) => quickService.run(id),

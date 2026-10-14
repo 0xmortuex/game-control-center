@@ -1,7 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Gauge, HardDrive, Lightbulb, Network, Cpu, MemoryStick, Thermometer, CircleHelp, MonitorPlay } from 'lucide-react'
 import type { LagCauseKind, LagIncident, LagKind } from '../../../shared/lag'
-import { Badge } from './ui'
+import { AsyncButton, Badge } from './ui'
+import { invoke } from '../api' // flight
+import { useApp } from '../state' // flight
+import type { LagNeighbourhood } from '../../../shared/lag' // flight
 import './lag.css'
 
 const CAUSE_ICON = {
@@ -104,7 +107,69 @@ function verdictBadge(inc: LagIncident): ReactNode {
   return <Badge>Nothing obvious</Badge>
 }
 
-function IncidentRow({ incident }: { incident: LagIncident }): ReactNode {
+// flight: begin (export and "what else happened")
+function NeighbourhoodBlock({ sessionId, incident }: { sessionId: string; incident: LagIncident }): ReactNode {
+  const { run } = useApp()
+  const [data, setData] = useState<LagNeighbourhood | null>(null)
+  return (
+    <div className="lag-near">
+      <AsyncButton
+        size="small"
+        onRun={async () => {
+          const r = await run('What else happened', () => invoke('lag:neighbourhood', { sessionId, incidentId: incident.id }))
+          if (r) setData(r)
+        }}
+      >
+        What else happened around then
+      </AsyncButton>
+      {data && (
+        <div className="small" aria-live="polite">
+          {!data.blackBoxOn ? (
+            <p className="muted">The PC Black Box is switched off, so nothing was recorded for that time.</p>
+          ) : data.events.length === 0 ? (
+            <p className="muted">Nothing else was recorded within {data.windowSeconds / 60} minutes of it.</p>
+          ) : (
+            <ul className="lag-near-list">
+              {data.events.map((e, i) => (
+                <li key={`${e.t}-${i}`}>
+                  <span className="mono">{new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span> {e.title}
+                  {e.detail ? <span className="muted"> ({e.detail})</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ExportIncidentButton({ sessionId, incidentId }: { sessionId: string; incidentId?: string }): ReactNode {
+  const { run } = useApp()
+  const [saved, setSaved] = useState<string | null>(null)
+  return (
+    <span className="lag-export">
+      <AsyncButton
+        size="small"
+        onRun={async () => {
+          const r = await run('Export', () => invoke('lag:export', incidentId === undefined ? { sessionId } : { sessionId, incidentId }))
+          if (r?.saved) setSaved(r.path)
+        }}
+      >
+        {incidentId === undefined ? "Export this session's incidents" : 'Export this incident'}
+      </AsyncButton>
+      {saved !== null && (
+        <span className="muted small" role="status">
+          {' '}
+          Saved to {saved}. Program names only; read it before you send it.
+        </span>
+      )}
+    </span>
+  )
+}
+// flight: end
+
+function IncidentRow({ incident, sessionId }: { incident: LagIncident; sessionId: string | null }): ReactNode {
   const [open, setOpen] = useState(false)
   const Icon = incident.causes[0] ? CAUSE_ICON[incident.causes[0].kind] : CircleHelp
   return (
@@ -125,6 +190,14 @@ function IncidentRow({ incident }: { incident: LagIncident }): ReactNode {
               {incident.causes.map((c) => (
                 <li key={c.kind}>
                   <strong>{CAUSE_LABEL[c.kind]}:</strong> {c.text}.
+                  {c.confidence !== undefined && <span className="muted small"> About {Math.round(c.confidence * 100)}% sure.</span>}
+                  {c.evidence && c.evidence.length > 0 && (
+                    <ul className="lag-evidence muted small">
+                      {c.evidence.map((e, i) => (
+                        <li key={i}>{e}</li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
@@ -154,6 +227,12 @@ function IncidentRow({ incident }: { incident: LagIncident }): ReactNode {
               <Lightbulb size={16} aria-hidden="true" /> <span>{incident.suggestion}</span>
             </p>
           )}
+          {sessionId !== null && (
+            <div className="lag-actions">
+              <ExportIncidentButton sessionId={sessionId} incidentId={incident.id} />
+              <NeighbourhoodBlock sessionId={sessionId} incident={incident} />
+            </div>
+          )}
           <p className="faint small lag-foot">
             Based on once-a-second readings. It shows what coincided, not proof. The app never changes anything because of it. Lasted {incident.seconds} s.
           </p>
@@ -164,7 +243,7 @@ function IncidentRow({ incident }: { incident: LagIncident }): ReactNode {
 }
 
 /** The Incidents list in a session's detail. */
-export function LagIncidentList({ incidents }: { incidents: readonly LagIncident[] | undefined }): ReactNode {
+export function LagIncidentList({ incidents, sessionId = null }: { incidents: readonly LagIncident[] | undefined; sessionId?: string | null }): ReactNode {
   if (!incidents || incidents.length === 0) {
     return (
       <p className="muted small" style={{ margin: '8px 0' }}>
@@ -177,9 +256,14 @@ export function LagIncidentList({ incidents }: { incidents: readonly LagIncident
       <h3 className="lag-title">
         <Gauge size={16} aria-hidden="true" /> Lag incidents ({incidents.length})
       </h3>
+      {sessionId !== null && (
+        <div className="lag-actions">
+          <ExportIncidentButton sessionId={sessionId} />
+        </div>
+      )}
       <ul className="lag-list">
         {incidents.map((inc) => (
-          <IncidentRow key={inc.id} incident={inc} />
+          <IncidentRow key={inc.id} incident={inc} sessionId={sessionId} />
         ))}
       </ul>
     </section>

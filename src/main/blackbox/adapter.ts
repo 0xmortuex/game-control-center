@@ -68,6 +68,46 @@ function stopEvent(rec: SessionRecord): PcbbEventInput {
   }
 }
 
+// flight: begin (one perf.hitch per lag incident: a compact line with a ref, never a copy of the incident)
+/**
+ * The lag detective's incidents of a finished session as Black Box events. The line holds the kind,
+ * the length, the verdict and the top three causes with their confidence; the readings, evidence and
+ * timeline stay in sessions.json, reached through `ref` ({sessions.json, incident id}).
+ */
+export function hitchEvents(rec: SessionRecord): PcbbEventInput[] {
+  const out: PcbbEventInput[] = []
+  for (const inc of rec.incidents ?? []) {
+    const causes = inc.causes.slice(0, 3).map((c) => ({
+      kind: c.kind,
+      ...(c.confidence !== undefined ? { confidence: c.confidence } : {}),
+      text: c.text
+    }))
+    const top = inc.causes[0]
+    out.push({
+      kind: 'perf.hitch',
+      t: inc.at,
+      game: rec.gameName,
+      sessionId: rec.id,
+      ref: { file: SESSIONS_FILE_NAME, id: inc.id },
+      data: {
+        ms: inc.kind === 'fps-drop' ? inc.seconds * 1000 : inc.value,
+        what: inc.kind,
+        seconds: inc.seconds,
+        verdict: inc.verdict,
+        ...(top ? { cause: `${top.kind}${top.confidence !== undefined ? ` ${Math.round(top.confidence * 100)}%` : ''}` } : {}),
+        ...(causes.length > 0 ? { causes } : {})
+      }
+    })
+  }
+  return out
+}
+
+function emitStop(sink: EventSink, rec: SessionRecord): void {
+  sink.emit(stopEvent(rec))
+  for (const e of hitchEvents(rec)) sink.emit(e)
+}
+// flight: end
+
 /**
  * The session hooks the controller already calls, with the Black Box listening. The inner service
  * is called FIRST and its errors propagate exactly as before; the event is written afterwards.
@@ -77,7 +117,7 @@ export function sessionHooksWithBlackBox(inner: SessionsLike, sink: EventSink, r
     recoverOnStartup(notes, problems) {
       const closed = inner.recoverOnStartup(notes, problems)
       safely(report, 'recovered sessions', () => {
-        for (const rec of closed) sink.emit(stopEvent(rec))
+        for (const rec of closed) emitStop(sink, rec) // flight: was sink.emit(stopEvent(rec))
       })
     },
     gameStarted(game, applied) {
@@ -109,7 +149,7 @@ export function sessionHooksWithBlackBox(inner: SessionsLike, sink: EventSink, r
       inner.gameExited(game, applied, problems, summary)
       safely(report, 'game exit', () => {
         const rec = id === undefined ? undefined : inner.finished(id)
-        if (rec) sink.emit(stopEvent(rec))
+        if (rec) emitStop(sink, rec) // flight
       })
     },
     shutdown(problems, summaryFor) {
@@ -121,7 +161,7 @@ export function sessionHooksWithBlackBox(inner: SessionsLike, sink: EventSink, r
       safely(report, 'quit', () => {
         for (const id of ids) {
           const rec = inner.finished(id)
-          if (rec) sink.emit(stopEvent(rec))
+          if (rec) emitStop(sink, rec) // flight
         }
       })
     }

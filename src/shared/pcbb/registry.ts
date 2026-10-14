@@ -37,7 +37,19 @@ const SCHEMAS = {
     best: text(60).optional()
   }),
   /** A frame-time spike worth remembering (lag detective). */
-  'perf.hitch': z.object({ ms: count, cause: text(80).optional() }),
+  'perf.hitch': z.object({
+    ms: count,
+    cause: text(80).optional(),
+    // flight: begin (the lag detective's ranked causes, compact; the full incident stays in sessions.json via `ref`)
+    what: z.enum(['frametime', 'fps-drop', 'ping']).optional(),
+    seconds: count.optional(),
+    verdict: z.enum(['dominant', 'probable', 'nothing-obvious']).optional(),
+    causes: z
+      .array(z.object({ kind: text(16), confidence: z.number().min(0).max(1).optional(), text: text(100) }))
+      .max(3)
+      .optional()
+    // flight: end
+  }),
   /** Windows throttled a process. */
   'perf.throttle': z.object({ process: text(80), reason: text(120).optional() }),
   /** OS build, GPU driver or app version differs from the last start. */

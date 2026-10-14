@@ -41,7 +41,7 @@ import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
 import type { SessionsSnapshot } from './sessions'
 // sessions: end
 // lag: begin (imports)
-import type { LagLive, LagSettings } from './lag'
+import type { LagExportRequest, LagExportResult, LagLive, LagNeighbourhood, LagNeighbourhoodRequest, LagSettings } from './lag'
 // lag: end (imports)
 // guide: begin (imports)
 import type { GuidePatch, GuideState } from './guide'
@@ -518,6 +518,12 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   'lag:setSettings': { args: [LagSettings]; result: SessionsSnapshot }
   /** Remove every stored lag incident (the play sessions stay). */
   'lag:clear': { args: []; result: SessionsSnapshot }
+  // flight: begin
+  /** Export one incident (incidentId) or all of a session's incidents as a masked Markdown file chosen in a save dialog. */
+  'lag:export': { args: [LagExportRequest]; result: LagExportResult }
+  /** What else the PC Black Box recorded within two minutes of an incident. */
+  'lag:neighbourhood': { args: [LagNeighbourhoodRequest]; result: LagNeighbourhood }
+  // flight: end
   // lag: end
   // boost2: begin
   /** Advanced boost for one game: the switches, current and applied values, info rows. Reads only. */
@@ -701,6 +707,8 @@ export const INVOKE_CHANNELS = [
   'lag:get',
   'lag:setSettings',
   'lag:clear',
+  'lag:export', // flight
+  'lag:neighbourhood', // flight
   // lag: end
   // boost2: begin
   'boost2:state',

@@ -58,7 +58,7 @@ function Detail({ s }: { s: SessionRecord }): ReactNode {
         <BottleneckBody session={s} />
       </section>
       {/* bottleneck: end */}
-      <LagIncidentList incidents={s.incidents} /> {/* lag */}
+      <LagIncidentList incidents={s.incidents} sessionId={s.id} /> {/* lag (flight: sessionId for export and the neighbourhood) */}
       {/* throttle: begin */}
       <section className="sessions-gap" aria-label="Throttling">
         <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Throttling</h3>

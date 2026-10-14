@@ -66,7 +66,14 @@ export function describeEvent(e: PcbbEvent): EventLine {
     }
     case 'perf.hitch': {
       const ms = num(d['ms'])
-      return { title: `${game} hitched${ms === null ? '' : ` for ${Math.round(ms)} ms`}`, detail: str(d['cause']), tone: 'warn' }
+      // flight: begin (the lag detective's top cause, in words, with how sure it is)
+      const causes = Array.isArray(d['causes']) ? (d['causes'] as Record<string, unknown>[]) : []
+      const top = causes[0]
+      const conf = top ? num(top['confidence']) : null
+      const topText = top ? str(top['text']) : null
+      const detail = topText !== null ? `${topText}${conf === null ? '' : ` (${Math.round(conf * 100)}% sure)`}` : d['verdict'] === 'nothing-obvious' ? 'Nothing obvious in the readings' : str(d['cause'])
+      // flight: end
+      return { title: `${game} hitched${ms === null ? '' : ` for ${Math.round(ms)} ms`}`, detail, tone: 'warn' }
     }
     case 'perf.throttle':
       return { title: `Windows throttled ${str(d['process']) ?? 'a program'}`, detail: str(d['reason']), tone: 'warn' }
