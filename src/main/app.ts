@@ -104,11 +104,16 @@ import { readAuthenticodeSignature } from './overlay/signature-read'
 import dns from 'node:dns'
 import { realBenchDeps } from './netq/dns-bench'
 import { DOCTOR_HTTPS_URL, httpsHead, readDefaultGateway } from './netq/doctor'
-import { loadNetqFixture } from './netq/fixture'
+import { fixtureRouteRunner, loadNetqFixture } from './netq/fixture'
 import { createNetqHandlers } from './netq/handlers'
 import { icmpProbe, probeTarget, tcpProbe } from './netq/probes'
 import { NetqService } from './netq/service'
 // netq: end (imports)
+// isp: begin (imports)
+import { createIspHandlers } from './netq/isp-handlers'
+import { IspService } from './netq/isp-service'
+import { realRouteRunner } from './netq/route'
+// isp: end (imports)
 // sessions: begin (play-session history and the quick actions)
 import { collectBindings, ownerLabel } from '../shared/sound-hotkeys'
 import { SESSIONS_FILE } from '../shared/sessions'
@@ -1192,6 +1197,22 @@ export async function startApp(): Promise<void> {
   setInterval(() => netq.syncGate(), 2000).unref()
   app.once('will-quit', () => netq.monitor.dispose())
   // netq: end (service)
+  // isp: begin (evidence log, route doctor and the report; it listens to the monitor above, no second ping loop)
+  const isp = new IspService({
+    dataDir,
+    targets: () => netq.monitor.data(),
+    runChecks: () => netq.runDoctor(),
+    runRoute: netqFixture?.route ? fixtureRouteRunner(netqFixture.route) : realRouteRunner,
+    pickSavePath: saveDialog,
+    identity: { userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() },
+    gameNames: () => store.get().games.map((g) => g.name),
+    appName: APP_NAME,
+    appVersion: app.getVersion(),
+    reportError: (message) => controller.reportError(message),
+    log: (line) => helperLog.info(line)
+  })
+  netq.monitor.on('update', () => isp.observe())
+  // isp: end (evidence log)
   // sessions: begin
   // Quick actions: the strip's buttons and the hotkeys call what the app already had.
   const quickService = new QuickService({
@@ -1310,6 +1331,7 @@ export async function startApp(): Promise<void> {
     ...createRestoreHandlers(restoreService, journal, doctor), // restore: handlers
     ...createBlackboxHandlers(blackbox), // blackbox: handlers
     ...createNetqHandlers(netq), // netq: handlers
+    ...createIspHandlers(isp), // isp: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),
     'window:toggleMaximize': () => {

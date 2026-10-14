@@ -21,6 +21,9 @@ import { GUIDE_FILE, GUIDE_FILE_VERSION, guideFileSchema } from '../../shared/gu
 import { QUICK_FILE, QUICK_FILE_VERSION, quickFileSchema } from '../../shared/quick-actions'
 import { SESSIONS_FILE, SESSIONS_FILE_VERSION, sessionsFileSchema } from '../../shared/sessions'
 import { NETQ_FILE } from '../netq/store'
+// isp: begin
+import { ISP_FILE, ISP_FILE_VERSION, ispFileSchema } from '../../shared/isp'
+// isp: end
 import { SESSIONS_MIGRATIONS } from '../sessions/service'
 // restore: begin
 import { JOURNAL_FILE, JOURNAL_FILE_VERSION, journalFileSchema } from '../../shared/restore'
@@ -142,6 +145,18 @@ export const DATA_FILES: readonly DataFileSpec[] = [
       return [plural(d.targets.length, 'target'), plural(Object.keys(d.gameServers).length, 'game with servers', 'games with servers')]
     }
   },
+  // isp: begin
+  {
+    name: ISP_FILE,
+    label: 'Network quality: ISP evidence log',
+    required: false,
+    currentVersion: ISP_FILE_VERSION,
+    describe(_v, raw) {
+      const d = ispFileSchema.parse(raw)
+      return [plural(d.windows.length, 'problem minute'), plural(Object.keys(d.coverage).length, 'day with measurements', 'days with measurements')]
+    }
+  },
+  // isp: end
   {
     name: BOOST2_CONFIG_FILE,
     label: 'Advanced boost (per-game choices)',

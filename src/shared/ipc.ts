@@ -33,6 +33,9 @@ import type { FpsDiagState, FpsTestResult } from './fps-diag'
 // netq: begin (imports)
 import type { DnsBenchResult, NetDoctorReport, NetqGameServer, NetqSettings, NetqSnapshot, NetqTargetInput } from './netq'
 // netq: end (imports)
+// isp: begin (imports)
+import type { IspReportOptions, IspReportResult, IspSnapshot, RouteRequest, RouteResult } from './isp'
+// isp: end (imports)
 // sessions: begin
 import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
 import type { SessionsSnapshot } from './sessions'
@@ -259,6 +262,33 @@ export const NETQ_INVOKE_CHANNELS = [
 export type NetqChannel = (typeof NETQ_INVOKE_CHANNELS)[number]
 // netq: end (types)
 
+// isp: begin (types)
+export interface IspInvokeMap {
+  /** The evidence log summary, the targets a route check can use and the last route results. */
+  'isp:get': { args: []; result: IspSnapshot }
+  /** How many days of evidence to keep (7, 14, 30, 60 or 90). */
+  'isp:setRetention': { args: [number]; result: IspSnapshot }
+  /** Delete every stored evidence window. */
+  'isp:clear': { args: []; result: IspSnapshot }
+  /** One tracert.exe (quick) or one pathping.exe (long, about 5 to 6 minutes). Read-only. */
+  'isp:route': { args: [RouteRequest]; result: RouteResult }
+  /** Stop a running route check; true when one was running. */
+  'isp:routeCancel': { args: []; result: boolean }
+  /** Build the report and write it where the Save dialog says; null when cancelled. */
+  'isp:report': { args: [IspReportOptions]; result: IspReportResult | null }
+}
+
+export const ISP_INVOKE_CHANNELS = [
+  'isp:get',
+  'isp:setRetention',
+  'isp:clear',
+  'isp:route',
+  'isp:routeCancel',
+  'isp:report'
+] as const satisfies readonly (keyof IspInvokeMap)[]
+export type IspChannel = (typeof ISP_INVOKE_CHANNELS)[number]
+// isp: end (types)
+
 // restore: begin (types)
 import type { PutBackPreview, RestoreSnapshot, ThreeWay, UndoBatchResult } from './restore'
 
@@ -320,7 +350,7 @@ export const BLACKBOX_INVOKE_CHANNELS = [
 export type BlackboxChannel = (typeof BLACKBOX_INVOKE_CHANNELS)[number]
 // blackbox: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, BlackboxInvokeMap { // blackbox
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, BlackboxInvokeMap { // blackbox
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -633,6 +663,7 @@ export const INVOKE_CHANNELS = [
   ...TOOLS_INVOKE_CHANNELS, // tools: registered here
   ...DOCTOR_INVOKE_CHANNELS, // doctor: registered here
   ...NETQ_INVOKE_CHANNELS, // netq: registered here
+  ...ISP_INVOKE_CHANNELS, // isp: registered here
   ...EXTRAS_INVOKE_CHANNELS, // extras: registered here
   ...RESTORE_INVOKE_CHANNELS, // restore: registered here
   ...ACGATE_INVOKE_CHANNELS, // acgate: registered here

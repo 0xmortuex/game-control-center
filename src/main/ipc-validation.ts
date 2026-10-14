@@ -37,6 +37,9 @@ import { blackboxIpcArgSchemas } from './blackbox/ipc-schemas' // blackbox: impo
 // netq: begin
 import { netqGameServerSchema, netqSettingsSchema, netqTargetInputSchema } from '../shared/netq'
 // netq: end
+// isp: begin
+import { ispReportOptionsSchema, routeRequestSchema } from '../shared/isp'
+// isp: end
 // sounds: begin
 import { soundpadCommandSchema } from '../shared/soundpad'
 import { addOptionsSchema, categoryOrderSchema, categoryPatchSchema, playInCategorySchema, soundPatchSchema, soundsSettingsPatchSchema } from '../shared/sounds'
@@ -149,6 +152,14 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'netq:dnsBench': none,
   'netq:doctor': none,
   // netq: end
+  // isp: begin
+  'isp:get': none,
+  'isp:setRetention': z.tuple([z.number().int().min(1).max(90)]),
+  'isp:clear': none,
+  'isp:route': z.tuple([routeRequestSchema]),
+  'isp:routeCancel': none,
+  'isp:report': z.tuple([ispReportOptionsSchema]),
+  // isp: end
   // sounds: begin
   'sounds:get': none,
   'sounds:pickFiles': z.tuple([addOptionsSchema]),

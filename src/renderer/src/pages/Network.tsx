@@ -13,6 +13,9 @@ import { DoctorTab } from './netq/Doctor'
 import { QualityTab } from './netq/Quality'
 import './netq/netq.css'
 // netq: end (imports)
+// isp: begin (imports)
+import { IspReportTab } from './netq/IspReport'
+// isp: end (imports)
 import { MAX_TARGETS, MAX_TARGET_LABEL, newPingTarget } from './network-logic'
 
 const DNS_PRESETS: { id: DnsPresetId; label: string; servers: string }[] = [
@@ -249,7 +252,7 @@ function PingTab(): ReactNode {
 }
 
 // netq: begin (page)
-type NetTab = 'ping' | 'quality' | 'dns' | 'doctor'
+type NetTab = 'ping' | 'quality' | 'dns' | 'doctor' | 'isp'
 
 export function NetworkPage(): ReactNode {
   const [tab, setTab] = useState<NetTab>('ping')
@@ -257,7 +260,8 @@ export function NetworkPage(): ReactNode {
     ping: 'Ping, jitter and packet loss, sampled once per second while this tab is open (and while the overlay shows).',
     quality: 'Round-trip time, jitter and loss over a rolling window, with a plain verdict. Measures only while this tab is open, or in the background while a game runs if you turn that on.',
     dns: 'See and switch the DNS servers, and measure which public DNS is fastest from this PC.',
-    doctor: 'Read-only checks of your router, internet, DNS and HTTPS, with advice. Nothing is changed.'
+    doctor: 'Read-only checks of your router, internet, DNS and HTTPS, with advice. Nothing is changed.',
+    isp: 'Turn what the app measured into a dated report for your internet provider, and check where on the route a problem starts. Nothing is uploaded.'
   }
   return (
     <div className="page">
@@ -271,7 +275,8 @@ export function NetworkPage(): ReactNode {
             { value: 'ping', label: 'Live ping' },
             { value: 'quality', label: 'Quality monitor' },
             { value: 'dns', label: 'DNS' },
-            { value: 'doctor', label: 'Doctor' }
+            { value: 'doctor', label: 'Doctor' },
+            { value: 'isp', label: 'ISP report' }
           ]}
         />
       </div>
@@ -284,6 +289,7 @@ export function NetworkPage(): ReactNode {
         </div>
       )}
       {tab === 'doctor' && <DoctorTab onOpenDns={() => setTab('dns')} />}
+      {tab === 'isp' && <IspReportTab onOpenQuality={() => setTab('quality')} />}
     </div>
   )
 }

@@ -297,3 +297,88 @@ export const GLOSSARY = {
 } as const
 
 export type GlossaryId = keyof typeof GLOSSARY
+
+// isp: begin (ISP evidence and route check wording)
+// ---- ISP evidence and route check ----------------------------------------------------------------
+
+export interface IspSummaryInput {
+  measuredWindows: number
+  problemWindows: number
+  days: number
+}
+
+export interface IspSummaryText {
+  tone: 'info' | 'ok' | 'warn'
+  title: string
+  text: string
+}
+
+/** One plain sentence for the top of the ISP report tab. Never says "your ISP is at fault". */
+export function ispSummaryText(i: IspSummaryInput): IspSummaryText {
+  if (i.measuredWindows === 0) {
+    return {
+      tone: 'info',
+      title: 'No evidence collected yet',
+      text: 'The app collects it while the Quality monitor tab is open, or in the background while a game runs if you turn that on. Nothing is collected while it is not measuring.'
+    }
+  }
+  const share = (i.problemWindows / i.measuredWindows) * 100
+  const span = `${i.days} ${i.days === 1 ? 'day' : 'days'}`
+  if (i.problemWindows === 0) {
+    return { tone: 'ok', title: 'No problems seen', text: `${i.measuredWindows} minutes were measured over ${span} and none of them showed loss, spikes or slowness.` }
+  }
+  const pct = share < 10 && share % 1 !== 0 ? share.toFixed(1) : share.toFixed(0)
+  return {
+    tone: 'warn',
+    title: `${i.problemWindows} problem ${i.problemWindows === 1 ? 'minute' : 'minutes'} seen`,
+    text: `${i.problemWindows} of ${i.measuredWindows} measured minutes (${pct}%) over ${span} showed loss, spikes or slowness. A report for your provider lists when.`
+  }
+}
+
+/** The colour of a route verdict: real problems are red, hints yellow, "fine" green, the rest neutral. */
+export function routeTone(kind: 'fine' | 'real-loss' | 'real-latency' | 'suspect-loss' | 'transient' | 'inconclusive'): 'ok' | 'warn' | 'danger' | 'info' {
+  switch (kind) {
+    case 'fine':
+    case 'transient':
+      return 'ok'
+    case 'real-loss':
+    case 'real-latency':
+      return 'danger'
+    case 'suspect-loss':
+      return 'warn'
+    case 'inconclusive':
+      return 'info'
+  }
+}
+
+export function routeZoneText(zone: 'home' | 'isp' | 'internet' | 'unknown'): string {
+  switch (zone) {
+    case 'home':
+      return 'Your home network'
+    case 'isp':
+      return "Your provider's network (a guess)"
+    case 'internet':
+      return 'The wider internet'
+    case 'unknown':
+      return 'Unknown'
+  }
+}
+
+/** A failed or stopped route check in words a person can act on. */
+export function explainRouteFailure(raw: string): PlainError {
+  const detail = raw.trim()
+  if (/cancel/i.test(detail)) return { what: 'The route check was stopped.', todo: 'Run it again whenever you like.', detail }
+  if (/already running/i.test(detail)) return { what: 'A route check is already running.', todo: 'Wait for it to finish, or cancel it.', detail }
+  if (/could not be read|no hop table|no statistics table|not in order|no address|do not add up/i.test(detail)) {
+    return {
+      what: "The route check ran, but its answer could not be understood (Windows may print it in a form this app does not know yet).",
+      todo: 'Nothing was changed and no guess was made. The Quality monitor and the Doctor still work.',
+      detail
+    }
+  }
+  if (/Unable to resolve|could not resolve|getaddrinfo/i.test(detail)) {
+    return { what: 'The name of that target could not be looked up.', todo: 'Check your internet connection, or pick a target that is an IP address.', detail }
+  }
+  return { what: 'The route check did not work.', todo: 'Try again. If it keeps happening, open the Doctor.', detail }
+}
+// isp: end

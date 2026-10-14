@@ -37,12 +37,12 @@ export function describeExecFailure(err: ExecError): string {
  * A non-zero exit code, a timeout or a spawn failure rejects with ExecError. The message ends
  * with the exit code and what the program wrote to stderr, so a log line never hides the cause.
  */
-export function runFile(file: string, args: readonly string[], timeoutMs = 15000): Promise<ExecResult> {
+export function runFile(file: string, args: readonly string[], timeoutMs = 15000, signal?: AbortSignal): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
     execFile(
       file,
       args as string[],
-      { windowsHide: true, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' },
+      { windowsHide: true, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8', ...(signal ? { signal } : {}) }, // isp: cancel
       (error, stdout, stderr) => {
         if (error) {
           const code = typeof error.code === 'number' ? error.code : null

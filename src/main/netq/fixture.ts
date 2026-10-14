@@ -7,6 +7,9 @@
 import fs from 'node:fs'
 import { z } from 'zod'
 import { hostSchema } from '../../shared/schemas'
+// isp: begin
+import { RouteCancelledError, type RouteRunner } from './route'
+// isp: end
 
 const serverList = z.array(z.string().min(1).max(60)).min(1).max(4)
 
@@ -21,7 +24,19 @@ export const netqFixtureSchema = z
     internet: z.object({ host: hostSchema, port: z.number().int().min(1).max(65535) }).strict().optional(),
     /** Plain http is accepted here only (the real check is always https). */
     httpsUrl: z.string().url().optional(),
-    dnsNames: z.array(hostSchema).min(1).max(10).optional()
+    dnsNames: z.array(hostSchema).min(1).max(10).optional(),
+    // isp: begin
+    /** Canned tracert / pathping output (one string per line) so no real route check runs in a test. */
+    route: z
+      .object({
+        tracert: z.array(z.string().max(300)).min(1).max(80),
+        pathping: z.array(z.string().max(300)).min(1).max(200).optional(),
+        /** How long the fake pathping takes, so the Cancel button can be tried. */
+        pathpingDelayMs: z.number().int().min(0).max(600000).optional()
+      })
+      .strict()
+      .optional()
+    // isp: end
   })
   .strict()
 export type NetqFixture = z.infer<typeof netqFixtureSchema>
@@ -38,3 +53,29 @@ export function loadNetqFixture(env: NodeJS.ProcessEnv, safeMode: boolean): Netq
   }
   return netqFixtureSchema.parse(raw)
 }
+
+// isp: begin
+/** Stands in for tracert.exe / pathping.exe: prints the fixture's lines (after the delay) and honours Cancel. */
+export function fixtureRouteRunner(route: NonNullable<NetqFixture['route']>): RouteRunner {
+  return (tool, _host, signal) =>
+    new Promise<string>((resolve, reject) => {
+      const lines = tool === 'tracert' ? route.tracert : route.pathping
+      if (!lines) {
+        reject(new Error(`The route fixture has no ${tool} output.`))
+        return
+      }
+      const delay = tool === 'pathping' ? (route.pathpingDelayMs ?? 0) : 0
+      const done = (): void => resolve(`${lines.join('\r\n')}\r\n`)
+      if (signal.aborted) return reject(new RouteCancelledError('The route check was cancelled.'))
+      const timer = setTimeout(done, delay)
+      signal.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer)
+          reject(new RouteCancelledError('The route check was cancelled.'))
+        },
+        { once: true }
+      )
+    })
+}
+// isp: end
