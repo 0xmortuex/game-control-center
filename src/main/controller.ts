@@ -910,6 +910,37 @@ export class AppController {
   /** Undo everything the app changed. Returns the problems (shown/logged by the caller). */
   async shutdown(): Promise<string[]> {
     const problems: string[] = []
+    try {
+      await this.undoEverything(problems)
+    } catch (err) {
+      // A step that raised must not leave a quit looking like a crash: the sessions are still closed below.
+      problems.push(`shutdown: ${msg(err)}`)
+    }
+    // sessions: begin (games still running end here, after everything was put back)
+    this.finishSessionsForExit([...problems])
+    // sessions: end
+    this.d.helper.disconnect()
+    return problems
+  }
+
+  /**
+   * Windows is logging off or shutting down: there may be no time for the restore steps below, and
+   * the next start does them from the records. The running games' sessions are closed NOW as an
+   * ordinary app quit, so the next start does not call them "recovered after a crash".
+   */
+  endSessionsForWindowsExit(): void {
+    this.finishSessionsForExit([])
+  }
+
+  private finishSessionsForExit(problems: string[]): void {
+    try {
+      this.d.sessions?.shutdown(problems, (exe) => this.d.frames?.take(exe) ?? null) // extras: summaries
+    } catch (err) {
+      this.reportError(`session history: ${msg(err)}`)
+    }
+  }
+
+  private async undoEverything(problems: string[]): Promise<void> {
     this.watcher.stop()
     try {
       this.d.gamma.restore()
@@ -943,14 +974,5 @@ export class AppController {
     } catch (err) {
       problems.push(`crosshair: ${msg(err)}`)
     }
-    // sessions: begin (games still running end here, after everything was put back)
-    try {
-      this.d.sessions?.shutdown([...problems], (exe) => this.d.frames?.take(exe) ?? null) // extras: summaries
-    } catch (err) {
-      problems.push(`session history: ${msg(err)}`)
-    }
-    // sessions: end
-    this.d.helper.disconnect()
-    return problems
   }
 }

@@ -321,7 +321,7 @@ try {
     await app.page.waitForSelector('.sessions-row', { timeout: 20000 })
     rows = await rowsText(app.page)
     console.log('after restart:', rows[0])
-    check(/Recovered at next start/.test(rows[0]), 'the next start closed it as "Recovered at next start"')
+    check(/Recovered after a crash/.test(rows[0]), 'the next start closed it as "Recovered after a crash"')
     check(rows[0].includes(` ${expectedText} `), `with the length the last heartbeat saw (${expectedText})`)
     await app.page.locator('.sessions-row-head').first().click()
     check(/last time the app saw it running/.test(await app.page.locator('.sessions-detail').innerText()), 'the detail says the end is the last time the app saw it')

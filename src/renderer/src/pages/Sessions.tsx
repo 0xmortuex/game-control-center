@@ -19,7 +19,7 @@ function when(iso: string): string {
 
 function restoreBadge(s: SessionRecord): ReactNode {
   if (s.restore === 'clean') return <Badge tone="ok">Restored cleanly</Badge>
-  if (s.restore === 'recovered') return <Badge tone="warn">Recovered at next start</Badge>
+  if (s.restore === 'recovered') return <Badge tone="warn">Recovered after a crash</Badge>
   return <Badge tone="danger">Restore had problems</Badge>
 }
 
@@ -33,7 +33,7 @@ function Detail({ s }: { s: SessionRecord }): ReactNode {
         <dt>Ended</dt>
         <dd>
           {when(s.endedAt)}
-          {s.endReason === 'app-quit' && ' (the app was quit while it ran)'}
+          {s.endReason === 'app-quit' && ' (Ended when Game Control Center was closed)'}
           {s.endReason === 'recovered' && ' (the last time the app saw it running)'}
         </dd>
         <dt>Program</dt>

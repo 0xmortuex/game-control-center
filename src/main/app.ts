@@ -294,6 +294,8 @@ export async function startApp(): Promise<void> {
         win.hide()
       }
     })
+    // Windows logoff or shutdown: close the running games' sessions as an ordinary quit (the next start does the restore).
+    win.on('session-end', () => controller.endSessionsForWindowsExit())
   }
   hookMainWindow(mainWindow)
 
@@ -1325,7 +1327,7 @@ export async function startApp(): Promise<void> {
     e.preventDefault()
     if (quitting) return
     quitting = true
-    void controller.shutdown().then(async (problems) => {
+    void controller.shutdown().catch((err: unknown) => [`shutdown: ${(err as Error).message}`]).then(async (problems) => {
       // audio: begin (give the microphone its real level and a game's earlier settings back first)
       try {
         await audioHub?.shutdown()

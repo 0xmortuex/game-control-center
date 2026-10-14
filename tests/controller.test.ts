@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { AppController, type ControllerUi, type WeakGuard } from '../src/main/controller'
+import { AppController, type ControllerUi, type SessionHooks, type WeakGuard } from '../src/main/controller'
 import { CrosshairService } from '../src/main/crosshair/service'
 import { BypassManager } from '../src/main/bypass/manager'
 import { GammaController, type GammaRestoreFile } from '../src/main/gamma/controller'
@@ -29,7 +29,7 @@ afterEach(() => {
 
 const noopScheduler: Scheduler = { setInterval: () => 1, clearInterval: () => undefined }
 
-function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?: boolean; weakGuard?: WeakGuard; crosshair?: { show: boolean; failWith?: string } } = {}) {
+function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?: boolean; weakGuard?: WeakGuard; crosshair?: { show: boolean; failWith?: string }; sessions?: SessionHooks } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-ctl-'))
   dirs.push(dir)
   const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
@@ -128,6 +128,7 @@ function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?
     ping: new PingMonitor({ ping: async () => 5, scheduler: noopScheduler }),
     listProcesses: async () => processes,
     weakGuard: opts.weakGuard,
+    sessions: opts.sessions,
     listPowerPlans: async () => [{ guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced', active: true }],
     readDns: async () => [],
     scheduler: noopScheduler,
@@ -377,6 +378,42 @@ describe('AppController game start/exit', () => {
     expect(t.ctl.getStatus().gamma.active).toBe('off')
     expect(t.ctl.getStatus().bypass.state).toBe('stopped')
     expect(t.log.at(-1)).toBe('launch C:\\Discord\\Discord.exe')
+  })
+
+  describe('quitting while a game session is open', () => {
+    const hooks = (calls: string[][]): SessionHooks => ({
+      recoverOnStartup: () => undefined,
+      gameStarted: () => undefined,
+      gameApplied: () => undefined,
+      gameExited: () => undefined,
+      shutdown: (problems) => void calls.push([...problems])
+    })
+
+    it('an ordinary quit closes the sessions once, after the restore', async () => {
+      const calls: string[][] = []
+      const t = setup({ sessions: hooks(calls) })
+      await t.ctl.init()
+      await t.ctl.shutdown()
+      expect(calls).toEqual([[]])
+    })
+
+    it('a restore step that raises still ends the sessions as a quit (never left to look like a crash)', async () => {
+      const calls: string[][] = []
+      const t = setup({ sessions: hooks(calls) })
+      await t.ctl.init()
+      ;(t.ctl as unknown as { undoEverything: () => Promise<void> }).undoEverything = () => Promise.reject(new Error('helper hung'))
+      const problems = await t.ctl.shutdown()
+      expect(problems).toEqual(['shutdown: helper hung'])
+      expect(calls).toEqual([['shutdown: helper hung']])
+    })
+
+    it('Windows logoff ends the sessions at once without waiting for the restore', async () => {
+      const calls: string[][] = []
+      const t = setup({ sessions: hooks(calls) })
+      await t.ctl.init()
+      t.ctl.endSessionsForWindowsExit()
+      expect(calls).toEqual([[]])
+    })
   })
 
   it('gamma hotkey toggles the configured preset', async () => {
