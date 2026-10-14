@@ -37,7 +37,7 @@ describe('sessions.json 3 (bottleneck verdict on the summary)', () => {
     const v2 = { version: 2, sessions: [{ ...rec, summary: baseSummary }, { ...rec, id: 's-2', summary: null }], active: [] }
     const { file, migratedFrom } = parseVersioned(SESSIONS_SPEC, v2)
     expect(migratedFrom).toBe(2)
-    expect(file.version).toBe(3)
+    expect(file.version).toBe(4)
     expect(file.sessions[0]?.summary).toEqual({ ...baseSummary, bottleneck: null })
     expect(file.sessions[1]?.summary).toBeNull()
   })
@@ -46,7 +46,7 @@ describe('sessions.json 3 (bottleneck verdict on the summary)', () => {
     const v1 = { version: 1, sessions: [rec], active: [] }
     const { file, migratedFrom } = parseVersioned(SESSIONS_SPEC, v1)
     expect(migratedFrom).toBe(1)
-    expect(file.version).toBe(3)
+    expect(file.version).toBe(4)
     expect(file.sessions[0]?.summary).toBeNull()
   })
 

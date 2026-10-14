@@ -49,14 +49,14 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
 
 describe('migration', () => {
-  it('this is version 3', () => {
-    expect(SESSIONS_FILE_VERSION).toBe(3)
+  it('this is version 4', () => {
+    expect(SESSIONS_FILE_VERSION).toBe(4)
   })
 
   it('upgrades a version 2 file: sessions kept as they are, switches added (on, Normal)', () => {
     const v2 = { version: 2, sessions: [oldSession('a'), oldSession('b')], active: [] }
     const r = parseVersioned(SESSIONS_SPEC, v2).file
-    expect(r.version).toBe(3)
+    expect(r.version).toBe(4)
     expect(r.sessions).toHaveLength(2)
     expect(r.sessions[0]?.incidents).toBeUndefined()
     expect(r.lag).toEqual(defaultLagSettings())
@@ -66,7 +66,7 @@ describe('migration', () => {
     const s = oldSession('a')
     delete s['summary']
     const r = parseVersioned(SESSIONS_SPEC, { version: 1, sessions: [s], active: [] }).file
-    expect(r.version).toBe(3)
+    expect(r.version).toBe(4)
     expect(r.sessions[0]?.summary).toBeNull()
     expect(r.lag.enabled).toBe(true)
   })
@@ -79,12 +79,12 @@ describe('migration', () => {
     expect(sessionSchema.safeParse({ ...oldSession('a'), incidents: [{ ...incident('i1'), commandLine: 'C:\\x\\y.exe --a' }] }).success).toBe(false)
   })
 
-  it('the migrations table has the 2 -> 3 step and it leaves a non-object alone', () => {
-    expect(SESSIONS_MIGRATIONS[2]?.(5)).toBe(5)
+  it('the migrations table has the 3 -> 4 step and it leaves a non-object alone', () => {
+    expect(SESSIONS_MIGRATIONS[3]?.(5)).toBe(5)
   })
 
-  it('a version 3 file round-trips through the schema', () => {
-    const f = { version: 3, sessions: [{ ...oldSession('a'), incidents: [incident('i1')] }], active: [], lag: { enabled: false, sensitivity: 'high' } }
+  it('a version 4 file round-trips through the schema', () => {
+    const f = { version: 4, sessions: [{ ...oldSession('a'), incidents: [incident('i1')] }], active: [], lag: { enabled: false, sensitivity: 'high' } }
     expect(sessionsFileSchema.parse(f)).toEqual(f)
   })
 })
