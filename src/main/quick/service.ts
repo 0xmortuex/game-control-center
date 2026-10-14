@@ -79,6 +79,8 @@ export class QuickService {
   private readonly store: VersionedStore<QuickFile>
   private registered: string[] = []
   private problems: Record<QuickOwnId, string | null> = { bypass: null, 'boost-restore': null, mic: null }
+  /** Actions that are still working: a second press of the same one meanwhile is dropped, not an error. */
+  private readonly inFlight = new Set<QuickActionId>()
 
   constructor(private readonly d: QuickDeps) {
     this.store = VersionedStore.open(d.filePath, QUICK_SPEC)
@@ -168,6 +170,18 @@ export class QuickService {
 
   /** Run one action. Raises (with the reason) when it is not available, and when the action itself fails. */
   async run(id: QuickActionId): Promise<void> {
+    // A hotkey pressed twice quickly, or a hotkey and a button together: the first press is doing the work.
+    // Without this the second one saw "starting" and raised a red "not available" for a harmless double press.
+    if (this.inFlight.has(id)) return
+    this.inFlight.add(id)
+    try {
+      await this.runOnce(id)
+    } finally {
+      this.inFlight.delete(id)
+    }
+  }
+
+  private async runOnce(id: QuickActionId): Promise<void> {
     const status = this.d.status()
     const data = this.d.data()
     const state = this.state()
