@@ -557,7 +557,9 @@ export async function startApp(): Promise<void> {
       gameStarted: async (game) => {
         await audioHub?.gameStarted(game.id)
       },
-      gameExited: async (game) => (await audioHub?.gameExited(game.id)) ?? []
+      gameExited: async (game) => (await audioHub?.gameExited(game.id)) ?? [],
+      // Part of the controller's init, before the watcher can see a game that is still running.
+      recoverOnStartup: async () => (await audioHub?.recoverOnStartup()) ?? null
     },
     // audio: end
     weakGuard: {
@@ -1340,13 +1342,6 @@ export async function startApp(): Promise<void> {
   applyHotkeys()
   await controller.init()
   if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems()) // mic: arg
-  // audio: begin (the app ended during a game: its preset's earlier settings go back before anything starts)
-  try {
-    const note = await audioHub?.recoverOnStartup()
-    if (note) helperLog.info(`audio: ${note}`)
-  } catch (err) {
-    controller.reportError((err as Error).message)
-  }
-  // audio: end
+  // audio: the earlier microphone settings of a game preset are put back inside controller.init() (before the watcher starts)
   mic.autoStart() // mic: start microphone processing at startup when the option is on
 }

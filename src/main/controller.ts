@@ -130,6 +130,12 @@ export interface AdvancedHooks {
 export interface AudioHooks {
   gameStarted(game: GameProfile): Promise<void>
   gameExited(game: GameProfile): Promise<string[]>
+  /**
+   * The app ended during a game: the microphone settings from before that game's preset go back.
+   * It runs inside `init`, BEFORE the process watcher starts, so a game that is still running is not
+   * seen first (its preset would then be taken as the "earlier" settings). Returns a sentence or null.
+   */
+  recoverOnStartup?(): Promise<string | null>
 }
 // audio: end
 
@@ -298,7 +304,10 @@ export class AppController {
     }
     // boost2: begin (what the advanced boost left behind after a crash is put back, once)
     try {
+      const before = recoveryProblems.length
       await this.d.advanced?.recoverOnStartup(recoveryNotes, recoveryProblems)
+      // A step that could not be put back shows on the Dashboard too, not only in the history.
+      for (const p of recoveryProblems.slice(before)) this.reportError(`Restoring the last advanced boost: ${p}`)
     } catch (err) {
       this.reportError(`Restoring the last advanced boost: ${msg(err)}`)
       recoveryProblems.push(`advanced boost: ${msg(err)}`)
@@ -306,12 +315,23 @@ export class AppController {
     // boost2: end
     // extras: begin (a refresh rate a crash left changed is put back before the history is closed)
     try {
+      const before = recoveryProblems.length
       this.d.display?.recoverOnStartup(recoveryNotes, recoveryProblems)
+      for (const p of recoveryProblems.slice(before)) this.reportError(`Display refresh rate: ${p}`)
     } catch (err) {
       this.reportError(`Display refresh rate: ${msg(err)}`)
       recoveryProblems.push(`display: ${msg(err)}`)
     }
     // extras: end
+    // audio: begin (microphone settings from before a game's preset, kept in mic.json while the game ran)
+    try {
+      const note = await this.d.audio?.recoverOnStartup?.()
+      if (note) recoveryNotes.push(note)
+    } catch (err) {
+      this.reportError(msg(err))
+      recoveryProblems.push(`microphone preset: ${msg(err)}`)
+    }
+    // audio: end
     // sessions: begin (a game session the last run left open is closed as "recovered at next start")
     try {
       this.d.sessions?.recoverOnStartup(recoveryNotes, recoveryProblems)
