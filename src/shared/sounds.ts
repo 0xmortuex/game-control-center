@@ -38,23 +38,40 @@ export const soundPathSchema = z
 
 const nameSchema = z.string().trim().min(1).max(60)
 
-export const soundSchema = z
-  .object({
-    id: idSchema,
-    name: nameSchema,
-    /** Category (tab) the sound is in; null = "All sounds" only. */
-    categoryId: idSchema.nullable(),
-    /** Where the file is. copied = the app made its own copy in its data folder (and owns it). */
-    file: z.object({ path: soundPathSchema, copied: z.boolean() }).strict(),
-    /** 0..2 (200%). Applied on top of the master and output volumes. */
-    volume: z.number().min(0).max(2),
-    hotkey: acceleratorSchema.nullable(),
-    loop: z.boolean(),
-    trimStartMs: z.number().int().min(0).nullable(),
-    trimEndMs: z.number().int().min(1).nullable(),
-    /** Length measured by the player the first time the file was decoded. */
-    durationMs: z.number().int().positive().nullable(),
-    color: z.enum(SOUND_COLORS)
+/**
+ * Where one sound plays: both outputs (the default), only your headphones, or only the virtual
+ * microphone cable (the call hears it, you do not). It narrows the two outputs of the settings;
+ * it never switches an output on that the settings have off.
+ */
+export const SOUND_ROUTES = ['both', 'headphones', 'mic'] as const
+export type SoundRoute = (typeof SOUND_ROUTES)[number]
+
+const soundBase = z.object({
+  id: idSchema,
+  name: nameSchema,
+  /** Category (tab) the sound is in; null = "All sounds" only. */
+  categoryId: idSchema.nullable(),
+  /** Where the file is. copied = the app made its own copy in its data folder (and owns it). */
+  file: z.object({ path: soundPathSchema, copied: z.boolean() }).strict(),
+  /** 0..2 (200%). Applied on top of the master and output volumes. */
+  volume: z.number().min(0).max(2),
+  hotkey: acceleratorSchema.nullable(),
+  loop: z.boolean(),
+  trimStartMs: z.number().int().min(0).nullable(),
+  trimEndMs: z.number().int().min(1).nullable(),
+  /** Length measured by the player the first time the file was decoded. */
+  durationMs: z.number().int().positive().nullable(),
+  color: z.enum(SOUND_COLORS),
+  route: z.enum(SOUND_ROUTES),
+  /** Shown in the favourites row at the top of the board. */
+  favourite: z.boolean()
+})
+
+export const soundSchema = soundBase
+  .extend({
+    // Files written before these existed have neither key: they read as "both outputs" and "not a favourite".
+    route: soundBase.shape.route.default('both'),
+    favourite: soundBase.shape.favourite.default(false)
   })
   .strict()
   .superRefine((s, ctx) => {
@@ -65,16 +82,18 @@ export const soundSchema = z
   })
 export type Sound = z.infer<typeof soundSchema>
 
-export const categorySchema = z
-  .object({
-    id: idSchema,
-    name: z.string().trim().min(1).max(40),
-    /** Global hotkey: play the next sound of this category (in the list's order). */
-    nextHotkey: acceleratorSchema.nullable(),
-    /** Global hotkey: play a random sound of this category. */
-    randomHotkey: acceleratorSchema.nullable()
-  })
-  .strict()
+const categoryBase = z.object({
+  id: idSchema,
+  name: z.string().trim().min(1).max(40),
+  /** Global hotkey: play the next sound of this category (in the list's order). */
+  nextHotkey: acceleratorSchema.nullable(),
+  /** Global hotkey: play a random sound of this category. */
+  randomHotkey: acceleratorSchema.nullable(),
+  /** The colour of the category's tab on the board. */
+  color: z.enum(SOUND_COLORS)
+})
+
+export const categorySchema = categoryBase.extend({ color: categoryBase.shape.color.default('slate') }).strict()
 export type SoundCategory = z.infer<typeof categorySchema>
 
 export const outputSchema = z
@@ -89,24 +108,44 @@ export const outputSchema = z
   .strict()
 export type OutputSettings = z.infer<typeof outputSchema>
 
-export const soundsSettingsSchema = z
-  .object({
-    masterVolume: z.number().min(0).max(1),
-    /** Output 1: the virtual microphone cable, so Discord and games hear the sound. */
-    cable: outputSchema,
-    /** Output 2: the user's headphones, so they hear it too. */
-    headphones: outputSchema,
-    /** A new sound stops the ones already playing, or layers on top of them. */
-    overlap: z.enum(['stop-previous', 'layer']),
-    /** Master switch: off = no sound hotkey is registered. */
-    hotkeysEnabled: z.boolean(),
-    /** On = hotkeys always work; off = only while a configured game is running. */
-    hotkeysAlways: z.boolean(),
-    stopAllHotkey: acceleratorSchema.nullable(),
-    /** Emit "a sound is playing" on the internal bus so a microphone engine can lower the voice. */
-    duckVoice: z.boolean(),
-    /** Default of the "copy the file into the app's data folder" choice when adding sounds. */
-    copyIntoDataFolder: z.boolean()
+/** Limits of the "duck the microphone while a sound plays" settings. */
+export const DUCK_LIMITS = {
+  amountDb: { min: 0, max: 30, default: 12 },
+  attackMs: { min: 10, max: 2000, default: 80 },
+  releaseMs: { min: 50, max: 5000, default: 500 }
+} as const
+
+const soundsSettingsBase = z.object({
+  masterVolume: z.number().min(0).max(1),
+  /** Output 1: the virtual microphone cable, so Discord and games hear the sound. */
+  cable: outputSchema,
+  /** Output 2: the user's headphones, so they hear it too. */
+  headphones: outputSchema,
+  /** A new sound stops the ones already playing, or layers on top of them. */
+  overlap: z.enum(['stop-previous', 'layer']),
+  /** Master switch: off = no sound hotkey is registered. */
+  hotkeysEnabled: z.boolean(),
+  /** On = hotkeys always work; off = only while a configured game is running. */
+  hotkeysAlways: z.boolean(),
+  stopAllHotkey: acceleratorSchema.nullable(),
+  /** Lower the microphone while a sound plays (the microphone engine is connected to the internal "a sound is playing" bus). */
+  duckVoice: z.boolean(),
+  /** How many dB the microphone is lowered by while a sound plays. */
+  duckAmountDb: z.number().min(DUCK_LIMITS.amountDb.min).max(DUCK_LIMITS.amountDb.max),
+  /** How long the microphone takes to go down when a sound starts. */
+  duckAttackMs: z.number().int().min(DUCK_LIMITS.attackMs.min).max(DUCK_LIMITS.attackMs.max),
+  /** How long it takes to come back up when the last sound ends. */
+  duckReleaseMs: z.number().int().min(DUCK_LIMITS.releaseMs.min).max(DUCK_LIMITS.releaseMs.max),
+  /** Default of the "copy the file into the app's data folder" choice when adding sounds. */
+  copyIntoDataFolder: z.boolean()
+})
+
+export const soundsSettingsSchema = soundsSettingsBase
+  .extend({
+    // Files written before ducking had a size read as the defaults.
+    duckAmountDb: soundsSettingsBase.shape.duckAmountDb.default(DUCK_LIMITS.amountDb.default),
+    duckAttackMs: soundsSettingsBase.shape.duckAttackMs.default(DUCK_LIMITS.attackMs.default),
+    duckReleaseMs: soundsSettingsBase.shape.duckReleaseMs.default(DUCK_LIMITS.releaseMs.default)
   })
   .strict()
 export type SoundsSettings = z.infer<typeof soundsSettingsSchema>
@@ -172,6 +211,9 @@ export function createDefaultSoundsFile(): SoundsFile {
       hotkeysAlways: true,
       stopAllHotkey: null,
       duckVoice: false,
+      duckAmountDb: DUCK_LIMITS.amountDb.default,
+      duckAttackMs: DUCK_LIMITS.attackMs.default,
+      duckReleaseMs: DUCK_LIMITS.releaseMs.default,
       copyIntoDataFolder: false
     }
   }
@@ -185,6 +227,8 @@ export interface SoundsSnapshot {
   missing: string[]
   /** Sounds that are playing right now. */
   playing: string[]
+  /** The microphone is being (or has been) lowered for the sound that plays. */
+  ducked: boolean
   /** Per hotkey owner (see sound-hotkeys.ts ownerKey): why it is NOT active, or null when it works. */
   hotkeyProblems: Record<string, string | null>
   /** Sound hotkeys are registered with Windows right now (false: master switch off, or waiting for a game). */
@@ -225,7 +269,9 @@ export const soundPatchSchema = z
     loop: z.boolean(),
     trimStartMs: z.number().int().min(0).nullable(),
     trimEndMs: z.number().int().min(1).nullable(),
-    color: z.enum(SOUND_COLORS)
+    color: z.enum(SOUND_COLORS),
+    route: z.enum(SOUND_ROUTES),
+    favourite: z.boolean()
   })
   .partial()
   .strict()
@@ -235,17 +281,33 @@ export const categoryPatchSchema = z
   .object({
     name: z.string().trim().min(1).max(40),
     nextHotkey: acceleratorSchema.nullable(),
-    randomHotkey: acceleratorSchema.nullable()
+    randomHotkey: acceleratorSchema.nullable(),
+    color: z.enum(SOUND_COLORS)
   })
   .partial()
   .strict()
 export type CategoryPatch = z.infer<typeof categoryPatchSchema>
 
-export const soundsSettingsPatchSchema = soundsSettingsSchema.partial().strict()
+// Built from the base shape (no defaults), so a patch that leaves a key out never fills it in.
+export const soundsSettingsPatchSchema = soundsSettingsBase.partial().strict()
 export type SoundsSettingsPatch = z.infer<typeof soundsSettingsPatchSchema>
 
 export const addOptionsSchema = z.object({ copy: z.boolean(), categoryId: idSchema.nullable() }).strict()
 export type AddOptions = z.infer<typeof addOptionsSchema>
+
+/** Folders are read this deep and no deeper; a whole drive is not a sound folder. */
+export const IMPORT_FOLDER_MAX_DEPTH = 3
+
+export interface ImportFolderResult {
+  snapshot: SoundsSnapshot
+  report: AddSoundsResult
+  /** The folder that was read; null when the picker was cancelled. */
+  folder: string | null
+  /** Files with a sound extension that were found (before the library's own checks). */
+  found: number
+}
+
+export const categoryOrderSchema = z.array(idSchema).max(30)
 
 export const playInCategorySchema = z.enum(['next', 'random'])
 export type PlayInCategory = z.infer<typeof playInCategorySchema>

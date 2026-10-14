@@ -9,10 +9,10 @@ const app = [
 
 function withSounds(): SoundsFile {
   const f = createDefaultSoundsFile()
-  f.categories = [{ id: 'memes', name: 'Memes', nextHotkey: 'Alt+N', randomHotkey: null }]
+  f.categories = [{ id: 'memes', name: 'Memes', nextHotkey: 'Alt+N', randomHotkey: null, color: 'slate' }]
   f.sounds = [
-    { id: 's-a', name: 'A', categoryId: 'memes', file: { path: 'C:\\a.mp3', copied: false }, volume: 1, hotkey: 'Control+Shift+1', loop: false, trimStartMs: null, trimEndMs: null, durationMs: null, color: 'violet' },
-    { id: 's-b', name: 'B', categoryId: null, file: { path: 'C:\\b.mp3', copied: false }, volume: 1, hotkey: null, loop: false, trimStartMs: null, trimEndMs: null, durationMs: null, color: 'cyan' }
+    { id: 's-a', name: 'A', categoryId: 'memes', file: { path: 'C:\\a.mp3', copied: false }, volume: 1, hotkey: 'Control+Shift+1', loop: false, trimStartMs: null, trimEndMs: null, durationMs: null, color: 'violet', route: 'both', favourite: false },
+    { id: 's-b', name: 'B', categoryId: null, file: { path: 'C:\\b.mp3', copied: false }, volume: 1, hotkey: null, loop: false, trimStartMs: null, trimEndMs: null, durationMs: null, color: 'cyan', route: 'both', favourite: false }
   ]
   f.settings.stopAllHotkey = 'CommandOrControl+Shift+X'
   return f

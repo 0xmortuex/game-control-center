@@ -6,6 +6,10 @@ import type { AppStatus } from '../shared/types'
 
 export interface TrayActions {
   show: () => void
+  // audio: begin
+  /** Open a page of the window by id ("audio", or "audio:soundboard" for a tab of it). Absent in tests of the older menu. */
+  openPage?: (page: string) => void
+  // audio: end
   startBypass: (profileId: string) => void
   stopBypass: () => void
   toggleOverlay: () => void
@@ -67,6 +71,9 @@ export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions, 
     { label: 'Crosshair', type: 'checkbox', checked: status.crosshair.visible, click: a.toggleCrosshair, ...hint(a.hotkeys?.crosshair) },
     { label: 'Gamma light', type: 'checkbox', checked: status.gamma.active !== 'off', click: a.toggleGamma, ...hint(a.hotkeys?.gamma) },
     { label: 'Restore boost now', enabled: status.boost.active !== null, click: a.restoreBoost, ...hint(a.hotkeys?.restoreBoost) },
+    // audio: begin
+    ...(a.openPage ? ([{ label: 'Audio: microphone and sounds', click: () => a.openPage?.('audio') }] satisfies MenuItemConstructorOptions[]) : []),
+    // audio: end
     // sounds: begin
     ...(a.sounds
       ? ([

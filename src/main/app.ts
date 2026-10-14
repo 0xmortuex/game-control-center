@@ -82,6 +82,7 @@ import { readUninstallEntries } from './tools/uninstall'
 // sounds: begin
 import { startSounds, type SoundsRuntime } from './sounds'
 // sounds: end
+import { AudioHub } from './audio/hub' // audio: the microphone and the soundboard together
 // doctor: begin (imports)
 import { REQUIRED_BUNDLE_FILES } from '../shared/zapret'
 import { winwsBinDir } from './bypass/winws-args'
@@ -551,6 +552,14 @@ export async function startApp(): Promise<void> {
     frames, // extras: frame summary
     display, // extras: display refresh rate
     notices: recordNotice, // extras: notification centre
+    // audio: begin (a microphone preset per game; the hub exists once the microphone and the sounds are up)
+    audio: {
+      gameStarted: async (game) => {
+        await audioHub?.gameStarted(game.id)
+      },
+      gameExited: async (game) => (await audioHub?.gameExited(game.id)) ?? []
+    },
+    // audio: end
     weakGuard: {
       weakReason: (game) => library.weakReasonFor(game),
       insideOwnFolder: (game, pids) => library.runsInsideOwnFolder(game, pids)
@@ -593,6 +602,7 @@ export async function startApp(): Promise<void> {
   // sounds: begin
   let sounds: SoundsRuntime | null = null // set below; the tray and hotkey code runs before and after it
   // sounds: end
+  let audioHub: AudioHub | null = null // audio: set once the microphone and the sounds exist
   // sessions: begin
   let quick: QuickService | null = null // set below, like `sounds`
   /** The strip also shows Sounds and Microphone state, which change on their own. */
@@ -602,6 +612,11 @@ export async function startApp(): Promise<void> {
   // sessions: end
   const trayActions = {
     show: showMain,
+    // audio: the tray opens the Audio page (and a tab of it) through the same navigate event the page ids use
+    openPage: (page: string) => {
+      showMain()
+      send(mainWindow, 'navigate', { page })
+    },
     startBypass: (id: string) => void bypass.start(id).catch((e: unknown) => showError('Start bypass', e)),
     stopBypass: () => void bypass.stop().catch((e: unknown) => showError('Stop bypass', e)),
     toggleOverlay: () => controller.toggleOverlay(),
@@ -844,6 +859,16 @@ export async function startApp(): Promise<void> {
   setInterval(() => soundsRuntime.service.syncGate(), 2000).unref()
   app.once('will-quit', () => soundsRuntime.shutdown())
   // sounds: end
+  // audio: begin
+  // "Duck the microphone while a sound plays", a microphone preset per game and "Test my mic".
+  audioHub = new AudioHub({
+    mic,
+    sounds: soundsRuntime.service,
+    reportError: (message) => controller.reportError(message),
+    log: (line) => helperLog.info(line)
+  })
+  audioHub.start()
+  // audio: end
   // doctor: begin
   // Read-only checks, backup/restore of the app's own data files and a masked diagnostics report.
   // GCC_DOCTOR_DIR (safe mode only) replaces the file dialogs: reports and backups are written to / read from that folder.
@@ -1205,6 +1230,7 @@ export async function startApp(): Promise<void> {
     'mic:import': (file) => mic.importFrom(file),
     'mic:browse': (kind) => mic.browse(kind),
     // mic: end
+    'audio:testMic': () => (audioHub as AudioHub).testMic(), // audio: Test my mic
     'library:openSource': async (url) => {
       if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')
       library.assertKnownSource(url)
@@ -1289,6 +1315,13 @@ export async function startApp(): Promise<void> {
     if (quitting) return
     quitting = true
     void controller.shutdown().then(async (problems) => {
+      // audio: begin (give the microphone its real level and a game's earlier settings back first)
+      try {
+        await audioHub?.shutdown()
+      } catch (err) {
+        problems.push(`Microphone settings: ${(err as Error).message}`)
+      }
+      // audio: end
       // mic: begin (quit the engine and wait; only the child we spawned is ever ended)
       try {
         problems.push(...(await mic.shutdown()))
@@ -1307,5 +1340,13 @@ export async function startApp(): Promise<void> {
   applyHotkeys()
   await controller.init()
   if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems()) // mic: arg
+  // audio: begin (the app ended during a game: its preset's earlier settings go back before anything starts)
+  try {
+    const note = await audioHub?.recoverOnStartup()
+    if (note) helperLog.info(`audio: ${note}`)
+  } catch (err) {
+    controller.reportError((err as Error).message)
+  }
+  // audio: end
   mic.autoStart() // mic: start microphone processing at startup when the option is on
 }

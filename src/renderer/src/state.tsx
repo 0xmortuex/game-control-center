@@ -3,12 +3,15 @@
  * toasts, and page navigation. Everything comes from the main process.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { resolveAudioPage, type AudioTab } from '../../shared/audio-hub' // audio
 import type { AppData } from '../../shared/schemas'
 import { plainErrorOrNull, type PlainError } from '../../shared/friendly'
 import type { AppInfo, AppStatus } from '../../shared/types'
 import { errorMessage, invoke, on } from './api'
 
-export type PageId = 'dashboard' | 'bypass' | 'boost' | 'network' | 'overlay' | 'crosshair' | 'gamma' | 'games' | 'library' | 'settings' | 'microphone' | 'tools' | 'sounds' | 'doctor' | 'sessions' // mic: 'microphone'; tools: 'tools'; sounds: 'sounds'; doctor: 'doctor'
+// audio: 'audio' is the page. 'microphone' and 'sounds' are the ids that existed before it: go()/navigate send them to the
+// Audio page on the matching tab, so old deep links, tray entries and quick actions keep working. `page` is never one of them.
+export type PageId = 'dashboard' | 'bypass' | 'boost' | 'network' | 'overlay' | 'crosshair' | 'gamma' | 'games' | 'library' | 'settings' | 'audio' | 'microphone' | 'tools' | 'sounds' | 'doctor' | 'sessions' // tools: 'tools'; doctor: 'doctor'
 export interface Toast {
   id: number
   kind: 'error' | 'ok'
@@ -22,6 +25,9 @@ interface AppState {
   status: AppStatus
   info: AppInfo
   page: PageId
+  /** The tab the Audio page shows (the last one used, or the one an old page id asked for). */
+  audioTab: AudioTab
+  setAudioTab: (tab: AudioTab) => void
   focusGameId: string | null
   go: (page: PageId, gameId?: string) => void
   setData: (d: AppData) => void
@@ -46,6 +52,7 @@ export function AppProvider({ children }: { children: (ready: boolean) => ReactN
   const [status, setStatus] = useState<AppStatus | null>(null)
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [page, setPage] = useState<PageId>('dashboard')
+  const [audioTab, setAudioTab] = useState<AudioTab>('microphone') // audio
   const [focusGameId, setFocusGameId] = useState<string | null>(null)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [fatal, setFatal] = useState<string | null>(null)
@@ -54,6 +61,18 @@ export function AppProvider({ children }: { children: (ready: boolean) => ReactN
     const id = ++toastId
     setToasts((t) => [...t.slice(-3), { id, kind, text, ...(plain ? { plain } : {}) }])
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? (plain ? 15000 : 9000) : 3500)
+  }, [])
+
+  // audio: one place to open a page by id. An old Microphone/Sounds id (or "audio:<tab>") lands on the Audio page and its tab.
+  const open = useCallback((p: string, gameId?: string) => {
+    const alias = resolveAudioPage(p)
+    if (alias) {
+      setPage(alias.page)
+      if (alias.tab) setAudioTab(alias.tab)
+    } else {
+      setPage(p as PageId)
+    }
+    setFocusGameId(gameId ?? null)
   }, [])
 
   useEffect(() => {
@@ -68,22 +87,16 @@ export function AppProvider({ children }: { children: (ready: boolean) => ReactN
     const offs = [
       on('status', setStatus),
       on('data', setData),
-      on('navigate', (n) => {
-        setPage(n.page as PageId)
-        setFocusGameId(n.gameId ?? null)
-      })
+      on('navigate', (n) => open(n.page, n.gameId))
     ]
     return () => offs.forEach((off) => off())
-  }, [])
+  }, [open])
 
   useEffect(() => {
     if (data) document.documentElement.dataset['theme'] = data.settings.theme
   }, [data])
 
-  const go = useCallback((p: PageId, gameId?: string) => {
-    setPage(p)
-    setFocusGameId(gameId ?? null)
-  }, [])
+  const go = useCallback((p: PageId, gameId?: string) => open(p, gameId), [open])
 
   const run = useCallback(
     async <T,>(label: string, action: () => Promise<T>, okText?: string): Promise<T | undefined> => {
@@ -109,6 +122,8 @@ export function AppProvider({ children }: { children: (ready: boolean) => ReactN
             status,
             info,
             page,
+            audioTab,
+            setAudioTab,
             focusGameId,
             go,
             setData,
@@ -117,7 +132,7 @@ export function AppProvider({ children }: { children: (ready: boolean) => ReactN
             run
           }
         : null,
-    [data, status, info, page, focusGameId, go, toasts, run]
+    [data, status, info, page, audioTab, focusGameId, go, toasts, run]
   )
 
   if (fatal) {

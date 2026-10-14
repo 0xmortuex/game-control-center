@@ -77,7 +77,7 @@ export function applyGuidePatch(file: GuideFile, patch: GuidePatch): GuideFile {
   return next
 }
 
-export type TourPage = 'dashboard' | 'games' | 'library' | 'bypass' | 'boost' | 'network' | 'overlay' | 'doctor' | 'sounds' | 'microphone' | 'tools' | 'settings'
+export type TourPage = 'dashboard' | 'games' | 'library' | 'bypass' | 'boost' | 'network' | 'overlay' | 'doctor' | 'audio' | 'tools' | 'settings'
 
 export interface TourStep {
   id: string
@@ -144,9 +144,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
   },
   {
     id: 'extras',
-    title: 'Sounds, Microphone and Tools',
-    text: 'Sounds plays clips on a hotkey. Microphone cleans up and lifts your voice. Tools cleans junk files and shows what fills a drive.',
-    pages: ['sounds', 'microphone', 'tools']
+    title: 'Audio and Tools',
+    text: 'Audio cleans up and lifts your voice, and plays sound clips on a hotkey, into the same call. Tools cleans junk files and shows what fills a drive.',
+    pages: ['audio', 'tools']
   },
   {
     id: 'done',

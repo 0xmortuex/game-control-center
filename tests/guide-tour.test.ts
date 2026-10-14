@@ -98,7 +98,7 @@ describe('GuideService', () => {
 describe('the tour itself', () => {
   it('covers the pages the owner asked for, in a few short sentences each', () => {
     const pages = new Set(TOUR_STEPS.flatMap((s) => s.pages))
-    for (const p of ['dashboard', 'games', 'library', 'boost', 'overlay', 'doctor', 'network', 'sounds', 'microphone', 'tools'] as const) {
+    for (const p of ['dashboard', 'games', 'library', 'boost', 'overlay', 'doctor', 'network', 'audio', 'tools'] as const) {
       expect(pages.has(p)).toBe(true)
     }
     for (const s of TOUR_STEPS) {

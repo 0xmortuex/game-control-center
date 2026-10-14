@@ -158,7 +158,7 @@ function checkHelper(s: DoctorSnapshot): DoctorCheck {
 
 function checkCable(s: DoctorSnapshot): DoctorCheck {
   const title = 'Virtual audio cable (VB-Cable)'
-  const todo = 'Install VB-Audio Virtual Cable (vb-audio.com) and restart Windows if its installer asks. Only the Microphone and Sounds pages need it.'
+  const todo = 'Install VB-Audio Virtual Cable (vb-audio.com) and restart Windows if its installer asks. Only the Audio page (microphone and sounds) needs it.'
   if (!s.cable.ok) return unreadable('cable', 'audio', title, s.cable.error, 'warn', 'Run the check again; if it keeps failing, open Windows Sound settings and look for "CABLE Input".')
   const { input, output } = analyseCable(s.cable.value)
   if (input && output) return row('cable', 'audio', title, 'pass', `Found "${input}" and "${output}".`)
@@ -171,7 +171,7 @@ function checkMicEngine(s: DoctorSnapshot): DoctorCheck {
   if (!s.micEngine.ok) return unreadable('mic-engine', 'audio', title, s.micEngine.error, 'fail', 'Close anything that has the engine file open and run the check again.')
   const e = s.micEngine.value
   if (e.path === null) {
-    return row('mic-engine', 'audio', title, 'warn', `The engine was not found. Looked in: ${list(e.tried, 4)}.`, 'On the Microphone page, choose micboost-engine.exe with Browse, or rebuild the app with the engine staged.')
+    return row('mic-engine', 'audio', title, 'warn', `The engine was not found. Looked in: ${list(e.tried, 4)}.`, 'On the Audio page (Microphone tab), choose micboost-engine.exe with Browse, or rebuild the app with the engine staged.')
   }
   if (e.sha256 === null) return row('mic-engine', 'audio', title, 'warn', `Found ${e.path} but its SHA-256 was not read.`, 'Run the check again.')
   if (e.sha256.toUpperCase() === KNOWN_ENGINE_SHA256) return row('mic-engine', 'audio', title, 'pass', `Found ${e.path}; it is the build this page was tested with (SHA-256 ${short(e.sha256)}).`)
@@ -181,7 +181,7 @@ function checkMicEngine(s: DoctorSnapshot): DoctorCheck {
     title,
     'warn',
     `Found ${e.path}, but it is not the tested build (SHA-256 ${short(e.sha256)} instead of ${short(KNOWN_ENGINE_SHA256)}). It may still work.`,
-    'If the Microphone page misbehaves, rebuild micboost-engine.exe from the current micboost sources.'
+    'If the Audio page misbehaves, rebuild micboost-engine.exe from the current micboost sources.'
   )
 }
 

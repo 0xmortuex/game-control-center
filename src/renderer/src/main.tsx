@@ -17,12 +17,9 @@ import { GammaPage } from './pages/Gamma'
 import { GamesPage } from './pages/Games'
 import { LibraryPage } from './pages/Library'
 import { SettingsPage } from './pages/Settings'
-import { MicrophonePage } from './pages/Microphone' // mic: route
 import { ToolsPage } from './pages/Tools' // tools: import
 import { DoctorPage } from './pages/Doctor' // doctor: import
-// sounds: begin
-import { SoundsPage } from './pages/Sounds'
-// sounds: end
+import { AudioPage } from './pages/Audio' // audio: the microphone and the soundboard
 // sessions: begin
 import { SessionsPage } from './pages/Sessions'
 // sessions: end
@@ -48,18 +45,18 @@ function Page(): ReactNode {
       return <GamesPage />
     case 'library':
       return <LibraryPage />
-    case 'microphone': // mic: route
-      return <MicrophonePage />
+    // audio: begin ('microphone' and 'sounds' are aliases of this page; see state.tsx)
+    case 'audio':
+    case 'microphone':
+    case 'sounds':
+      return <AudioPage />
+    // audio: end
     case 'settings':
       return <SettingsPage />
     // tools: begin
     case 'tools':
       return <ToolsPage />
     // tools: end
-    // sounds: begin
-    case 'sounds':
-      return <SoundsPage />
-    // sounds: end
     // doctor: begin
     case 'doctor':
       return <DoctorPage />

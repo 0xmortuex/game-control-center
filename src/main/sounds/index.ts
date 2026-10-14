@@ -80,6 +80,18 @@ export function startSounds(o: StartSoundsOptions): SoundsRuntime {
       const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
       return r.canceled ? [] : r.filePaths
     },
+    pickFolder: async () => {
+      // Safe mode shows no dialog; a probe names the folder with GCC_SOUNDS_IMPORT_FOLDER.
+      if (o.safeMode) {
+        const forced = process.env['GCC_SOUNDS_IMPORT_FOLDER']
+        if (forced) return forced
+        throw new Error('Safe mode: file dialogs are disabled.')
+      }
+      const win = o.mainWindow()
+      const options = { title: 'Add every sound in a folder', properties: ['openDirectory' as const] }
+      const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+      return r.canceled || r.filePaths.length === 0 ? null : (r.filePaths[0] ?? null)
+    },
     soundpad,
     openSoundpad: async () => {
       const exe = findExe()
@@ -97,6 +109,8 @@ export function startSounds(o: StartSoundsOptions): SoundsRuntime {
     'sounds:get': () => service.snapshot(),
     'sounds:pickFiles': (opts) => service.pickFiles(opts),
     'sounds:addFiles': (paths, opts) => service.addFiles(paths, opts),
+    'sounds:importFolder': (opts) => service.importFolder(opts),
+    'sounds:categoryReorder': (ids) => service.reorderCategories(ids),
     'sounds:update': (id, patch) => service.updateSound(id, patch),
     'sounds:remove': (id) => service.removeSound(id),
     'sounds:reorder': (ids) => service.reorder(ids),

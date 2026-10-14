@@ -122,6 +122,17 @@ export interface AdvancedHooks {
 }
 // boost2: end
 
+// audio: begin
+/**
+ * The microphone preset per game, as the controller sees it. `gameExited` returns what could not
+ * be put back. Each call can raise; the controller reports that, it never hides it.
+ */
+export interface AudioHooks {
+  gameStarted(game: GameProfile): Promise<void>
+  gameExited(game: GameProfile): Promise<string[]>
+}
+// audio: end
+
 const IDLE_CROSSHAIR: CrosshairStatus ={ visible: false, source: null, presetName: null, gameName: null, displayLabel: null, displayHow: null, error: null }
 
 export interface ControllerDeps {
@@ -141,6 +152,7 @@ export interface ControllerDeps {
   frames?: FrameHooks // extras: frame summary
   display?: DisplayHooks // extras: display refresh rate
   notices?: NoticeSink // extras: notification centre
+  audio?: AudioHooks // audio: microphone preset per game
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -459,6 +471,13 @@ export class AppController {
       this.reportError(`Advanced boost for ${game.name}: ${msg(err)}`)
     }
     // boost2: end
+    // audio: begin (the game's microphone preset, when one is chosen on the Audio page)
+    try {
+      await this.d.audio?.gameStarted(game)
+    } catch (err) {
+      this.reportError(`Microphone preset for ${game.name}: ${msg(err)}`)
+    }
+    // audio: end
     this.sessionHook('applied', (s) => s.gameApplied(game, this.captureApplied(game))) // sessions: what the start switched on
   }
 
@@ -474,6 +493,14 @@ export class AppController {
       this.reportError(`Restore the advanced boost after ${game.name}: ${msg(err)}`)
     }
     // boost2: end
+    // audio: begin
+    try {
+      problems.push(...((await this.d.audio?.gameExited(game)) ?? []))
+    } catch (err) {
+      problems.push(`microphone preset: ${msg(err)}`)
+      this.reportError(`Put back the microphone settings after ${game.name}: ${msg(err)}`)
+    }
+    // audio: end
     if (this.boostSession?.gameId === game.id) {
       await this.restoreBoostNow().then(
         (r) => void problems.push(...r.errors),

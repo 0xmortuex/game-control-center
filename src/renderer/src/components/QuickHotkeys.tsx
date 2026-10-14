@@ -52,7 +52,7 @@ export function QuickHotkeys(): ReactNode {
         )
       })}
       <p className="faint small" style={{ margin: 0 }}>
-        Stop all sounds has its own hotkey on the Sounds page
+        Stop all sounds has its own hotkey on the Audio page (Hotkeys tab)
         {state.sounds?.stopAllHotkey ? ` (now ${pretty(state.sounds.stopAllHotkey)})` : ''}. Keys Windows or every program owns (Alt+F4, Ctrl+C, anything with the Windows key) are refused.
       </p>
     </>

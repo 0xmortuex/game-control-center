@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Play, Trash2 } from 'lucide-react'
-import { SOUND_COLORS, type Sound, type SoundCategory, type SoundColor, type SoundPatch, type SoundsSnapshot, type SoundPeaks } from '../../../../shared/sounds'
+import { Play, Trash2, Volume2 } from 'lucide-react'
+import { normaliseVolume, SOUND_ROUTE_LABELS } from '../../../../shared/audio-hub'
+import { SOUND_COLORS, SOUND_ROUTES, type Sound, type SoundCategory, type SoundColor, type SoundPatch, type SoundRoute, type SoundsSnapshot, type SoundPeaks } from '../../../../shared/sounds'
 import { errorMessage, invoke } from '../../api'
 import { Button, Field, HotkeyInput, Modal, Notice, Spinner, SwitchRow } from '../../components/ui'
 import { Waveform } from './Waveform'
@@ -45,6 +46,9 @@ export function SoundEditor({
   const [volume, setVolume] = useState(Math.round(sound.volume * 100))
   const [loop, setLoop] = useState(sound.loop)
   const [color, setColor] = useState<SoundColor>(sound.color)
+  const [route, setRoute] = useState<SoundRoute>(sound.route)
+  const [favourite, setFavourite] = useState(sound.favourite)
+  const [normNote, setNormNote] = useState<string | null>(null)
   const [hotkey, setHotkey] = useState(sound.hotkey)
   const [start, setStart] = useState(sound.trimStartMs)
   const [end, setEnd] = useState(sound.trimEndMs)
@@ -70,6 +74,8 @@ export function SoundEditor({
   if (volume / 100 !== sound.volume) patch.volume = volume / 100
   if (loop !== sound.loop) patch.loop = loop
   if (color !== sound.color) patch.color = color
+  if (route !== sound.route) patch.route = route
+  if (favourite !== sound.favourite) patch.favourite = favourite
   if (hotkey !== sound.hotkey) patch.hotkey = hotkey
   if (start !== sound.trimStartMs) patch.trimStartMs = start
   if (end !== sound.trimEndMs) patch.trimEndMs = end
@@ -131,8 +137,41 @@ export function SoundEditor({
             </select>
           </Field>
           <Field label={`Volume ${volume}%`} htmlFor="snd-vol" hint="Above 100% boosts a quiet file. On top of the master and output volumes.">
-            <input id="snd-vol" type="range" min={0} max={200} step={5} value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
+            <input id="snd-vol" type="range" min={0} max={200} step={1} value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
+            <div className="row" style={{ gap: 8, marginTop: 6 }}>
+              <Button
+                size="small"
+                icon={Volume2}
+                disabled={!wave}
+                title={wave ? 'Set the volume so the loudest moment of this sound lands at about -3 dB' : 'Waiting for the file to be read'}
+                onClick={() => {
+                  if (!wave) return
+                  try {
+                    const r = normaliseVolume(wave.peaks)
+                    setVolume(Math.round(r.volume * 100))
+                    setNormNote(r.limited ? 'This file is very quiet: the volume reached the 200% limit and it may still sound quiet.' : `Set to ${Math.round(r.volume * 100)}%.`)
+                  } catch (e) {
+                    setNormNote((e as Error).message)
+                  }
+                }}
+              >
+                Match volume
+              </Button>
+              {normNote && <span className="small muted">{normNote}</span>}
+            </div>
           </Field>
+        </div>
+        <div className="grid cols-2">
+          <Field label="Plays to" htmlFor="snd-route" hint="Headphones only is for sounds you want for yourself. Microphone cable only is for the call alone.">
+            <select id="snd-route" className="input" value={route} onChange={(e) => setRoute(e.target.value as SoundRoute)}>
+              {SOUND_ROUTES.map((r) => (
+                <option key={r} value={r}>
+                  {SOUND_ROUTE_LABELS[r]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <SwitchRow title="Favourite" desc="Shown in the favourites row at the top of the board." checked={favourite} onChange={setFavourite} />
         </div>
 
         <Field label="Hotkey" hint="A global shortcut. It starts the sound; Windows cannot report when you let go, so there is no play-while-held.">

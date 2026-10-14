@@ -169,7 +169,7 @@ export const micSettingsSchema = z.object({
   monitor_name: z.string().max(400).nullable()
 })
 
-export const micAppOptionsSchema = z.object({
+const micAppOptionsBase = z.object({
   /** Start microphone processing when the app starts. */
   startProcessing: z.boolean(),
   /** Start the app hidden in the tray (the same effect as the global "Start minimised"). */
@@ -177,8 +177,22 @@ export const micAppOptionsSchema = z.object({
   /** An engine exe chosen by hand; null = look in the default places. */
   enginePath: z.string().max(1000).nullable(),
   /** The micboost settings.json last imported from. */
-  importPath: z.string().max(1000).nullable()
+  importPath: z.string().max(1000).nullable(),
+  /** Per game (by the game's id): the preset applied when it starts and put back when it exits. */
+  gamePresets: z.record(z.string().min(1).max(80), z.enum(MIC_PRESET_NAMES))
 })
+
+export const micAppOptionsSchema = micAppOptionsBase
+  .extend({
+    // Files written before per-game presets have no such key.
+    gamePresets: micAppOptionsBase.shape.gamePresets.default({}),
+    /**
+     * The microphone settings as they were before a game's preset was applied; null = none applied.
+     * Kept in the file so a crash during a game still puts them back at the next start. Not editable
+     * from the page (the page patch schema leaves it out).
+     */
+    gameRestore: micSettingsSchema.nullable().default(null)
+  })
 export type MicAppOptions = z.infer<typeof micAppOptionsSchema>
 
 export const micFileSchema = z.object({
@@ -193,7 +207,7 @@ export type MicFile = z.infer<typeof micFileSchema>
 export function defaultMicFile(): MicFile {
   return {
     version: MIC_DATA_VERSION,
-    app: { startProcessing: false, startMinimised: false, enginePath: null, importPath: null },
+    app: { startProcessing: false, startMinimised: false, enginePath: null, importPath: null, gamePresets: {}, gameRestore: null },
     settings: { ...MIC_DEFAULT_SETTINGS },
     extra: {}
   }
@@ -229,7 +243,9 @@ export const micSettingsPatchSchema = z
   .strict()
 export type MicSettingsPatch = Partial<MicSettings>
 
-export const micAppOptionsPatchSchema = micAppOptionsSchema.partial().strict()
+// From the base shape (no defaults), without gameRestore: the page cannot write what the app keeps for itself.
+export const micAppOptionsPatchSchema = micAppOptionsBase.partial().strict()
+export type MicAppOptionsPatch = z.infer<typeof micAppOptionsPatchSchema>
 
 // ---- live state --------------------------------------------------------------
 

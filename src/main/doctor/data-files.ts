@@ -60,7 +60,7 @@ export const DATA_FILES: readonly DataFileSpec[] = [
   },
   {
     name: MIC_FILE,
-    label: 'Microphone page',
+    label: 'Audio page: microphone',
     required: false,
     currentVersion: MIC_DATA_VERSION,
     describe(_v, raw) {
@@ -70,7 +70,7 @@ export const DATA_FILES: readonly DataFileSpec[] = [
   },
   {
     name: SOUNDS_FILE,
-    label: 'Sounds page',
+    label: 'Audio page: soundboard',
     required: false,
     currentVersion: SOUNDS_FILE_VERSION,
     describe(_v, raw) {

@@ -8,7 +8,7 @@ import { AsyncButton, Badge } from './ui'
 import './QuickStrip.css'
 
 function HotkeyNote({ v }: { v: QuickActionView['hotkey'] }): ReactNode {
-  const where = v.where === 'sounds' ? 'Sounds page' : 'Settings > Hotkeys'
+  const where = v.where === 'sounds' ? 'Audio > Hotkeys' : 'Settings > Hotkeys'
   if (v.accelerator === null) {
     return <span className="quick-key faint small">No hotkey ({where})</span>
   }

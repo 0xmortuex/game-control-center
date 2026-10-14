@@ -95,7 +95,7 @@ export class SoundsStore {
 
   /** Apply a change, validate the result, write it atomically. Raises for a bad result or an unreadable file. */
   update(change: (f: SoundsFile) => SoundsFile): SoundsFile {
-    if (this.broken) throw new Error(`${this.broken}. Use "Keep a copy and start fresh" on the Sounds page first.`)
+    if (this.broken) throw new Error(`${this.broken}. Use "Keep a copy and start fresh" on the Audio page first.`)
     const next = soundsFileSchema.parse(change(structuredClone(this.data)))
     writeJsonFile(this.filePath, next)
     this.data = next

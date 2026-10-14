@@ -6,8 +6,9 @@
  */
 import type { PresetSelection } from './library'
 // mic: begin
-import type { MicAppOptions, MicConflict, MicImportResult, MicMeters, MicPresetName, MicSettingsPatch, MicSnapshot } from './mic'
+import type { MicAppOptionsPatch, MicConflict, MicImportResult, MicMeters, MicPresetName, MicSettingsPatch, MicSnapshot } from './mic'
 // mic: end
+import type { MicTestResult } from './audio-test' // audio: import
 import type { AppData, BypassProfile, CrosshairSpec, DisplayInfo, GameProfile, GammaPresetId, GammaSettings, SettingsPatch, UserCrosshair } from './schemas'
 // zapret: begin
 import type {
@@ -44,7 +45,7 @@ import type { AdvancedPlan, Boost2Snapshot, CompareSnapshot, ConfigPatch } from 
 // boost2: end (imports)
 // sounds: begin
 import type { SoundpadCommand, SoundpadState } from './soundpad'
-import type { AddOptions, AddSoundsResult, CategoryPatch, PlayInCategory, SoundPatch, SoundPeaks, SoundsOutputs, SoundsSettingsPatch, SoundsSnapshot } from './sounds'
+import type { AddOptions, AddSoundsResult, CategoryPatch, ImportFolderResult, PlayInCategory, SoundPatch, SoundPeaks, SoundsOutputs, SoundsSettingsPatch, SoundsSnapshot } from './sounds'
 // sounds: end
 import type {
   AdapterDns,
@@ -323,12 +324,16 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   'mic:monitor': { args: [boolean]; result: void }
   'mic:refreshDevices': { args: []; result: void }
   'mic:checkConflict': { args: []; result: MicConflict }
-  'mic:saveApp': { args: [Partial<MicAppOptions>]; result: MicSnapshot }
+  'mic:saveApp': { args: [MicAppOptionsPatch]; result: MicSnapshot }
   /** Read a micboost settings.json (null = the last or default path) and store it in mic.json. Never writes to micboost's files. */
   'mic:import': { args: [string | null]; result: MicImportResult }
   /** Native open-file dialog for the import file or the engine exe. */
   'mic:browse': { args: ['import' | 'engine']; result: string | null },
   // mic: end
+  // audio: begin
+  /** "Test my mic": about five seconds of the engine's level meters, read into a plain verdict. Nothing is recorded. */
+  'audio:testMic': { args: []; result: MicTestResult }
+  // audio: end
   // zapret: begin
   /** The app's own Zapret copy, the logon autostart and other WinDivert users. */
   'zapret:overview': { args: []; result: ZapretOverview }
@@ -359,6 +364,10 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   'sounds:pickFiles': { args: [AddOptions]; result: { snapshot: SoundsSnapshot; report: AddSoundsResult } }
   /** Add files by path (drag and drop). Each is checked; the report says what was skipped and why. */
   'sounds:addFiles': { args: [string[], AddOptions]; result: { snapshot: SoundsSnapshot; report: AddSoundsResult } }
+  /** Opens the folder picker and adds every sound file in it (a few levels deep). Only files already on this PC. */
+  'sounds:importFolder': { args: [AddOptions]; result: ImportFolderResult }
+  /** The categories in a new order (every category id exactly once). */
+  'sounds:categoryReorder': { args: [string[]]; result: SoundsSnapshot }
   'sounds:update': { args: [string, SoundPatch]; result: SoundsSnapshot }
   'sounds:remove': { args: [string]; result: SoundsSnapshot }
   'sounds:reorder': { args: [string[]]; result: SoundsSnapshot }
@@ -498,6 +507,9 @@ export const INVOKE_CHANNELS = [
   'mic:import',
   'mic:browse',
   // mic: end
+  // audio: begin
+  'audio:testMic',
+  // audio: end
   // zapret: begin
   'zapret:overview',
   'zapret:browseFolder',
@@ -521,6 +533,8 @@ export const INVOKE_CHANNELS = [
   'sounds:get',
   'sounds:pickFiles',
   'sounds:addFiles',
+  'sounds:importFolder',
+  'sounds:categoryReorder',
   'sounds:update',
   'sounds:remove',
   'sounds:reorder',

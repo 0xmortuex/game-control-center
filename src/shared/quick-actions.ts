@@ -301,7 +301,7 @@ export function buildQuickActions({ status, data, state }: QuickViewInput): Quic
         reason = `The microphone engine is ${m.phase}.`
       } else if (!m.running && m.blocked) {
         available = false
-        reason = 'micboost.exe is running and would clash; close it first (Microphone page).'
+        reason = 'micboost.exe is running and would clash; close it first (Audio page).'
       }
       out.push({ id: 'mic', label: QUICK_LABELS.mic, on: m.running, stateText: text, verb: m.running ? 'Stop' : 'Start', available, unavailableReason: reason, hotkey: own('mic') })
     }

@@ -75,9 +75,8 @@ export const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'overlay', label: 'Overlay', icon: Gauge },
   { id: 'crosshair', label: 'Crosshair', icon: Crosshair },
   { id: 'gamma', label: 'Gamma light', icon: SunMedium },
-  { id: 'microphone', label: 'Microphone', icon: Mic }, // mic: nav item
+  { id: 'audio', label: 'Audio', icon: AudioLines }, // audio: the microphone and the soundboard in one place
   { id: 'tools', label: 'Tools', icon: Wrench }, // tools: nav item
-  { id: 'sounds', label: 'Sounds', icon: AudioLines },
   { id: 'doctor', label: 'Doctor', icon: Stethoscope }, // doctor: nav item
   { id: 'sessions', label: 'Sessions', icon: History }, // sessions: nav item
   { id: 'settings', label: 'Settings', icon: Settings }

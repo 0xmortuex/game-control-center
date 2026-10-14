@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AudioLines, FileInput, Mic, Play, RefreshCw, SlidersHorizontal, Square, Power } from 'lucide-react'
+import { AudioLines, FileInput, Mic, RefreshCw, SlidersHorizontal, Power } from 'lucide-react'
 import {
   applyMicPatch,
   hasVirtualCable,
@@ -14,8 +14,7 @@ import {
   type MicSnapshot
 } from '../../../shared/mic'
 import { errorMessage, invoke, on } from '../api'
-import { useApp } from '../state'
-import { AsyncButton, Badge, Button, Card, Field, Notice, PageHead, Segmented, Spinner, SwitchRow } from '../components/ui'
+import { AsyncButton, Badge, Button, Card, Field, Notice, Segmented, SwitchRow } from '../components/ui'
 import { MicLive } from './MicrophoneLive'
 import './Microphone.css'
 
@@ -50,7 +49,7 @@ function MicSlider({ k, label, hint, value, onChange, disabled }: { k: MicNumeri
   )
 }
 
-function DevicePicker({ label, hint, value, options, onChange }: { label: string; hint?: string; value: string | null; options: string[]; onChange: (v: string) => void }): ReactNode {
+export function DevicePicker({ label, hint, value, options, onChange }: { label: string; hint?: string; value: string | null; options: string[]; onChange: (v: string) => void }): ReactNode {
   const id = useId()
   const missing = value !== null && value !== '' && options.length > 0 && !options.includes(value)
   return (
@@ -109,8 +108,12 @@ function usePendingSettings(snapshot: MicSnapshot, send: (patch: MicSettingsPatc
   return { settings, change }
 }
 
-export function MicrophonePage(): ReactNode {
-  const { run } = useApp()
+/**
+ * The microphone's state while the Audio page is open: the snapshot the main process keeps, pushed
+ * whenever it changes. Opening it also tells the main process to send meters (and to start an idle
+ * engine so the device lists are real); closing it stops them.
+ */
+export function useMicSnapshot(): { snap: MicSnapshot | null; loadError: string | null } {
   const [snap, setSnap] = useState<MicSnapshot | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -132,18 +135,11 @@ export function MicrophonePage(): ReactNode {
     }
   }, [])
 
-  if (loadError) return <Notice tone="danger" title="The Microphone page could not load">{loadError}</Notice>
-  if (!snap) {
-    return (
-      <div className="page">
-        <Spinner label="Loading the microphone" />
-      </div>
-    )
-  }
-  return <MicBody snap={snap} run={run} />
+  return { snap, loadError }
 }
 
-function MicBody({ snap, run }: { snap: MicSnapshot; run: <T>(label: string, action: () => Promise<T>, okText?: string) => Promise<T | undefined> }): ReactNode {
+/** The microphone tab of the Audio page: sound, live levels, devices, startup, import. Start and Stop live in the Audio page's top strip. */
+export function MicPanel({ snap, run }: { snap: MicSnapshot; run: <T>(label: string, action: () => Promise<T>, okText?: string) => Promise<T | undefined> }): ReactNode {
   const { status, app } = snap
   const send = useCallback((patch: MicSettingsPatch) => run('Microphone', () => invoke('mic:set', patch)).then(() => undefined), [run])
   const { settings: s, change } = usePendingSettings(snap, send)
@@ -161,23 +157,9 @@ function MicBody({ snap, run }: { snap: MicSnapshot; run: <T>(label: string, act
   const cableMissing = devices !== null && !hasVirtualCable(devices.outputs)
   const preset = s.preset
   const customPending = preset === 'Custom'
-  const startStop = status.running ? (
-    <AsyncButton variant="danger" icon={Square} onRun={() => run('Stop microphone', () => invoke('mic:stop'))} disabled={busy}>
-      Stop
-    </AsyncButton>
-  ) : (
-    <AsyncButton variant="primary" icon={Play} onRun={() => run('Start microphone', () => invoke('mic:start'))} disabled={busy || blocked || noEngine}>
-      Start
-    </AsyncButton>
-  )
 
   return (
-    <div className="page">
-      <PageHead
-        title="Microphone"
-        sub="Cleans up, levels and lifts your voice with the micboost engine, and sends the result to a virtual cable you pick as your microphone in Discord or games."
-        actions={startStop}
-      />
+    <div>
       <div className="stack mic-notices" style={{ marginBottom: 16 }}>
         {status.phase === 'starting' && (
           <Notice tone="info" title="Starting the engine">

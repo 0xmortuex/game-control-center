@@ -7,18 +7,23 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { routeSettings } from '../../shared/audio-hub'
 import { checkAssignment, type AppHotkey, type HotkeyOwner } from '../../shared/sound-hotkeys'
 import { normalizeTrim } from '../../shared/sound-trim'
 import {
+  IMPORT_FOLDER_MAX_DEPTH,
   isAllowedSoundPath,
   MAX_SOUND_FILE_BYTES,
   SOUND_COLORS,
+  SOUND_EXTENSIONS,
   SOUNDS_FILE,
   type AddOptions,
   type AddSoundsResult,
   type CategoryPatch,
+  type ImportFolderResult,
   type PlayInCategory,
   type Sound,
+  type SoundCategory,
   type SoundPatch,
   type SoundPeaks,
   type SoundsFile,
@@ -45,6 +50,8 @@ export interface SoundsDeps {
   isGameActive: () => boolean
   /** Opens the file picker; returns the chosen paths (empty = cancelled). */
   pickFiles: () => Promise<string[]>
+  /** Opens the folder picker; returns the folder (null = cancelled). Absent = importing a folder is not offered. */
+  pickFolder?: () => Promise<string | null>
   soundpad: Pick<SoundpadBridge, 'getState' | 'run'>
   openSoundpad: () => Promise<void>
   /** The snapshot changed: send it to the window. */
@@ -60,6 +67,43 @@ const BUCKETS = 480
 
 function errText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
+}
+
+/** The most sound files one folder import looks at (the library holds 500 in all). */
+const MAX_FOLDER_FILES = 500
+
+/**
+ * Sound files under a folder, a few levels deep, in a stable order. Links are not followed. A
+ * folder that cannot be read is reported, not hidden; the first (the chosen folder) raises.
+ */
+async function collectSoundFiles(root: string, maxDepth: number): Promise<{ files: string[]; problems: { path: string; reason: string }[] }> {
+  const files: string[] = []
+  const problems: { path: string; reason: string }[] = []
+  const exts = new Set<string>(SOUND_EXTENSIONS)
+  const queue: { dir: string; depth: number }[] = [{ dir: root, depth: 0 }]
+  while (queue.length > 0 && files.length < MAX_FOLDER_FILES) {
+    const { dir, depth } = queue.shift() as { dir: string; depth: number }
+    let entries: fs.Dirent[]
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true })
+    } catch (err) {
+      if (depth === 0) throw new Error(`The folder ${dir} cannot be read: ${errText(err)}`, { cause: err })
+      problems.push({ path: dir, reason: `the folder cannot be read: ${errText(err)}` })
+      continue
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name))
+    for (const e of entries) {
+      const full = path.join(dir, e.name)
+      if (e.isFile()) {
+        const ext = path.extname(e.name).slice(1).toLowerCase()
+        if (exts.has(ext) && files.length < MAX_FOLDER_FILES) files.push(full)
+      } else if (e.isDirectory() && depth < maxDepth) {
+        queue.push({ dir: full, depth: depth + 1 })
+      }
+    }
+  }
+  if (files.length >= MAX_FOLDER_FILES) problems.push({ path: root, reason: `only the first ${MAX_FOLDER_FILES} sound files were looked at` })
+  return { files, problems }
 }
 
 export class SoundsService {
@@ -115,6 +159,7 @@ export class SoundsService {
       file,
       missing: file.sounds.filter((s) => !fs.existsSync(s.file.path)).map((s) => s.id),
       playing: this.playing,
+      ducked: this.ducking.isActive(),
       hotkeyProblems: this.hotkeyProblems,
       hotkeysActive: this.hotkeysActive,
       hotkeysNote: this.hotkeysNote,
@@ -246,7 +291,9 @@ export class SoundsService {
         trimStartMs: null,
         trimEndMs: null,
         durationMs: null,
-        color: SOUND_COLORS[(this.file().sounds.length + toAdd.length) % SOUND_COLORS.length] ?? 'violet'
+        color: SOUND_COLORS[(this.file().sounds.length + toAdd.length) % SOUND_COLORS.length] ?? 'violet',
+        route: 'both',
+        favourite: false
       })
       known.add(p.toLowerCase())
     }
@@ -260,6 +307,29 @@ export class SoundsService {
     const paths = await this.d.pickFiles()
     if (paths.length === 0) return { snapshot: this.snapshot(), report: { added: [], skipped: [] } }
     return this.addFiles(paths, opts)
+  }
+
+  /**
+   * Add every sound file in a folder you choose (its sub-folders too, a few levels deep). Only
+   * files already on this PC are read; nothing is downloaded. Each file goes through the same
+   * checks as a single add, so the report says what was skipped and why.
+   */
+  async importFolder(opts: AddOptions): Promise<ImportFolderResult> {
+    if (!this.d.pickFolder) throw new Error('Choosing a folder is not available here.')
+    const folder = await this.d.pickFolder()
+    if (folder === null) return { snapshot: this.snapshot(), report: { added: [], skipped: [] }, folder: null, found: 0 }
+    return this.importFolderPath(folder, opts)
+  }
+
+  async importFolderPath(folder: string, opts: AddOptions): Promise<ImportFolderResult> {
+    if (!path.win32.isAbsolute(folder) && !path.isAbsolute(folder)) throw new Error('The folder must be an absolute path.')
+    const { files, problems } = await collectSoundFiles(folder, IMPORT_FOLDER_MAX_DEPTH)
+    if (files.length === 0) {
+      const none = { path: folder, reason: `no ${SOUND_EXTENSIONS.join(', ')} files in this folder` }
+      return { snapshot: this.snapshot(), report: { added: [], skipped: [none, ...problems] }, folder, found: 0 }
+    }
+    const r = await this.addFiles(files, opts)
+    return { snapshot: r.snapshot, report: { added: r.report.added, skipped: [...r.report.skipped, ...problems] }, folder, found: files.length }
   }
 
   private sound(id: string): Sound {
@@ -322,7 +392,16 @@ export class SoundsService {
     if (this.file().categories.some((c) => c.name.toLowerCase() === clean.toLowerCase())) throw new Error(`There is already a category called "${clean}".`)
     if (this.file().categories.length >= 30) throw new Error('There can be at most 30 categories.')
     const id = this.newId('c')
-    return this.mutate((f) => ({ ...f, categories: [...f.categories, { id, name: clean, nextHotkey: null, randomHotkey: null }] }))
+    const color = SOUND_COLORS[this.file().categories.length % SOUND_COLORS.length] ?? 'slate'
+    return this.mutate((f) => ({ ...f, categories: [...f.categories, { id, name: clean, nextHotkey: null, randomHotkey: null, color }] }))
+  }
+
+  /** The categories in a new order (the order of the tabs and of "next in category" is the sounds' own). */
+  reorderCategories(ids: string[]): SoundsSnapshot {
+    const current = this.file().categories
+    const same = ids.length === current.length && new Set(ids).size === ids.length && current.every((c) => ids.includes(c.id))
+    if (!same) throw new Error('The new order must list every category exactly once.')
+    return this.mutate((f) => ({ ...f, categories: ids.map((id) => f.categories.find((c) => c.id === id) as SoundCategory) }))
   }
 
   updateCategory(id: string, patch: CategoryPatch): SoundsSnapshot {
@@ -377,9 +456,12 @@ export class SoundsService {
 
   async play(id: string): Promise<{ warnings: string[] }> {
     const s = this.sound(id)
+    const settings = this.file().settings
+    if (s.route === 'mic' && !settings.cable.enabled) throw new Error(`"${s.name}" is set to play to the microphone only, but the virtual cable output is off. Turn it on under Routing and devices, or change this sound to play to both.`)
+    if (s.route === 'headphones' && !settings.headphones.enabled) throw new Error(`"${s.name}" is set to play to your headphones only, but the headphones output is off. Turn it on under Routing and devices, or change this sound to play to both.`)
     const signature = await this.signature(s)
     const r = await this.d.engine.play(
-      { soundId: s.id, signature, volume: s.volume, loop: s.loop, trimStartMs: s.trimStartMs, trimEndMs: s.trimEndMs, settings: this.file().settings },
+      { soundId: s.id, signature, volume: s.volume, loop: s.loop, trimStartMs: s.trimStartMs, trimEndMs: s.trimEndMs, settings: routeSettings(this.file().settings, s.route) },
       async () => new Uint8Array(await fs.promises.readFile(s.file.path))
     )
     this.rememberDuration(id, r.durationMs)

@@ -47,7 +47,7 @@ describe('SoundsStore', () => {
 
   it('writes atomically and reads back the same data', () => {
     const s = SoundsStore.open(file)
-    s.update((f) => ({ ...f, categories: [{ id: 'memes', name: 'Memes', nextHotkey: null, randomHotkey: null }] }))
+    s.update((f) => ({ ...f, categories: [{ id: 'memes', name: 'Memes', nextHotkey: null, randomHotkey: null, color: 'slate' }] }))
     expect(fs.readdirSync(dir)).toEqual(['sounds.json'])
     expect(SoundsStore.open(file).get().categories[0]?.name).toBe('Memes')
   })

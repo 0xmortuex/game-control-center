@@ -36,7 +36,7 @@ import { netqGameServerSchema, netqSettingsSchema, netqTargetInputSchema } from 
 // netq: end
 // sounds: begin
 import { soundpadCommandSchema } from '../shared/soundpad'
-import { addOptionsSchema, categoryPatchSchema, playInCategorySchema, soundPatchSchema, soundsSettingsPatchSchema } from '../shared/sounds'
+import { addOptionsSchema, categoryOrderSchema, categoryPatchSchema, playInCategorySchema, soundPatchSchema, soundsSettingsPatchSchema } from '../shared/sounds'
 // sounds: end
 // sessions: begin
 import { quickActionIdSchema, quickOwnIdSchema } from '../shared/quick-actions'
@@ -118,6 +118,9 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'mic:import': z.tuple([z.string().min(1).max(1000).nullable()]),
   'mic:browse': z.tuple([z.enum(['import', 'engine'])]),
   // mic: end
+  // audio: begin
+  'audio:testMic': none,
+  // audio: end
   // zapret: begin
   ...zapretIpcArgSchemas,
   // zapret: end
@@ -140,6 +143,8 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'sounds:get': none,
   'sounds:pickFiles': z.tuple([addOptionsSchema]),
   'sounds:addFiles': z.tuple([z.array(z.string().min(1).max(520)).min(1).max(200), addOptionsSchema]),
+  'sounds:importFolder': z.tuple([addOptionsSchema]),
+  'sounds:categoryReorder': z.tuple([categoryOrderSchema]),
   'sounds:update': z.tuple([idSchema, soundPatchSchema]),
   'sounds:remove': z.tuple([idSchema]),
   'sounds:reorder': z.tuple([z.array(idSchema).max(500)]),

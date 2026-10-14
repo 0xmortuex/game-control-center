@@ -27,6 +27,8 @@ import {
 } from '../../shared/mic'
 import { DEFAULT_IMPORT_FILE, describeConflict, engineHashWarning, findMicConflicts, hashFileSha256, locateEngine } from './discovery'
 import { EngineManager, type EngineManagerOptions, type EngineChild, type LaunchSpec } from './engine-manager'
+import { analyseMicTest, type MicTestFrame, type MicTestResult } from '../../shared/audio-test'
+import type { MicDucker } from '../../shared/audio-duck'
 import type { EngineClamp } from './protocol'
 import { MicStore, readMicboostSettings, writeEngineSettingsFile, type ParsedImport } from './mic-store'
 import { buildMicTrayItems, type MicTrayActions } from './tray-items'
@@ -69,6 +71,8 @@ export class MicService {
   private conflictCheckedOnce = false
   private hashWarning: { path: string; text: string | null } | null = null
   private hashing: string | null = null
+  /** The "duck while a sound plays" ramp, when the Audio hub connected one. */
+  private ducker: MicDucker | null = null
 
   constructor(private readonly deps: MicServiceDeps) {
     this.engineSettingsPath = path.join(deps.dataDir, MIC_ENGINE_FILE)
@@ -82,7 +86,9 @@ export class MicService {
     this.manager.on('status', () => this.push())
     this.manager.on('settings', (settings, clamped) => {
       this.clamped = clamped
-      this.store.setSettings(settings)
+      // While the microphone is lowered for a sound, the engine's echo carries the lowered number;
+      // the app's file must keep the real one.
+      this.store.setSettings(this.ducker ? this.ducker.overlay(settings) : settings)
       this.push()
     })
     this.manager.on('meters', (m) => {
@@ -237,16 +243,23 @@ export class MicService {
     this.store.flush()
   }
 
+  /** Connect the ducking ramp: settings echoes are corrected through it and the app's own changes re-base it. */
+  attachDucker(ducker: MicDucker): void {
+    this.ducker = ducker
+  }
+
   async setPreset(name: MicPresetName): Promise<void> {
     if (!(MIC_PRESET_NAMES as readonly string[]).includes(name)) throw new Error(`unknown preset "${name}"`)
     const before = this.store.get().settings
     this.store.setSettings(applyMicPreset(before, name))
+    this.ducker?.rebase()
     this.push()
     const phase = this.manager.status().phase
     if (phase === 'ready' || phase === 'starting') {
       try {
         await this.manager.ensure()
         await this.manager.preset(name)
+        this.ducker?.reapply() // a sound may still be playing: lower the new level again
       } catch (err) {
         this.store.setSettings(before)
         this.push()
@@ -258,12 +271,14 @@ export class MicService {
   async set(patch: MicSettingsPatch): Promise<void> {
     const before = this.store.get().settings
     this.store.setSettings(applyMicPatch(before, patch))
+    this.ducker?.rebase()
     this.push()
     const phase = this.manager.status().phase
     if (phase === 'ready' || phase === 'starting') {
       try {
         await this.manager.ensure()
         await this.manager.set(patch)
+        this.ducker?.reapply() // a sound may still be playing: lower the new level again
       } catch (err) {
         this.store.setSettings(before)
         this.push()
@@ -288,11 +303,51 @@ export class MicService {
     return this.snapshot()
   }
 
+  /**
+   * Put a whole earlier settings object back (a game's preset ending). Stored first, then sent: the
+   * numbers through `set`, then the preset name when it was one of the five, so the engine reads
+   * "Clear" again and not "Custom". Does nothing to the engine while it is not up.
+   */
+  async restoreSettings(saved: MicSettings): Promise<void> {
+    this.store.setSettings(saved)
+    this.ducker?.rebase()
+    this.push()
+    const phase = this.manager.status().phase
+    if (phase !== 'ready' && phase !== 'starting') return
+    await this.manager.ensure()
+    await this.manager.set(sendableSettings(saved))
+    if ((MIC_PRESET_NAMES as readonly string[]).includes(saved.preset)) await this.manager.preset(saved.preset)
+    this.ducker?.reapply()
+  }
+
+  /**
+   * "Test my mic": reads the engine's level meters for a few seconds and gives a verdict. When the
+   * microphone is stopped, it is started for the test and stopped again; nothing is recorded.
+   */
+  async testMic(durationMs = 5000, now: () => number = Date.now): Promise<MicTestResult> {
+    const wasRunning = this.manager.status().running
+    if (!wasRunning) await this.start()
+    const frames: MicTestFrame[] = []
+    const onMeters = (m: MicMeters): void => {
+      frames.push({ micDb: m.mic_db, micPeakDb: m.mic_peak_db, roomFloorDb: m.room_floor_db, talking: m.talking, clipped: m.clipped })
+    }
+    this.manager.on('meters', onMeters)
+    try {
+      const end = now() + durationMs
+      while (now() < end) await new Promise((r) => setTimeout(r, 50))
+    } finally {
+      this.manager.off('meters', onMeters)
+      if (!wasRunning) await this.stop().catch((err: unknown) => this.deps.log(`mic: could not stop the microphone after the test: ${(err as Error).message}`))
+    }
+    return analyseMicTest(frames)
+  }
+
   async importFrom(file: string | null): Promise<MicImportResult> {
     const source = file ?? this.store.get().app.importPath ?? DEFAULT_IMPORT_FILE(this.deps.homeDir)
     const read = this.deps.readImport ?? readMicboostSettings
     const parsed = read(source, this.store.get().settings) // read only; throws MicImportError with the reason
     this.store.replaceImported(parsed.settings, parsed.extra, source)
+    this.ducker?.rebase()
     this.clamped = []
     this.push()
     const phase = this.manager.status().phase
@@ -304,6 +359,7 @@ export class MicService {
       if (values && Object.entries(values).every(([k, v]) => (parsed.settings as unknown as Record<string, unknown>)[k] === v)) {
         await this.manager.preset(named)
       }
+      this.ducker?.reapply()
     }
     return { path: source, ...parsed.result }
   }
