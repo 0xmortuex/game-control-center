@@ -44,8 +44,8 @@ import type { RestoreResult } from '../../shared/types'
 import { readJsonFile, removeFile, writeJsonFile } from '../json-file'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { CompareRecorder, compareRuns, type Reading } from './compare'
-import { accessDeniedNote, applyAdvanced, isProcessStep, restoreAdvanced, type AdvancedOps } from './executor'
-import { buildAdvancedPlan, type HybridInfo, type PlanEnv, type PowerRead, type ProcRow, type RegRead } from './logic'
+import { accessDeniedNote, applyAdvanced, isProcessStep, restoreAdvanced, revertItem, type AdvancedOps } from './executor'
+import { buildAdvancedPlan, exeBelongsToGame, type HybridInfo, type PlanEnv, type PowerRead, type ProcRow, type RegRead } from './logic'
 import type { AdvancedReader } from './real-ops'
 
 export const BOOST2_CONFIG_SPEC: VersionedFileSpec<Boost2ConfigFile> = {
@@ -203,7 +203,8 @@ export class AdvancedBoostService {
     let layer: PlanEnv['layer'] = null
     if (wanted.has('game.fullscreenOptOff')) {
       const gameKey = game.exe.toLowerCase()
-      const p = procs.find((r) => r.name.toLowerCase() === gameKey && r.path !== null)?.path ?? config.exePath
+      const saved = config.exePath !== null && exeBelongsToGame(config.exePath, game.exe) ? config.exePath : null
+      const p = procs.find((r) => r.name.toLowerCase() === gameKey && r.path !== null)?.path ?? saved
       if (p) {
         const r = await this.readReg('compatLayer', p)
         layer = 'error' in r ? r : { value: r.present && typeof r.data === 'string' ? r.data : null }
@@ -251,6 +252,10 @@ export class AdvancedBoostService {
     this.busy = true
     try {
       const game = this.game(gameId)
+      const repaired = await this.repairForeignExeItems()
+      if (repaired.notes.length + repaired.problems.length > 0) {
+        this.last = { at: this.now().toISOString(), gameName: game.name, errors: repaired.problems, notes: repaired.notes }
+      }
       if (this.activeNonPersistent()) {
         throw new Error(`The advanced boost is already on for ${this.session?.gameName ?? 'a game'}; restore it first.`)
       }
@@ -263,12 +268,12 @@ export class AdvancedBoostService {
       // Remember where the exe lives (needed for the fullscreen flag).
       const procs = await this.d.reader.processes()
       const exePath = procs.find((r) => r.name.toLowerCase() === game.exe.toLowerCase() && r.path !== null)?.path ?? null
-      if (exePath && exePath !== this.config(gameId).exePath) {
+      if (exePath && exeBelongsToGame(exePath, game.exe) && exePath !== this.config(gameId).exePath) {
         this.configStore.update((f) => ({ ...f, games: { ...f.games, [gameId]: { ...(f.games[gameId] ?? defaultGameConfig()), exePath } } }))
       }
       const session = await applyAdvanced(plan, this.d.ops, this.persist, () => this.now(), this.session, (name) => this.denied.add(name.toLowerCase()))
       this.persist(session)
-      this.last = null
+      if (repaired.notes.length + repaired.problems.length === 0) this.last = null
       this.d.changed()
       if (session.errors.length > 0 && session.items.length === 0) {
         throw new Error(`No advanced step could be applied: ${session.errors.join('; ')}`)
@@ -303,11 +308,46 @@ export class AdvancedBoostService {
     return { errors: r.errors, notes: r.notes }
   }
 
+  /**
+   * A stored "disable fullscreen optimizations" flag must belong to the game of its record. One
+   * that targets another program's exe (a stale or wrong path was used by an older version) is
+   * put back to what it was (the old value, or absent) and reported once.
+   */
+  private async repairForeignExeItems(): Promise<{ notes: string[]; problems: string[] }> {
+    const notes: string[] = []
+    const problems: string[] = []
+    const session = this.session
+    if (!session) return { notes, problems }
+    const game = this.d.games().find((g) => g.id === session.gameId)
+    if (!game) return { notes, problems }
+    for (const item of [...session.items]) {
+      const spec = item.spec
+      if (spec.kind !== 'registry' || spec.target !== 'compatLayer' || spec.valueName === null) continue
+      if (exeBelongsToGame(spec.valueName, game.exe)) continue
+      const r = await revertItem(item, this.d.ops)
+      if (r.done) {
+        session.items.splice(session.items.indexOf(item), 1)
+        notes.push(`The fullscreen setting for ${spec.valueName} did not belong to ${game.name} (${game.exe}); it was put back to what it was.`)
+      } else if (r.error) problems.push(r.error)
+    }
+    if (notes.length > 0 || problems.length > 0) {
+      if (session.items.length === 0) {
+        removeFile(this.sessionFile)
+        this.session = null
+      } else this.persist(session)
+    }
+    return { notes, problems }
+  }
+
   /** Startup: put back what a crash left, once; a step that still fails is reported and dropped. */
   async recoverOnStartup(notes: string[], problems: string[]): Promise<void> {
     const left = readJsonFile(this.sessionFile, advancedSessionSchema)
     if (!left) return
     this.session = left
+    const repaired = await this.repairForeignExeItems()
+    notes.push(...repaired.notes)
+    problems.push(...repaired.problems)
+    if (!this.session) return
     const r = await this.restore(false)
     const hadNonPersistent = left.items.some((i) => !i.persistent)
     if (hadNonPersistent) notes.push(`The advanced boost for ${left.gameName} was restored at the next start.`)
@@ -382,7 +422,7 @@ export class AdvancedBoostService {
     }
   }
 
-  private async currentValue(tweak: TweakId, scheme: string | null, hybrid: HybridInfo, config: GameAdvancedConfig): Promise<{ current: string | null; unavailable: string | null }> {
+  private async currentValue(tweak: TweakId, scheme: string | null, hybrid: HybridInfo, config: GameAdvancedConfig, gameExe: string): Promise<{ current: string | null; unavailable: string | null }> {
     const power = async (key: PowerSettingKey): Promise<{ current: string | null; unavailable: string | null }> => {
       const r = await this.readPower(scheme, key)
       return 'ac' in r ? { current: POWER_SETTINGS[key].describe(r.ac), unavailable: null } : { current: null, unavailable: r.unavailable }
@@ -409,6 +449,7 @@ export class AdvancedBoostService {
           : { current: null, unavailable: hybrid.reliable ? 'This CPU has only one core type.' : hybrid.note }
       case 'game.fullscreenOptOff': {
         if (!config.exePath) return { current: null, unavailable: null }
+        if (!exeBelongsToGame(config.exePath, gameExe)) return { current: null, unavailable: `The saved file location is not ${gameExe}; start the game once with this page open.` }
         const r = await this.readReg('compatLayer', config.exePath)
         if ('error' in r) return { current: null, unavailable: r.error }
         return { current: r.present ? String(r.data) : 'no flags set', unavailable: null }
@@ -437,7 +478,7 @@ export class AdvancedBoostService {
     ])
     const rows: TweakRowView[] = []
     for (const t of TWEAKS) {
-      const cur = await this.currentValue(t.id, scheme, hybrid, config)
+      const cur = await this.currentValue(t.id, scheme, hybrid, config, game.exe)
       const items = (this.session?.items ?? []).filter((i) => i.tweak === t.id)
       const first = items[0]
       rows.push({

@@ -350,3 +350,77 @@ describe('a protected program that refuses a change', () => {
     expect(second.skipped.map((k) => k.reason).join(' ')).toMatch(/protected by its anti-cheat/)
   })
 })
+
+describe('the fullscreen flag only ever targets the exe of its own game', () => {
+  const ROBLOX = 'C:\\Users\\USER\\AppData\\Local\\Roblox\\Versions\\version-abc\\RobloxPlayerBeta.exe'
+  const cfg = (exePath: string | null): GameAdvancedConfig => ({ tweaks: ['game.fullscreenOptOff'], backgroundApps: [], auto: false, exePath })
+  const env = (procs: Awaited<ReturnType<ReturnType<FakeSystem['reader']>['processes']>>) => ({
+    procs,
+    ownPids: new Set<number>([999]),
+    activeScheme: SCHEME,
+    power: {},
+    registry: {},
+    layer: { value: null },
+    hybrid: sys.hybrid
+  })
+
+  it('a saved path of another game is not used, and the reason is plain', () => {
+    const plan = buildAdvancedPlan(GAME, cfg(ROBLOX), env([]))
+    expect(plan.steps).toEqual([])
+    expect(plan.skipped.map((s) => s.reason).join(' ')).toMatch(/robloxplayerbeta\.exe\) is not Shooter\.exe/)
+  })
+
+  it('even with the game running, only the running Shooter.exe path is used', async () => {
+    const plan = buildAdvancedPlan(GAME, cfg(ROBLOX), env(await sys.reader().processes()))
+    expect(plan.steps).toHaveLength(1)
+    expect(plan.steps[0]?.spec).toMatchObject({ kind: 'registry', target: 'compatLayer', valueName: 'D:\\Games\\Shooter\\Shooter.exe' })
+  })
+
+  it('a saved path whose file name is the game exe is used when the game is not running', () => {
+    const plan = buildAdvancedPlan(GAME, cfg('D:\\Games\\Shooter\\Shooter.exe'), env([]))
+    expect(plan.steps).toHaveLength(1)
+  })
+
+  it('a stored record that targets another game\'s exe is put back at the next start and reported once', async () => {
+    sys.registry.set(`compatLayer|${ROBLOX}`, '~ DISABLEDXMAXIMIZEDWINDOWEDMODE')
+    const record: AdvancedSession = {
+      gameId: 'shooter',
+      gameName: 'Shooter',
+      startedAt: '2026-10-10T10:00:00.000Z',
+      errors: [],
+      items: [
+        {
+          seq: 0,
+          tweak: 'game.fullscreenOptOff',
+          persistent: true,
+          status: 'applied',
+          spec: { kind: 'registry', target: 'compatLayer', valueName: ROBLOX, data: '~ DISABLEDXMAXIMIZEDWINDOWEDMODE' },
+          before: { kind: 'registry', present: false, data: null }
+        }
+      ]
+    }
+    fs.writeFileSync(path.join(dir, BOOST2_SESSION_FILE), JSON.stringify(record))
+    const notes: string[] = []
+    const problems: string[] = []
+    await service({ running: false }).recoverOnStartup(notes, problems)
+    expect(problems).toEqual([])
+    expect(sys.registry.has(`compatLayer|${ROBLOX}`)).toBe(false)
+    expect(notes.filter((n) => /did not belong to Shooter/.test(n))).toHaveLength(1)
+    expect(fs.existsSync(path.join(dir, BOOST2_SESSION_FILE))).toBe(false)
+    const again: string[] = []
+    await service({ running: false }).recoverOnStartup(again, [])
+    expect(again).toEqual([])
+  })
+
+  it('a stored record for its own exe is left alone', async () => {
+    const own = 'D:\\Games\\Shooter\\Shooter.exe'
+    const svc = service()
+    await svc.setConfig('shooter', { tweaks: ['game.fullscreenOptOff'] })
+    await svc.apply('shooter')
+    expect(sys.registry.get(`compatLayer|${own}`)).toMatch(/DISABLEDXMAXIMIZEDWINDOWEDMODE/)
+    const notes: string[] = []
+    await service({ running: false }).recoverOnStartup(notes, [])
+    expect(sys.registry.get(`compatLayer|${own}`)).toMatch(/DISABLEDXMAXIMIZEDWINDOWEDMODE/)
+    expect(notes.join(' ')).not.toMatch(/did not belong/)
+  })
+})

@@ -216,6 +216,16 @@ const TWEAK_POWER: Partial<Record<TweakId, PowerSettingKey>> = {
   'power.pcieLinkOff': 'pcieLinkState'
 }
 
+/** The file name of a Windows path, lower case. */
+function fileNameOf(p: string): string {
+  return p.slice(p.lastIndexOf('\\') + 1).toLowerCase()
+}
+
+/** A game's exe path only counts when its file name is that game's own exe (never another game's). */
+export function exeBelongsToGame(exePath: string, gameExe: string): boolean {
+  return fileNameOf(exePath) === gameExe.trim().toLowerCase()
+}
+
 export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, env: PlanEnv): AdvancedPlan {
   const steps: PlannedStep[] = []
   const skipped: PlanSkip[] = []
@@ -318,8 +328,12 @@ export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, en
   }
 
   if (on.has('game.fullscreenOptOff')) {
-    const p = gameProcs.map((g) => g.path).find((x): x is string => x !== null) ?? config.exePath
-    if (!p) skip('game.fullscreenOptOff', `${game.exe}'s file location is not known yet: start the game once with this page open.`)
+    const running = gameProcs.map((g) => g.path).find((x): x is string => x !== null)
+    const saved = config.exePath !== null && exeBelongsToGame(config.exePath, game.exe) ? config.exePath : null
+    const p = running ?? saved
+    if (!p && config.exePath !== null) {
+      skip('game.fullscreenOptOff', `The saved file location (${fileNameOf(config.exePath)}) is not ${game.exe}, so it is not used. Start the game once with this page open.`)
+    } else if (!p) skip('game.fullscreenOptOff', `${game.exe}'s file location is not known yet: start the game once with this page open.`)
     else if (!isSafeExePath(p)) skip('game.fullscreenOptOff', 'The game\'s file location is not a plain drive path to an .exe, so it is not used.')
     else if (!env.layer) skip('game.fullscreenOptOff', 'The current compatibility flags were not read.')
     else if ('error' in env.layer) skip('game.fullscreenOptOff', `Could not read the compatibility flags: ${env.layer.error}`)
