@@ -9,7 +9,7 @@ import './doctor.css'
 
 const STATUS_LABEL: Record<CheckStatus, string> = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' }
 const STATUS_TONE: Record<CheckStatus, 'ok' | 'warn' | 'danger'> = { pass: 'ok', warn: 'warn', fail: 'danger' }
-const GROUP_ORDER: CheckGroup[] = ['helper', 'audio', 'bypass', 'overlay', 'data', 'system']
+const GROUP_ORDER: CheckGroup[] = ['helper', 'audio', 'bypass', 'overlay', 'data', 'system', 'game-ready'] // extras: 'game-ready'
 const CHANGE_LABEL = { added: 'Will be added', replaced: 'Will be replaced', identical: 'Same as now' } as const
 
 function CheckRow({ check }: { check: DoctorCheck }): ReactNode {

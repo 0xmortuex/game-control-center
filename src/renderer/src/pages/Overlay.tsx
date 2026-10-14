@@ -8,6 +8,7 @@ import { AsyncButton, Card, Field, HotkeyInput, Notice, PageHead, SwitchRow } fr
 import { Term } from '../components/Term'
 import { OverlayCard, overlayNotes } from '../overlay-view'
 import { FpsDiagPanel } from '../components/FpsDiagPanel'
+import { FrametimeCard } from '../components/FrametimeCard' // extras
 import '../overlay.css'
 
 const CORNERS: { id: OverlayPosition; label: string }[] = [
@@ -120,6 +121,9 @@ export function OverlayPage(): ReactNode {
           )}
         </Card>
       </div>
+      {/* extras: begin */}
+      <FrametimeCard metrics={metrics} />
+      {/* extras: end */}
       <FpsDiagPanel />
     </div>
   )

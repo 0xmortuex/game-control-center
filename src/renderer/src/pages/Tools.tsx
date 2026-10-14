@@ -4,14 +4,16 @@ import { CleanerTool } from './ToolsCleaner'
 import { LaunchersCard } from './ToolsLaunchers'
 import { MemoryTool } from './ToolsMemory'
 import { SpaceTool } from './ToolsSpace'
+import { StartupTool } from './ToolsStartup' // extras
 import './tools.css'
 
-type Tab = 'cleaner' | 'space' | 'memory'
+type Tab = 'cleaner' | 'space' | 'memory' | 'startup' // extras: 'startup'
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'cleaner', label: 'Disk cleaner' },
   { value: 'space', label: 'Space viewer' },
-  { value: 'memory', label: 'Memory' }
+  { value: 'memory', label: 'Memory' },
+  { value: 'startup', label: 'Startup' } // extras
 ]
 
 export function ToolsPage(): ReactNode {
@@ -20,7 +22,7 @@ export function ToolsPage(): ReactNode {
     <div className="page">
       <PageHead
         title="Tools"
-        sub="Clean junk files, see what fills a drive, and look at memory. Everything here only reads until you click an action and confirm it."
+        sub="Clean junk files, see what fills a drive, look at memory and choose what starts with Windows. Everything here only reads until you click an action and confirm it."
         actions={<Segmented label="Tool" value={tab} options={TABS} onChange={setTab} />}
       />
       <div className="stack">
@@ -33,6 +35,11 @@ export function ToolsPage(): ReactNode {
         <div hidden={tab !== 'memory'}>
           <MemoryTool active={tab === 'memory'} />
         </div>
+        {/* extras: begin */}
+        <div hidden={tab !== 'startup'}>
+          <StartupTool active={tab === 'startup'} />
+        </div>
+        {/* extras: end */}
         <LaunchersCard />
       </div>
     </div>

@@ -10,6 +10,7 @@ export const SHOW_PALETTE_EVENT = 'gcc:show-palette'
 import { HelperBadge } from './status'
 import { invoke } from '../api'
 import { showTour } from './Tour' // guide: the tour
+import { NotificationBell } from './NotificationBell' // extras: notification centre
 
 export function Logo({ size = 22 }: { size?: number }): ReactNode {
   return (
@@ -42,6 +43,9 @@ export function TitleBar(): ReactNode {
         <button type="button" aria-label="Quick find (Ctrl+K)" title="Quick find (Ctrl+K)" onClick={() => window.dispatchEvent(new Event(SHOW_PALETTE_EVENT))}>
           <Search size={16} aria-hidden="true" />
         </button>
+        {/* extras: begin */}
+        <NotificationBell />
+        {/* extras: end */}
         {/* guide: begin */}
         <button type="button" aria-label="Show the getting-started tour" title="Getting-started tour" onClick={showTour}>
           <CircleHelp size={16} aria-hidden="true" />

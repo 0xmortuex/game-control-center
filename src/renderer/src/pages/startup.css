@@ -1,0 +1,43 @@
+/* Startup tab of the Tools page. Uses the shared tokens from styles.css. */
+.startup-table th[scope='row'] {
+  text-align: left;
+  font-weight: 500;
+}
+
+.startup-name {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.startup-path {
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.startup-off .startup-name {
+  color: var(--text-muted);
+}
+
+.startup-changes,
+.startup-problems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.startup-changes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--panel-border);
+}
+
+.startup-changes li:first-child {
+  border-top: 0;
+}

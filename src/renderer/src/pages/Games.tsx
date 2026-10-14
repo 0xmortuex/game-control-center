@@ -6,6 +6,7 @@ import { invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHead, Spinner, Switch } from '../components/ui'
 import { CrosshairGameChoice } from '../components/CrosshairGame'
+import { GameDisplayChoice } from '../components/GameDisplay' // extras
 import { slug } from '../format'
 import { checkNewGame, MAX_GAME_EXE, MAX_GAME_NAME } from './games-logic'
 
@@ -179,6 +180,14 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
           </summary>
           <CrosshairGameChoice game={game} />
         </details>
+        {/* extras: begin */}
+        <details className="xh-gamerow">
+          <summary>
+            <span className="xh-gamerow-name">Display refresh rate</span>
+          </summary>
+          <GameDisplayChoice game={game} />
+        </details>
+        {/* extras: end */}
         <div className="row between">
           <span className="small muted">
             Boost: <strong style={{ color: 'var(--text)' }}>{boostSummary}</strong>

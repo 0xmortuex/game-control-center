@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { appliedParts, appliedShort, filterSessions, formatDuration, gameTotals, longestSession, type SessionFilter } from '../../../shared/sessions-logic'
 import type { SessionRecord } from '../../../shared/sessions'
+import { SummaryBlock } from '../components/SessionSummary' // extras
 import { invoke } from '../api'
 import { useSessions } from '../hooks'
 import { useApp, useNow } from '../state'
@@ -40,6 +41,7 @@ function Detail({ s }: { s: SessionRecord }): ReactNode {
         <dt>What was on</dt>
         <dd>{parts.length === 0 ? 'Nothing was applied for this game.' : parts.join(', ')}</dd>
       </dl>
+      <SummaryBlock summary={s.summary} /> {/* extras */}
       {s.clockWarning && (
         <Notice tone="warn" title="The PC clock was set back while this ran">
           The length shown is what the app saw before that; the real play time may be longer.

@@ -1,0 +1,50 @@
+/* Frame-time graph on the Overlay page. Uses the shared tokens from styles.css. */
+.ft-graph {
+  width: 100%;
+  height: 150px;
+  background: var(--input);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+}
+
+.ft-line {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.ft-ref {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.ft-axis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.ft-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.ft-stats div {
+  min-width: 0;
+}
+
+.ft-stats dt {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.ft-stats dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
