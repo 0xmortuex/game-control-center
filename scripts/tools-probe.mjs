@@ -122,8 +122,12 @@ async function stop() {
       console.log('left PID', p.ProcessId, 'alone: its command line does not name this run (it ends with its parent)')
       continue
     }
-    const r = spawnSync('taskkill.exe', ['/PID', String(p.ProcessId), '/F'], { encoding: 'utf8' })
-    console.log('stopped PID', p.ProcessId, (r.stdout || r.stderr || '').trim().split(/\r?\n/)[0] ?? '')
+    try {
+      process.kill(p.ProcessId)
+      console.log('stopped PID', p.ProcessId)
+    } catch (err) {
+      console.log('could not stop PID', p.ProcessId, String(err))
+    }
   }
 }
 

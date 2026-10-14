@@ -23,12 +23,13 @@
 //   focus-order   focus jumps backwards on the screen, vanishes to <body>, or lands off-screen
 //
 // Run: node scripts/a11y-audit.mjs [--out <json>] [--port 9350] [--quick] [--only <page,page>]
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { stopLikeTaskkill } from './lib/probe-stop.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argValue = (name) => {
@@ -100,7 +101,7 @@ child?.stderr.on('data', (d) => (log += d))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 function stop() {
   if (pid === undefined) return
-  const r = spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { encoding: 'utf8' })
+  const r = stopLikeTaskkill(pid, { port, dataDir, root })
   console.log('stopped PID', pid, (r.stdout || r.stderr || '').trim().split(/\r?\n/)[0] ?? '')
 }
 

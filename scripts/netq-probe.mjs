@@ -13,7 +13,7 @@
 //
 // Build first (electron-vite build), then run: node scripts/netq-probe.mjs [--out <dir>] [--port 9355]
 /* global window */
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import dgram from 'node:dgram'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -22,6 +22,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { stopLikeTaskkill } from './lib/probe-stop.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argValue = (name) => {
@@ -121,7 +122,7 @@ child.stderr.on('data', (d) => (log += d))
 
 function stop() {
   if (pid === undefined) return
-  const r = spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { encoding: 'utf8' })
+  const r = stopLikeTaskkill(pid, { port, dataDir, root })
   console.log('stopped PID', pid, (r.stdout || r.stderr || '').trim().split(/\r?\n/)[0] ?? '')
 }
 

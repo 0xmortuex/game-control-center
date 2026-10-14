@@ -12,12 +12,13 @@
 //    window is centred, always on top, click-through and not activatable; then saves screenshots.
 //
 // Run: node scripts/crosshair-probe.mjs [--out <dir>]   (after electron-vite build)
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
+import { endPidIfUnder } from './lib/probe-stop.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argValue = (name) => {
@@ -79,8 +80,9 @@ function startStandIn(exeName) {
   return child.pid
 }
 function stopPid(pid) {
-  const r = spawnSync('taskkill.exe', ['/PID', String(pid), '/F'], { encoding: 'utf8' })
-  console.log('stopped PID', pid, (r.stdout || r.stderr || '').trim().split(/\r?\n/)[0] ?? '')
+  // Only a stand-in this script copied into its own throwaway folder; the live path is re-read first.
+  const r = endPidIfUnder(pid, standInDir)
+  console.log(r.ended ? 'stopped PID' : 'NOT stopped PID', pid, r.reason)
 }
 function isAlive(p) {
   try {

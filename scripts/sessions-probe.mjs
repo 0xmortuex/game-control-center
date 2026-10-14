@@ -13,12 +13,13 @@
 //  - Closes what it started by its exact PID (and that process's own children).
 //
 // Run: node scripts/sessions-probe.mjs [--out <dir>] [--port 9351] [--skip-crash]
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { stopLikeTaskkill } from './lib/probe-stop.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argValue = (name) => {
@@ -60,7 +61,7 @@ function check(cond, what) {
 }
 function killTree(pid) {
   // /T = this PID and what it started; nothing is selected by name.
-  const r = spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { encoding: 'utf8' })
+  const r = stopLikeTaskkill(pid, { port, dataDir, root })
   console.log('stopped PID', pid, (r.stdout || r.stderr || '').trim().split(/\r?\n/)[0] ?? '')
 }
 const isAlive = (p) => {

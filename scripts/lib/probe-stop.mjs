@@ -65,3 +65,53 @@ export function stopDevApp(app) {
   for (const o of ours) killIfOurs(o.pid, 'dev app process', (l) => l.cmd.includes(app.dataDir) || l.exe.toLowerCase().startsWith(modules))
   return { stopped, notKilled }
 }
+
+/**
+ * A drop-in for the old `spawnSync('taskkill.exe', ['/PID', pid, '/T', '/F'])` of the probe scripts:
+ * the same `{ stdout, stderr }` shape, but each process is ended only after its live path and command
+ * line prove it belongs to this run (see stopDevApp), one PID at a time, never as a tree.
+ * @param {number} pid the dev server PID the script started
+ * @param {{ port: number, dataDir: string, root: string, cli?: string }} ctx
+ */
+export function stopLikeTaskkill(pid, ctx) {
+  const res = stopDevApp({ pid, port: ctx.port, cli: ctx.cli ?? ctx.root, dataDir: ctx.dataDir, root: ctx.root })
+  const left = res.notKilled.length > 0 ? `; left alone (not proven ours): ${res.notKilled.join(', ')}` : ''
+  return { stdout: `ended ${res.stopped.length} verified process(es)${left}`, stderr: '' }
+}
+
+/**
+ * End ONE process the caller started itself, only when its live executable path is inside `dir`
+ * (a throwaway folder the caller created). Never a tree, never by name.
+ * @param {number} pid
+ * @param {string} dir
+ */
+export function endPidIfUnder(pid, dir) {
+  const live = liveProcessInfo(pid)
+  if (live === null) return { ended: false, reason: 'already gone' }
+  const prefix = path.resolve(dir).toLowerCase() + path.sep
+  if (!live.exe.toLowerCase().startsWith(prefix)) return { ended: false, reason: `live path is ${live.exe}` }
+  try {
+    process.kill(pid)
+    return { ended: true, reason: 'ended' }
+  } catch (err) {
+    return { ended: false, reason: String(err) }
+  }
+}
+
+/**
+ * End ONE process the caller started itself, only when its live executable path equals `expectedExe`
+ * (compared case-insensitively). Never a tree, never by name.
+ * @param {number} pid
+ * @param {string} expectedExe
+ */
+export function endPidIfExe(pid, expectedExe) {
+  const live = liveProcessInfo(pid)
+  if (live === null) return { ended: false, reason: 'already gone' }
+  if (live.exe.toLowerCase() !== expectedExe.toLowerCase()) return { ended: false, reason: `live path is ${live.exe}` }
+  try {
+    process.kill(pid)
+    return { ended: true, reason: 'ended' }
+  } catch (err) {
+    return { ended: false, reason: String(err) }
+  }
+}
