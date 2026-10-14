@@ -7,6 +7,7 @@
  */
 import path from 'node:path'
 import { BOOST_SESSION_FILE, DNS_SNAPSHOT_FILE } from '../shared/app'
+import { plainErrorOrNull } from '../shared/friendly'
 import { settingsForPreset } from '../shared/gamma-curve'
 import type { AppData, CrosshairStatus, GameProfile, GammaPresetId } from '../shared/schemas'
 import type { AdapterDns, AppStatus, BoostPlan, BoostStatus, DnsPresetId, Metric, PowerPlan, ProcessInfo, RestoreResult, RunningGame } from '../shared/types'
@@ -277,8 +278,14 @@ export class AppController {
 
   /** Record a background problem; it shows on the dashboard. */
   reportError(message: string): void {
-    this.lastError = `${(this.d.now ?? (() => new Date()))().toLocaleTimeString()} ${message}`
-    this.d.notices?.('problem', 'Something went wrong in the background', message) // extras
+    // Text written for programmers (error codes, Windows paths, exit codes) becomes "what happened / what to do",
+    // with the original behind "Details:"; text already written for people is shown as it is.
+    const split = message.indexOf(': ')
+    const label = split > 0 && split < 60 ? message.slice(0, split) : ''
+    const plain = plainErrorOrNull(label, label === '' ? message : message.slice(split + 2))
+    const shown = plain ? `${plain.what} ${plain.todo} Details: ${plain.detail}` : message
+    this.lastError = `${(this.d.now ?? (() => new Date()))().toLocaleTimeString()} ${shown}`
+    this.d.notices?.('problem', 'Something went wrong in the background', shown) // extras
     this.d.ui.statusChanged()
   }
 

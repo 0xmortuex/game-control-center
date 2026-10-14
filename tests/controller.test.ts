@@ -416,6 +416,17 @@ describe('AppController game start/exit', () => {
     })
   })
 
+  it('a technical background error is shown as what happened and what to do, with the original behind Details', async () => {
+    const t = setup()
+    await t.ctl.init()
+    t.ctl.reportError('Boost for Arc Raiders: SetProcessInformation(16504) failed (Win32 error 5)')
+    const shown = t.ctl.getStatus().lastError ?? ''
+    expect(shown).toMatch(/Boost for Arc Raiders did not work\. Windows does not allow changing that program/)
+    expect(shown).toMatch(/Details: SetProcessInformation\(16504\) failed \(Win32 error 5\)/)
+    t.ctl.reportError('Could not check the game folder, so the game was not recognised.')
+    expect(t.ctl.getStatus().lastError).toMatch(/Could not check the game folder, so the game was not recognised\.$/)
+  })
+
   it('gamma hotkey toggles the configured preset', async () => {
     const t = setup()
     await t.ctl.init()

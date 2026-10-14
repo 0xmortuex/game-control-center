@@ -233,6 +233,9 @@ interface ErrorRule {
 }
 
 const ERROR_RULES: readonly ErrorRule[] = [
+  { test: /could not read the process list/i, what: 'The app could not read the list of running programs for a while.', todo: 'It keeps trying by itself. If this keeps happening, close heavy programs or run the Doctor.' },
+  { test: /Win32 error 5(?!\d)|NTSTATUS 0xc0000022/i, what: 'Windows does not allow changing that program; it is probably protected by an anti-cheat.', todo: 'Nothing is wrong with the app. Leave that setting off for this game.' },
+  { test: /signature not re-verified/i, what: "The check of the FPS tool's signature could not run.", todo: 'Open the Doctor to see the details; the tool itself was still checked by its fingerprint.' },
   { test: /\bEACCES\b|\bEPERM\b|access is denied|operation not permitted/i, what: 'Windows did not allow that.', todo: 'Set up the admin helper in Settings, then try again.' },
   { test: /\bENOENT\b|no such file or directory|cannot find the (?:file|path)/i, what: 'A file or folder the app needs is missing.', todo: 'Check that the folder still exists, then try again.' },
   { test: /helper (?:is )?not (?:connected|running|installed)/i, what: 'The admin helper is not connected.', todo: 'Open Settings and set up the admin helper.' },
