@@ -758,6 +758,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `blackbox.json` | The PC Black Box's settings (see [PC Black Box](#pc-black-box)): on/off, days and megabytes kept. Its **own version** (1). The events themselves are NOT here: they are in `%LOCALAPPDATA%\PCBlackBox\` (`events-YYYY-MM-DD.ndjson`, plus `state-gcc.json`, the small OS/driver/version baseline), shared with Vex. |
 | `isp-evidence.json` | The ISP evidence log, with its **own version** (1) and validation: the retention choice (7 to 90 days), at most 5000 problem minutes (time, target, loss, 95th percentile, jitter, average, sample counts) and per-day counts of measured and problem minutes. Lives next to `netq.json` so a damaged log never takes your targets with it; a file that cannot be read or is newer than the app is reported and not overwritten. It is part of the Doctor's data-file check and of the backup. |
 | `sessions.json` | Play-session history (see [Sessions](#sessions)): the last 500 finished sessions (with their frame summary when there was one) and the games running right now (for crash recovery). Its **own version** (2; `sessions.json.v1.bak` is the copy made when version 1 was upgraded) and its own validation; it never touches `data.json`. A file that cannot be read, or was written by a newer app, is not overwritten: the Sessions page says so and offers "Keep a copy and start fresh" (the old file is renamed `sessions.json.broken-<time>`). |
+| `runcards.json` | The Run Cards you imported (see [Run Card and Friend exchange](#run-card-and-friend-exchange)): at most 50, each with its hash. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `startup.json` | The Startup tab's change history (see [Tools](#tools)): the last 100 on/off changes with the bytes that were there before, for undo. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. |
 | `display.json` | The refresh rate chosen per game and, while a game holds a change, the display mode from before it (so a crash can be undone at the next start). Its **own version** (1). |
 | `notifications.json` | The notification centre: the last 50 notices and whether each was read. Its **own version** (1). |
@@ -818,3 +819,23 @@ What it cannot know: which program used the network or the memory (no per-progra
 ![Incident](docs/screenshots/lag-incident-open.png)
 ![Settings](docs/screenshots/lag-settings.png)
 ![Overlay badge](docs/screenshots/lag-overlay-badge.png)
+
+## Run Card and Friend exchange
+
+A **Run Card** is a small report of one play session that you can hand to someone, and **Friend exchange** reads one a friend handed you and compares it with one of your own runs. Both live on the **Sessions** page: **Share this run** is in a session's detail, and the **Friend exchange** card is above the history.
+
+**What is on a card** (a fixed list; the app refuses a card with anything else): the game's name (the library preset's name when the profile came from one), the date (no time of day), the length, the average FPS and the 1% / 0.1% lows, a 24-bin frame-time histogram, the Bottleneck coach's verdict and confidence, the share of lag events that throttling explains, the lag events by kind, the resolution and in-game preset **you type**, the Game boost preset and tweak names (names only), the hardware class (graphics card model, processor model, memory size, Windows build) and a note of up to 280 characters. **Never** on a card: file paths, your Windows user name, the computer name, program lists, the game's program name, window titles, addresses, e-mail or links. Text you type goes through the Doctor's masking (user name, profile folder, computer name, e-mail, tokens) and then paths, addresses, e-mails and links are replaced by `<removed>`. A card read from someone else is refused if its text still has any of those.
+
+**Making a card.** The dialog previews exactly what will be written. Every optional field has a checkbox, all on by default, so the hardware can be left out one field at a time. **Save as file** writes `<game>-<date>.gcc-runcard.json`; **Copy as code** puts a `GCC-RC1-` code on the clipboard (the card's JSON, deflated, base64url, with the same CRC-16 as the crosshair share codes). A code over 8192 characters is refused with a sentence (a card in practice is under 2000). 
+
+**Reading a card.** Paste a code or open a file. The app checks the format name and version, then the field list (unknown fields are refused, even when the hash was recomputed), the shape and size limits, that the text has no path or address in it, and last the hash. A card file over 64 KB or a code over 8 KB is refused unread, and a code that unpacks to more than 64 KB is refused. Imported cards are kept in `runcards.json` (at most 50, the oldest dropped), can be deleted, are listed in the Doctor and its backup, and never change your settings.
+
+**The comparison** puts your run next to theirs: FPS and lows, the verdicts, lag, hardware, settings, an overlay of the two frame-time histograms and what differs in settings. The wording is cautious on purpose: different or missing hardware is "not a fair comparison" and the FPS differences are then labelled for reference only; a difference under 5% is "inside normal run-to-run noise"; runs under 5 minutes are flagged; and every comparison says one run each is noisy.
+
+**Privacy.** Nothing is uploaded, no account is made, nothing is fetched: a card travels only as the file or text you send yourself. The hash only catches damage and hand edits; it is not a signature, so a card cannot prove who made it or that its numbers are true. A later, optional "share through my own Vex sync worker" step would plug in at `RunCardDeps` in `src/main/runcard/service.ts` without changing the card format; it is not built.
+
+Histograms are kept from now on: a session finished by an earlier version has no histogram, and its card says so. The histogram is an optional field of the session summary (no version bump of `sessions.json`).
+
+![Share this run](docs/screenshots/runcard-share.png)
+![Comparison](docs/screenshots/runcard-compare.png)
+![A refused card](docs/screenshots/runcard-refused.png)

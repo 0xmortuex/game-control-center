@@ -1,0 +1,79 @@
+/* Run Card dialogs and the Friend exchange card. Colours come from the app's tokens. */
+.runcard-share {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.runcard-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.runcard-toggles {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  margin: 0;
+}
+.runcard-toggles legend {
+  padding: 0 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.runcard-h {
+  margin: 14px 0 8px;
+  font-size: 15px;
+}
+.runcard-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.runcard-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  padding: 8px 12px;
+}
+.runcard-table {
+  width: 100%;
+  table-layout: fixed;
+}
+.runcard-table th,
+.runcard-table td {
+  overflow-wrap: anywhere;
+}
+.runcard-table th[scope='row'] {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text);
+}
+.runcard-table td {
+  color: var(--text);
+}
+.runcard-hist {
+  width: 100%;
+  height: auto;
+  max-height: 200px;
+  display: block;
+}
+.runcard-bar-mine {
+  fill: var(--accent-strong);
+}
+.runcard-bar-theirs {
+  fill: none;
+  stroke: var(--cyan);
+  stroke-width: 2;
+}
+.runcard-axis {
+  fill: var(--text-muted);
+  font-size: 10px;
+}

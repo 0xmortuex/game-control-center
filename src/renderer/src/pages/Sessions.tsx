@@ -13,6 +13,8 @@ import { BlackBoxTimeline } from '../components/BlackBoxTimeline'
 import { requestDoctorHistory } from '../restore-nav'
 // blackbox: end
 import { ThrottleBody } from '../components/ThrottleCard' // throttle
+import { RunCardShare } from '../components/RunCardShare' // runcard
+import { RunCardsPanel } from '../components/RunCardsPanel' // runcard
 import { invoke } from '../api'
 import { useLagLive, useSessions } from '../hooks'
 import { useApp, useNow } from '../state'
@@ -33,7 +35,7 @@ function restoreBadge(s: SessionRecord): ReactNode {
   return <Badge tone="danger">Restore had problems</Badge>
 }
 
-function Detail({ s }: { s: SessionRecord }): ReactNode {
+function Detail({ s, onShare }: { s: SessionRecord; onShare: (s: SessionRecord) => void }): ReactNode {
   const parts = appliedParts(s.applied)
   return (
     <div className="sessions-detail">
@@ -65,6 +67,11 @@ function Detail({ s }: { s: SessionRecord }): ReactNode {
         <ThrottleBody session={s} />
       </section>
       {/* throttle: end */}
+      {/* runcard: begin */}
+      <div className="btn-row sessions-gap">
+        <Button onClick={() => onShare(s)}>Share this run</Button>
+      </div>
+      {/* runcard: end */}
       {s.clockWarning && (
         <Notice tone="warn" title="The PC clock was set back while this ran">
           The length shown is what the app saw before that; the real play time may be longer.
@@ -118,6 +125,7 @@ export function SessionsPage(): ReactNode {
     window.setTimeout(() => document.getElementById(`sess-${id}`)?.scrollIntoView({ block: 'center' }), 50)
   }
   // blackbox: end
+  const [sharingSession, setSharingSession] = useState<SessionRecord | null>(null) // runcard
 
   const sessions = snapshot?.sessions
   const totals = useMemo(() => gameTotals(sessions ?? [], now), [sessions, now])
@@ -271,6 +279,12 @@ export function SessionsPage(): ReactNode {
       </div>
       {/* lag: end */}
 
+      {/* runcard: begin */}
+      <div className="sessions-gap">
+        <RunCardsPanel sessions={snapshot.sessions} />
+      </div>
+      {/* runcard: end */}
+
       <div className="sessions-gap">
         <Card title="History">
           <div className="sessions-filters">
@@ -357,7 +371,7 @@ export function SessionsPage(): ReactNode {
                       {s.incidents && s.incidents.length > 0 && <Badge tone="warn">{`${s.incidents.length} lag ${s.incidents.length === 1 ? 'event' : 'events'}`}</Badge>} {/* lag */}
                       {restoreBadge(s)}
                     </button>
-                    {expanded && <Detail s={s} />}
+                    {expanded && <Detail s={s} onShare={setSharingSession} />}
                   </li>
                 )
               })}
@@ -383,6 +397,7 @@ export function SessionsPage(): ReactNode {
         />
       </div>
       {/* blackbox: end */}
+      {sharingSession && <RunCardShare session={sharingSession} onClose={() => setSharingSession(null)} />} {/* runcard */}
 
       {confirmClear && (
         <Modal
