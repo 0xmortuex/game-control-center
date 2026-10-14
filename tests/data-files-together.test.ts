@@ -109,6 +109,7 @@ describe('the backup covers every file the app writes', () => {
   it('every json file name the source writes is either a listed data file or knowingly left out', () => {
     // Records that exist only while something is changed, secrets, and files owned by other programs.
     const leftOut = new Set([
+      'anti-cheat-table.json', // acgate: a read-only table shipped in resources/, never written
       'boost-session.json',
       'boost2-session.json',
       'dns-snapshot.json',

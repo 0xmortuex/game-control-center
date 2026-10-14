@@ -41,6 +41,10 @@ import { emptyApplied, type Applied, type SessionSummary } from '../shared/sessi
 import type { NoticeKind } from '../shared/extras'
 import type { FrameBatch } from './extras/frames'
 // extras: end
+// acgate: begin
+import { FEATURE_LABELS, GATE_TEXTS, type DriverScanResult, type GateFeature } from '../shared/acgate'
+import type { AcGateStart } from './acgate/service'
+// acgate: end
 
 export interface ControllerUi {
   notify(title: string, body: string, onClick?: () => void): void
@@ -82,7 +86,7 @@ export interface SessionHooks {
   recoverOnStartup(notes: string[], problems: string[]): void
   gameStarted(game: GameProfile, applied: Applied): void
   gameApplied(game: GameProfile, applied: Applied): void
-  gameExited(game: GameProfile, applied: Applied, problems: string[], summary?: SessionSummary | null): void
+  gameExited(game: GameProfile, applied: Applied, problems: string[], summary?: SessionSummary | null, notes?: string[]): void // acgate: notes
   /** The app is quitting; every game still running ends here, after the restore steps. */
   shutdown(problems: string[], summaryFor?: (exe: string) => SessionSummary | null): void
 }
@@ -105,6 +109,8 @@ export interface DisplayHooks {
   /** Returns what could not be put back. */
   gameExited(game: GameProfile): string[]
   shutdown(): string[]
+  /** acgate: true when a refresh rate is chosen for this game (what the anti-cheat gate looks at). */
+  hasChoice?(game: GameProfile): boolean
 }
 
 /** Records an event in the notification centre (the same events the app already shows elsewhere). */
@@ -130,8 +136,29 @@ export interface AdvancedHooks {
   gameStarted(game: GameProfile): Promise<void>
   gameExited(game: GameProfile): Promise<string[]>
   shutdown(): Promise<string[]>
+  // acgate: begin
+  /** True when this game's advanced boost has tweaks that change another program's priority, cores or efficiency mode. */
+  hasProcessTweaks?(game: GameProfile): boolean
+  /** Leave those tweaks out of this game's plans (manual ones too) until it is turned off again. */
+  setGateSkip?(gameId: string, on: boolean): void
+  // acgate: end
 }
 // boost2: end
+
+// acgate: begin
+/**
+ * The anti-cheat gate as the controller sees it. `decide` is pure. The controller skips what the
+ * decision says through the paths the features already have, and never holds a game back.
+ */
+export interface AcGateHooks {
+  decide(game: GameProfile, actions: readonly GateFeature[]): AcGateStart
+  addSkips(gameId: string, features: readonly GateFeature[]): void
+  skipped(gameId: string): ReadonlySet<GateFeature>
+  gameExited(gameId: string): void
+  /** The read-only risky-driver scan. Rejects when it cannot run; the controller reports that. */
+  scan?(): Promise<DriverScanResult>
+}
+// acgate: end
 
 // audio: begin
 /**
@@ -147,6 +174,8 @@ export interface AudioHooks {
    * seen first (its preset would then be taken as the "earlier" settings). Returns a sentence or null.
    */
   recoverOnStartup?(): Promise<string | null>
+  /** acgate: true when a microphone preset is chosen for this game. */
+  hasPreset?(game: GameProfile): boolean
 }
 // audio: end
 
@@ -171,6 +200,7 @@ export interface ControllerDeps {
   notices?: NoticeSink // extras: notification centre
   audio?: AudioHooks // audio: microphone preset per game
   restore?: RestoreHooks // restore: restore points
+  acgate?: AcGateHooks // acgate: anti-cheat gate
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -225,6 +255,11 @@ export class AppController {
   private helperEverUp = false
   private helperDown = false
   // extras: end
+  // acgate: begin
+  /** Per running game: what the gate documented as risky for it this start, and the lines for its session record. */
+  private readonly gateRisky = new Map<string, GateFeature[]>()
+  private readonly gateNotes = new Map<string, string[]>()
+  // acgate: end
 
   constructor(private readonly d: ControllerDeps) {
     this.watcher = new ProcessWatcher({
@@ -463,7 +498,12 @@ export class AppController {
     this.d.restore?.gameStarted(game) // restore: changes from here on belong to this game's session
     this.d.frames?.begin(game.exe) // extras: a fresh frame record for this run
     this.sessionHook('start', (s) => s.gameStarted(game, this.captureApplied(game))) // sessions: the clock starts now
-    if (game.bypassProfileId) {
+    // acgate: begin (what the game's anti-cheat documents as risky is looked at first; nothing holds the game back)
+    const skip = this.runGate(game)
+    const stopBypass = game.stopBypassBeforeGame === true
+    if (stopBypass) await this.stopBypassForGame(game)
+    // acgate: end
+    if (game.bypassProfileId && !skip.has('bypass') && !stopBypass) {
       const b = this.d.bypass.status
       if (b.state === 'stopped' || b.state === 'error') {
         await this.d.bypass.start(game.bypassProfileId, game.exe).catch((err: unknown) => {
@@ -472,7 +512,7 @@ export class AppController {
         })
       }
     }
-    if (game.gammaPreset !== 'off' && this.d.gamma.getStatus().active === 'off') {
+    if (game.gammaPreset !== 'off' && !skip.has('gamma') && this.d.gamma.getStatus().active === 'off') {
       try {
         this.applyGamma(game.gammaPreset)
         this.gammaForExe = game.exe
@@ -482,28 +522,38 @@ export class AppController {
     }
     // extras: begin (the refresh rate chosen for this game on the Games page)
     try {
-      const kept = this.d.display?.gameStarted(game) ?? null
+      const kept = skip.has('refresh-rate') ? null : (this.d.display?.gameStarted(game) ?? null) // acgate: skip
       if (kept) this.reportError(kept)
     } catch (err) {
       this.reportError(`Display refresh rate for ${game.name}: ${msg(err)}`)
       this.d.ui.notify(`The refresh rate was not changed for ${game.name}`, msg(err))
     }
     // extras: end
-    if (game.overlay && !this.overlayVisible) {
+    if (game.overlay && !skip.has('overlay') && !this.overlayVisible) {
       this.overlayForExe = game.exe
       this.setOverlay(true) // also starts FPS for the running game
     } else if (this.overlayVisible) {
       this.syncFps(true)
     }
     try {
-      this.d.crosshair?.gameStarted(game)
+      if (!skip.has('crosshair')) this.d.crosshair?.gameStarted(game) // acgate: skip
     } catch (err) {
       this.reportError(`Crosshair for ${game.name}: ${msg(err)}`)
       this.d.ui.notify(`The crosshair did not show for ${game.name}`, msg(err))
     }
     if (game.boost.enabled && !this.boost.active) {
       if (game.boost.auto) {
-        await this.applyBoost(game.id).catch((err: unknown) => this.reportError(`Boost for ${game.name}: ${msg(err)}`))
+        // acgate: begin (when the gate left nothing to do, that is not an error)
+        let nothingLeft = false
+        if (skip.has('boost-priority') || skip.has('boost-suspend')) {
+          try {
+            nothingLeft = isEmptyPlan(await this.previewBoost(game.id))
+          } catch (err) {
+            this.reportError(`Boost for ${game.name}: ${msg(err)}`)
+          }
+        }
+        // acgate: end
+        if (!nothingLeft) await this.applyBoost(game.id).catch((err: unknown) => this.reportError(`Boost for ${game.name}: ${msg(err)}`))
       } else {
         this.boost = { ...this.boost, pendingGameId: game.id }
         this.d.ui.notify(`${game.name} started`, 'Boost is ready. Click to review what it will change.', () => this.d.ui.navigate('boost', game.id))
@@ -511,6 +561,7 @@ export class AppController {
     }
     // boost2: begin (applies by itself only when the owner turned "apply when the game starts" on for this game)
     try {
+      this.d.advanced?.setGateSkip?.(game.id, skip.has('boost-priority')) // acgate: its plans leave the process tweaks out
       await this.d.advanced?.gameStarted(game)
     } catch (err) {
       this.reportError(`Advanced boost for ${game.name}: ${msg(err)}`)
@@ -518,7 +569,7 @@ export class AppController {
     // boost2: end
     // audio: begin (the game's microphone preset, when one is chosen on the Audio page)
     try {
-      await this.d.audio?.gameStarted(game)
+      if (!skip.has('mic-engine')) await this.d.audio?.gameStarted(game) // acgate: skip
     } catch (err) {
       this.reportError(`Microphone preset for ${game.name}: ${msg(err)}`)
     }
@@ -596,8 +647,158 @@ export class AppController {
     }
     // extras: end
     this.d.restore?.gameExited(game) // restore: the session of changes ends
-    this.sessionHook('exit', (s) => s.gameExited(game, appliedAtExit, problems, summary)) // sessions: end of this game's session
+    // acgate: begin (the choices made for this run end with it; the lines go to the session record)
+    const gateNotes = this.gateNotes.get(game.id) ?? []
+    this.gateNotes.delete(game.id)
+    this.gateRisky.delete(game.id)
+    this.d.acgate?.gameExited(game.id)
+    this.d.advanced?.setGateSkip?.(game.id, false)
+    // acgate: end
+    this.sessionHook('exit', (s) => s.gameExited(game, appliedAtExit, problems, summary, gateNotes)) // sessions: end of this game's session
   }
+
+  // acgate: begin
+  /** Features the game has switched on, for the gate to look at. */
+  configuredFeatures(game: GameProfile): GateFeature[] {
+    const f: GateFeature[] = []
+    if (game.bypassProfileId) f.push('bypass')
+    if (game.gammaPreset !== 'off') f.push('gamma')
+    if (game.overlay) f.push('overlay')
+    if (game.crosshair?.show) f.push('crosshair')
+    if (game.boost.enabled && game.boost.raisePriority) f.push('boost-priority')
+    if (game.boost.enabled && game.boost.suspendApps.length > 0) f.push('boost-suspend')
+    if (this.d.advanced?.hasProcessTweaks?.(game)) f.push('boost-priority')
+    if (this.d.display?.hasChoice?.(game)) f.push('refresh-rate')
+    if (this.d.audio?.hasPreset?.(game)) f.push('mic-engine')
+    return [...new Set(f)]
+  }
+
+  /**
+   * Ask the gate about this start. "block" mode registers the skips (the start paths and the boost
+   * previews read them); "warn" mode shows the notice whose click is "skip these this session".
+   * A gate that fails is reported and the start goes on as it would have.
+   */
+  private runGate(game: GameProfile): ReadonlySet<GateFeature> {
+    const gate = this.d.acgate
+    if (!gate) return new Set<GateFeature>()
+    let start: AcGateStart
+    try {
+      start = gate.decide(game, this.configuredFeatures(game))
+    } catch (err) {
+      this.reportError(`Anti-cheat gate for ${game.name}: ${msg(err)}`)
+      return new Set<GateFeature>()
+    }
+    const { decision, notice } = start
+    if (!decision.active) return new Set<GateFeature>()
+    void this.scanBeforeStart(game, start.profile.name ?? 'its anti-cheat') // the scan does not hold the start back
+    if (decision.risky.length > 0) this.gateRisky.set(game.id, decision.risky)
+    if (decision.skip.length > 0) gate.addSkips(game.id, decision.skip)
+    if (notice) {
+      this.gateNotes.set(game.id, [notice.record])
+      const onClick =
+        decision.mode === 'warn'
+          ? (): void => {
+              void this.skipRiskyThisSession(game.id).catch((err: unknown) => this.reportError(`Skipping risky actions for ${game.name}: ${msg(err)}`))
+            }
+          : (): void => this.d.ui.navigate('games', game.id)
+      this.d.ui.notify(notice.title, notice.body, onClick)
+    }
+    return gate.skipped(game.id)
+  }
+
+  /** The read-only driver scan for a game with a kernel anti-cheat; says so once when something listed is found. */
+  private async scanBeforeStart(game: GameProfile, anticheat: string): Promise<void> {
+    const gate = this.d.acgate
+    if (!gate?.scan) return
+    try {
+      const found = (await gate.scan()).rows.filter((r) => r.attention).map((r) => r.label)
+      if (found.length === 0 || !this.runningGames().some((r) => r.gameId === game.id)) return
+      this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), GATE_TEXTS.recordDrivers(found)])
+      this.d.ui.notify(GATE_TEXTS.driversTitle(game.name), GATE_TEXTS.driversFound(anticheat, found), () => this.d.ui.navigate('doctor'))
+    } catch (err) {
+      this.reportError(`Risky-driver scan before ${game.name}: ${msg(err)}`)
+    }
+  }
+
+  /** "Stop the bypass before this game": through the bypass's own stop path. A failure is reported. */
+  private async stopBypassForGame(game: GameProfile): Promise<void> {
+    const s = this.d.bypass.status
+    if (s.state !== 'running' && s.state !== 'starting') return
+    try {
+      await this.d.bypass.stop()
+      const note = GATE_TEXTS.bypassStopped(game.name)
+      this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), note])
+      this.d.ui.notify(`The bypass was stopped for ${game.name}`, note)
+    } catch (err) {
+      const why = GATE_TEXTS.bypassStopFailed(game.name, msg(err))
+      this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), why])
+      this.reportError(why)
+    }
+  }
+
+  /**
+   * The one click of the warning: skip what the anti-cheat documents as risky for the rest of this
+   * run. What those actions already did is put back through the same paths the game's exit uses.
+   * Returns what was skipped (empty when nothing was documented or the game is not running).
+   */
+  async skipRiskyThisSession(gameId: string): Promise<GateFeature[]> {
+    const game = this.data.games.find((g) => g.id === gameId)
+    const gate = this.d.acgate
+    const risky = this.gateRisky.get(gameId) ?? []
+    if (!game || !gate || risky.length === 0 || !this.runningGames().some((r) => r.gameId === gameId)) return []
+    gate.addSkips(gameId, risky)
+    const wants = new Set(risky)
+    const run = async (label: string, fn: () => Promise<unknown> | unknown): Promise<void> => {
+      try {
+        await fn()
+      } catch (err) {
+        this.reportError(`Skipping ${label} for ${game.name}: ${msg(err)}`)
+      }
+    }
+    const key = game.exe.toLowerCase()
+    if (wants.has('gamma') && this.gammaForExe?.toLowerCase() === key) {
+      await run('gamma', () => {
+        this.gammaForExe = null
+        this.applyGamma('off')
+      })
+    }
+    if (wants.has('overlay') && this.overlayForExe?.toLowerCase() === key) {
+      this.overlayForExe = null
+      await run('the overlay', () => this.setOverlay(false))
+    }
+    if (wants.has('crosshair')) await run('the crosshair', () => this.d.crosshair?.gameExited(game))
+    if (wants.has('refresh-rate')) {
+      await run('the refresh rate', () => {
+        for (const p of this.d.display?.gameExited(game) ?? []) this.reportError(p)
+      })
+    }
+    if (wants.has('mic-engine')) await run('the microphone preset', async () => void (await this.d.audio?.gameExited(game)))
+    if (wants.has('boost-priority') || wants.has('boost-suspend')) {
+      if (this.boostSession?.gameId === game.id) {
+        await run('the boost', async () => {
+          await this.restoreBoostNow()
+          if (game.boost.enabled && game.boost.auto && !isEmptyPlan(await this.previewBoost(game.id))) await this.applyBoost(game.id)
+        })
+      }
+      if (wants.has('boost-priority')) {
+        this.d.advanced?.setGateSkip?.(game.id, true)
+        await run('the advanced boost', async () => {
+          const problems = (await this.d.advanced?.gameExited(game)) ?? []
+          for (const p of problems) this.reportError(p)
+          await this.d.advanced?.gameStarted(game)
+        })
+      }
+    }
+    if (wants.has('bypass') && this.d.bypass.status.autoStartedFor?.toLowerCase() === key) {
+      await run('the bypass', () => this.d.bypass.stop())
+    }
+    const line = GATE_TEXTS.skippedByYou(risky)
+    this.gateNotes.set(gameId, [...(this.gateNotes.get(gameId) ?? []), line])
+    this.d.ui.notify(`Risky actions skipped for ${game.name}`, line)
+    this.d.ui.statusChanged()
+    return [...risky]
+  }
+  // acgate: end
 
   // sessions: begin
   /** What is on right now, as the history records it (the history keeps the union over the session). */
@@ -634,6 +835,23 @@ export class AppController {
     const game = this.data.games.find((g) => g.id === gameId)
     if (!game) throw new Error(`game "${gameId}" does not exist`)
     const [processes, plans] = await Promise.all([this.d.listProcesses(), this.d.listPowerPlans()])
+    // acgate: begin (what this run's anti-cheat gate skips is left out of the plan, for manual applies too)
+    const skip = this.d.acgate?.skipped(game.id)
+    if (skip && (skip.has('boost-priority') || skip.has('boost-suspend'))) {
+      const gated: GameProfile = {
+        ...game,
+        boost: {
+          ...game.boost,
+          raisePriority: skip.has('boost-priority') ? false : game.boost.raisePriority,
+          suspendApps: skip.has('boost-suspend') ? [] : game.boost.suspendApps
+        }
+      }
+      const plan = buildBoostPlan(gated, processes, plans, this.d.ownPids)
+      const left = [...skip].filter((f) => f === 'boost-priority' || f === 'boost-suspend')
+      plan.warnings.push(`Left out for this session because the game's anti-cheat documents them as risky: ${left.map((f) => FEATURE_LABELS[f]).join(', ')}.`)
+      return plan
+    }
+    // acgate: end
     return buildBoostPlan(game, processes, plans, this.d.ownPids)
   }
 

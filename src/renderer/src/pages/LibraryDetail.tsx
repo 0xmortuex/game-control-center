@@ -25,6 +25,7 @@ import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, CheckRow, Modal, Notice, PageHead, Segmented, Spinner } from '../components/ui'
 import { LIBRARY_HEADER } from './Library'
 import { CrosshairGameChoice, CrosshairNote } from '../components/CrosshairGame'
+import { AntiCheatPanel } from '../components/AntiCheatPanel' // acgate
 import { GameNativeHelper } from './crosshair/NativeHelpers'
 import { DEFAULT_CROSSHAIR_SPEC, findCrosshair } from '../../../shared/crosshair-presets'
 
@@ -342,8 +343,7 @@ export function LibraryDetail({
   const looksLikePerformance = activePlan !== null && /performance|ultimate|highest|bitsum|gaming/i.test(activePlan.name)
 
   const bypassOffered = preset.bypass.recommended && preset.bypass.profile !== null && builtInIds.includes(preset.bypass.profile)
-  const ac = preset.antiCheat
-  const concerns = new Set(ac?.gccConcerns ?? [])
+  const concerns = new Set(preset.antiCheat?.gccConcerns ?? [])
   const closeNames = [...new Set([...preset.boost.closeSuggestions.map((s) => s.exe), ...ticks.closeApps])]
   const suspendNames = [...new Set([...preset.boost.suspendSuggestions.map((s) => s.exe), ...ticks.suspendApps])]
   const why = (list: { exe: string; why: string }[], exe: string): string | null => list.find((s) => s.exe.toLowerCase() === exe.toLowerCase())?.why ?? null
@@ -421,17 +421,8 @@ export function LibraryDetail({
         }} />
 
         <Card title="Anti-cheat" icon={ShieldCheck} className="span-all">
-          <div className="stack">
-            <p className="lib-p">{antiCheatLabel(preset)}.</p>
-            {ac?.notes && <p className="lib-p muted">{ac.notes}</p>}
-            {concerns.size > 0 ? (
-              <Notice tone="warn" title={`Worth being careful with: ${[...concerns].join(', ')}`}>
-                The sources flag these Control Center features for this game. Compatibility is "not documented", which is not the same as safe. Leave them unticked unless you accept the risk of a ban or a refused change.
-              </Notice>
-            ) : (
-              <p className="small muted">No known issue with the Control Center's features is documented for this game. That is not a promise that there is none.</p>
-            )}
-          </div>
+          {/* acgate: the panel replaces the older one-line concern notice; it reads the same research data plus the bundled table */}
+          <AntiCheatPanel preset={preset} />
         </Card>
 
         <Card title="Bypass" icon={ShieldCheck}>

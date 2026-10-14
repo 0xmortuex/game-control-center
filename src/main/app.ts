@@ -119,6 +119,12 @@ import { DisplayService, MemoryDisplayBackend } from './extras/display'
 import { createRealDisplayBackend } from './extras/display-real'
 import { FRAMES_FIXTURE_EXE, FrameCollector, syntheticFrames } from './extras/frames'
 import { readGameReadyFacts } from './extras/game-ready'
+// acgate: begin (imports)
+import { gameGateRow } from '../shared/acgate'
+import { createAcgateHandlers } from './acgate/handlers'
+import { readDriverFacts } from './acgate/driver-scan'
+import { AcGateService, loadAcTable } from './acgate/service'
+// acgate: end
 import { createExtrasHandlers } from './extras/handlers'
 import { NotificationsService } from './extras/notifications'
 import { StartupService } from './extras/startup'
@@ -594,6 +600,15 @@ export async function startApp(): Promise<void> {
   })
   // boost2: end
 
+  // acgate: begin (the bundled anti-cheat table and the gate; the table must load or the app says so at start)
+  const acgate = new AcGateService({
+    table: loadAcTable(path.join(app.getAppPath(), 'resources')),
+    // `library` is created further down; the gate only asks for presets when a game starts or a page opens.
+    presets: () => library.snapshot().presets,
+    readFacts: () => readDriverFacts()
+  })
+  // acgate: end
+
   // ---- controller ----------------------------------------------------------
   let tray: Tray | null = null
   let statusTimer: NodeJS.Timeout | null = null
@@ -616,8 +631,10 @@ export async function startApp(): Promise<void> {
     display, // extras: display refresh rate
     restore: { recorder: journal, gameStarted: (g) => restoreService.gameStarted(g), gameExited: (g) => restoreService.gameExited(g) }, // restore: restore points
     notices: recordNotice, // extras: notification centre
+    acgate, // acgate: anti-cheat gate
     // audio: begin (a microphone preset per game; the hub exists once the microphone and the sounds are up)
     audio: {
+      hasPreset: (game) => audioHub?.hasPreset(game.id) ?? false, // acgate
       gameStarted: async (game) => {
         await audioHub?.gameStarted(game.id)
       },
@@ -1038,6 +1055,11 @@ export async function startApp(): Promise<void> {
         }),
       gameExes: () => store.get().games.map((g) => g.exe),
       // extras: end
+      // acgate: begin (read-only risky-driver scan and the per-game anti-cheat summary)
+      acDrivers: () => acgate.scan(),
+      acGames: () =>
+        store.get().games.map((g) => gameGateRow(g.name, acgate.profileForGame(g), g, controller.configuredFeatures(g))),
+      // acgate: end
       freeSpace: () => {
         const drive = process.env['SystemDrive']
         if (!drive) throw new Error('The SystemDrive environment variable is not set.')
@@ -1158,6 +1180,7 @@ export async function startApp(): Promise<void> {
       return r
     },
     // extras: end
+    ...createAcgateHandlers({ gate: acgate, skipSession: (gameId) => controller.skipRiskyThisSession(gameId) }), // acgate: handlers
     ...createDoctorHandlers(doctor), // doctor: handlers
     ...createRestoreHandlers(restoreService, journal, doctor), // restore: handlers
     ...createNetqHandlers(netq), // netq: handlers

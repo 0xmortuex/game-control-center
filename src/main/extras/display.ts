@@ -98,6 +98,11 @@ export class DisplayService {
     return this.state()
   }
 
+  /** acgate: true when a refresh rate is chosen for this game (what the anti-cheat gate looks at). */
+  hasChoice(game: DisplayGameRef): boolean {
+    return this.store.get().perGame[game.id] !== undefined
+  }
+
   /** The game started: switch to its refresh rate when one is chosen and it is not already in use. */
   gameStarted(game: DisplayGameRef): string | null {
     const f = this.store.get()

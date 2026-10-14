@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "reviewed": "2026-10-14",
+  "about": "Documentation, not proof. Every line says where it comes from and when it was last reviewed. A feature with no line here is 'not documented' for that anti-cheat. Nothing here is a promise that something will or will not be flagged.",
+  "kernelDefaults": {
+    "claims": {
+      "boost-priority": {
+        "status": "risky",
+        "text": "Windows can refuse a priority, CPU-core or efficiency-mode change on a game that its anti-cheat protects. The change is then not made. GCC skips that program for the rest of the run after one refusal.",
+        "source": "GCC advanced boost: its own access-denied handling (src/main/boost2/executor.ts), observed behaviour rather than a vendor statement",
+        "reviewed": "2026-10-14"
+      }
+    }
+  },
+  "products": [
+    {
+      "id": "eac",
+      "name": "Easy Anti-Cheat",
+      "match": ["easy anti-?cheat", "\\beac\\b"],
+      "kernel": true,
+      "source": "General knowledge of Epic's public Easy Anti-Cheat pages; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "battleye",
+      "name": "BattlEye",
+      "match": ["battl?eye"],
+      "kernel": true,
+      "source": "General knowledge of BattlEye's public FAQ; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "vanguard",
+      "name": "Riot Vanguard",
+      "match": ["vanguard"],
+      "kernel": true,
+      "source": "General knowledge of Riot's public Vanguard support pages; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "hyperion",
+      "name": "Hyperion (Byfron)",
+      "match": ["hyperion", "byfron"],
+      "kernel": false,
+      "source": "General knowledge of Roblox's public statements; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "ricochet",
+      "name": "Ricochet",
+      "match": ["ricochet"],
+      "kernel": true,
+      "source": "General knowledge of Activision's public Ricochet pages; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "faceit",
+      "name": "FACEIT Anti-Cheat",
+      "match": ["faceit"],
+      "kernel": true,
+      "source": "General knowledge of FACEIT's public support pages; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "xigncode",
+      "name": "XIGNCODE3",
+      "match": ["xigncode"],
+      "kernel": true,
+      "source": "General knowledge; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "gameguard",
+      "name": "nProtect GameGuard",
+      "match": ["gameguard", "nprotect"],
+      "kernel": true,
+      "source": "General knowledge; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "javelin",
+      "name": "EA Javelin Anticheat",
+      "match": ["javelin"],
+      "kernel": true,
+      "source": "General knowledge of EA's public pages; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "ace",
+      "name": "Anti-Cheat Expert (Tencent)",
+      "match": ["anti-?cheat expert", "\\bace\\b"],
+      "kernel": true,
+      "source": "General knowledge; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "hoyoprotect",
+      "name": "HoYoverse anti-cheat",
+      "match": ["hoyo", "mhyprot"],
+      "kernel": true,
+      "source": "General knowledge; the game's research data names the driver (mhyprot2). Not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    },
+    {
+      "id": "vac",
+      "name": "Valve Anti-Cheat (VAC)",
+      "match": ["\\bvac\\b", "valve anti-?cheat"],
+      "kernel": false,
+      "source": "General knowledge of Valve's public VAC FAQ; not re-verified by GCC",
+      "reviewed": "2026-10-14",
+      "claims": {}
+    }
+  ],
+  "drivers": [
+    {
+      "id": "windivert",
+      "label": "WinDivert (packet-diverting driver)",
+      "match": {
+        "drivers": ["^windivert\\d*(\\.\\d+)?$"],
+        "processes": ["^winws\\.exe$", "^goodbyedpi\\.exe$"]
+      },
+      "why": "WinDivert sits in the network path of the whole PC. Anti-cheats that look at what is loaded in the kernel have been reported to object to tools like it; this is a user report pattern, not a vendor statement.",
+      "affects": "kernel anti-cheats in general",
+      "gccAction": "own-bypass",
+      "gccText": "This is GCC's own bypass (Zapret). GCC does not start it for a game unless you chose that. Turn on \"Stop the bypass before this game\" on the game's card to stop it when that game starts.",
+      "source": "Reports from users of GoodbyeDPI and Zapret; not a vendor document. Not re-verified by GCC",
+      "reviewed": "2026-10-14"
+    },
+    {
+      "id": "winring0",
+      "label": "WinRing0 (hardware-access driver)",
+      "match": {
+        "drivers": ["^winring0"],
+        "processes": []
+      },
+      "why": "Older hardware monitors and fan or RGB tools ship this driver. It has known security flaws and Windows Defender reports it as a vulnerable driver. Anti-cheats that keep a block list of vulnerable drivers can refuse to start the game while it is loaded.",
+      "affects": "anti-cheats with a vulnerable-driver block list",
+      "gccAction": "advice",
+      "gccText": "GCC does not load or remove this driver. Close or update the tool that loads it before playing.",
+      "source": "Public vulnerability reports and Microsoft Defender detection naming; not re-verified by GCC",
+      "reviewed": "2026-10-14"
+    },
+    {
+      "id": "rtcore",
+      "label": "MSI Afterburner / RivaTuner hardware driver (RTCore)",
+      "match": {
+        "drivers": ["^rtcore(32|64)$"],
+        "processes": []
+      },
+      "why": "The driver of MSI Afterburner has a publicly known flaw (an old version, CVE-2019-16098). Anti-cheats with a vulnerable-driver block list can object to the old versions.",
+      "affects": "anti-cheats with a vulnerable-driver block list",
+      "gccAction": "advice",
+      "gccText": "GCC does not touch it. Updating Afterburner is the usual step.",
+      "source": "Public vulnerability record for the driver; not re-verified by GCC",
+      "reviewed": "2026-10-14"
+    },
+    {
+      "id": "rtss",
+      "label": "RivaTuner Statistics Server / MSI Afterburner overlay hooks",
+      "match": {
+        "drivers": [],
+        "processes": ["^rtss\\.exe$", "^rtsshooksloader(64)?\\.exe$", "^msiafterburner\\.exe$", "^encoderserver(64)?\\.exe$"]
+      },
+      "why": "RTSS puts its overlay into the game by hooking its graphics calls. Several anti-cheats have at different times listed or blocked such hooks, depending on the version.",
+      "affects": "kernel anti-cheats that restrict hooks into the game",
+      "gccAction": "advice",
+      "gccText": "GCC's own overlay and crosshair are separate click-through windows and put nothing into the game. If you use RTSS, check the anti-cheat's own list for your version.",
+      "source": "General knowledge of vendors' support pages and user reports; not re-verified by GCC",
+      "reviewed": "2026-10-14"
+    },
+    {
+      "id": "cheatengine",
+      "label": "Cheat Engine",
+      "match": {
+        "drivers": ["^dbk(32|64)$", "^cedriver\\d*$"],
+        "processes": ["^cheatengine.*\\.exe$"]
+      },
+      "why": "Its driver is a well-known detection target. Having it loaded can get a game refused or an account flagged, even when it is not used on that game.",
+      "affects": "essentially all anti-cheats",
+      "gccAction": "advice",
+      "gccText": "GCC does not touch it. Close it and restart the PC if its driver stays loaded.",
+      "source": "General knowledge; not re-verified by GCC",
+      "reviewed": "2026-10-14"
+    },
+    {
+      "id": "processhacker",
+      "label": "Process Hacker / System Informer (kernel driver)",
+      "match": {
+        "drivers": ["^kprocesshacker\\d*$", "^ksysteminformer\\d*$"],
+        "processes": ["^processhacker\\.exe$", "^systeminformer\\.exe$"]
+      },
+      "why": "These tools load a driver that gives them access to other programs' memory. Some anti-cheats list the older driver versions.",
+      "affects": "some kernel anti-cheats",
+      "gccAction": "advice",
+      "gccText": "GCC does not touch it. Close the tool before the game.",
+      "source": "General knowledge; not re-verified by GCC",
+      "reviewed": "2026-10-14"
+    }
+  ],
+  "system": {
+    "testsigning": {
+      "label": "Windows test-signing mode",
+      "why": "Test-signing lets Windows load drivers that are not properly signed. Several kernel anti-cheats refuse to run while it is on.",
+      "affects": "several kernel anti-cheats (Vanguard, FACEIT, Easy Anti-Cheat and others have been reported to)",
+      "gccText": "GCC only reads this. Turning it off is a Windows change you make yourself (an admin command prompt: bcdedit /set testsigning off, then restart).",
+      "source": "General knowledge of vendors' support pages; not re-verified by GCC",
+      "reviewed": "2026-10-14"
+    },
+    "secureboot": {
+      "label": "Secure Boot",
+      "why": "Some newer games with kernel anti-cheats (Vanguard on Windows 11, and several recent shooters) are documented as requiring Secure Boot and TPM 2.0.",
+      "affects": "Vanguard and some recent kernel anti-cheats",
+      "gccText": "GCC only reads this. It is a firmware setting you change yourself.",
+      "source": "General knowledge of vendors' public requirements; not re-verified by GCC",
+      "reviewed": "2026-10-14"
+    },
+    "blocklist": {
+      "label": "Windows vulnerable-driver block list",
+      "why": "When Windows' own block list of known-vulnerable drivers is on, such drivers are refused by Windows itself. Some anti-cheats expect it on.",
+      "affects": "informational",
+      "gccText": "GCC only reads this.",
+      "source": "Microsoft's public documentation of the vulnerable driver block list; not re-verified by GCC",
+      "reviewed": "2026-10-14"
+    }
+  }
+}

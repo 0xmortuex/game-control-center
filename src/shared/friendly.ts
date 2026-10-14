@@ -288,7 +288,12 @@ export const GLOSSARY = {
   gamma: { label: 'gamma', text: 'How bright the dark and middle tones look. Raising it makes dark games easier to see. Your original value always comes back.' },
   priority: { label: 'priority', text: 'How much attention Windows gives a program. The boost raises the game\'s priority while it runs.' },
   powerPlan: { label: 'power plan', text: 'A Windows setting that trades speed for energy saving. High performance keeps the CPU fast.' },
-  safeMode: { label: 'safe mode', text: 'A mode used for demos and tests. Nothing on the PC is changed; the app only writes what it would have done.' }
+  safeMode: { label: 'safe mode', text: 'A mode used for demos and tests. Nothing on the PC is changed; the app only writes what it would have done.' },
+  // acgate: begin
+  kernelAntiCheat: { label: 'kernel-level anti-cheat', text: 'An anti-cheat that loads its own driver and watches the whole PC, not only the game. It is stricter about drivers and tools that touch other programs.' },
+  testSigning: { label: 'test-signing mode', text: 'A Windows setting that lets unsigned drivers load. Several kernel anti-cheats refuse to run while it is on.' },
+  secureBoot: { label: 'Secure Boot', text: 'A firmware setting that only lets trusted software start with Windows. Some newer games require it.' }
+  // acgate: end
 } as const
 
 export type GlossaryId = keyof typeof GLOSSARY

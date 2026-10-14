@@ -110,6 +110,12 @@ export interface AdvancedDeps {
 
 const msg = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
+// acgate: begin
+/** Tweaks that change the priority, CPU cores or efficiency mode of a program (the ones an anti-cheat can protect against). */
+export const PROCESS_TWEAKS: readonly TweakId[] = ['game.ecoQosOff', 'game.cpuSetPCores', 'bg.ecoQos']
+export const GATE_SKIP_NOTE = "Left out for this session: the game's anti-cheat documents changes to programs' priority, cores or efficiency mode as risky. Nothing was changed."
+// acgate: end
+
 export class AdvancedBoostService {
   private readonly configStore: VersionedStore<Boost2ConfigFile>
   private readonly compareStore: VersionedStore<CompareFile>
@@ -120,6 +126,8 @@ export class AdvancedBoostService {
   private busy = false
   /** Programs (lower case) that refused a change this run: protected, skipped in later plans. */
   private readonly denied = new Set<string>()
+  /** acgate: games (by id) whose process changes the anti-cheat gate leaves out of every plan this run. */
+  private readonly gateSkip = new Set<string>()
   private idSeq = 0
 
   constructor(private readonly d: AdvancedDeps) {
@@ -170,6 +178,18 @@ export class AdvancedBoostService {
   resetConfigFile(): string {
     return this.configStore.resetBroken()
   }
+
+  // acgate: begin
+  /** True when this game's switched-on tweaks include one that changes another program's priority, cores or efficiency mode. */
+  hasProcessTweaks(game: { id: string }): boolean {
+    return this.config(game.id).tweaks.some((t) => PROCESS_TWEAKS.includes(t))
+  }
+
+  setGateSkip(gameId: string, on: boolean): void {
+    if (on) this.gateSkip.add(gameId)
+    else this.gateSkip.delete(gameId)
+  }
+  // acgate: end
 
   // ---- environment and plan ---------------------------------------------------------------------------
 
@@ -229,6 +249,12 @@ export class AdvancedBoostService {
     const plan = buildAdvancedPlan(game, config, env)
     // A program that already refused a change this run is protected: say so up front and skip it.
     plan.steps = plan.steps.filter((s) => {
+      // acgate: begin (the anti-cheat gate left process changes out for this run: the same skipped list)
+      if (isProcessStep(s.spec) && this.gateSkip.has(gameId)) {
+        plan.skipped.push({ tweak: s.tweak, reason: GATE_SKIP_NOTE })
+        return false
+      }
+      // acgate: end
       if (!isProcessStep(s.spec) || !this.denied.has(s.spec.name.toLowerCase())) return true
       plan.skipped.push({ tweak: s.tweak, reason: accessDeniedNote(s.spec) })
       return false
@@ -410,6 +436,8 @@ export class AdvancedBoostService {
   async gameStarted(game: GameRef): Promise<void> {
     const c = this.config(game.id)
     if (!c.auto || c.tweaks.length === 0 || this.activeNonPersistent()) return
+    // acgate: when the gate left every step out, there is nothing to apply and that is not an error
+    if (this.gateSkip.has(game.id) && (await this.preview(game.id)).steps.length === 0) return
     await this.apply(game.id)
   }
 

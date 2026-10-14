@@ -7,6 +7,8 @@ import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHead, Spinner, Switch } from '../components/ui'
 import { CrosshairGameChoice } from '../components/CrosshairGame'
 import { GameDisplayChoice } from '../components/GameDisplay' // extras
+import { GameAntiCheat } from '../components/AntiCheatPanel' // acgate
+import { GATE_MODE_LABELS, resolveGateMode } from '../../../shared/acgate' // acgate
 import { slug } from '../format'
 import { checkNewGame, MAX_GAME_EXE, MAX_GAME_NAME } from './games-logic'
 
@@ -180,6 +182,15 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
           </summary>
           <CrosshairGameChoice game={game} />
         </details>
+        {/* acgate: begin */}
+        <details className="xh-gamerow" data-testid={`ac-${game.id}`}>
+          <summary>
+            <span className="xh-gamerow-name">Anti-cheat</span>
+            <span className="small muted">{GATE_MODE_LABELS[resolveGateMode(game)]}</span>
+          </summary>
+          <GameAntiCheat game={game} />
+        </details>
+        {/* acgate: end */}
         {/* extras: begin */}
         <details className="xh-gamerow">
           <summary>

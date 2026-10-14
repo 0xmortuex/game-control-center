@@ -125,9 +125,9 @@ export class SessionsService {
     if (this.tracker.noteApplied(game.id, applied)) this.persist()
   }
 
-  gameExited(game: GameProfile, applied: Applied, problems: readonly string[], summary: SessionSummary | null = null): void {
+  gameExited(game: GameProfile, applied: Applied, problems: readonly string[], summary: SessionSummary | null = null, notes: readonly string[] = []): void {
     this.tracker.noteApplied(game.id, applied)
-    const rec = this.tracker.end(game.id, 'game-exited', problems, undefined, [], summary)
+    const rec = this.tracker.end(game.id, 'game-exited', problems, undefined, notes, summary) // acgate: notes (the gate's lines)
     if (rec) this.persist([rec])
   }
 

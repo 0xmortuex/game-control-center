@@ -77,7 +77,13 @@ export const gameProfileSchema = z.object({
   /** Library preset this profile was made from (null/absent: made by hand). Lets "Reset to preset" find its suggestions. */
   presetId: idSchema.nullable().optional(),
   /** Crosshair overlay choice for this game (absent: none). `show` is only ever on because the owner turned it on. */
-  crosshair: gameCrosshairSchema.nullable().optional()
+  crosshair: gameCrosshairSchema.nullable().optional(),
+  // acgate: begin
+  /** What the anti-cheat gate does before this game starts (absent: "warn"; older files have none). */
+  antiCheatGate: z.enum(['warn', 'block', 'off']).optional(),
+  /** Stop the bypass when this game starts (absent: no). The bypass's own stop path is used. */
+  stopBypassBeforeGame: z.boolean().optional()
+  // acgate: end
 })
 export type GameProfile = z.infer<typeof gameProfileSchema>
 

@@ -26,6 +26,11 @@ import { DATA_FILES, inspectDataFile } from './data-files'
 import { buildDiagnostics, LOG_TAIL_LINES, tailLines, type DiagnosticsEnv } from './diagnostics'
 import { createRedactor, type Redactor } from './redact'
 import { gameReadyChecks, type GameReadyFacts } from '../extras/game-ready' // extras
+// acgate: begin
+import type { DoctorCheck } from '../../shared/doctor'
+import type { DriverScanResult, GateGameRow } from '../../shared/acgate'
+import { driverScanChecks, gameAntiCheatCheck } from '../acgate/doctor-rows'
+// acgate: end
 
 /** Everything the checks read from this PC. Each is called at most once per run and may reject. */
 export interface DoctorReaders {
@@ -47,6 +52,10 @@ export interface DoctorReaders {
   /** File names of the games on the Games page. */
   gameExes?(): string[]
   // extras: end
+  // acgate: begin (risky-driver scan and the per-game anti-cheat summary; optional so a test without them still builds)
+  acDrivers?(): Promise<DriverScanResult>
+  acGames?(): GateGameRow[]
+  // acgate: end
 }
 
 export interface DoctorServiceDeps {
@@ -139,6 +148,18 @@ export class DoctorService {
       for (const c of rows) report.counts[c.status] += 1
     }
     // extras: end
+    // acgate: begin (anti-cheat rows in the same "Game readiness" group; read-only)
+    if (r.acDrivers) {
+      const scan = r.acDrivers.bind(r)
+      const probed = await probe(() => scan())
+      const rows: DoctorCheck[] = probed.ok
+        ? driverScanChecks(probed.value)
+        : [{ id: 'acgate-drivers', group: 'game-ready', title: 'Anti-cheat: risky-driver scan', status: 'warn', detail: `Could not be read: ${probed.error}`, todo: 'Open Doctor again; if it keeps failing, create the diagnostics report from this page.' }]
+      if (r.acGames) rows.push(gameAntiCheatCheck(r.acGames()))
+      report.checks.push(...rows)
+      for (const c of rows) report.counts[c.status] += 1
+    }
+    // acgate: end
     return { ...report, restoreStaged: stagedRestoreExists(this.deps.dataDir) }
   }
 

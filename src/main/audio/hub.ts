@@ -105,6 +105,11 @@ export class AudioHub {
     // A sound already playing and the engine already running when the hub starts: nothing to do; the next event decides.
   }
 
+  /** acgate: true when a microphone preset is chosen for this game. */
+  hasPreset(gameId: string): boolean {
+    return this.gamePresets.hasPreset(gameId)
+  }
+
   /** The microphone preset of the game that started, if one is chosen. */
   async gameStarted(gameId: string): Promise<void> {
     await this.gamePresets.gameStarted(gameId)

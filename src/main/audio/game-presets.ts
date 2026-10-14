@@ -50,6 +50,11 @@ export class GamePresets {
     return this.active.length > 0 ? (this.active[this.active.length - 1] as string) : null
   }
 
+  /** acgate: true when a preset is chosen for this game (what the anti-cheat gate looks at). */
+  hasPreset(gameId: string): boolean {
+    return this.mic.gamePresets()[gameId] !== undefined
+  }
+
   async gameStarted(gameId: string): Promise<void> {
     const preset = this.mic.gamePresets()[gameId]
     if (preset === undefined) return

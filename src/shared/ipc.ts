@@ -102,6 +102,22 @@ export const EXTRAS_INVOKE_CHANNELS = [
 export type ExtrasChannel = (typeof EXTRAS_INVOKE_CHANNELS)[number]
 // extras: end (types)
 
+// acgate: begin (types)
+import type { AcTable, DriverScanResult, GateFeature } from './acgate'
+
+export interface AcgateInvokeMap {
+  /** The bundled anti-cheat table (versioned, with review dates). Reads only. */
+  'acgate:table': { args: []; result: AcTable }
+  /** The risky-driver scan: installed drivers, running tools and three Windows settings. Reads only; nothing is loaded, stopped or elevated. */
+  'acgate:scanDrivers': { args: []; result: DriverScanResult }
+  /** The one click of the warning: skip what the anti-cheat documents as risky for the rest of this run. Resolves to what was skipped. */
+  'acgate:skipSession': { args: [string]; result: GateFeature[] }
+}
+
+export const ACGATE_INVOKE_CHANNELS = ['acgate:table', 'acgate:scanDrivers', 'acgate:skipSession'] as const satisfies readonly (keyof AcgateInvokeMap)[]
+export type AcgateChannel = (typeof ACGATE_INVOKE_CHANNELS)[number]
+// acgate: end (types)
+
 // tools: begin (types)
 import type {
   CleanCategoryId,
@@ -269,7 +285,7 @@ export const RESTORE_INVOKE_CHANNELS = [
 export type RestoreChannel = (typeof RESTORE_INVOKE_CHANNELS)[number]
 // restore: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, ExtrasInvokeMap, RestoreInvokeMap {
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap {
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -562,6 +578,7 @@ export const INVOKE_CHANNELS = [
   ...NETQ_INVOKE_CHANNELS, // netq: registered here
   ...EXTRAS_INVOKE_CHANNELS, // extras: registered here
   ...RESTORE_INVOKE_CHANNELS, // restore: registered here
+  ...ACGATE_INVOKE_CHANNELS, // acgate: registered here
   // sounds: begin
   'sounds:get',
   'sounds:pickFiles',
@@ -687,3 +704,4 @@ export interface GccApi {
   pathForFile(file: unknown): string
   // sounds: end
 }
+

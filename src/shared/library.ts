@@ -322,7 +322,11 @@ export function buildProfileFromSelection(preset: GamePreset, sel: PresetSelecti
     boost,
     gammaPreset: sel.gammaPreset,
     overlay: sel.overlay,
-    presetId: preset.id
+    presetId: preset.id,
+    // acgate: begin (the owner's anti-cheat choices for this game survive "Reset to preset")
+    ...(existing?.antiCheatGate !== undefined ? { antiCheatGate: existing.antiCheatGate } : {}),
+    ...(existing?.stopBypassBeforeGame !== undefined ? { stopBypassBeforeGame: existing.stopBypassBeforeGame } : {})
+    // acgate: end
   }
 }
 
