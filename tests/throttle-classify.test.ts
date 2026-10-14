@@ -327,7 +327,7 @@ describe('sessions.json migration to version 4', () => {
     expect(SESSIONS_FILE_VERSION).toBe(5)
     const step = SESSIONS_MIGRATIONS[4]
     expect(step).toBeTypeOf('function')
-    const out = step?.({ version: 4, sessions: [rec, { ...rec, id: 's2', summary: null }], active: [] }) as { version: number; sessions: { summary: { throttle?: unknown } | null }[] }
+    const out = step?.({ version: 4, sessions: [rec, { ...rec, id: 's2', summary: null }], active: [], lag: { enabled: true, sensitivity: 'normal' } }) as { version: number; sessions: { summary: { throttle?: unknown } | null }[] }
     expect(out.version).toBe(5)
     expect(out.sessions[0]?.summary?.throttle).toBeNull()
     expect(out.sessions[1]?.summary).toBeNull()
