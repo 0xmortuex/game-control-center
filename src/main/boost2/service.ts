@@ -71,6 +71,8 @@ export interface MetricsLike {
   fpsLow1: { value: number | null }
   fpsLow01: { value: number | null }
   sensors: { cpuLoad: { value: number | null }; gpuLoad: { value: number | null } }
+  /** tune: frame times (ms) since the previous push, when the frame pipeline has any (stall filter of Auto-tune). */
+  frametimesMs?: readonly number[]
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -242,9 +244,10 @@ export class AdvancedBoostService {
     return g
   }
 
-  async preview(gameId: string): Promise<AdvancedPlan> {
+  /** `tweaks` (tune: Auto-tune) replaces the switched-on list for this one plan; the saved choices are not touched. */
+  async preview(gameId: string, tweaks?: readonly TweakId[]): Promise<AdvancedPlan> {
     const game = this.game(gameId)
-    const config = this.config(gameId)
+    const config: GameAdvancedConfig = tweaks ? { ...this.config(gameId), tweaks: [...new Set(tweaks)] } : this.config(gameId)
     const { env } = await this.gatherEnv(game, config)
     const plan = buildAdvancedPlan(game, config, env)
     // A program that already refused a change this run is protected: say so up front and skip it.
@@ -276,7 +279,7 @@ export class AdvancedBoostService {
     return this.session?.items.some((i) => !i.persistent) ?? false
   }
 
-  async apply(gameId: string): Promise<void> {
+  async apply(gameId: string, tweaks?: readonly TweakId[]): Promise<void> {
     if (this.busy) throw new Error('Another advanced boost step is still running.')
     this.busy = true
     try {
@@ -290,7 +293,7 @@ export class AdvancedBoostService {
       }
       const running = this.d.runningPids(gameId)
       if (running.length === 0) throw new Error(`${game.exe} is not running, so there is nothing to apply the boost to yet.`)
-      const plan = await this.preview(gameId)
+      const plan = await this.preview(gameId, tweaks)
       if (plan.steps.length === 0) {
         throw new Error(`Nothing to do for ${game.name}: ${[...plan.skipped.map((s) => s.reason), ...plan.warnings].join(' ') || 'no tweak is switched on.'}`)
       }

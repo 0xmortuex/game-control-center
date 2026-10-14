@@ -34,7 +34,7 @@ export interface SnapshotHandle<T> {
 }
 
 /** Poll `load` every `intervalMs`. Read again at once when `key` changes (the picked game); an empty key reads nothing. */
-function useSnapshot<T>(load: () => Promise<T>, intervalMs: number, key: string): SnapshotHandle<T> {
+export function useSnapshot<T>(load: () => Promise<T>, intervalMs: number, key: string): SnapshotHandle<T> {
   const [value, setValue] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const loadRef = useRef(load)

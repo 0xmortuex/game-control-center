@@ -43,6 +43,9 @@ import type { GuidePatch, GuideState } from './guide'
 // boost2: begin (imports)
 import type { AdvancedPlan, Boost2Snapshot, CompareSnapshot, ConfigPatch } from './boost2'
 // boost2: end (imports)
+// tune: begin (imports)
+import type { TuneGamePatch, TuneOverride, TuneSnapshot } from './autotune'
+// tune: end (imports)
 // sounds: begin
 import type { SoundpadCommand, SoundpadState } from './soundpad'
 import type { AddOptions, AddSoundsResult, CategoryPatch, ImportFolderResult, PlayInCategory, SoundPatch, SoundPeaks, SoundsOutputs, SoundsSettingsPatch, SoundsSnapshot } from './sounds'
@@ -464,6 +467,20 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   'boost2:compareDelete': { args: [string, string]; result: CompareSnapshot }
   'boost2:compareClear': { args: [string]; result: CompareSnapshot }
   // boost2: end
+  // tune: begin
+  /** Auto-tune for one game: the per-tweak table, the log, the current trial. Reads only. */
+  'tune:state': { args: [string]; result: TuneSnapshot }
+  /** The per-game switch, the mode (one tweak at a time or the whole Safe preset), the sample-size limits. */
+  'tune:setGame': { args: [string, TuneGamePatch]; result: TuneSnapshot }
+  /** The global "Pause auto-tuning". */
+  'tune:pause': { args: [boolean]; result: null }
+  /** Forget everything learned for this game and start again in a new order. */
+  'tune:reset': { args: [string]; result: TuneSnapshot }
+  /** game id, unit id, "keep" | "drop" | "auto" */
+  'tune:override': { args: [string, string, TuneOverride]; result: TuneSnapshot }
+  /** Save the kept tweaks as the game's advanced boost choices and apply them now when the game runs. */
+  'tune:applyLearned': { args: [string]; result: TuneSnapshot }
+  // tune: end
   // quick: begin
   /** The quick-action strip's inputs besides the app status: its own hotkeys, Sounds and Microphone state. */
   'quick:state': { args: []; result: QuickState }
@@ -620,6 +637,14 @@ export const INVOKE_CHANNELS = [
   'boost2:compareDelete',
   'boost2:compareClear',
   // boost2: end
+  // tune: begin
+  'tune:state',
+  'tune:setGame',
+  'tune:pause',
+  'tune:reset',
+  'tune:override',
+  'tune:applyLearned',
+  // tune: end
   // quick: begin
   'quick:state',
   'quick:run',

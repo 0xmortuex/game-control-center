@@ -25,6 +25,9 @@ import { createRealBoostOps, createSafeModeBoostOps } from './boost/real-ops'
 import { AdvancedBoostService } from './boost2/service'
 import { createRealAdvancedOps, createRealReader, createSafeModeAdvancedOps } from './boost2/real-ops'
 // boost2: end
+// tune: begin
+import { AutoTuneService } from './boost2/tune-service'
+// tune: end
 import { AppController } from './controller'
 import { CrosshairService, type CrosshairDriver, type DisplayProvider } from './crosshair/service'
 import { runEditCommand } from './edit'
@@ -392,6 +395,7 @@ export async function startApp(): Promise<void> {
       send(overlayWindow, 'overlay:metrics', metrics)
       send(mainWindow, 'overlay:metrics', metrics) // the Overlay page shows the same numbers and reasons
       advanced.onMetrics(metrics) // boost2: the A/B measurement reads the same readings the overlay shows
+      tune.onMetrics(metrics) // tune: Auto-tune's steady-state blocks read the same readings
     } catch (err) {
       controller.reportError(`Overlay sensors: ${(err as Error).message}`)
     } finally {
@@ -608,6 +612,18 @@ export async function startApp(): Promise<void> {
     readFacts: () => readDriverFacts()
   })
   // acgate: end
+  // tune: begin (Auto-tune: its own file autotune.json; every change still goes through the advanced boost above)
+  const tune = new AutoTuneService({
+    dataDir,
+    advanced,
+    games: () => store.get().games,
+    runningPids: (gameId) => controller.runningGames().find((g) => g.gameId === gameId)?.pids ?? [],
+    helperConnected: () => helper.isConnected(),
+    overlayOn: () => overlayWindow !== null && !overlayWindow.isDestroyed(),
+    changed: () => controller.notifyChanged(),
+    reportError: (m) => controller.reportError(m)
+  })
+  // tune: end
 
   // ---- controller ----------------------------------------------------------
   let tray: Tray | null = null
@@ -626,7 +642,7 @@ export async function startApp(): Promise<void> {
     readDns,
     crosshair: crosshairService,
     sessions: sessionsService, // sessions: history
-    advanced, // boost2: advanced boost
+    advanced: tune.wrapHooks(advanced, () => store.get().games), // boost2: advanced boost (tune: Auto-tune decides the start of the games it tunes)
     frames, // extras: frame summary
     display, // extras: display refresh rate
     restore: { recorder: journal, gameStarted: (g) => restoreService.gameStarted(g), gameExited: (g) => restoreService.gameExited(g) }, // restore: restore points
@@ -1383,6 +1399,17 @@ export async function startApp(): Promise<void> {
       return advanced.compareSnapshot(id)
     },
     // boost2: end
+    // tune: begin
+    'tune:state': (id) => tune.snapshot(id),
+    'tune:setGame': (id, patch) => tune.setGame(id, patch),
+    'tune:pause': (paused) => {
+      tune.setPaused(paused)
+      return null
+    },
+    'tune:reset': (id) => tune.reset(id),
+    'tune:override': (id, unit, mode) => tune.override(id, unit, mode),
+    'tune:applyLearned': (id) => tune.applyLearned(id),
+    // tune: end
     // sessions: begin
     'sessions:get': () => sessionsService.snapshot(),
     'sessions:clear': () => sessionsService.clear(),

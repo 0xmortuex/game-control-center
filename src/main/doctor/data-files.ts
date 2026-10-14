@@ -16,6 +16,7 @@ import { BYPASS_EXTRA_VERSION, bypassExtraSchema } from '../zapret/extra-store'
 import { TOOLS_DATA_VERSION, TOOLS_FILE, toolsDataSchema } from '../tools/store'
 import { BOOST2_CONFIG_FILE, BOOST2_CONFIG_VERSION, BOOST_COMPARE_FILE, BOOST_COMPARE_VERSION, boost2ConfigFileSchema, compareFileSchema } from '../../shared/boost2'
 import { NETQ_FILE_VERSION, netqFileSchema } from '../../shared/netq'
+import { AUTOTUNE_FILE, AUTOTUNE_VERSION, autotuneFileSchema } from '../../shared/autotune' // tune: Auto-tune
 import { GUIDE_FILE, GUIDE_FILE_VERSION, guideFileSchema } from '../../shared/guide'
 import { QUICK_FILE, QUICK_FILE_VERSION, quickFileSchema } from '../../shared/quick-actions'
 import { SESSIONS_FILE, SESSIONS_FILE_VERSION, sessionsFileSchema } from '../../shared/sessions'
@@ -159,6 +160,20 @@ export const DATA_FILES: readonly DataFileSpec[] = [
       return [plural(d.runs.length, 'comparison run')]
     }
   },
+  // tune: begin
+  {
+    name: AUTOTUNE_FILE,
+    label: 'Auto-tune (what it learned per game)',
+    required: false,
+    currentVersion: AUTOTUNE_VERSION,
+    describe(_v, raw) {
+      const d = autotuneFileSchema.parse(raw)
+      const games = Object.values(d.games)
+      const kept = games.reduce((n, g) => n + Object.values(g.units).filter((u) => u.status === 'kept' || u.override === 'keep').length, 0)
+      return [plural(games.filter((g) => g.enabled).length, 'game being tuned', 'games being tuned'), plural(kept, 'tweak kept', 'tweaks kept'), d.paused ? 'paused' : 'not paused']
+    }
+  },
+  // tune: end
   // extras: begin
   {
     name: STARTUP_FILE,

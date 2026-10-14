@@ -101,7 +101,7 @@ describe('older files load without losing anything', () => {
 describe('the backup covers every file the app writes', () => {
   it('lists the data files by name, with no duplicates', () => {
     expect(new Set(DATA_FILE_NAMES).size).toBe(DATA_FILE_NAMES.length)
-    for (const n of ['data.json', 'mic.json', 'sounds.json', 'tools.json', 'bypass-extra.json', 'sessions.json', 'quick.json', 'netq.json', 'boost2.json', 'boost-compare.json', 'startup.json', 'display.json', 'notifications.json', 'guide.json']) {
+    for (const n of ['data.json', 'mic.json', 'sounds.json', 'tools.json', 'bypass-extra.json', 'sessions.json', 'quick.json', 'netq.json', 'boost2.json', 'boost-compare.json', 'autotune.json', 'startup.json', 'display.json', 'notifications.json', 'guide.json']) {
       expect(DATA_FILE_NAMES, `${n} is a data file`).toContain(n)
     }
   })

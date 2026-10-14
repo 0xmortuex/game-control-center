@@ -9,6 +9,9 @@ import { resolveBoostGameId } from './boost-logic'
 // boost2: begin
 import { AdvancedBoost, useAdvancedModel } from './Boost2'
 // boost2: end
+// tune: begin
+import { AutoTuneCard } from './AutoTune'
+// tune: end
 // guide: begin
 import { BoostGuide } from './BoostGuide'
 // bottleneck: begin
@@ -337,6 +340,11 @@ export function BoostPage(): ReactNode {
         <AdvancedBoost gameId={gameId} gameName={game.name} model={advanced} />
       </div>
       {/* boost2: end */}
+      {/* tune: begin */}
+      <div style={{ marginTop: 16 }}>
+        <AutoTuneCard gameId={gameId} gameName={game.name} />
+      </div>
+      {/* tune: end */}
 
       {/* bottleneck: begin */}
       <div style={{ marginTop: 16 }}>

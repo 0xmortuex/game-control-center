@@ -47,6 +47,9 @@ import { guidePatchSchema } from '../shared/guide' // guide: import
 // boost2: begin
 import { configPatchSchema } from '../shared/boost2'
 // boost2: end
+// tune: begin
+import { tuneGamePatchSchema, tuneOverrideSchema } from '../shared/autotune'
+// tune: end
 
 const none = z.tuple([])
 
@@ -189,6 +192,14 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'boost2:compareDelete': z.tuple([idSchema, idSchema]),
   'boost2:compareClear': z.tuple([idSchema]),
   // boost2: end
+  // tune: begin
+  'tune:state': z.tuple([idSchema]),
+  'tune:setGame': z.tuple([idSchema, tuneGamePatchSchema]),
+  'tune:pause': z.tuple([z.boolean()]),
+  'tune:reset': z.tuple([idSchema]),
+  'tune:override': z.tuple([idSchema, z.string().min(1).max(40), tuneOverrideSchema]),
+  'tune:applyLearned': z.tuple([idSchema]),
+  // tune: end
   // guide: begin
   'guide:get': none,
   'guide:update': z.tuple([guidePatchSchema]),
