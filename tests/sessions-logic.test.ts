@@ -36,6 +36,7 @@ function rec(over: Partial<SessionRecord> & { start: number; minutes: number }):
     problems: [],
     notes: [],
     clockWarning: false,
+    summary: null,
     ...rest
   }
 }
@@ -171,7 +172,7 @@ describe('CSV export', () => {
     const lines = csv.slice(1).split('\r\n')
     expect(lines[0]).toBe(CSV_HEADER.map((h) => csvCell(h)).join(','))
     expect(lines[1]).toBe(
-      '"Game, ""Deluxe""",RobloxPlayerBeta.exe,2026-10-13T18:00:00.000Z,2026-10-13T19:01:00.000Z,3660,Roblox,yes,light,no,no,restore had problems,game exited,gamma: refused | bypass: timeout,n1,no'
+      '"Game, ""Deluxe""",RobloxPlayerBeta.exe,2026-10-13T18:00:00.000Z,2026-10-13T19:01:00.000Z,3660,Roblox,yes,light,no,no,restore had problems,game exited,gamma: refused | bypass: timeout,n1,no,,,,,,,'
     )
     expect(lines[2]).toBe('')
   })

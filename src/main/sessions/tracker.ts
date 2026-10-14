@@ -10,7 +10,7 @@
  *   instead of a negative or invented length.
  * - A session left in the file by a crash is closed at its `lastSeenAt` as "recovered".
  */
-import { MAX_PROBLEMS, emptyApplied, type ActiveSession, type Applied, type SessionRecord } from '../../shared/sessions'
+import { MAX_PROBLEMS, emptyApplied, type ActiveSession, type Applied, type SessionRecord, type SessionSummary } from '../../shared/sessions'
 
 export interface GameRef {
   gameId: string
@@ -96,7 +96,7 @@ export class SessionTracker {
    * Close a game's session. `problems` are the restore steps that failed; none = restored cleanly.
    * Returns null when the game had no active session.
    */
-  end(gameId: string, reason: 'game-exited' | 'app-quit', problems: readonly string[], applied?: Applied, notes: readonly string[] = []): SessionRecord | null {
+  end(gameId: string, reason: 'game-exited' | 'app-quit', problems: readonly string[], applied?: Applied, notes: readonly string[] = [], summary: SessionSummary | null = null): SessionRecord | null {
     const s = this.active.get(gameId)
     if (!s) return null
     this.active.delete(gameId)
@@ -117,15 +117,16 @@ export class SessionTracker {
       endReason: reason,
       problems: clip(problems),
       notes: clip(notes),
-      clockWarning: now < seen
+      clockWarning: now < seen,
+      summary
     }
   }
 
   /** Close every active session (the app is quitting). */
-  endAll(reason: 'app-quit', problems: readonly string[]): SessionRecord[] {
+  endAll(reason: 'app-quit', problems: readonly string[], summaryFor?: (exe: string) => SessionSummary | null): SessionRecord[] {
     const out: SessionRecord[] = []
-    for (const id of [...this.active.keys()]) {
-      const r = this.end(id, reason, problems)
+    for (const [id, active] of [...this.active.entries()]) {
+      const r = this.end(id, reason, problems, undefined, [], summaryFor?.(active.exe) ?? null)
       if (r) out.push(r)
     }
     return out
@@ -153,7 +154,8 @@ export function recoverSessions(leftover: readonly ActiveSession[], notes: reado
       endReason: 'recovered',
       problems: clip(problems),
       notes: clip(notes),
-      clockWarning: false
+      clockWarning: false,
+      summary: null
     }
   })
 }

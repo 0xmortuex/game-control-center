@@ -16,6 +16,7 @@ import {
   type ActiveSession,
   type Applied,
   type SessionRecord,
+  type SessionSummary,
   type SessionsFile,
   type SessionsSnapshot
 } from '../../shared/sessions'
@@ -24,8 +25,15 @@ import type { GameProfile } from '../../shared/schemas'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { recoverSessions, SessionTracker } from './tracker'
 
-/** Upgrade steps from older sessions.json versions. Empty while version 1 is the only one. */
-export const SESSIONS_MIGRATIONS: Record<number, (raw: unknown) => unknown> = {}
+/** Upgrade steps from older sessions.json versions. */
+export const SESSIONS_MIGRATIONS: Record<number, (raw: unknown) => unknown> = {
+  /** 1 -> 2: finished sessions gain a frame summary; the old ones have none. */
+  1: (raw) => {
+    const f = raw as { sessions?: unknown }
+    if (!Array.isArray(f.sessions)) return raw
+    return { ...(raw as object), version: 2, sessions: f.sessions.map((s: unknown) => ({ ...(s as object), summary: null })) }
+  }
+}
 
 export const SESSIONS_SPEC: VersionedFileSpec<SessionsFile> = {
   label: 'sessions.json',
@@ -102,15 +110,15 @@ export class SessionsService {
     if (this.tracker.noteApplied(game.id, applied)) this.persist()
   }
 
-  gameExited(game: GameProfile, applied: Applied, problems: readonly string[]): void {
+  gameExited(game: GameProfile, applied: Applied, problems: readonly string[], summary: SessionSummary | null = null): void {
     this.tracker.noteApplied(game.id, applied)
-    const rec = this.tracker.end(game.id, 'game-exited', problems)
+    const rec = this.tracker.end(game.id, 'game-exited', problems, undefined, [], summary)
     if (rec) this.persist([rec])
   }
 
   /** The app is quitting: every running game's session ends here, after everything was restored. */
-  shutdown(problems: readonly string[]): void {
-    const closed = this.tracker.endAll('app-quit', problems)
+  shutdown(problems: readonly string[], summaryFor?: (exe: string) => SessionSummary | null): void {
+    const closed = this.tracker.endAll('app-quit', problems, summaryFor)
     if (closed.length > 0) this.persist(closed)
   }
 

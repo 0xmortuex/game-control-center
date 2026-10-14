@@ -168,11 +168,26 @@ export const CSV_HEADER = [
   'Ended because',
   'Problems',
   'Notes',
-  'Clock changed'
+  'Clock changed',
+  'Average FPS',
+  '1% low FPS',
+  '0.1% low FPS',
+  'Frame spikes',
+  'Longest frame (ms)',
+  'Average CPU load (%)',
+  'Average GPU load (%)'
 ] as const
 
 const RESTORE_TEXT = { clean: 'restored cleanly', problems: 'restore had problems', recovered: 'recovered at next start' } as const
 const REASON_TEXT = { 'game-exited': 'game exited', 'app-quit': 'app was quit', recovered: 'app ended unexpectedly' } as const
+
+/** The frame summary columns; empty cells when the session has no frame data. */
+function summaryCells(s: SessionRecord): (string | number)[] {
+  const m = s.summary
+  if (!m) return ['', '', '', '', '', '', '']
+  const num = (v: number | null, digits = 0): string | number => (v === null ? '' : Number(v.toFixed(digits)))
+  return [num(m.avgFps), num(m.low1Fps), num(m.low01Fps), m.spikes, num(m.maxFrametimeMs, 1), num(m.avgCpuLoad), num(m.avgGpuLoad)]
+}
 
 const CSV_BOM = String.fromCharCode(0xfeff)
 
@@ -196,7 +211,8 @@ export function sessionsToCsv(sessions: readonly SessionRecord[]): string {
         REASON_TEXT[s.endReason],
         s.problems.join(' | '),
         s.notes.join(' | '),
-        s.clockWarning ? 'yes' : 'no'
+        s.clockWarning ? 'yes' : 'no',
+        ...summaryCells(s)
       ]
         .map(csvCell)
         .join(',')

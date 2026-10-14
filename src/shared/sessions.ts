@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { gammaPresetIdSchema } from './schemas'
 
 export const SESSIONS_FILE = 'sessions.json'
-export const SESSIONS_FILE_VERSION = 1
+export const SESSIONS_FILE_VERSION = 2
 /** The history keeps this many finished sessions; the oldest are dropped. */
 export const MAX_SESSIONS = 500
 /** Games can run side by side; this only bounds the file. */
@@ -35,6 +35,29 @@ export function emptyApplied(): Applied {
   return { bypass: null, boost: false, gamma: null, crosshair: false, overlay: false }
 }
 
+/**
+ * What the frame capture saw while the game ran (version 2). Every number is null when there was
+ * no data for it: no FPS capture (overlay hidden, helper not set up) or too few frames.
+ */
+export const sessionSummarySchema = z
+  .object({
+    /** Frames the numbers are based on. */
+    frames: z.number().int().min(0),
+    avgFps: z.number().min(0).max(100000).nullable(),
+    /** FPS of the slowest 1% of the frames; null under 100 frames. */
+    low1Fps: z.number().min(0).max(100000).nullable(),
+    /** FPS of the slowest 0.1% of the frames; null under 1000 frames. */
+    low01Fps: z.number().min(0).max(100000).nullable(),
+    /** Frames that took over 3 times the recent average and over 20 ms. */
+    spikes: z.number().int().min(0),
+    maxFrametimeMs: z.number().min(0).max(1000000).nullable(),
+    /** Mean CPU / GPU load in percent over the readings taken while the overlay was shown. */
+    avgCpuLoad: z.number().min(0).max(100).nullable(),
+    avgGpuLoad: z.number().min(0).max(100).nullable()
+  })
+  .strict()
+export type SessionSummary = z.infer<typeof sessionSummarySchema>
+
 export const RESTORE_STATES = ['clean', 'problems', 'recovered'] as const
 export const END_REASONS = ['game-exited', 'app-quit', 'recovered'] as const
 
@@ -54,7 +77,9 @@ export const sessionSchema = z
     problems: z.array(textSchema).max(MAX_PROBLEMS),
     notes: z.array(textSchema).max(MAX_PROBLEMS),
     /** The PC clock went backwards while the game ran, so this duration is 0 and the times are not reliable. */
-    clockWarning: z.boolean()
+    clockWarning: z.boolean(),
+    /** Frame and load summary; null when no frame data was captured (version 2). */
+    summary: sessionSummarySchema.nullable()
   })
   .strict()
 export type SessionRecord = z.infer<typeof sessionSchema>
