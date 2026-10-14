@@ -21,6 +21,8 @@ export const MIN_SUMMARY_FRAMES = 30
 /** The frame-time graph never receives more than this many frames per push. */
 export const MAX_PENDING = 600
 const MAX_STREAMS_PER_GAME = 6
+/** The lag detective reads once a second; this bounds what it can have to look at. */
+const MAX_LAG_FRAMES = 2000 // lag
 
 export interface FrameBatch {
   pid: number
@@ -39,6 +41,8 @@ export class FrameAccumulator {
   private overflowSumMs = 0
   /** Frames since the graph last asked, oldest first. */
   pending: number[] = []
+  /** Frames since the lag detective last asked (bounded), oldest first. */
+  lagFrames: number[] = [] // lag
 
   add(ms: number): void {
     // PresentMon never reports a non-positive or absurd frame time; one that does is not counted.
@@ -57,6 +61,8 @@ export class FrameAccumulator {
     }
     this.pending.push(ms)
     if (this.pending.length > MAX_PENDING) this.pending.splice(0, this.pending.length - MAX_PENDING)
+    this.lagFrames.push(ms) // lag
+    if (this.lagFrames.length > MAX_LAG_FRAMES) this.lagFrames.splice(0, this.lagFrames.length - MAX_LAG_FRAMES) // lag
   }
 
   /** FPS of the mean of the slowest `fraction` of all frames seen (at least one frame). */
@@ -191,6 +197,29 @@ export class FrameCollector {
     }
     return []
   }
+
+  // lag: begin
+  /**
+   * The longest and the middle frame time of the game's own swap chain since the previous call (the
+   * lag detective reads this once a second), or null when no frames came. Does not touch the graph's
+   * or the summary's data.
+   */
+  lagTake(exe: string): { maxMs: number; medianMs: number } | null {
+    const run = this.runs.get(exe.toLowerCase())
+    if (!run) return null
+    const main = dominant(run)
+    const frames = main ? main.lagFrames : []
+    const result = (() => {
+      if (frames.length === 0) return null
+      const sorted = [...frames].sort((a, b) => a - b)
+      const mid = Math.floor(sorted.length / 2)
+      const medianMs = sorted.length % 2 === 1 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2
+      return { maxMs: sorted[sorted.length - 1] as number, medianMs }
+    })()
+    for (const acc of run.streams.values()) acc.lagFrames = []
+    return result
+  }
+  // lag: end
 
   /** The summary of a finished run, or null when there was no usable frame data. The run is forgotten. */
   take(exe: string): SessionSummary | null {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { GuidePatch, GuideState } from '../../shared/guide' // guide: types
 import type { QuickState } from '../../shared/quick-actions' // sessions: types
 import type { SessionsSnapshot } from '../../shared/sessions' // sessions: types
+import type { LagLive } from '../../shared/lag' // lag: types
 import type { NetworkTargetData } from '../../shared/types'
 import { errorMessage, invoke, on } from './api'
 
@@ -64,6 +65,27 @@ export function useSessions(): { snapshot: SessionsSnapshot | null; error: strin
   return { snapshot, error, setSnapshot }
 }
 // sessions: end
+
+// lag: begin
+/** The lag detective's live state (event counts per running game, the measured cost); follows the main process. */
+export function useLagLive(): { live: LagLive | null; error: string | null } {
+  const [live, setLive] = useState<LagLive | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    invoke('lag:get').then(
+      (l) => alive && setLive(l),
+      (e: unknown) => alive && setError(errorMessage(e))
+    )
+    const off = on('lag:live', setLive)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+  return { live, error }
+}
+// lag: end
 
 // guide: begin
 /** What the getting-started help remembers (guide.json). `update` raises when the file cannot be changed. */

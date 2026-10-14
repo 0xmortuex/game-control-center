@@ -10,9 +10,10 @@ import { gammaPresetIdSchema } from './schemas'
 // bottleneck: begin
 import { verdictSchema } from './bottleneck'
 // bottleneck: end
+import { defaultLagSettings, lagIncidentSchema, lagSettingsSchema, MAX_INCIDENTS_PER_SESSION, type LagSettings } from './lag' // lag
 
 export const SESSIONS_FILE = 'sessions.json'
-export const SESSIONS_FILE_VERSION = 3
+export const SESSIONS_FILE_VERSION = 4
 /** The history keeps this many finished sessions; the oldest are dropped. */
 export const MAX_SESSIONS = 500
 /** Games can run side by side; this only bounds the file. */
@@ -86,7 +87,9 @@ export const sessionSchema = z
     /** The PC clock went backwards while the game ran, so this duration is 0 and the times are not reliable. */
     clockWarning: z.boolean(),
     /** Frame and load summary; null when no frame data was captured (version 2). */
-    summary: sessionSummarySchema.nullable()
+    summary: sessionSummarySchema.nullable(),
+    /** Lag events the lag detective explained during this session (version 3; absent when there were none). */
+    incidents: z.array(lagIncidentSchema).max(MAX_INCIDENTS_PER_SESSION).optional() // lag
   })
   .strict()
 export type SessionRecord = z.infer<typeof sessionSchema>
@@ -109,13 +112,15 @@ export const sessionsFileSchema = z
   .object({
     version: z.literal(SESSIONS_FILE_VERSION),
     sessions: z.array(sessionSchema).max(MAX_SESSIONS),
-    active: z.array(activeSessionSchema).max(MAX_ACTIVE_SESSIONS)
+    active: z.array(activeSessionSchema).max(MAX_ACTIVE_SESSIONS),
+    /** The lag detective's switches (version 3). */
+    lag: lagSettingsSchema // lag
   })
   .strict()
 export type SessionsFile = z.infer<typeof sessionsFileSchema>
 
 export function createDefaultSessionsFile(): SessionsFile {
-  return { version: SESSIONS_FILE_VERSION, sessions: [], active: [] }
+  return { version: SESSIONS_FILE_VERSION, sessions: [], active: [], lag: defaultLagSettings() }
 }
 
 /** What the Sessions page receives. `sessions` is newest first. */
@@ -126,4 +131,6 @@ export interface SessionsSnapshot {
   loadError: string | null
   max: number
   safeMode: boolean
+  /** The lag detective's switches. */
+  lag: LagSettings // lag
 }

@@ -116,6 +116,12 @@ import { QuickService } from './quick/service'
 import { GUIDE_FILE } from '../shared/guide' // guide: import
 import { GuideService } from './guide/service' // guide: import
 import { HEARTBEAT_MS, SessionsService } from './sessions/service'
+// lag: begin (imports)
+import { LagCounterSource } from './lag/counters'
+import { FixtureLagInputs } from './lag/fixture'
+import { RealLagInputs } from './lag/inputs'
+import { LagRecorder, OverheadMeter, type LagInputs } from './lag/recorder'
+// lag: end (imports)
 // extras: begin (imports)
 import { DISPLAY_FILE, NOTIFICATIONS_FILE, STARTUP_FILE, type NoticeKind } from '../shared/extras'
 import { DisplayService, MemoryDisplayBackend } from './extras/display'
@@ -503,6 +509,7 @@ export async function startApp(): Promise<void> {
   })
 
   // sessions: begin (play-session history: own file sessions.json; nothing leaves this PC)
+  let lagRecorder: LagRecorder | null = null // lag: set below, once the controller exists
   let sessionSeq = 0
   const sessionsService = new SessionsService({
     filePath: path.join(dataDir, SESSIONS_FILE),
@@ -510,6 +517,7 @@ export async function startApp(): Promise<void> {
     now: () => Date.now(),
     newId: () => `s-${Date.now().toString(36)}-${(sessionSeq++).toString(36)}`,
     emit: (snapshot) => send(mainWindow, 'sessions:snapshot', snapshot),
+    incidentsFor: (gameId) => lagRecorder?.incidentsFor(gameId) ?? [], // lag: the lag events of this run
     chooseExportPath: async (defaultName) => {
       // Safe mode shows no dialog; a probe may name the file with GCC_SESSIONS_EXPORT_FILE.
       if (safeMode) {
@@ -1181,6 +1189,51 @@ export async function startApp(): Promise<void> {
   }, HEARTBEAT_MS).unref()
   // sessions: end
 
+  // lag: begin (the lag detective: reads existing counters once a second while a game runs; its incidents go into the session record)
+  {
+    const lagFixture = safeMode && process.env['GCC_LAG_FIXTURE'] === '1'
+    let lagIncidentSeq = 0
+    const lagMeter = new OverheadMeter()
+    const selfName = path.basename(process.execPath, '.exe').toLowerCase()
+    const lagInputs: LagInputs = lagFixture
+      ? new FixtureLagInputs()
+      : new RealLagInputs({
+          source: new LagCounterSource({
+            localPath: localCounterPath,
+            now: () => Date.now(),
+            cores: Math.max(1, os.cpus().length),
+            // The game itself and this app are never blamed; neither are the readers.
+            exclude: () => {
+              const games = new Set(controller.runningGames().map((g) => g.exe.toLowerCase().replace(/.exe$/, '')))
+              return (name) => games.has(name) || name === selfName || name === 'typeperf' || name.startsWith('presentmon')
+            },
+            onProblem: (message) => controller.reportError(message),
+            onCost: (ms) => lagMeter.add(ms)
+          }),
+          fps: () => controller.currentFps().fps.value,
+          frames: (exe) => frames.lagTake(exe),
+          ping: () => ping.data()[0]?.stats.last ?? null,
+          pingSubscribe: () => ping.subscribe(),
+          pingUnsubscribe: () => ping.unsubscribe()
+        })
+    const recorder = new LagRecorder({
+      now: () => Date.now(),
+      perf: () => performance.now(),
+      newId: () => `l-${Date.now().toString(36)}-${(lagIncidentSeq++).toString(36)}`,
+      running: () => controller.runningGames().filter((g) => g.pids.length > 0).map((g) => ({ gameId: g.gameId, name: g.name, exe: g.exe })),
+      settings: () => sessionsService.lagSettings(),
+      inputs: lagInputs,
+      meter: lagMeter,
+      onLive: (live) => send(mainWindow, 'lag:live', live),
+      report: (message) => controller.reportError(message)
+    })
+    lagRecorder = recorder
+    setInterval(() => recorder.tick(), 1000).unref()
+    // After the sessions were closed (shutdown runs before will-quit), so their incidents were taken first.
+    app.once('will-quit', () => recorder.stop())
+  }
+  // lag: end
+
   const toolsHandlers = createToolsHandlers(tools) // tools: handlers (wrapped below to tell the notification centre)
   const handlers: IpcHandlers = {
     ...toolsHandlers, // tools: handlers
@@ -1415,6 +1468,15 @@ export async function startApp(): Promise<void> {
     'sessions:clear': () => sessionsService.clear(),
     'sessions:export': () => sessionsService.exportCsv(),
     'sessions:resetBroken': () => sessionsService.resetBroken(),
+    // lag: begin
+    'lag:get': () => (lagRecorder as LagRecorder).live(),
+    'lag:setSettings': (settings) => {
+      const snapshot = sessionsService.setLagSettings(settings)
+      lagRecorder?.emitIfChanged()
+      return snapshot
+    },
+    'lag:clear': () => sessionsService.clearIncidents().snapshot,
+    // lag: end
     'quick:state': () => quickService.state(),
     'quick:run': (id) => quickService.run(id),
     'quick:setHotkey': (id, accelerator) => quickService.setHotkey(id, accelerator),

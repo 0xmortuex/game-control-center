@@ -21,6 +21,8 @@ import {
   type SessionsSnapshot
 } from '../../shared/sessions'
 import { sessionsToCsv } from '../../shared/sessions-logic'
+import { defaultLagSettings, MAX_INCIDENTS_TOTAL, type LagIncident, type LagSettings } from '../../shared/lag' // lag
+import { boundIncidentTotal } from '../../shared/lag-engine' // lag
 import type { GameProfile } from '../../shared/schemas'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { recoverSessions, SessionTracker } from './tracker'
@@ -46,8 +48,15 @@ export const SESSIONS_MIGRATIONS: Record<number, (raw: unknown) => unknown> = {
         return rec.summary && typeof rec.summary === 'object' ? { ...rec, summary: { ...(rec.summary as object), bottleneck: null } } : rec
       })
     }
-  }
+  },
   // bottleneck: end
+  // lag: begin
+  /** 3 -> 4: the lag detective's switches (on, Normal). Finished sessions keep working: their incidents are optional. */
+  3: (raw) => {
+    if (typeof raw !== 'object' || raw === null) return raw
+    return { ...(raw as object), version: 4, lag: defaultLagSettings() }
+  }
+  // lag: end
 }
 
 export const SESSIONS_SPEC: VersionedFileSpec<SessionsFile> = {
@@ -67,6 +76,8 @@ export interface SessionsDeps {
   emit: (snapshot: SessionsSnapshot) => void
   /** Ask where to save (null = cancelled). Raises in safe mode unless the probe hook is set. */
   chooseExportPath: (defaultName: string) => Promise<string | null>
+  /** lag: the incidents of a game's run, handed over when its session ends (the recorder forgets them). */
+  incidentsFor?: (gameId: string) => LagIncident[]
 }
 
 /** How often the heartbeat is written while a game runs: what a crash can lose is at most this. */
@@ -92,12 +103,13 @@ export class SessionsService {
       active: this.tracker.list(),
       loadError: this.store.loadError,
       max: MAX_SESSIONS,
-      safeMode: this.d.safeMode
+      safeMode: this.d.safeMode,
+      lag: file.lag // lag
     }
   }
 
   private persist(finished: readonly SessionRecord[] = []): void {
-    this.store.update((f) => ({ ...f, sessions: [...f.sessions, ...finished].slice(-MAX_SESSIONS), active: this.tracker.list() }))
+    this.store.update((f) => ({ ...f, sessions: boundIncidentTotal([...f.sessions, ...finished].slice(-MAX_SESSIONS), MAX_INCIDENTS_TOTAL), active: this.tracker.list() }))
     this.d.emit(this.snapshot())
   }
 
@@ -127,13 +139,13 @@ export class SessionsService {
 
   gameExited(game: GameProfile, applied: Applied, problems: readonly string[], summary: SessionSummary | null = null, notes: readonly string[] = []): void {
     this.tracker.noteApplied(game.id, applied)
-    const rec = this.tracker.end(game.id, 'game-exited', problems, undefined, notes, summary) // acgate: notes (the gate's lines)
+    const rec = this.tracker.end(game.id, 'game-exited', problems, undefined, notes, summary, this.takeIncidents(game.id)) // acgate: notes (the gate's lines); lag: incidents
     if (rec) this.persist([rec])
   }
 
   /** The app is quitting: every running game's session ends here, after everything was restored. */
   shutdown(problems: readonly string[], summaryFor?: (exe: string) => SessionSummary | null): void {
-    const closed = this.tracker.endAll('app-quit', problems, summaryFor)
+    const closed = this.tracker.endAll('app-quit', problems, summaryFor, (gameId) => this.takeIncidents(gameId))
     if (closed.length > 0) this.persist(closed)
   }
 
@@ -141,6 +153,40 @@ export class SessionsService {
   tick(): void {
     if (this.tracker.heartbeat()) this.persist()
   }
+
+  // lag: begin
+  /** What the lag detective explained for this game's run. A failure is raised, never turned into 'no incidents'. */
+  private takeIncidents(gameId: string): LagIncident[] {
+    return this.d.incidentsFor?.(gameId) ?? []
+  }
+
+  lagSettings(): LagSettings {
+    return this.store.get().lag
+  }
+
+  setLagSettings(next: LagSettings): SessionsSnapshot {
+    this.store.update((f) => ({ ...f, lag: next }))
+    this.d.emit(this.snapshot())
+    return this.snapshot()
+  }
+
+  /** Remove every stored incident (the sessions themselves stay). Resolves to how many were removed. */
+  clearIncidents(): { snapshot: SessionsSnapshot; removed: number } {
+    let removed = 0
+    this.store.update((f) => ({
+      ...f,
+      sessions: f.sessions.map((s) => {
+        if (!s.incidents || s.incidents.length === 0) return s
+        removed += s.incidents.length
+        const { incidents: _gone, ...rest } = s
+        void _gone
+        return rest
+      })
+    }))
+    this.d.emit(this.snapshot())
+    return { snapshot: this.snapshot(), removed }
+  }
+  // lag: end
 
   clear(): SessionsSnapshot {
     this.store.update((f) => ({ ...f, sessions: [] }))

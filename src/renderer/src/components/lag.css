@@ -1,0 +1,156 @@
+/* Lag detective: incident list, mini timeline and the settings card. Colours are the app's tokens. */
+.lag-section {
+  margin: 12px 0;
+}
+.lag-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.lag-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lag-incident {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+.lag-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+.lag-headline {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.lag-meta {
+  white-space: nowrap;
+}
+.lag-body {
+  padding: 4px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lag-chart {
+  margin: 0;
+}
+.lag-chart svg {
+  width: 100%;
+  height: 140px;
+  display: block;
+}
+.lag-panel {
+  fill: var(--input);
+  stroke: var(--panel-border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.lag-event {
+  stroke: var(--danger);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+.lag-main,
+.lag-cpu,
+.lag-gpu,
+.lag-disk {
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.lag-main {
+  stroke: var(--accent);
+}
+.lag-cpu {
+  stroke: var(--cyan);
+}
+.lag-gpu {
+  stroke: var(--ok);
+  stroke-dasharray: 6 3;
+}
+.lag-disk {
+  stroke: var(--warn);
+  stroke-dasharray: 2 3;
+}
+.lag-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+}
+.lag-key::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 3px solid currentColor;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.lag-key-main {
+  color: var(--accent);
+}
+.lag-key-cpu {
+  color: var(--cyan);
+}
+.lag-key-gpu {
+  color: var(--ok);
+}
+.lag-key-disk {
+  color: var(--warn);
+}
+.lag-causes,
+.lag-details,
+.lag-suspects {
+  margin: 0;
+  padding-left: 18px;
+}
+.lag-sub {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.lag-suggestion {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+.lag-suggestion svg {
+  flex: none;
+  margin-top: 2px;
+}
+.lag-foot {
+  margin: 0;
+}
+.lag-settings {
+  display: grid;
+  gap: 12px;
+}
+.lag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

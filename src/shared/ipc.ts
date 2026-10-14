@@ -37,6 +37,9 @@ import type { DnsBenchResult, NetDoctorReport, NetqGameServer, NetqSettings, Net
 import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
 import type { SessionsSnapshot } from './sessions'
 // sessions: end
+// lag: begin (imports)
+import type { LagLive, LagSettings } from './lag'
+// lag: end (imports)
 // guide: begin (imports)
 import type { GuidePatch, GuideState } from './guide'
 // guide: end (imports)
@@ -449,6 +452,14 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** sessions.json could not be read: move it aside (never deleted) and start with an empty history. */
   'sessions:resetBroken': { args: []; result: SessionsSnapshot }
   // sessions: end
+  // lag: begin
+  /** The lag detective's live state: switches, this session's event counts, the measured cost of reading. */
+  'lag:get': { args: []; result: LagLive }
+  /** Turn the lag detective on or off and set how easily it reports. Raises when sessions.json cannot be written. */
+  'lag:setSettings': { args: [LagSettings]; result: SessionsSnapshot }
+  /** Remove every stored lag incident (the play sessions stay). */
+  'lag:clear': { args: []; result: SessionsSnapshot }
+  // lag: end
   // boost2: begin
   /** Advanced boost for one game: the switches, current and applied values, info rows. Reads only. */
   'boost2:state': { args: [string]; result: Boost2Snapshot }
@@ -625,6 +636,11 @@ export const INVOKE_CHANNELS = [
   'sessions:export',
   'sessions:resetBroken',
   // sessions: end
+  // lag: begin
+  'lag:get',
+  'lag:setSettings',
+  'lag:clear',
+  // lag: end
   // boost2: begin
   'boost2:state',
   'boost2:setConfig',
@@ -685,6 +701,9 @@ export interface EventMap {
   // sessions: begin
   'sessions:snapshot': SessionsSnapshot
   // sessions: end
+  // lag: begin
+  'lag:live': LagLive
+  // lag: end
   // quick: begin
   'quick:state': QuickState
   // quick: end
@@ -715,6 +734,9 @@ export const EVENT_CHANNELS = [
   // sessions: begin
   'sessions:snapshot',
   // sessions: end
+  // lag: begin
+  'lag:live',
+  // lag: end
   // quick: begin
   'quick:state'
   // quick: end

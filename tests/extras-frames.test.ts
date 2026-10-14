@@ -148,7 +148,7 @@ describe('sessions.json version 2', () => {
   it('upgrades a version 1 file: every old session gets summary null', () => {
     const { file, migratedFrom } = parseVersioned(SESSIONS_SPEC, v1)
     expect(migratedFrom).toBe(1)
-    expect(file.version).toBe(3) // bottleneck: the file is now version 3 (1 -> 2 -> 3)
+    expect(file.version).toBe(4) // 2 added the summary, 3 the bottleneck verdict, 4 the lag detective's switches
     expect(file.sessions[0]?.summary).toBeNull()
     expect(file.sessions[0]?.gameName).toBe('Counter-Strike 2')
   })

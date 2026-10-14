@@ -9,6 +9,8 @@ import { Term } from '../components/Term'
 import { OverlayCard, overlayNotes } from '../overlay-view'
 import { FpsDiagPanel } from '../components/FpsDiagPanel'
 import { FrametimeCard } from '../components/FrametimeCard' // extras
+import { LagLiveBadge } from '../components/LagPanels' // lag
+import { useLagLive } from '../hooks' // lag
 import '../overlay.css'
 
 const CORNERS: { id: OverlayPosition; label: string }[] = [
@@ -20,6 +22,7 @@ const CORNERS: { id: OverlayPosition; label: string }[] = [
 
 export function OverlayPage(): ReactNode {
   const { data, status, run } = useApp()
+  const { live: lagLive } = useLagLive() // lag
   const now = useNow()
   const o = data.settings.overlay
   // The live readings the overlay window gets, so this page can say why a value is missing.
@@ -124,6 +127,11 @@ export function OverlayPage(): ReactNode {
       {/* extras: begin */}
       <FrametimeCard metrics={metrics} />
       {/* extras: end */}
+      {/* lag: begin */}
+      <Card title="Lag detective" icon={Gauge}>
+        <LagLiveBadge live={lagLive} />
+      </Card>
+      {/* lag: end */}
       <FpsDiagPanel />
     </div>
   )

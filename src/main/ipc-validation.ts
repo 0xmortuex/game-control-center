@@ -44,6 +44,7 @@ import { addOptionsSchema, categoryOrderSchema, categoryPatchSchema, playInCateg
 import { quickActionIdSchema, quickOwnIdSchema } from '../shared/quick-actions'
 import { guidePatchSchema } from '../shared/guide' // guide: import
 // sessions: end
+import { lagSettingsSchema } from '../shared/lag' // lag: import
 // boost2: begin
 import { configPatchSchema } from '../shared/boost2'
 // boost2: end
@@ -174,6 +175,11 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'sessions:clear': none,
   'sessions:export': none,
   'sessions:resetBroken': none,
+  // lag: begin
+  'lag:get': none,
+  'lag:setSettings': z.tuple([lagSettingsSchema]),
+  'lag:clear': none,
+  // lag: end
   'quick:state': none,
   'quick:run': z.tuple([quickActionIdSchema]),
   'quick:setHotkey': z.tuple([quickOwnIdSchema, acceleratorSchema.nullable()]),

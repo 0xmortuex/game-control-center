@@ -6,8 +6,10 @@ import { SummaryBlock } from '../components/SessionSummary' // extras
 // bottleneck: begin
 import { BottleneckBody } from '../components/BottleneckCard'
 // bottleneck: end
+import { LagIncidentList } from '../components/LagIncidents' // lag
+import { LagSettingsCard } from '../components/LagPanels' // lag
 import { invoke } from '../api'
-import { useSessions } from '../hooks'
+import { useLagLive, useSessions } from '../hooks'
 import { useApp, useNow } from '../state'
 import { AsyncButton, Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHead, Spinner } from '../components/ui'
 import './Sessions.css'
@@ -51,6 +53,7 @@ function Detail({ s }: { s: SessionRecord }): ReactNode {
         <BottleneckBody session={s} />
       </section>
       {/* bottleneck: end */}
+      <LagIncidentList incidents={s.incidents} /> {/* lag */}
       {s.clockWarning && (
         <Notice tone="warn" title="The PC clock was set back while this ran">
           The length shown is what the app saw before that; the real play time may be longer.
@@ -80,6 +83,7 @@ export function SessionsPage(): ReactNode {
   const { run } = useApp()
   const now = useNow(30000)
   const { snapshot, error, setSnapshot } = useSessions()
+  const { live: lagLive } = useLagLive() // lag
   const [gameId, setGameId] = useState('')
   const [period, setPeriod] = useState<Period>('all')
   const [restore, setRestore] = useState<NonNullable<SessionFilter['restore']>>('all')
@@ -234,6 +238,12 @@ export function SessionsPage(): ReactNode {
         </Card>
       </div>
 
+      {/* lag: begin */}
+      <div className="sessions-gap">
+        <LagSettingsCard settings={snapshot.lag} live={lagLive} incidentCount={snapshot.sessions.reduce((n, s) => n + (s.incidents?.length ?? 0), 0)} />
+      </div>
+      {/* lag: end */}
+
       <div className="sessions-gap">
         <Card title="History">
           <div className="sessions-filters">
@@ -317,6 +327,7 @@ export function SessionsPage(): ReactNode {
                       <span className="sessions-when muted small">{when(s.startedAt)}</span>
                       <span className="sessions-dur mono">{formatDuration(s.durationMs)}</span>
                       <span className="sessions-on muted small">{parts.length === 0 ? 'Nothing applied' : appliedShort(s.applied).join(', ')}</span>
+                      {s.incidents && s.incidents.length > 0 && <Badge tone="warn">{`${s.incidents.length} lag ${s.incidents.length === 1 ? 'event' : 'events'}`}</Badge>} {/* lag */}
                       {restoreBadge(s)}
                     </button>
                     {expanded && <Detail s={s} />}

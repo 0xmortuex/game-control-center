@@ -10,6 +10,7 @@
  *   instead of a negative or invented length.
  * - A session left in the file by a crash is closed at its `lastSeenAt` as "recovered".
  */
+import type { LagIncident } from '../../shared/lag' // lag
 import { MAX_PROBLEMS, emptyApplied, type ActiveSession, type Applied, type SessionRecord, type SessionSummary } from '../../shared/sessions'
 
 export interface GameRef {
@@ -96,7 +97,7 @@ export class SessionTracker {
    * Close a game's session. `problems` are the restore steps that failed; none = restored cleanly.
    * Returns null when the game had no active session.
    */
-  end(gameId: string, reason: 'game-exited' | 'app-quit', problems: readonly string[], applied?: Applied, notes: readonly string[] = [], summary: SessionSummary | null = null): SessionRecord | null {
+  end(gameId: string, reason: 'game-exited' | 'app-quit', problems: readonly string[], applied?: Applied, notes: readonly string[] = [], summary: SessionSummary | null = null, incidents: readonly LagIncident[] = []): SessionRecord | null {
     const s = this.active.get(gameId)
     if (!s) return null
     this.active.delete(gameId)
@@ -118,15 +119,16 @@ export class SessionTracker {
       problems: clip(problems),
       notes: clip(notes),
       clockWarning: now < seen,
-      summary
+      summary,
+      ...(incidents.length > 0 ? { incidents: [...incidents] } : {}) // lag
     }
   }
 
   /** Close every active session (the app is quitting). */
-  endAll(reason: 'app-quit', problems: readonly string[], summaryFor?: (exe: string) => SessionSummary | null): SessionRecord[] {
+  endAll(reason: 'app-quit', problems: readonly string[], summaryFor?: (exe: string) => SessionSummary | null, incidentsFor?: (gameId: string) => LagIncident[]): SessionRecord[] {
     const out: SessionRecord[] = []
     for (const [id, active] of [...this.active.entries()]) {
-      const r = this.end(id, reason, problems, undefined, [], summaryFor?.(active.exe) ?? null)
+      const r = this.end(id, reason, problems, undefined, [], summaryFor?.(active.exe) ?? null, incidentsFor?.(active.gameId) ?? [])
       if (r) out.push(r)
     }
     return out
