@@ -323,19 +323,19 @@ describe('sessions.json migration to version 4', () => {
     summary
   }
 
-  it('is version 4 and the 3 -> 4 step sets throttle to null on summaries only', () => {
+  it('is version 5 and the 4 -> 5 step sets throttle to null on summaries only', () => {
     expect(SESSIONS_FILE_VERSION).toBe(5)
-    const step = SESSIONS_MIGRATIONS[3]
+    const step = SESSIONS_MIGRATIONS[4]
     expect(step).toBeTypeOf('function')
-    const out = step?.({ version: 3, sessions: [rec, { ...rec, id: 's2', summary: null }], active: [] }) as { version: number; sessions: { summary: { throttle?: unknown } | null }[] }
+    const out = step?.({ version: 4, sessions: [rec, { ...rec, id: 's2', summary: null }], active: [] }) as { version: number; sessions: { summary: { throttle?: unknown } | null }[] }
     expect(out.version).toBe(5)
     expect(out.sessions[0]?.summary?.throttle).toBeNull()
     expect(out.sessions[1]?.summary).toBeNull()
     expect(sessionsFileSchema.safeParse(out).success).toBe(true)
   })
 
-  it('the whole chain 1 -> 4 is intact', () => {
-    for (const from of [1, 2, 3]) expect(SESSIONS_MIGRATIONS[from]).toBeTypeOf('function')
+  it('the whole chain 1 -> 5 is intact', () => {
+    for (const from of [1, 2, 3, 4]) expect(SESSIONS_MIGRATIONS[from]).toBeTypeOf('function')
     let raw: unknown = { version: 1, sessions: [{ ...rec, summary: undefined }], active: [] }
     for (let v = 1; v < SESSIONS_FILE_VERSION; v++) raw = (SESSIONS_MIGRATIONS[v] as (r: unknown) => unknown)(raw)
     expect((raw as { version: number }).version).toBe(5)
