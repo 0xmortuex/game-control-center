@@ -205,6 +205,8 @@ export interface OverlayMetrics {
   fpsSource: string | null
   ping: { label: string; ms: number | null } | null
   sensors: SensorReading
+  /** Frame times (ms, oldest first) of the game's own swap chain since the previous push, for the frame-time graph. Absent while there are none. */
+  frametimesMs?: number[]
 }
 
 /** Editing commands the renderer may ask the main process to run on the focused field. */

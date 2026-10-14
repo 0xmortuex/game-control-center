@@ -65,6 +65,42 @@ import type {
   RestoreResult
 } from './types'
 
+// extras: begin (types)
+import type { DisplayState, NotificationsSnapshot, StartupList } from './extras'
+
+export interface ExtrasInvokeMap {
+  /** Start-up entries (registry Run keys, Startup folders) with enabled state and the undo list. Reads only. */
+  'startup:list': { args: []; result: StartupList }
+  /** Turn one entry on or off by writing its StartupApproved bytes (the same way Task Manager does). Never deletes anything. */
+  'startup:set': { args: [string, boolean]; result: StartupList }
+  /** Put back the bytes a recorded change replaced. */
+  'startup:undo': { args: [string]; result: StartupList }
+  /** The primary display's mode, the refresh rates it offers, and each game's choice. Reads only. */
+  'display:get': { args: []; result: DisplayState }
+  /** Choose the refresh rate (Hz) a game runs at, or null to leave the display alone. Refuses a rate the display does not list. */
+  'display:setGame': { args: [string, number | null]; result: DisplayState }
+  'notifications:get': { args: []; result: NotificationsSnapshot }
+  /** One notice by id, or all of them (null). */
+  'notifications:markRead': { args: [string | null]; result: NotificationsSnapshot }
+  'notifications:clear': { args: []; result: NotificationsSnapshot }
+  /** notifications.json could not be read: move it aside (never deleted) and start empty. */
+  'notifications:resetBroken': { args: []; result: NotificationsSnapshot }
+}
+
+export const EXTRAS_INVOKE_CHANNELS = [
+  'startup:list',
+  'startup:set',
+  'startup:undo',
+  'display:get',
+  'display:setGame',
+  'notifications:get',
+  'notifications:markRead',
+  'notifications:clear',
+  'notifications:resetBroken'
+] as const satisfies readonly (keyof ExtrasInvokeMap)[]
+export type ExtrasChannel = (typeof EXTRAS_INVOKE_CHANNELS)[number]
+// extras: end (types)
+
 // tools: begin (types)
 import type {
   CleanCategoryId,
@@ -200,7 +236,7 @@ export const NETQ_INVOKE_CHANNELS = [
 export type NetqChannel = (typeof NETQ_INVOKE_CHANNELS)[number]
 // netq: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap {
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, ExtrasInvokeMap {
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -480,6 +516,7 @@ export const INVOKE_CHANNELS = [
   ...TOOLS_INVOKE_CHANNELS, // tools: registered here
   ...DOCTOR_INVOKE_CHANNELS, // doctor: registered here
   ...NETQ_INVOKE_CHANNELS, // netq: registered here
+  ...EXTRAS_INVOKE_CHANNELS, // extras: registered here
   // sounds: begin
   'sounds:get',
   'sounds:pickFiles',
@@ -550,6 +587,7 @@ export interface EventMap {
   // mic: end
   'tools:progress': ToolsProgress, // tools: event
   'netq:snapshot': NetqSnapshot, // netq: event
+  'notifications:snapshot': NotificationsSnapshot, // extras: event
   // sounds: begin
   'sounds:snapshot': SoundsSnapshot
   /** Something failed in the background (a hotkey press, the player window). */
@@ -580,6 +618,7 @@ export const EVENT_CHANNELS = [
   // mic: end
   'tools:progress', // tools: event
   'netq:snapshot', // netq: event
+  'notifications:snapshot', // extras: event
   // sounds: begin
   'sounds:snapshot',
   'sounds:error',

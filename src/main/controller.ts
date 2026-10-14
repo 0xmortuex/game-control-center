@@ -33,8 +33,12 @@ import { CaptureLog, noFramesVerdict, plainDiagnosis, shapeTestResult, todoForSt
 import type { FpsCaptureStats, FpsDiagnosis, FpsDiagState, FpsTestResult } from '../shared/fps-diag'
 import type { WeakReason } from '../shared/weak-names'
 // sessions: begin
-import { emptyApplied, type Applied } from '../shared/sessions'
+import { emptyApplied, type Applied, type SessionSummary } from '../shared/sessions'
 // sessions: end
+// extras: begin (frame summary, per-game display refresh rate, notification centre)
+import type { NoticeKind } from '../shared/extras'
+import type { FrameBatch } from './extras/frames'
+// extras: end
 
 export interface ControllerUi {
   notify(title: string, body: string, onClick?: () => void): void
@@ -76,11 +80,34 @@ export interface SessionHooks {
   recoverOnStartup(notes: string[], problems: string[]): void
   gameStarted(game: GameProfile, applied: Applied): void
   gameApplied(game: GameProfile, applied: Applied): void
-  gameExited(game: GameProfile, applied: Applied, problems: string[]): void
+  gameExited(game: GameProfile, applied: Applied, problems: string[], summary?: SessionSummary | null): void
   /** The app is quitting; every game still running ends here, after the restore steps. */
-  shutdown(problems: string[]): void
+  shutdown(problems: string[], summaryFor?: (exe: string) => SessionSummary | null): void
 }
 // sessions: end
+
+// extras: begin
+/** The frames of a running game, for the session summary and the Overlay page's graph. */
+export interface FrameHooks {
+  begin(exe: string): void
+  onFrames(exe: string, streams: readonly FrameBatch[]): void
+  /** The summary of the finished run, or null when there was no frame data. The run is forgotten. */
+  take(exe: string): SessionSummary | null
+}
+
+/** The per-game display refresh rate. Each call can raise; the controller reports it. */
+export interface DisplayHooks {
+  recoverOnStartup(notes: string[], problems: string[]): void
+  /** Returns a sentence when the rate was deliberately not changed, else null. */
+  gameStarted(game: GameProfile): string | null
+  /** Returns what could not be put back. */
+  gameExited(game: GameProfile): string[]
+  shutdown(): string[]
+}
+
+/** Records an event in the notification centre (the same events the app already shows elsewhere). */
+export type NoticeSink = (kind: NoticeKind, title: string, body: string) => void
+// extras: end
 
 // boost2: begin
 /**
@@ -111,6 +138,9 @@ export interface ControllerDeps {
   crosshair?: CrosshairHooks
   sessions?: SessionHooks // sessions: history
   advanced?: AdvancedHooks // boost2: advanced boost
+  frames?: FrameHooks // extras: frame summary
+  display?: DisplayHooks // extras: display refresh rate
+  notices?: NoticeSink // extras: notification centre
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -155,6 +185,10 @@ export class AppController {
   /** The program a capture could not be started for; it is not retried until a game or overlay event. */
   private fpsFailedExe: string | null = null
   hotkeyProblems: AppStatus['hotkeys'] = { overlay: null, gamma: null, crosshair: null }
+  // extras: begin
+  private helperEverUp = false
+  private helperDown = false
+  // extras: end
 
   constructor(private readonly d: ControllerDeps) {
     this.watcher = new ProcessWatcher({
@@ -167,6 +201,16 @@ export class AppController {
     })
     d.bypass.on('status', () => d.ui.statusChanged())
     d.helper.on('status', () => {
+      // extras: begin (the notification centre hears about a helper that went away and came back)
+      if (d.helper.isConnected()) {
+        if (this.helperEverUp && this.helperDown) d.notices?.('helper', 'Admin helper reconnected', 'The helper is connected again.')
+        this.helperEverUp = true
+        this.helperDown = false
+      } else if (this.helperEverUp && !this.helperDown) {
+        this.helperDown = true
+        d.notices?.('helper', 'Admin helper disconnected', d.helper.status.message ?? 'The helper stopped answering. It starts again when something needs it.')
+      }
+      // extras: end
       if (!d.helper.isConnected()) {
         d.bypass.onHelperClosed()
         if (this.fpsExe !== null) {
@@ -183,7 +227,10 @@ export class AppController {
     })
     d.helper.on('event', (e) => {
       if (e.type === 'fps.frames') {
-        if (this.fpsExe !== null) this.fpsTracker.add(e.streams, this.nowMs())
+        if (this.fpsExe !== null) {
+          this.fpsTracker.add(e.streams, this.nowMs())
+          this.d.frames?.onFrames(this.fpsExe, e.streams) // extras
+        }
       } else if (e.type === 'fps.stats') {
         if (this.fpsExe !== null) this.fpsStats = e.stats
       } else if (e.type === 'fps.log') {
@@ -213,6 +260,7 @@ export class AppController {
   /** Record a background problem; it shows on the dashboard. */
   reportError(message: string): void {
     this.lastError = `${(this.d.now ?? (() => new Date()))().toLocaleTimeString()} ${message}`
+    this.d.notices?.('problem', 'Something went wrong in the background', message) // extras
     this.d.ui.statusChanged()
   }
 
@@ -244,6 +292,14 @@ export class AppController {
       recoveryProblems.push(`advanced boost: ${msg(err)}`)
     }
     // boost2: end
+    // extras: begin (a refresh rate a crash left changed is put back before the history is closed)
+    try {
+      this.d.display?.recoverOnStartup(recoveryNotes, recoveryProblems)
+    } catch (err) {
+      this.reportError(`Display refresh rate: ${msg(err)}`)
+      recoveryProblems.push(`display: ${msg(err)}`)
+    }
+    // extras: end
     // sessions: begin (a game session the last run left open is closed as "recovered at next start")
     try {
       this.d.sessions?.recoverOnStartup(recoveryNotes, recoveryProblems)
@@ -340,6 +396,7 @@ export class AppController {
     }
     this.weakSeen.set(key, inside ? 'inside' : 'outside')
     if (inside) {
+      this.d.frames?.begin(game.exe) // extras
       this.sessionHook('start', (s) => s.gameStarted(game, this.captureApplied(game))) // sessions: counted as played, nothing applied
       this.d.ui.notify(`${game.name} was recognised`, `${game.exe} is a shared or generic program name, so nothing was applied automatically. Open the game's page to start bypass or boost by hand.`, () => this.d.ui.navigate('games', game.id))
       this.d.ui.statusChanged()
@@ -347,6 +404,7 @@ export class AppController {
   }
 
   private async onGameStarted(game: GameProfile): Promise<void> {
+    this.d.frames?.begin(game.exe) // extras: a fresh frame record for this run
     this.sessionHook('start', (s) => s.gameStarted(game, this.captureApplied(game))) // sessions: the clock starts now
     if (game.bypassProfileId) {
       const b = this.d.bypass.status
@@ -365,6 +423,15 @@ export class AppController {
         this.reportError(`Gamma for ${game.name}: ${msg(err)}`)
       }
     }
+    // extras: begin (the refresh rate chosen for this game on the Games page)
+    try {
+      const kept = this.d.display?.gameStarted(game) ?? null
+      if (kept) this.reportError(kept)
+    } catch (err) {
+      this.reportError(`Display refresh rate for ${game.name}: ${msg(err)}`)
+      this.d.ui.notify(`The refresh rate was not changed for ${game.name}`, msg(err))
+    }
+    // extras: end
     if (game.overlay && !this.overlayVisible) {
       this.overlayForExe = game.exe
       this.setOverlay(true) // also starts FPS for the running game
@@ -441,7 +508,22 @@ export class AppController {
       problems.push(`crosshair: ${msg(err)}`)
       this.reportError(`Hide the crosshair after ${game.name}: ${msg(err)}`)
     }
-    this.sessionHook('exit', (s) => s.gameExited(game, appliedAtExit, problems)) // sessions: end of this game's session
+    // extras: begin (the refresh rate goes back; the frame record becomes the session's summary)
+    try {
+      for (const p of this.d.display?.gameExited(game) ?? []) {
+        problems.push(p)
+        this.reportError(p)
+      }
+    } catch (err) {
+      problems.push(`display: ${msg(err)}`)
+      this.reportError(`Restore the refresh rate after ${game.name}: ${msg(err)}`)
+    }
+    const summary = this.d.frames?.take(game.exe) ?? null
+    if (problems.length > 0) {
+      this.d.notices?.('restore', `Not everything was put back after ${game.name}`, problems.join('; '))
+    }
+    // extras: end
+    this.sessionHook('exit', (s) => s.gameExited(game, appliedAtExit, problems, summary)) // sessions: end of this game's session
   }
 
   // sessions: begin
@@ -490,6 +572,7 @@ export class AppController {
     const session = await executeBoost(plan, this.d.boostOps, (s) => writeJsonFile(file, s))
     this.boostSession = session
     this.boost = { ...this.boost, pendingGameId: null, active: { gameId, gameName: plan.gameName, startedAt: session.startedAt, errors: session.errors } }
+    this.d.notices?.('boost', `Boost applied for ${plan.gameName}`, session.errors.length > 0 ? `Partly failed: ${session.errors.join('; ')}` : 'Everything it changed is put back when the game exits.') // extras
     if (session.errors.length > 0) this.reportError(`Boost for ${plan.gameName} partly failed: ${session.errors.join('; ')}`)
     this.d.ui.statusChanged()
   }
@@ -796,6 +879,13 @@ export class AppController {
       problems.push(`advanced boost: ${msg(err)}`)
     }
     // boost2: end
+    // extras: begin
+    try {
+      problems.push(...(this.d.display?.shutdown() ?? []))
+    } catch (err) {
+      problems.push(`display: ${msg(err)}`)
+    }
+    // extras: end
     if (this.d.bypass.status.state === 'running') {
       await this.d.bypass.stop().catch((err: unknown) => problems.push(`bypass: ${msg(err)}`))
     }
@@ -807,7 +897,7 @@ export class AppController {
     }
     // sessions: begin (games still running end here, after everything was put back)
     try {
-      this.d.sessions?.shutdown([...problems])
+      this.d.sessions?.shutdown([...problems], (exe) => this.d.frames?.take(exe) ?? null) // extras: summaries
     } catch (err) {
       problems.push(`session history: ${msg(err)}`)
     }

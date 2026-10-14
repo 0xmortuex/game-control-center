@@ -5,7 +5,7 @@
  */
 
 export type CheckStatus = 'pass' | 'warn' | 'fail'
-export type CheckGroup = 'helper' | 'audio' | 'bypass' | 'overlay' | 'data' | 'system'
+export type CheckGroup = 'helper' | 'audio' | 'bypass' | 'overlay' | 'data' | 'system' | 'game-ready' // extras: 'game-ready'
 
 export const CHECK_GROUP_LABELS: Record<CheckGroup, string> = {
   helper: 'Admin helper',
@@ -13,7 +13,8 @@ export const CHECK_GROUP_LABELS: Record<CheckGroup, string> = {
   bypass: 'Bypass (Zapret)',
   overlay: 'Overlay and hotkeys',
   data: 'Saved data',
-  system: 'Windows and disk'
+  system: 'Windows and disk',
+  'game-ready': 'Game readiness' // extras
 }
 
 export interface DoctorCheck {

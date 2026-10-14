@@ -20,6 +20,10 @@ import { GUIDE_FILE, GUIDE_FILE_VERSION, guideFileSchema } from '../../shared/gu
 import { QUICK_FILE, QUICK_FILE_VERSION, quickFileSchema } from '../../shared/quick-actions'
 import { SESSIONS_FILE, SESSIONS_FILE_VERSION, sessionsFileSchema } from '../../shared/sessions'
 import { NETQ_FILE } from '../netq/store'
+import { SESSIONS_MIGRATIONS } from '../sessions/service'
+// extras: begin
+import { DISPLAY_FILE, DISPLAY_FILE_VERSION, displayFileSchema, NOTIFICATIONS_FILE, NOTIFICATIONS_FILE_VERSION, notificationsFileSchema, STARTUP_FILE, STARTUP_FILE_VERSION, startupFileSchema } from '../../shared/extras'
+// extras: end
 
 export type DataFileInspection =
   | { state: 'ok'; version: number; summary: string[] }
@@ -99,8 +103,10 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     label: 'Play-session history',
     required: false,
     currentVersion: SESSIONS_FILE_VERSION,
-    describe(_v, raw) {
-      const d = sessionsFileSchema.parse(raw)
+    describe(v, raw) {
+      // A version 1 file is upgraded by the app at its next start (with its own copy), so it is valid here too.
+      const upgraded = v === 1 ? (SESSIONS_MIGRATIONS[1] as (r: unknown) => unknown)(raw) : raw
+      const d = sessionsFileSchema.parse(upgraded)
       return [plural(d.sessions.length, 'recorded session')]
     }
   },
@@ -144,6 +150,38 @@ export const DATA_FILES: readonly DataFileSpec[] = [
       return [plural(d.runs.length, 'comparison run')]
     }
   },
+  // extras: begin
+  {
+    name: STARTUP_FILE,
+    label: 'Startup manager (change history)',
+    required: false,
+    currentVersion: STARTUP_FILE_VERSION,
+    describe(_v, raw) {
+      const d = startupFileSchema.parse(raw)
+      return [plural(d.changes.length, 'recorded change')]
+    }
+  },
+  {
+    name: DISPLAY_FILE,
+    label: 'Display refresh rate per game',
+    required: false,
+    currentVersion: DISPLAY_FILE_VERSION,
+    describe(_v, raw) {
+      const d = displayFileSchema.parse(raw)
+      return [plural(Object.keys(d.perGame).length, 'game with a refresh rate', 'games with a refresh rate'), d.active ? 'a refresh rate is changed right now' : 'nothing changed right now']
+    }
+  },
+  {
+    name: NOTIFICATIONS_FILE,
+    label: 'Notification centre',
+    required: false,
+    currentVersion: NOTIFICATIONS_FILE_VERSION,
+    describe(_v, raw) {
+      const d = notificationsFileSchema.parse(raw)
+      return [plural(d.items.length, 'notice')]
+    }
+  },
+  // extras: end
   {
     name: GUIDE_FILE,
     label: 'Getting-started help (checklist and tour)',

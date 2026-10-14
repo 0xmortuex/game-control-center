@@ -110,6 +110,17 @@ import { QuickService } from './quick/service'
 import { GUIDE_FILE } from '../shared/guide' // guide: import
 import { GuideService } from './guide/service' // guide: import
 import { HEARTBEAT_MS, SessionsService } from './sessions/service'
+// extras: begin (imports)
+import { DISPLAY_FILE, NOTIFICATIONS_FILE, STARTUP_FILE, type NoticeKind } from '../shared/extras'
+import { DisplayService, MemoryDisplayBackend } from './extras/display'
+import { createRealDisplayBackend } from './extras/display-real'
+import { FRAMES_FIXTURE_EXE, FrameCollector, syntheticFrames } from './extras/frames'
+import { readGameReadyFacts } from './extras/game-ready'
+import { createExtrasHandlers } from './extras/handlers'
+import { NotificationsService } from './extras/notifications'
+import { StartupService } from './extras/startup'
+import { createRealStartupRegistry, sampleStartupRegistry } from './extras/startup-real'
+// extras: end
 // sessions: end
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
@@ -294,6 +305,12 @@ export async function startApp(): Promise<void> {
       const sensorsNow = await sensors.read()
       const first = ping.data()[0]
       const fps = controller.currentFps()
+      // extras: begin (the frame-time graph and the session summary's load averages)
+      const runningExes = controller.runningGames().map((g) => g.exe)
+      if (framesFixture) frames.onFrames(FRAMES_FIXTURE_EXE, [{ pid: 1, swapChain: 'fixture', frametimesMs: syntheticFrames(fixtureTick++) }])
+      frames.onSensors(runningExes, sensorsNow.cpuLoad.value, sensorsNow.gpuLoad.value)
+      const recentFrames = frames.drainRecent(framesFixture ? [FRAMES_FIXTURE_EXE] : runningExes)
+      // extras: end
       const metrics: OverlayMetrics = {
         at: Date.now(),
         fps: fps.fps,
@@ -301,7 +318,8 @@ export async function startApp(): Promise<void> {
         fpsLow01: fps.low01,
         fpsSource: fps.source,
         ping: first ? { label: first.label, ms: first.stats.last } : null,
-        sensors: sensorsNow
+        sensors: sensorsNow,
+        ...(recentFrames.length > 0 ? { frametimesMs: recentFrames } : {}) // extras
       }
       send(overlayWindow, 'overlay:metrics', metrics)
       send(mainWindow, 'overlay:metrics', metrics) // the Overlay page shows the same numbers and reasons
@@ -434,6 +452,55 @@ export async function startApp(): Promise<void> {
   })
   // sessions: end
 
+  // extras: begin (notification centre, frame summary, per-game refresh rate, startup manager; each has its own file)
+  let noticeSeq = 0
+  const notifications = new NotificationsService({
+    filePath: path.join(dataDir, NOTIFICATIONS_FILE),
+    now: () => Date.now(),
+    newId: () => `n-${Date.now().toString(36)}-${(noticeSeq++).toString(36)}`,
+    emit: (snapshot) => send(mainWindow, 'notifications:snapshot', snapshot)
+  })
+  const recordNotice = (kind: NoticeKind, title: string, body: string): void => {
+    const problem = notifications.add(kind, title, body)
+    // Logged, not reported again: a report would itself become a notice.
+    if (problem) helperLog.error(`Notification centre: ${problem}`)
+  }
+  const frames = new FrameCollector()
+  // GCC_FRAMES_FIXTURE=1 (safe mode only): synthetic frames so the Overlay page's graph can be shown without a game.
+  const framesFixture = safeMode && process.env['GCC_FRAMES_FIXTURE'] === '1'
+  let fixtureTick = 0
+  // Safe mode never asks Windows to change the display: the mode lives in memory.
+  const display = new DisplayService({
+    filePath: path.join(dataDir, DISPLAY_FILE),
+    safeMode,
+    backend: safeMode ? new MemoryDisplayBackend() : createRealDisplayBackend(),
+    log: (line) => helperLog.info(line)
+  })
+  let startupSeq = 0
+  const startup = new StartupService({
+    filePath: path.join(dataDir, STARTUP_FILE),
+    safeMode,
+    // Safe mode lists a made-up set and keeps every change in memory; it does not read or write this PC's registry.
+    registry: safeMode
+      ? sampleStartupRegistry()
+      : createRealStartupRegistry({
+          env: process.env,
+          readShortcut: (lnk) => {
+            try {
+              return shell.readShortcutLink(lnk).target || null
+            } catch (err) {
+              helperLog.info(`startup: could not read the shortcut ${lnk}: ${(err as Error).message}`)
+              return null
+            }
+          }
+        }),
+    now: () => new Date(),
+    newId: () => `c-${Date.now().toString(36)}-${(startupSeq++).toString(36)}`,
+    self: { names: [APP_NAME, 'GameControlCenter', 'game-control-center'], exePath: process.execPath },
+    log: (line) => helperLog.info(line)
+  })
+  // extras: end
+
   // boost2: begin (advanced boost: its own files boost2.json, boost2-session.json and boost-compare.json)
   const advancedOps = safeMode
     ? createSafeModeAdvancedOps((line) => console.log(line))
@@ -481,6 +548,9 @@ export async function startApp(): Promise<void> {
     crosshair: crosshairService,
     sessions: sessionsService, // sessions: history
     advanced, // boost2: advanced boost
+    frames, // extras: frame summary
+    display, // extras: display refresh rate
+    notices: recordNotice, // extras: notification centre
     weakGuard: {
       weakReason: (game) => library.weakReasonFor(game),
       insideOwnFolder: (game, pids) => library.runsInsideOwnFolder(game, pids)
@@ -489,6 +559,7 @@ export async function startApp(): Promise<void> {
     ownPids: new Set([process.pid]),
     ui: {
       notify: (title, body, onClick) => {
+        recordNotice('info', title, body) // extras: every toast is also kept in the notification centre
         if (safeMode) {
           // Safe mode shows nothing outside the app window.
           console.log(`[safe mode] notification: ${title} - ${body}`)
@@ -860,6 +931,14 @@ export async function startApp(): Promise<void> {
           throw err
         }
       },
+      // extras: begin (read-only game-readiness rows)
+      gameReady: () =>
+        readGameReadyFacts(() => {
+          const real = createRealDisplayBackend()
+          return { current: real.current(), supportedHz: real.supportedHz() }
+        }),
+      gameExes: () => store.get().games.map((g) => g.exe),
+      // extras: end
       freeSpace: () => {
         const drive = process.env['SystemDrive']
         if (!drive) throw new Error('The SystemDrive environment variable is not set.')
@@ -964,8 +1043,21 @@ export async function startApp(): Promise<void> {
   }, HEARTBEAT_MS).unref()
   // sessions: end
 
+  const toolsHandlers = createToolsHandlers(tools) // tools: handlers (wrapped below to tell the notification centre)
   const handlers: IpcHandlers = {
-    ...createToolsHandlers(tools), // tools: handlers
+    ...toolsHandlers, // tools: handlers
+    // extras: begin
+    ...createExtrasHandlers({ startup, display, notifications, gameIds: () => store.get().games.map((g) => g.id) }),
+    'tools:cleanRun': async (...args) => {
+      const r = await toolsHandlers['tools:cleanRun'](...args)
+      recordNotice(
+        'cleaner',
+        r.cancelled ? 'Cleaning was stopped' : 'Cleaning finished',
+        `${r.removedCount} files removed (${Math.round(r.removedBytes / 1048576)} MB)${r.skippedCount > 0 ? `, ${r.skippedCount} skipped` : ''}.`
+      )
+      return r
+    },
+    // extras: end
     ...createDoctorHandlers(doctor), // doctor: handlers
     ...createNetqHandlers(netq), // netq: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),

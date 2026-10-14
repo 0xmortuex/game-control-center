@@ -25,6 +25,7 @@ import { buildReport, probe, type DataFileProbe, type DoctorSnapshot, type FpsCa
 import { DATA_FILES, inspectDataFile } from './data-files'
 import { buildDiagnostics, LOG_TAIL_LINES, tailLines, type DiagnosticsEnv } from './diagnostics'
 import { createRedactor, type Redactor } from './redact'
+import { gameReadyChecks, type GameReadyFacts } from '../extras/game-ready' // extras
 
 /** Everything the checks read from this PC. Each is called at most once per run and may reject. */
 export interface DoctorReaders {
@@ -41,6 +42,11 @@ export interface DoctorReaders {
   powerPlan(): Promise<{ guid: string; name: string }>
   gameMode(): Promise<number | null>
   freeSpace(): Promise<{ drive: string; freeBytes: number; totalBytes: number }>
+  // extras: begin (game-readiness rows; optional so a test without them still builds)
+  gameReady?(): Promise<GameReadyFacts>
+  /** File names of the games on the Games page. */
+  gameExes?(): string[]
+  // extras: end
 }
 
 export interface DoctorServiceDeps {
@@ -119,7 +125,18 @@ export class DoctorService {
   }
 
   async run(): Promise<DoctorReport> {
-    const report = buildReport(await this.snapshot(), this.deps.now())
+    const now = this.deps.now()
+    const report = buildReport(await this.snapshot(), now)
+    // extras: begin (read-only game-readiness rows)
+    const r = this.deps.readers
+    if (r.gameReady) {
+      const gameReady = r.gameReady.bind(r)
+      const facts = await probe(() => gameReady())
+      const rows = gameReadyChecks({ facts, gameExes: r.gameExes?.() ?? [], now })
+      report.checks.push(...rows)
+      for (const c of rows) report.counts[c.status] += 1
+    }
+    // extras: end
     return { ...report, restoreStaged: stagedRestoreExists(this.deps.dataDir) }
   }
 

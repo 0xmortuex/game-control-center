@@ -29,6 +29,7 @@ import { MIC_PRESET_NAMES, micAppOptionsPatchSchema, micSettingsPatchSchema } fr
 import { zapretIpcArgSchemas } from './zapret/ipc-schemas'
 // zapret: end
 import { toolsIpcArgSchemas } from './tools/ipc-schemas' // tools: import
+import { extrasIpcArgSchemas } from './extras/ipc-schemas' // extras: import
 import { doctorIpcArgSchemas } from './doctor/ipc-schemas' // doctor: import
 // netq: begin
 import { netqGameServerSchema, netqSettingsSchema, netqTargetInputSchema } from '../shared/netq'
@@ -121,6 +122,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   ...zapretIpcArgSchemas,
   // zapret: end
   ...toolsIpcArgSchemas, // tools: registered here
+  ...extrasIpcArgSchemas, // extras: registered here
   ...doctorIpcArgSchemas, // doctor: registered here
   // netq: begin
   'netq:get': none,
