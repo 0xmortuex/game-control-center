@@ -95,19 +95,80 @@ describe('ProcessWatcher', () => {
     ])
   })
 
-  it('reports lister errors through onError instead of throwing', async () => {
+  it('reports a lasting lister failure once, after three failed polls, with the cause', async () => {
     const errors: Error[] = []
     const w = new ProcessWatcher({
       list: async () => {
-        throw new Error('tasklist failed')
+        throw new Error('tasklist failed [exit code 1, stderr: ERROR: busy]')
       },
       intervalMs: 1000,
       scheduler: new ManualScheduler(),
       onEvent: () => undefined,
-      onError: (e) => errors.push(e)
+      onError: (e) => errors.push(e),
+      delay: () => Promise.resolve()
     })
     await w.tick()
-    expect(errors.map((e) => e.message)).toEqual(['tasklist failed'])
+    await w.tick()
+    expect(errors).toEqual([])
+    await w.tick()
+    expect(errors).toHaveLength(1)
+    expect(errors[0]?.message).toMatch(/3 times in a row: tasklist failed \[exit code 1, stderr: ERROR: busy\]/)
+    await w.tick()
+    await w.tick()
+    expect(errors).toHaveLength(1)
+  })
+
+  it('a transient failure is retried once and never reported; the previous list is kept for a missed tick', async () => {
+    const errors: Error[] = []
+    let calls = 0
+    let failNext = 0
+    const w = new ProcessWatcher({
+      list: async () => {
+        calls++
+        if (failNext > 0) {
+          failNext--
+          throw new Error('tasklist failed')
+        }
+        return [p('Game.exe', 7)]
+      },
+      intervalMs: 1000,
+      scheduler: new ManualScheduler(),
+      onEvent: () => undefined,
+      onError: (e) => errors.push(e),
+      delay: () => Promise.resolve()
+    })
+    w.setWatched(['Game.exe'])
+    await w.tick()
+    failNext = 1 // first attempt fails, the retry works
+    await w.tick()
+    expect(calls).toBe(3)
+    failNext = 2 // both attempts fail: the old list stays
+    await w.tick()
+    expect(w.running().get('Game.exe')).toEqual([7])
+    expect(errors).toEqual([])
+  })
+
+  it('a success resets the count, and a later outage is reported again', async () => {
+    const errors: Error[] = []
+    let ok = false
+    const w = new ProcessWatcher({
+      list: async () => {
+        if (!ok) throw new Error('boom')
+        return []
+      },
+      intervalMs: 1000,
+      scheduler: new ManualScheduler(),
+      onEvent: () => undefined,
+      onError: (e) => errors.push(e),
+      delay: () => Promise.resolve()
+    })
+    for (let i = 0; i < 3; i++) await w.tick()
+    expect(errors).toHaveLength(1)
+    ok = true
+    await w.tick()
+    ok = false
+    for (let i = 0; i < 3; i++) await w.tick()
+    expect(errors).toHaveLength(2)
   })
 
   it('announces a newly watched game that is already running', async () => {

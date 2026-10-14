@@ -60,14 +60,23 @@ export interface WatcherOptions {
   scheduler: Scheduler
   onEvent: (event: WatchEvent) => void
   onSnapshot?: (processes: ProcessInfo[]) => void
+  /** Called once per outage, after FAILURES_BEFORE_REPORT polls in a row failed (each already retried once). */
   onError: (error: Error) => void
+  /** Wait before the one immediate retry of a failed poll (default 500 ms). Tests inject a fake. */
+  retryDelayMs?: number
+  delay?: (ms: number) => Promise<void>
 }
+
+/** A busy PC or a virus scan makes tasklist fail now and then; that is not worth telling the user. */
+export const FAILURES_BEFORE_REPORT = 3
 
 export class ProcessWatcher {
   private watched = new Map<string, string>() // lower-case -> configured name
   private prev: ProcessInfo[] | null = null
   private handle: unknown = null
   private busy = false
+  private failures = 0
+  private reported = false
 
   constructor(private readonly opts: WatcherOptions) {}
 
@@ -108,13 +117,28 @@ export class ProcessWatcher {
     if (this.busy) return
     this.busy = true
     try {
-      const next = await this.opts.list()
+      let next: ProcessInfo[]
+      try {
+        next = await this.opts.list()
+      } catch {
+        // One quick retry; a transient failure then never shows.
+        await (this.opts.delay ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(this.opts.retryDelayMs ?? 500)
+        next = await this.opts.list()
+      }
+      this.failures = 0
+      this.reported = false
       const events = diffWatched(this.prev, next, this.watched)
       this.prev = next
       this.opts.onSnapshot?.(next)
       for (const ev of events) this.opts.onEvent(ev)
     } catch (err) {
-      this.opts.onError(err instanceof Error ? err : new Error(String(err)))
+      // Keep the previous list for this tick; report only a lasting outage, once.
+      this.failures++
+      if (this.failures >= FAILURES_BEFORE_REPORT && !this.reported) {
+        this.reported = true
+        const cause = err instanceof Error ? err.message : String(err)
+        this.opts.onError(new Error(`could not read the process list ${this.failures} times in a row: ${cause}`))
+      }
     } finally {
       this.busy = false
     }
