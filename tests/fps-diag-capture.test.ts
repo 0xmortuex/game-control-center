@@ -335,3 +335,82 @@ describe('the helper commands with a fake PresentMon', () => {
     await first
   })
 })
+
+describe('a stop that arrives while a start is being verified', () => {
+  function make(): { h: HelperHandlers; events: HelperEvent[]; children: FakeChild[]; release: Array<() => void>; active: { n: number; max: number } } {
+    const events: HelperEvent[] = []
+    const children: FakeChild[] = []
+    const release: Array<() => void> = []
+    const active = { n: 0, max: 0 }
+    const h = new HelperHandlers({
+      zapretDir: 'C:\\z',
+      winwsSha256: '',
+      elevated: true,
+      emit: (e) => events.push(e),
+      presentMon: {
+        sourceFile: 'C:\\app\\PresentMon.exe',
+        prepare: (note) => {
+          active.n++
+          active.max = Math.max(active.max, active.n)
+          return new Promise<string>((resolve) => {
+            release.push(() => {
+              active.n--
+              note?.('signature not re-verified: PowerShell timed out')
+              resolve('C:\\Program Files\\GameControlCenter-helper\\presentmon\\PresentMon-2.6.0-b2a706bc6ad4.exe')
+            })
+          })
+        }
+      },
+      fpsHooks: {
+        listProcesses: () => Promise.resolve([{ name: 'Game.exe', pid: 4242 }]),
+        spawn: () => {
+          const c = new FakeChild()
+          children.push(c)
+          queueMicrotask(() => c.emit('spawn'))
+          return c as unknown as ChildProcess
+        }
+      }
+    })
+    return { h, events, children, release, active }
+  }
+
+  it('is not a failure: the start answers "cancelled" and nothing is spawned', async () => {
+    const { h, children, release } = make()
+    const start = h.handle({ type: 'fps.start', pid: 4242 })
+    await settle(10)
+    h.stopFps()
+    release[0]?.()
+    await expect(start).resolves.toMatchObject({ cancelled: true })
+    expect(children).toHaveLength(0)
+  })
+
+  it('a start that follows the stop is not lost, and the two verifications never overlap', async () => {
+    const { h, children, release, active } = make()
+    const first = h.handle({ type: 'fps.start', pid: 4242 })
+    await settle(10)
+    h.stopFps()
+    const second = h.handle({ type: 'fps.start', pid: 4242 })
+    await settle(10)
+    release[0]?.()
+    await expect(first).resolves.toMatchObject({ cancelled: true })
+    await settle(10)
+    release[1]?.()
+    await expect(second).resolves.toMatchObject({ pid: 777, exe: 'Game.exe' })
+    expect(children).toHaveLength(1)
+    expect(active.max).toBe(1)
+    h.stopFps()
+    await settle()
+  })
+
+  it('the signature note reaches the capture log', async () => {
+    const { h, events, release } = make()
+    const start = h.handle({ type: 'fps.start', pid: 4242 })
+    await settle(10)
+    release[0]?.()
+    await start
+    const lines = events.filter((e): e is Extract<HelperEvent, { type: 'fps.log' }> => e.type === 'fps.log').map((e) => e.line)
+    expect(lines).toContain('signature not re-verified: PowerShell timed out')
+    h.stopFps()
+    await settle()
+  })
+})

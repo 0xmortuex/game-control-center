@@ -10,9 +10,10 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { runFile, runPowerShell } from '../main/exec'
+import { runFile } from '../main/exec'
 import { sha256File } from '../main/helper/setup'
-import { parseSignatureJson, signatureScript, type GateDeps } from '../main/overlay/presentmon-gate'
+import type { GateDeps } from '../main/overlay/presentmon-gate'
+import { readAuthenticodeSignature } from '../main/overlay/signature-read'
 
 const SID_SYSTEM = '*S-1-5-18'
 const SID_ADMINISTRATORS = '*S-1-5-32-544'
@@ -41,6 +42,6 @@ export function realGateDeps(sourceFile: string): GateDeps {
     remove: (file) => fs.rmSync(file, { force: true }),
     harden: lockDownDirectory,
     sha256: sha256File,
-    signature: async (file) => parseSignatureJson(await runPowerShell(signatureScript(file)))
+    signature: (file) => readAuthenticodeSignature(file)
   }
 }

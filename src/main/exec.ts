@@ -11,15 +11,31 @@ export class ExecError extends Error {
     message: string,
     readonly exitCode: number | null,
     readonly stdout: string,
-    readonly stderr: string
+    readonly stderr: string,
+    /** The signal that ended the program (SIGTERM after a timeout), null when it ended by itself. */
+    readonly signal: string | null = null,
+    /** True when it was stopped because it ran past the time limit. */
+    readonly timedOut: boolean = false
   ) {
     super(message)
   }
 }
 
+/** One line saying how a program failed: exit code, timeout or signal, and what it wrote to stderr. */
+export function describeExecFailure(err: ExecError): string {
+  const parts: string[] = []
+  if (err.timedOut) parts.push('it did not finish in time and was stopped')
+  else if (err.signal !== null) parts.push(`it was ended by ${err.signal}`)
+  parts.push(err.exitCode === null ? 'no exit code' : `exit code ${err.exitCode}`)
+  const stderr = err.stderr.trim().replace(/\s+/g, ' ').slice(0, 400)
+  parts.push(stderr === '' ? 'nothing on stderr' : `stderr: ${stderr}`)
+  return parts.join(', ')
+}
+
 /**
  * Run an executable (never through a shell) and collect its output.
- * A non-zero exit code, a timeout or a spawn failure rejects with ExecError.
+ * A non-zero exit code, a timeout or a spawn failure rejects with ExecError. The message ends
+ * with the exit code and what the program wrote to stderr, so a log line never hides the cause.
  */
 export function runFile(file: string, args: readonly string[], timeoutMs = 15000): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
@@ -30,7 +46,12 @@ export function runFile(file: string, args: readonly string[], timeoutMs = 15000
       (error, stdout, stderr) => {
         if (error) {
           const code = typeof error.code === 'number' ? error.code : null
-          reject(new ExecError(`${file} ${args.join(' ')} failed: ${error.message.trim()}`, code, stdout, stderr))
+          const signal = typeof error.signal === 'string' ? error.signal : null
+          const timedOut = (error as { killed?: boolean }).killed === true && signal !== null
+          const plain = new ExecError('', code, stdout, stderr, signal, timedOut)
+          reject(
+            new ExecError(`${file} ${args.join(' ')} failed: ${error.message.trim()} [${describeExecFailure(plain)}]`, code, stdout, stderr, signal, timedOut)
+          )
           return
         }
         resolve({ stdout, stderr })

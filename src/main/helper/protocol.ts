@@ -74,7 +74,8 @@ export interface HelperResults {
   'process.setPriority': Record<string, never>
   'dns.set': Record<string, never>
   'dns.reset': Record<string, never>
-  'fps.start': { pid: number; exe: string }
+  /** `cancelled`: a stop or a newer start arrived while it was being verified; nothing was started. */
+  'fps.start': { pid: number; exe: string; cancelled?: true }
   'fps.stop': { stopped: boolean }
   'fps.test': FpsTestRaw
   // boost2: begin

@@ -11,10 +11,13 @@ import {
   PRESENTMON_SHA256,
   PresentMonRefusedError,
   shippedPresentMonPath,
+  SignatureToolError,
   signatureScript,
   type GateDeps,
   type SignatureInfo
 } from '../src/main/overlay/presentmon-gate'
+import { ExecError } from '../src/main/exec'
+import { readAuthenticodeSignature } from '../src/main/overlay/signature-read'
 
 const GOOD_SIG: SignatureInfo = { status: 'Valid', subject: 'CN=Intel Corporation, O=Intel Corporation, S=California, C=US' }
 const SRC = 'C:\\app\\resources\\presentmon\\PresentMon.exe'
@@ -118,6 +121,58 @@ describe('PresentMon gate', () => {
 
   it('names a missing shipped file', async () => {
     await expect(preparePresentMon(fakes({ sourceExists: false }).deps)).rejects.toThrow(/missing from the app's files/)
+  })
+
+  it('proceeds with a visible note when the signature TOOL fails but the pinned hash matched', async () => {
+    const { deps } = fakes()
+    deps.signature = () => Promise.reject(new SignatureToolError("PowerShell's signature check failed (exit code 1, stderr: The term 'Get-AuthenticodeSignature' is not recognized)"))
+    const notes: string[] = []
+    const exe = await preparePresentMon(deps, (n) => notes.push(n))
+    expect(exe).toBe(copyPath(DIR))
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toMatch(/^signature not re-verified: .*exit code 1/)
+  })
+
+  it('still refuses when the hash does not match even if the signature tool is also broken', async () => {
+    const { deps } = fakes({ copyHash: 'e'.repeat(64) })
+    deps.signature = () => Promise.reject(new SignatureToolError('boom'))
+    await expect(preparePresentMon(deps)).rejects.toThrow(/copy of PresentMon in the helper folder is not the PresentMon/)
+  })
+
+  it('does not turn an unexpected error (not the tool failing) into a note', async () => {
+    const { deps } = fakes()
+    deps.signature = () => Promise.reject(new Error('disk on fire'))
+    await expect(preparePresentMon(deps)).rejects.toThrow(/disk on fire/)
+  })
+
+  it('leaves no note when the signature is verified', async () => {
+    const notes: string[] = []
+    await preparePresentMon(fakes().deps, (n) => notes.push(n))
+    expect(notes).toEqual([])
+  })
+})
+
+describe('reading the signature with PowerShell', () => {
+  it('turns a failed PowerShell into a tool error that carries the exit code and stderr', async () => {
+    const run = (): Promise<string> => Promise.reject(new ExecError('powershell.exe ... failed: Command failed', 1, '', 'Import-Module : module not found'))
+    const err = await readAuthenticodeSignature('C:\\x.exe', run).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(SignatureToolError)
+    expect((err as Error).message).toMatch(/exit code 1.*stderr: Import-Module : module not found/)
+  })
+
+  it('names a timeout as a timeout', async () => {
+    const run = (): Promise<string> => Promise.reject(new ExecError('failed', null, '', '', 'SIGTERM', true))
+    await expect(readAuthenticodeSignature('C:\\x.exe', run)).rejects.toThrow(/did not finish in time/)
+  })
+
+  it('an unreadable answer is a tool error, a Valid-but-other-signer answer is a refusal', async () => {
+    await expect(readAuthenticodeSignature('C:\\x.exe', () => Promise.resolve('not json'))).rejects.toBeInstanceOf(SignatureToolError)
+    const info = await readAuthenticodeSignature('C:\\x.exe', () => Promise.resolve('{"status":"Valid","subject":"CN=Evil, O=Evil"}'))
+    expect(() => checkSignature(info)).toThrow(PresentMonRefusedError)
+  })
+
+  it('the script imports the security module and stops on the first error', () => {
+    expect(signatureScript("C:\\a'b.exe")).toMatch(/^\$ErrorActionPreference = 'Stop'; Import-Module Microsoft\.PowerShell\.Security;/)
   })
 })
 

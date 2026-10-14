@@ -93,7 +93,8 @@ import { createDoctorHandlers } from './doctor/handlers'
 import { DoctorService } from './doctor/service'
 import { ExecError, runPowerShell } from './exec'
 import { hashFileSha256 } from './mic/discovery'
-import { checkSignature, parseSignatureJson, PRESENTMON_SHIPPED_NAME, signatureScript } from './overlay/presentmon-gate'
+import { PRESENTMON_SHIPPED_NAME, signatureNote } from './overlay/presentmon-gate'
+import { readAuthenticodeSignature } from './overlay/signature-read'
 // doctor: end (imports)
 // netq: begin (imports)
 import dns from 'node:dns'
@@ -941,12 +942,14 @@ export async function startApp(): Promise<void> {
         if (!fs.existsSync(sourceFile)) return { sourceFile, exists: false, sha256: null, signatureProblem: null }
         const sha256 = await hashFileSha256(sourceFile)
         let signatureProblem: string | null = null
+        let signatureNoteText: string | null = null
         try {
-          checkSignature(parseSignatureJson(await runPowerShell(signatureScript(sourceFile))))
+          // The hash was read above; a signature tool that cannot run is a note, a bad signature is a problem.
+          signatureNoteText = await signatureNote(() => readAuthenticodeSignature(sourceFile))
         } catch (err) {
           signatureProblem = (err as Error).message
         }
-        return { sourceFile, exists: true, sha256, signatureProblem }
+        return { sourceFile, exists: true, sha256, signatureProblem, signatureNote: signatureNoteText }
       },
       powerPlan: async () => {
         const { stdout } = await runFile('powercfg.exe', ['/getactivescheme'])

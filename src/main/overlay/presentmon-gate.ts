@@ -42,17 +42,43 @@ export function checkSignature(info: SignatureInfo): void {
   }
 }
 
+/**
+ * The signature TOOL could not give an answer (PowerShell failed, timed out or printed nonsense).
+ * That is different from a bad signature: the file's SHA-256 pin is the strong authority, so a
+ * tool failure does not by itself refuse the capture (see signatureNote).
+ */
+export class SignatureToolError extends Error {
+  override name = 'SignatureToolError'
+}
+
+/**
+ * Runs the signature check. A bad signature raises PresentMonRefusedError. When the check
+ * itself cannot run, returns the visible note "signature not re-verified: <reason>" (the caller
+ * has already matched the pinned hash); returns null when the signature was verified.
+ */
+export async function signatureNote(read: () => Promise<SignatureInfo>): Promise<string | null> {
+  let info: SignatureInfo
+  try {
+    info = await read()
+  } catch (err) {
+    if (err instanceof SignatureToolError) return `signature not re-verified: ${err.message}`
+    throw err
+  }
+  checkSignature(info)
+  return null
+}
+
 /** Reads the one-line JSON the signature script prints. */
 export function parseSignatureJson(text: string): SignatureInfo {
   let raw: unknown
   try {
     raw = JSON.parse(text.trim())
   } catch {
-    throw new Error(`the signature check printed something unreadable: ${text.trim().slice(0, 200)}`)
+    throw new SignatureToolError(`the signature check printed something unreadable: ${text.trim().slice(0, 200)}`)
   }
-  if (typeof raw !== 'object' || raw === null) throw new Error('the signature check printed no object')
+  if (typeof raw !== 'object' || raw === null) throw new SignatureToolError('the signature check printed no object')
   const o = raw as { status?: unknown; subject?: unknown }
-  if (typeof o.status !== 'string') throw new Error('the signature check printed no status')
+  if (typeof o.status !== 'string') throw new SignatureToolError('the signature check printed no status')
   return { status: o.status, subject: typeof o.subject === 'string' ? o.subject : null }
 }
 
@@ -60,6 +86,8 @@ export function parseSignatureJson(text: string): SignatureInfo {
 export function signatureScript(file: string): string {
   const lit = `'${file.replace(/'/g, "''")}'`
   return (
+    // The module is imported by name: a scheduled-task environment may lack the module auto-load path.
+    "$ErrorActionPreference = 'Stop'; Import-Module Microsoft.PowerShell.Security; " +
     `$s = Get-AuthenticodeSignature -LiteralPath ${lit}; ` +
     '[pscustomobject]@{ status = [string]$s.Status; subject = $(if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { $null }) } | ConvertTo-Json -Compress'
   )
@@ -100,7 +128,7 @@ function requireHash(deps: GateDeps, file: string, what: string): void {
  * Raises PresentMonRefusedError with the reason for every failed check; never returns an
  * unverified path.
  */
-export async function preparePresentMon(deps: GateDeps): Promise<string> {
+export async function preparePresentMon(deps: GateDeps, note: (line: string) => void = () => undefined): Promise<string> {
   if (!deps.exists(deps.sourceFile)) {
     throw new PresentMonRefusedError(`PresentMon.exe is missing from the app's files (${deps.sourceFile}). Reinstall Game Control Center.`)
   }
@@ -119,7 +147,10 @@ export async function preparePresentMon(deps: GateDeps): Promise<string> {
   }
   // Checked on the file that will actually run, after the copy.
   requireHash(deps, target, 'The copy of PresentMon in the helper folder')
-  checkSignature(await deps.signature(target))
+  // The hash above is the strong authority. A bad signature still refuses; a signature TOOL that
+  // cannot run only leaves a visible note.
+  const unverified = await signatureNote(() => deps.signature(target))
+  if (unverified !== null) note(unverified)
   return target
 }
 

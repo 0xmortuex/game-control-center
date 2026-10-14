@@ -65,6 +65,8 @@ export interface FpsCaptureFacts {
   sha256: string | null
   /** Why the signature check failed (not Valid, other signer, could not be read); null when it is fine or there is no file. */
   signatureProblem: string | null
+  /** "signature not re-verified: <reason>" when the signature tool could not run (the pinned hash still matched). */
+  signatureNote?: string | null
 }
 
 export interface DoctorSnapshot {
@@ -271,7 +273,9 @@ function checkPresentMon(s: DoctorSnapshot): DoctorCheck {
   if (f.signatureProblem !== null) {
     return row(id, 'overlay', title, 'fail', `The shipped PresentMon.exe failed the signature check: ${f.signatureProblem}`, 'Reinstall Game Control Center.')
   }
-  const file = `PresentMon ${PRESENTMON_VERSION} is present, its SHA-256 matches and it is signed by ${PRESENTMON_SIGNER}.`
+  const file = f.signatureNote
+    ? `PresentMon ${PRESENTMON_VERSION} is present and its SHA-256 matches; ${f.signatureNote}.`
+    : `PresentMon ${PRESENTMON_VERSION} is present, its SHA-256 matches and it is signed by ${PRESENTMON_SIGNER}.`
   const h = s.helper
   if (h.state === 'connected') return row(id, 'overlay', title, 'pass', `${file} The admin helper is connected, so FPS capture is ready.`)
   if (h.state === 'installed' || h.state === 'starting') {

@@ -46,7 +46,7 @@ export interface HandlerContext {
    * in an admin-only folder (raises with the reason when a check fails). Absent in tests that
    * do not exercise FPS.
    */
-  presentMon?: { sourceFile: string; prepare: () => Promise<string> }
+  presentMon?: { sourceFile: string; prepare: (note?: (line: string) => void) => Promise<string> }
   /** Replace the process list / process start for the FPS capture (tests). */
   fpsHooks?: {
     listProcesses?: () => Promise<{ name: string; pid: number }[]>
@@ -67,6 +67,8 @@ export class HelperHandlers {
   private fpsTest: PresentMonCapture | null = null
   /** Bumped by every start and stop, so a start that was overtaken by a stop knows it. */
   private fpsGeneration = 0
+  /** Verifying and copying PresentMon is one job at a time: two starts must not fight over the same temporary file. */
+  private prepareChain: Promise<unknown> = Promise.resolve()
 
   constructor(private readonly ctx: HandlerContext) {}
 
@@ -197,7 +199,15 @@ export class HelperHandlers {
    * so a game that restarts under a new PID is still followed and "frames, but not from your
    * game" can be told apart from "no frames at all" (see src/helper/fps-capture.ts).
    */
-  private async startFps(pid: number): Promise<{ pid: number; exe: string }> {
+  private preparePresentMon(log: (line: string) => void): Promise<string> {
+    const gate = this.ctx.presentMon
+    if (!gate) return Promise.reject(new Error('this helper was started without PresentMon support'))
+    const job = this.prepareChain.catch(() => undefined).then(() => gate.prepare(log))
+    this.prepareChain = job
+    return job
+  }
+
+  private async startFps(pid: number): Promise<{ pid: number; exe: string; cancelled?: true }> {
     const gate = this.ctx.presentMon
     if (!gate) throw new Error('this helper was started without PresentMon support')
     const generation = ++this.fpsGeneration
@@ -207,8 +217,12 @@ export class HelperHandlers {
     if (!isSafeExeName(proc.name)) throw new Error(`refusing to capture "${proc.name}": not a plain program name`)
     const log = (line: string): void => this.ctx.emit({ type: 'fps.log', line })
     log(`helper: capture requested for ${proc.name} (PID ${pid}); elevated: ${this.ctx.elevated ? 'yes' : 'no'}`)
-    const file = await gate.prepare()
-    if (generation !== this.fpsGeneration) throw new Error('the FPS capture was cancelled while it was starting')
+    const file = await this.preparePresentMon(log)
+    if (generation !== this.fpsGeneration) {
+      // A stop (or a newer start) arrived while this one was being verified: that is not a failure.
+      log('helper: capture start was superseded by a stop or a newer start; nothing was started')
+      return { pid: -1, exe: proc.name, cancelled: true }
+    }
     const args = presentMonCaptureArgs(LIVE_SESSION_NAME)
     log(`helper: starting ${path.basename(file)} ${args.join(' ')}`)
     const child = this.spawnPresentMon(file, args)
@@ -244,7 +258,7 @@ export class HelperHandlers {
     const log = (line: string): void => this.ctx.emit({ type: 'fps.log', line: `test: ${line}` })
     const testMs = this.ctx.fpsHooks?.testMs ?? TEST_SECONDS * 1000
     log(`capture of ${proc.name} (PID ${pid}) for ${testMs / 1000} s`)
-    const file = await gate.prepare()
+    const file = await this.preparePresentMon(log)
     if (this.fpsTest) throw new Error('an FPS test is already running')
     const args = presentMonCaptureArgs(TEST_SESSION_NAME)
     log(`starting ${path.basename(file)} ${args.join(' ')}`)

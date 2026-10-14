@@ -264,6 +264,14 @@ describe('FPS capture (PresentMon)', () => {
     expect(c.detail).toMatch(/not the build this app expects/)
   })
 
+  it('a signature tool that could not run is shown as a note, not a failure', () => {
+    const s = healthy()
+    s.fpsCapture = { ok: true, value: { sourceFile: 'C:\app\PresentMon.exe', exists: true, sha256: PRESENTMON_SHA256, signatureProblem: null, signatureNote: 'signature not re-verified: PowerShell timed out' } }
+    const c = byId(runChecks(s), 'presentmon')
+    expect(c.status).toBe('pass')
+    expect(c.detail).toMatch(/signature not re-verified: PowerShell timed out/)
+  })
+
   it('a bad signature fails with the reason', () => {
     const s = healthy()
     s.fpsCapture = facts({ signatureProblem: 'the signature is not valid (Windows says HashMismatch).' })

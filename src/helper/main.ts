@@ -95,7 +95,7 @@ export function realPresentMon(argv: readonly string[]): NonNullable<HandlerCont
     const reason = err as Error
     return { sourceFile: '', prepare: () => Promise.reject(reason) }
   }
-  return { sourceFile, prepare: () => preparePresentMon(realGateDeps(sourceFile)) }
+  return { sourceFile, prepare: (note) => preparePresentMon(realGateDeps(sourceFile), note) }
 }
 
 function realActions(ctx: HandlerContext): HelperActions {

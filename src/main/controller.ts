@@ -737,6 +737,7 @@ export class AppController {
       // The helper verifies and copies PresentMon first (icacls, a signature check): allow it more than the default 20 s.
       const started = await this.d.helper.request({ type: 'fps.start', pid }, 45_000)
       if (generation !== this.fpsGeneration) return // stopped (and told to stop) while it was starting
+      if (started.cancelled === true) return // the helper dropped this start for a newer one
       // Counted from here: the helper may have spent seconds verifying and copying PresentMon first.
       this.fpsSpawnedAt = this.nowMs()
       this.fpsProgram = started.exe
