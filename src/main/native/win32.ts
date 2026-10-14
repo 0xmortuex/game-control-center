@@ -232,12 +232,25 @@ export function queryTimerResolution(): { min: number; max: number; current: num
   return { min: min[0] ?? 0, max: max[0] ?? 0, current: cur[0] ?? 0 }
 }
 
+/** STATUS_TIMER_RESOLUTION_NOT_SET: a release of a request that was never made, or was already given back. */
+export const STATUS_TIMER_RESOLUTION_NOT_SET = 0xc0000245
+
+export class NtStatusError extends Error {
+  override name = 'NtStatusError'
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message)
+  }
+}
+
 /** Ask for (set true) or give back (set false) a timer resolution for THIS process. Returns the resolution now in force. */
 export function setTimerResolution(hundredNs: number, set: boolean): number {
   const b = load()
   const cur = new Uint32Array(1)
   const status = b.NtSetTimerResolution(hundredNs, set ? 1 : 0, cur)
-  if (status !== 0) throw new Error(`NtSetTimerResolution failed with NTSTATUS 0x${(status >>> 0).toString(16)}`)
+  if (status !== 0) throw new NtStatusError(`NtSetTimerResolution failed with NTSTATUS 0x${(status >>> 0).toString(16)}`, status >>> 0)
   return cur[0] ?? 0
 }
 // boost2: end

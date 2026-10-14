@@ -10,6 +10,8 @@ import os from 'node:os'
 import { ExecError, runFile, runPowerShell } from '../exec'
 import { emptyWorkingSet } from '../tools/win32-tools'
 import {
+  NtStatusError,
+  STATUS_TIMER_RESOLUTION_NOT_SET,
   getProcessDefaultCpuSets,
   getProcessPowerThrottling,
   queryTimerResolution,
@@ -70,7 +72,35 @@ async function processNameOf(pid: number): Promise<string | null> {
   return nameCache.map.get(pid) ?? null
 }
 
+/**
+ * One timer-resolution request per process, released exactly once. Releasing a request that is
+ * not held (it was never made in this run, or was already given back) is already the wanted
+ * state, so STATUS_TIMER_RESOLUTION_NOT_SET is success; any other status is raised.
+ */
+export function createTimerRequests(setTimer: (hundredNs: number, set: boolean) => void): { request(hundredNs: number): void; release(): void } {
+  let held = false
+  return {
+    request(hundredNs) {
+      setTimer(hundredNs, true)
+      held = true
+    },
+    release() {
+      if (!held) return
+      held = false
+      try {
+        // The request is made by this process, so giving it back needs the same value.
+        setTimer(5000, false)
+      } catch (err) {
+        if (err instanceof NtStatusError && err.status === STATUS_TIMER_RESOLUTION_NOT_SET) return
+        held = true
+        throw err
+      }
+    }
+  }
+}
+
 export function createRealAdvancedOps(privileged: PrivilegedAdvancedOps): AdvancedOps {
+  const timer = createTimerRequests((ns, set) => void setTimerResolution(ns, set))
   return {
     processName: processNameOf,
     getThrottle: async (pid) => getProcessPowerThrottling(pid),
@@ -107,13 +137,8 @@ export function createRealAdvancedOps(privileged: PrivilegedAdvancedOps): Advanc
       }
     },
     queryTimer: () => queryTimerResolution().current,
-    requestTimer: (hundredNs) => {
-      setTimerResolution(hundredNs, true)
-    },
-    releaseTimer: () => {
-      // The request is made by this process, so giving it back needs the same value.
-      setTimerResolution(5000, false)
-    }
+    requestTimer: (hundredNs) => timer.request(hundredNs),
+    releaseTimer: () => timer.release()
   }
 }
 
