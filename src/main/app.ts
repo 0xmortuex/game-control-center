@@ -139,7 +139,6 @@ import { NEIGHBOURHOOD_SECONDS, type LagIncident, type LagNeighbourLine } from '
 import { eventsAround } from '../shared/pcbb'
 import { maskText } from '../shared/pcbb/registry'
 import { describeEvent as describeBlackBoxEvent } from '../shared/blackbox-logic'
-import { createRedactor } from './doctor/redact'
 // flight: end (imports)
 // lag: end (imports)
 // extras: begin (imports)
