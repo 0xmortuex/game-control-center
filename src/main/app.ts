@@ -175,6 +175,7 @@ import { LagRecorder, OverheadMeter, type LagInputs } from './lag/recorder'
 import { exportFileName, incidentMarkdown, sessionIncidentsMarkdown } from '../shared/lag-export'
 import { buildLeaderboard, leaderboardMarkdown } from '../shared/culprits' // leaderboard
 import { NEIGHBOURHOOD_SECONDS, type LagIncident, type LagNeighbourLine } from '../shared/lag'
+import { tabCulpritFor } from '../shared/lag-engine' // culprit
 import { eventsAround } from '../shared/pcbb'
 import { maskText } from '../shared/pcbb/registry'
 import { describeEvent as describeBlackBoxEvent } from '../shared/blackbox-logic'
@@ -2353,7 +2354,11 @@ export async function startApp(): Promise<void> {
         lines.push({ t: e.t, kind: e.kind, title: maskText(d.title), detail: d.detail === null ? null : maskText(d.detail) })
       }
       lines.sort((a, b) => Date.parse(a.t) - Date.parse(b.t))
-      return { blackBoxOn: on, windowSeconds: NEIGHBOURHOOD_SECONDS, events: lines }
+      // culprit: begin (its own query, so a busy minute cannot crowd the tab readings out of the 60-line list)
+      const tabLines = on ? eventsAround(blackbox.dir, inc.at, NEIGHBOURHOOD_SECONDS * 1000, { kinds: ['perf.tabcost'], limit: 10 }) : []
+      const tabCause = tabCulpritFor(tabLines, inc)
+      // culprit: end
+      return { blackBoxOn: on, windowSeconds: NEIGHBOURHOOD_SECONDS, events: lines, tabCause }
     },
     // flight: end
     // lag: end

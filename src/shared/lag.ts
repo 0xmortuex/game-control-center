@@ -150,7 +150,21 @@ export interface LagNeighbourhood {
   blackBoxOn: boolean
   windowSeconds: number
   events: LagNeighbourLine[]
+  // culprit: begin
+  /** A browser tab that Vex measured as busy at that time (a cause candidate, never stored with the incident). */
+  tabCause?: LagTabCause | null
+  // culprit: end
 }
+
+// culprit: begin
+export interface LagTabCause {
+  host: string
+  cpuPct: number
+  text: string
+  confidence: number
+  evidence: string[]
+}
+// culprit: end
 // flight: end
 
 /** What the app shows live while a game runs (the overlay page badge). */

@@ -21,6 +21,7 @@ import {
   type LagIncident,
   type LagKind,
   type LagSensitivity,
+  type LagTabCause, // culprit
   type LagVerdict
 } from './lag'
 
@@ -954,6 +955,67 @@ function lowRunLength(samples: readonly LagSample[], ev: SpikeEvent): number {
   }
   return Math.max(n, ev.seconds)
 }
+
+// culprit: begin (a browser tab as a cause candidate, from the Black Box lines Vex writes)
+
+/** A tab must average at least this much of one core to be named; below it Vex itself says "nothing stands out". */
+export const TAB_CULPRIT_MIN_PCT = 8
+
+/**
+ * The browser tab (a site, by host name) that Vex measured as busy while an incident happened, or null.
+ *
+ * A perf.tabcost line, written at time L, covers the `spanMs` before L (an average over minutes, not
+ * one second), so it counts when that span touches the incident's own window (2 s either side).
+ * Honesty rules:
+ *  - Only a named site row counts (a private or Tor row has no name; panels and Vex itself are not a "tab").
+ *  - It is an AVERAGE over the span, so it can never show the load moved at that moment. That is why,
+ *    on its own, it is capped like an analysis with no "before" (0.5). It reaches the corroborated
+ *    cap only when the incident's own readings also point at the CPU (a busy program or a full CPU);
+ *    then the score is still limited to 0.7, so it never outranks a direct reading.
+ *  - The wording says "using about N% of a core", not "caused".
+ */
+export function tabCulpritFor(
+  events: readonly { t: string; kind: string; data: Record<string, unknown> }[],
+  incident: { at: string; causes: readonly { kind: string }[] }
+): LagTabCause | null {
+  const at = Date.parse(incident.at)
+  if (Number.isNaN(at)) return null
+  let best: { host: string; pct: number; spanMs: number; at: number } | null = null
+  for (const e of events) {
+    if (e.kind !== 'perf.tabcost') continue
+    const written = Date.parse(e.t)
+    const span = typeof e.data['spanMs'] === 'number' && Number.isFinite(e.data['spanMs']) ? Math.max(0, e.data['spanMs']) : 0
+    if (Number.isNaN(written)) continue
+    if (written < at - WINDOW_BEFORE_MS || written - span > at + WINDOW_AFTER_MS) continue
+    const top = Array.isArray(e.data['top']) ? (e.data['top'] as unknown[]) : []
+    for (const r of top) {
+      if (r === null || typeof r !== 'object') continue
+      const row = r as Record<string, unknown>
+      const host = row['name']
+      const p = row['cpuPct']
+      if (row['kind'] !== 'site' || typeof host !== 'string' || host === '' || typeof p !== 'number' || !Number.isFinite(p)) continue
+      if (p < TAB_CULPRIT_MIN_PCT) continue
+      if (best === null || p > best.pct) best = { host, pct: p, spanMs: span, at: written }
+    }
+  }
+  if (best === null) return null
+  const cpuPointed = incident.causes.some((c) => c.kind === 'cpu-process' || c.kind === 'cpu-bound')
+  const score = Math.min(0.7, 0.35 + clamp01((best.pct - TAB_CULPRIT_MIN_PCT) / 60) * 0.35)
+  const [ranked] = rankWithConfidence([{ kind: 'cpu-process', score, text: '', signals: cpuPointed ? 2 : 1 }], cpuPointed)
+  const minutes = best.spanMs >= 90_000 ? `${Math.round(best.spanMs / 60_000)} minutes` : `${Math.max(1, Math.round(best.spanMs / 1000))} seconds`
+  return {
+    host: best.host,
+    cpuPct: Math.round(best.pct),
+    text: `A browser tab on ${best.host} was using about ${Math.round(best.pct)}% of a core`,
+    confidence: ranked?.confidence ?? 0,
+    evidence: [
+      `Vex measured ${best.host} at about ${Math.round(best.pct)}% of one core, averaged over ${minutes}`,
+      `reading written ${new Date(best.at).toISOString().slice(11, 19)} UTC`,
+      ...(cpuPointed ? ['the incident\'s own readings also show the CPU busy'] : ['an average, so it cannot show the load changed at that moment'])
+    ]
+  }
+}
+// culprit: end
 
 // ---- storage bounds --------------------------------------------------------------------------
 

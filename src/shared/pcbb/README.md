@@ -47,7 +47,15 @@ the few numbers a query needs, never a copy of the owner's payload:
 ### Vocabulary (version 1)
 
 `game.start`, `game.stop`, `boost.apply`, `boost.restore`, `net.verdict`, `perf.hitch`,
-`perf.throttle`, `system.update`, `download.finish` (Vex), `tab.sleep` (Vex), `health.change` (GCC), `note`.
+`perf.throttle`, `perf.tabcost` (Vex), `system.update`, `download.finish` (Vex), `tab.sleep` (Vex),
+`health.change` (GCC), `note`.
+
+`perf.tabcost` (Vex, opt-in): which site's tab was using the processor, averaged over the last few
+minutes. Host names only; a private or Tor row has no name. Written at most once a minute, and only
+while a game runs or a site stands out. GCC uses it as a possible cause of a lag incident whose time
+overlaps it ("a browser tab on example.com was using about 30% of a core"), never as proof. Vex never
+creates the folder: it writes only when GCC (or something else) already made it. Vex cannot read GCC's
+Black Box on/off switch (it lives in GCC's own data folder), so deleting the folder is how to stop it.
 
 Each kind has a zod schema in `registry.ts`. On write, fields the schema does not list are
 **stripped**, text is shortened to its limit, **URLs become `<url>` and paths are reduced to a file

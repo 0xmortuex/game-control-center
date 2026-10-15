@@ -22,6 +22,7 @@ export const KIND_LABELS: Record<string, string> = {
   'net.verdict': 'Network check',
   'perf.hitch': 'Hitch',
   'perf.throttle': 'Throttled',
+  'perf.tabcost': 'Browser tab load',
   'system.update': 'System update',
   'download.finish': 'Download',
   'tab.sleep': 'Tabs asleep',
@@ -39,6 +40,23 @@ function sourceLabel(v: unknown): string {
   const s = str(v)
   return s === null ? 'App' : (JOURNAL_SOURCE_LABELS as Record<string, string>)[s as JournalSource] ?? s
 }
+
+// culprit: begin
+/** The busiest named site in a perf.tabcost line's data, or null. A private row never has a name. */
+export function tabCostTopSite(d: Record<string, unknown>): { name: string; cpuPct: number } | null {
+  const top = Array.isArray(d['top']) ? (d['top'] as unknown[]) : []
+  let best: { name: string; cpuPct: number } | null = null
+  for (const r of top) {
+    if (r === null || typeof r !== 'object') continue
+    const row = r as Record<string, unknown>
+    const name = str(row['name'])
+    const p = num(row['cpuPct'])
+    if (row['kind'] !== 'site' || name === null || p === null || p <= 0) continue
+    if (best === null || p > best.cpuPct) best = { name, cpuPct: p }
+  }
+  return best
+}
+// culprit: end
 
 export function describeEvent(e: PcbbEvent): EventLine {
   const d = e.data
@@ -78,6 +96,17 @@ export function describeEvent(e: PcbbEvent): EventLine {
     }
     case 'perf.throttle':
       return { title: `Windows throttled ${str(d['process']) ?? 'a program'}`, detail: str(d['reason']), tone: 'warn' }
+    // culprit: begin
+    case 'perf.tabcost': {
+      const row = tabCostTopSite(d)
+      if (row === null) return { title: 'Vex measured what its tabs were using', detail: 'No single site stood out.', tone: 'default' }
+      return {
+        title: `A browser tab on ${row.name} was using about ${Math.round(row.cpuPct)}% of a core`,
+        detail: 'Measured by Vex over the last few minutes, not for one exact second.',
+        tone: row.cpuPct >= 25 ? 'warn' : 'default'
+      }
+    }
+    // culprit: end
     case 'system.update': {
       const list = Array.isArray(d['changes']) ? (d['changes'] as Record<string, unknown>[]) : []
       const parts = list.map((c) => `${str(c['field']) ?? 'value'}: ${str(c['from']) ?? 'unknown'} to ${str(c['to']) ?? 'unknown'}`)

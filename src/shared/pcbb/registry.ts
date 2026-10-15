@@ -50,6 +50,33 @@ const SCHEMAS = {
       .optional()
     // flight: end
   }),
+  // culprit: begin
+  /**
+   * Which browser tab was busy (Vex; at most one line a minute, only during a game or when a site stands out).
+   * Host names only: a private or Tor row carries no name and no tab count, whatever the writer sent.
+   */
+  'perf.tabcost': z.object({
+    windowMs: z.number().int().min(0).max(1e9),
+    spanMs: z.number().int().min(0).max(1e9),
+    totalCpuSec: count,
+    cpuMeasured: z.boolean(),
+    verdict: z.enum(['ok', 'notable', 'heavy']),
+    top: z
+      .array(
+        z
+          .object({
+            kind: z.enum(['site', 'panel', 'extension', 'system', 'workers', 'unknown', 'private', 'closed']),
+            name: text(80).optional(),
+            cpuPct: count,
+            cpuShare: z.number().min(0).max(1),
+            memMB: count,
+            tabs: z.number().int().min(0).max(1000)
+          })
+          .transform((r) => (r.kind === 'private' || r.kind === 'unknown' || r.kind === 'closed' ? { ...r, name: undefined, tabs: 0 } : r))
+      )
+      .max(5)
+  }),
+  // culprit: end
   /** Windows throttled a process. */
   'perf.throttle': z.object({ process: text(80), reason: text(120).optional() }),
   /** OS build, GPU driver or app version differs from the last start. */

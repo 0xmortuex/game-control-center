@@ -128,10 +128,23 @@ function NeighbourhoodBlock({ sessionId, incident }: { sessionId: string; incide
         <div className="small" aria-live="polite">
           {!data.blackBoxOn ? (
             <p className="muted">The PC Black Box is switched off, so nothing was recorded for that time.</p>
-          ) : data.events.length === 0 ? (
+          ) : data.events.length === 0 && !data.tabCause ? (
             <p className="muted">Nothing else was recorded within {data.windowSeconds / 60} minutes of it.</p>
           ) : (
             <ul className="lag-near-list">
+              {/* culprit: begin (a cause candidate from Vex's tab readings, worded as correlation) */}
+              {data.tabCause ? (
+                <li>
+                  <strong>Possible cause:</strong> {data.tabCause.text}.
+                  <span className="muted small"> About {Math.round(data.tabCause.confidence * 100)}% sure.</span>
+                  <ul className="lag-evidence muted small">
+                    {data.tabCause.evidence.map((ev, j) => (
+                      <li key={j}>{ev}</li>
+                    ))}
+                  </ul>
+                </li>
+              ) : null}
+              {/* culprit: end */}
               {data.events.map((e, i) => (
                 <li key={`${e.t}-${i}`}>
                   <span className="mono">{new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span> {e.title}

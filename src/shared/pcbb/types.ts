@@ -22,6 +22,7 @@ export const EVENT_KINDS = [
   'net.verdict',
   'perf.hitch',
   'perf.throttle',
+  'perf.tabcost',
   'system.update',
   'download.finish',
   'tab.sleep',
