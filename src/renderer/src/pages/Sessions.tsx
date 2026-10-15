@@ -16,6 +16,7 @@ import { ThrottleBody } from '../components/ThrottleCard' // throttle
 import { RunCardShare } from '../components/RunCardShare' // runcard
 import { RunCardsPanel } from '../components/RunCardsPanel' // runcard
 import { PlayDiary } from '../components/PlayDiary' // diary
+import { WhatChanged } from '../components/WhatChanged' // regress
 import { invoke } from '../api'
 import { useLagLive, useSessions } from '../hooks'
 import { useApp, useNow } from '../state'
@@ -291,6 +292,14 @@ export function SessionsPage(): ReactNode {
         <RunCardsPanel sessions={snapshot.sessions} />
       </div>
       {/* runcard: end */}
+
+      {/* regress: begin */}
+      {totals.length > 0 && (
+        <div className="sessions-gap">
+          <WhatChanged games={totals.map((t) => ({ id: t.gameId, name: t.gameName }))} initialGameId={gameId} refreshKey={`${snapshot.sessions.length}:${snapshot.active.length}`} />
+        </div>
+      )}
+      {/* regress: end */}
 
       <div className="sessions-gap">
         <Card title="History">

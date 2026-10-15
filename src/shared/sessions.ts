@@ -81,6 +81,30 @@ export const sessionSummarySchema = z
   .strict()
 export type SessionSummary = z.infer<typeof sessionSummarySchema>
 
+// regress: begin
+/**
+ * Facts read ONCE when the game started, so a later "what changed?" can compare sessions. Optional and
+ * unversioned (sessions.json stays at version 5): older sessions have none. A value that could not be
+ * read is absent, never guessed.
+ */
+export const sessionContextSchema = z
+  .object({
+    /** Windows' graphics driver version string of the first adapter. */
+    gpuDriver: z.string().min(1).max(40).optional(),
+    /** os.release() (Windows build string). */
+    osBuild: z.string().min(1).max(40).optional(),
+    /** The game program file: size in bytes and last-modified time (ISO). A patch or reinstall changes them. */
+    exeSize: z.number().int().min(0).optional(),
+    exeModified: isoSchema.optional(),
+    /** Name of the Windows power plan that was active. */
+    powerPlan: z.string().min(1).max(60).optional(),
+    /** Refresh rate of the primary display in Hz. */
+    refreshHz: z.number().int().min(1).max(1000).optional()
+  })
+  .strict()
+export type SessionContext = z.infer<typeof sessionContextSchema>
+// regress: end
+
 export const RESTORE_STATES = ['clean', 'problems', 'recovered'] as const
 export const END_REASONS = ['game-exited', 'app-quit', 'recovered'] as const
 
@@ -104,7 +128,9 @@ export const sessionSchema = z
     /** Frame and load summary; null when no frame data was captured (version 2). */
     summary: sessionSummarySchema.nullable(),
     /** Lag events the lag detective explained during this session (version 3; absent when there were none). */
-    incidents: z.array(lagIncidentSchema).max(MAX_INCIDENTS_PER_SESSION).optional() // lag
+    incidents: z.array(lagIncidentSchema).max(MAX_INCIDENTS_PER_SESSION).optional(), // lag
+    /** What the PC looked like when the game started (regress: optional, absent on older sessions). */
+    context: sessionContextSchema.optional() // regress
   })
   .strict()
 export type SessionRecord = z.infer<typeof sessionSchema>

@@ -147,6 +147,8 @@ import { WindowsRecogniser } from './voice/recogniser'
 // voice: end
 import { GuideService } from './guide/service' // guide: import
 import { HEARTBEAT_MS, SessionsService } from './sessions/service'
+import { readSessionContext } from './sessions/context' // regress
+import { buildRegression } from './sessions/regression' // regress
 // lag: begin (imports)
 import { LagCounterSource } from './lag/counters'
 import { FixtureLagInputs } from './lag/fixture'
@@ -586,6 +588,7 @@ export async function startApp(): Promise<void> {
   // sessions: begin (play-session history: own file sessions.json; nothing leaves this PC)
   let lagRecorder: LagRecorder | null = null // lag: set below, once the controller exists
   let sessionSeq = 0
+  let knownGpuDriver: string | null = null // regress: set by the Black Box start-up read below; the session context reuses it
   const sessionsService = new SessionsService({
     filePath: path.join(dataDir, SESSIONS_FILE),
     safeMode,
@@ -593,6 +596,28 @@ export async function startApp(): Promise<void> {
     newId: () => `s-${Date.now().toString(36)}-${(sessionSeq++).toString(36)}`,
     emit: (snapshot) => send(mainWindow, 'sessions:snapshot', snapshot),
     incidentsFor: (gameId) => lagRecorder?.incidentsFor(gameId) ?? [], // lag: the lag events of this run
+    // regress: begin (one read of the PC's facts when a game starts; a failed field is reported, then left out)
+    reportProblem: (m) => controller.reportError(m),
+    readContext: (game) =>
+      readSessionContext(
+        {
+          osBuild: () => os.release(),
+          gpuDriver: () => knownGpuDriver,
+          refreshHz: () => display.state().current.refreshHz,
+          // Safe mode never reads this PC's power plans or processes.
+          powerPlan: async () => (safeMode ? null : ((await listPowerPlans()).find((p) => p.active)?.name ?? null)),
+          exePath: async () => {
+            if (safeMode) return null
+            const pids = controller.runningGames().find((g) => g.gameId === game.id)?.pids ?? []
+            if (pids.length === 0) return null
+            for (const p of (await getProcessPaths(pids)).values()) if (p) return p
+            return null
+          },
+          statFile: (p) => fs.statSync(p)
+        },
+        (m) => controller.reportError(m)
+      ),
+    // regress: end
     chooseExportPath: async (defaultName) => {
       // Safe mode shows no dialog; a probe may name the file with GCC_SESSIONS_EXPORT_FILE.
       if (safeMode) {
@@ -615,6 +640,7 @@ export async function startApp(): Promise<void> {
       try {
         const { stdout } = await runFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_VideoController | Select-Object -First 1).DriverVersion'], 8000)
         gpuDriver = stdout.trim() === '' ? null : stdout.trim().slice(0, 40)
+        knownGpuDriver = gpuDriver // regress
       } catch (err) {
         restoreLog(`PC Black Box: the GPU driver version could not be read: ${(err as Error).message}`)
       }
@@ -1865,6 +1891,18 @@ export async function startApp(): Promise<void> {
       return snapshot
     },
     'lag:clear': () => sessionsService.clearIncidents().snapshot,
+    // regress: begin (read only: what changed between this game's sessions)
+    'regression:get': (gameId) =>
+      buildRegression(
+        {
+          sessions: () => sessionsService.snapshot().sessions,
+          blackBoxEvents: () => (blackbox.snapshot().settings.enabled ? queryEvents(blackbox.dir, { kinds: ['system.update'], limit: 200 }).events : []),
+          journal: () => journal.entries(),
+          autotune: () => tune.file()
+        },
+        gameId
+      ),
+    // regress: end
     // flight: begin (export one incident or a session's incidents; the Black Box neighbourhood of an incident)
     'lag:export': async (req) => {
       const rec = sessionsService.finished(req.sessionId)

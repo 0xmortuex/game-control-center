@@ -41,6 +41,7 @@ import type { IspReportOptions, IspReportResult, IspSnapshot, RouteRequest, Rout
 // sessions: begin
 import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
 import type { SessionsSnapshot } from './sessions'
+import type { RegressionReport } from './regression' // regress
 // sessions: end
 import type { DiaryEdit, DiaryExportRequest, DiarySnapshot } from './diary' // diary
 // voice: begin
@@ -542,6 +543,10 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** diary.json could not be read: move it aside (never deleted) and start fresh. */
   'diary:resetBroken': { args: []; result: DiarySnapshot }
   // diary: end
+  // regress: begin
+  /** What changed for one game (a game id): the before / after comparison at each change point. Read only. */
+  'regression:get': { args: [string]; result: RegressionReport }
+  // regress: end
   // runcard: begin
   /** What could go on the card for a session (nothing is written). */
   'runcard:prepare': { args: [string, CardUserInput]; result: CardPrepared }
@@ -780,6 +785,7 @@ export const INVOKE_CHANNELS = [
   'diary:export',
   'diary:resetBroken',
   // diary: end
+  'regression:get', // regress
   // runcard: begin
   'runcard:prepare',
   'runcard:make',

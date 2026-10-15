@@ -16,6 +16,7 @@ import {
   type ActiveSession,
   type Applied,
   type SessionRecord,
+  type SessionContext, // regress
   type SessionSummary,
   type SessionsFile,
   type SessionsSnapshot
@@ -26,6 +27,7 @@ import { boundIncidentTotal } from '../../shared/lag-engine' // lag
 import type { GameProfile } from '../../shared/schemas'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { recoverSessions, SessionTracker } from './tracker'
+import { isEmptyContext } from './context' // regress
 
 /** Upgrade steps from older sessions.json versions. */
 export const SESSIONS_MIGRATIONS: Record<number, (raw: unknown) => unknown> = {
@@ -93,6 +95,12 @@ export interface SessionsDeps {
   chooseExportPath: (defaultName: string) => Promise<string | null>
   /** lag: the incidents of a game's run, handed over when its session ends (the recorder forgets them). */
   incidentsFor?: (gameId: string) => LagIncident[]
+  // regress: begin
+  /** One read of the PC's facts when a game starts (driver, Windows build, game file, power plan, refresh rate). */
+  readContext?: (game: GameProfile) => Promise<SessionContext>
+  /** A failure of that read: raised to the owner, never swallowed. */
+  reportProblem?: (message: string) => void
+  // regress: end
 }
 
 /** How often the heartbeat is written while a game runs: what a crash can lose is at most this. */
@@ -101,6 +109,8 @@ export const HEARTBEAT_MS = 60_000
 export class SessionsService {
   private readonly store: VersionedStore<SessionsFile>
   private readonly tracker: SessionTracker
+  /** regress: what was read at each running game's start, until its session ends. */
+  private readonly contexts = new Map<string, SessionContext>()
 
   constructor(private readonly d: SessionsDeps) {
     this.store = VersionedStore.open(d.filePath, SESSIONS_SPEC)
@@ -145,6 +155,18 @@ export class SessionsService {
   gameStarted(game: GameProfile, applied: Applied): void {
     if (!this.tracker.start({ gameId: game.id, gameName: game.name, exe: game.exe }, applied)) return
     this.persist()
+    // regress: begin (one read at the start; the session keeps the result when it ends)
+    const read = this.d.readContext
+    if (read) {
+      const startedId = this.tracker.list().find((s) => s.gameId === game.id)?.id
+      void read(game)
+        .then((ctx) => {
+          const still = this.tracker.list().find((s) => s.gameId === game.id)
+          if (still && still.id === startedId && !isEmptyContext(ctx)) this.contexts.set(game.id, ctx)
+        })
+        .catch((err: unknown) => this.d.reportProblem?.('What changed: ' + (err instanceof Error ? err.message : String(err))))
+    }
+    // regress: end
   }
 
   /** What is on changed while the game runs (bypass or boost started later, a hotkey ...). */
@@ -155,14 +177,23 @@ export class SessionsService {
   gameExited(game: GameProfile, applied: Applied, problems: readonly string[], summary: SessionSummary | null = null, notes: readonly string[] = []): void {
     this.tracker.noteApplied(game.id, applied)
     const rec = this.tracker.end(game.id, 'game-exited', problems, undefined, notes, summary, this.takeIncidents(game.id)) // acgate: notes (the gate's lines); lag: incidents
-    if (rec) this.persist([rec])
+    if (rec) this.persist([this.withContext(rec)]) // regress
   }
 
   /** The app is quitting: every running game's session ends here, after everything was restored. */
   shutdown(problems: readonly string[], summaryFor?: (exe: string) => SessionSummary | null): void {
     const closed = this.tracker.endAll('app-quit', problems, summaryFor, (gameId) => this.takeIncidents(gameId))
-    if (closed.length > 0) this.persist(closed)
+    if (closed.length > 0) this.persist(closed.map((r) => this.withContext(r))) // regress
   }
+
+  // regress: begin
+  /** The record with what was read at its start (when anything was). */
+  private withContext(rec: SessionRecord): SessionRecord {
+    const ctx = this.contexts.get(rec.gameId)
+    this.contexts.delete(rec.gameId)
+    return ctx ? { ...rec, context: ctx } : rec
+  }
+  // regress: end
 
   // blackbox: begin (read-only lookups the Black Box adapter uses; the history decides nothing differently)
   activeSessions(): { id: string; gameId: string; gameName: string; exe: string }[] {
