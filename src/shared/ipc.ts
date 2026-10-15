@@ -47,6 +47,7 @@ import type { DiaryEdit, DiaryExportRequest, DiarySnapshot } from './diary' // d
 // voice: begin
 import type { VoicePatch, VoiceState } from './voice'
 // voice: end
+import type { SceneApplyResult, SceneBinding, SceneInput, SceneLeaveResult, ScenePreview, ScenesState } from './scenes' // scenes
 import type { CardInclude, CardMade, CardPrepared, CardUserInput, CardImportResult, StoredCard } from './runcard' // runcard
 import type { CoachPreview, CoachResult, CoachStatus, CoachSubject } from './coach' // coach
 // lag: begin (imports)
@@ -575,6 +576,22 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** Stop the question in progress; true when there was one. */
   'coach:cancel': { args: []; result: boolean }
   // coach: end
+  // scenes: begin
+  /** The scenes, which one is on, and the game bindings. */
+  'scenes:get': { args: []; result: ScenesState }
+  /** Create (null id) or replace a scene. Raises with the reason for a bad name or step. */
+  'scenes:save': { args: [string | null, SceneInput]; result: ScenesState }
+  'scenes:remove': { args: [string]; result: ScenesState }
+  /** Bind a scene to a game (null clears it). */
+  'scenes:bind': { args: [string, SceneBinding | null]; result: ScenesState }
+  /** What applying would change: current -> new for every step, and what is blocked. Changes nothing. */
+  'scenes:preview': { args: [string, string | null]; result: ScenePreview }
+  /** Apply through the existing setters; a failed step puts back what was applied and says which step failed. */
+  'scenes:apply': { args: [string, string | null]; result: SceneApplyResult }
+  /** Put back every step the scene changed. */
+  'scenes:leave': { args: []; result: SceneLeaveResult }
+  'scenes:resetBroken': { args: []; result: ScenesState }
+  // scenes: end
   // lag: begin
   /** The lag detective's live state: switches, this session's event counts, the measured cost of reading. */
   'lag:get': { args: []; result: LagLive }
@@ -803,6 +820,16 @@ export const INVOKE_CHANNELS = [
   'coach:explain',
   'coach:cancel',
   // coach: end
+  // scenes: begin
+  'scenes:get',
+  'scenes:save',
+  'scenes:remove',
+  'scenes:bind',
+  'scenes:preview',
+  'scenes:apply',
+  'scenes:leave',
+  'scenes:resetBroken',
+  // scenes: end
   // lag: begin
   'lag:get',
   'lag:setSettings',

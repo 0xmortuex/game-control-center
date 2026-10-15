@@ -111,6 +111,11 @@ import { DiaryService } from './diary/service'
 import { COACH_FILE } from '../shared/coach'
 import { CoachService } from './coach/service'
 // coach: end
+// scenes: begin
+import { SCENES_FILE } from '../shared/scenes'
+import { createSceneBackend } from './scenes/backend'
+import { SceneEngine } from './scenes/engine'
+// scenes: end
 import { ExecError, runPowerShell } from './exec'
 import { hashFileSha256 } from './mic/discovery'
 import { PRESENTMON_SHIPPED_NAME, signatureNote } from './overlay/presentmon-gate'
@@ -852,6 +857,38 @@ export async function startApp(): Promise<void> {
       recoverOnStartup: async () => (await audioHub?.recoverOnStartup()) ?? null
     },
     // audio: end
+    // scenes: begin (offered or applied when a bound game starts; left when it exits)
+    scenes: {
+      gameStarted: async (game) => {
+        const engine = sceneEngine
+        const b = engine?.bindingFor(game.id)
+        if (!engine || !b) return null
+        if (!b.auto) return { title: `${game.name} started`, body: `Your scene "${b.scene.name}" is ready for this game. Click to review it and apply it.` }
+        const on = engine.state().active
+        if (on) return { title: `${game.name} started`, body: `The scene "${b.scene.name}" was not applied because "${on.sceneName}" is already on.` }
+        const r = await engine.apply(b.scene.id, { forGameId: game.id })
+        if (!r.ok) {
+          const why = r.failedStep ? `"${r.failedStep.label}" failed: ${r.failedStep.error}. ` : ''
+          return { title: `The scene "${b.scene.name}" did not apply`, body: `${why}Everything it had changed was put back${r.stuck.length > 0 ? `, except ${r.stuck.join(', ')}` : ''}.` }
+        }
+        const done = r.outcomes.filter((o) => o.result === 'applied').length
+        const left = r.outcomes.filter((o) => o.result === 'skipped').length
+        return { title: `Scene "${b.scene.name}" is on`, body: `${done} setting${done === 1 ? '' : 's'} changed${left > 0 ? `, ${left} left alone` : ''}. It is put back when ${game.name} closes.` }
+      },
+      gameExited: async (game) => {
+        const engine = sceneEngine
+        if (!engine || !engine.activeFor(game.id)) return []
+        const r = await engine.leave()
+        return r.ok ? [] : r.outcomes.filter((o) => o.result === 'rollback-failed').map((o) => `scene "${r.sceneName}": ${o.label} could not be put back (${o.reason ?? 'unknown'})`)
+      },
+      shutdown: async () => {
+        const engine = sceneEngine
+        if (!engine || !engine.state().active) return []
+        const r = await engine.leave()
+        return r.ok ? [] : r.outcomes.filter((o) => o.result === 'rollback-failed').map((o) => `scene "${r.sceneName}": ${o.label} could not be put back (${o.reason ?? 'unknown'})`)
+      }
+    },
+    // scenes: end
     weakGuard: {
       weakReason: (game) => library.weakReasonFor(game),
       insideOwnFolder: (game, pids) => library.runsInsideOwnFolder(game, pids)
@@ -900,6 +937,7 @@ export async function startApp(): Promise<void> {
   let sounds: SoundsRuntime | null = null // set below; the tray and hotkey code runs before and after it
   // sounds: end
   let audioHub: AudioHub | null = null // audio: set once the microphone and the sounds exist
+  let sceneEngine: SceneEngine | null = null // scenes: set once the microphone exists (its steps need it)
   // sessions: begin
   let quick: QuickService | null = null // set below, like `sounds`
   let voice: VoiceService | null = null // voice: set below; its push key must not clash with a sound or quick key
@@ -1170,6 +1208,55 @@ export async function startApp(): Promise<void> {
   })
   audioHub.start()
   // audio: end
+  // scenes: begin (own file scenes.json; every step goes through the feature that owns the setting)
+  let sceneSeq = 0
+  sceneEngine = new SceneEngine({
+    filePath: path.join(dataDir, SCENES_FILE),
+    backend: createSceneBackend({
+      safeMode,
+      display: {
+        current: () => display.state().current,
+        supportedHz: () => display.state().supportedHz,
+        held: () => display.state().active?.gameName ?? null,
+        switchForScene: (who, hz) => display.switchForScene(who, hz),
+        restoreNow: () => display.restoreNow()
+      },
+      power: {
+        list: () => listPowerPlans(),
+        setActive: async (guid) => {
+          await helper.request({ type: 'power.setActive', guid })
+        }
+      },
+      gamma: { active: () => gamma.getStatus().active, apply: (p) => controller.applyGamma(p) },
+      bypass: {
+        status: () => bypass.status,
+        hasProfile: (id) => store.get().bypassProfiles.some((p) => p.id === id),
+        start: (id) => bypass.start(id),
+        stop: () => bypass.stop()
+      },
+      overlay: { visible: () => controller.isOverlayVisible(), set: (v) => controller.setOverlay(v) },
+      mic: {
+        settings: () => mic.store.get().settings,
+        engineFound: () => mic.status().engine.path !== null,
+        setPreset: (name) => mic.setPreset(name),
+        restoreSettings: (saved) => mic.restoreSettings(saved)
+      }
+    }),
+    recorder: journal,
+    now: () => new Date(),
+    newId: () => `sc-${Date.now().toString(36)}-${(sceneSeq++).toString(36)}`,
+    safeMode,
+    log: (line) => helperLog.info(line),
+    runningGames: () => controller.runningGames().map((g) => ({ gameId: g.gameId, name: g.name })),
+    gameName: (gameId) => store.get().games.find((g) => g.id === gameId)?.name ?? null,
+    blockedFor: (gameId, features) => {
+      const game = store.get().games.find((g) => g.id === gameId)
+      if (!game) return []
+      const wanted = new Set(features)
+      return acgate.decide(game, features).decision.risky.filter((f) => wanted.has(f))
+    }
+  })
+  // scenes: end
   // doctor: begin
   // Read-only checks, backup/restore of the app's own data files and a masked diagnostics report.
   // GCC_DOCTOR_DIR (safe mode only) replaces the file dialogs: reports and backups are written to / read from that folder.
@@ -1883,6 +1970,24 @@ export async function startApp(): Promise<void> {
     'coach:explain': (subject) => coach.explain(subject),
     'coach:cancel': () => coach.cancel(),
     // coach: end
+    // scenes: begin
+    'scenes:get': () => (sceneEngine as SceneEngine).state(),
+    'scenes:save': (id, input) => (sceneEngine as SceneEngine).save(id, input),
+    'scenes:remove': (id) => (sceneEngine as SceneEngine).remove(id),
+    'scenes:bind': (gameId, binding) => (sceneEngine as SceneEngine).bind(gameId, binding),
+    'scenes:preview': (id, gameId) => (sceneEngine as SceneEngine).preview(id, gameId),
+    'scenes:apply': async (id, gameId) => {
+      const r = await (sceneEngine as SceneEngine).apply(id, { forGameId: gameId })
+      controller.notifyChanged()
+      return r
+    },
+    'scenes:leave': async () => {
+      const r = await (sceneEngine as SceneEngine).leave()
+      controller.notifyChanged()
+      return r
+    },
+    'scenes:resetBroken': () => (sceneEngine as SceneEngine).resetBroken(),
+    // scenes: end
     // lag: begin
     'lag:get': () => (lagRecorder as LagRecorder).live(),
     'lag:setSettings': (settings) => {
@@ -2018,7 +2123,21 @@ export async function startApp(): Promise<void> {
         hasRestoreFile: () => readJsonFile(gammaFile, gammaRestoreSchema) !== null
       })
     )
+    // scenes: History's Undo puts back ONE step, through the scene engine
+    restoreService.register({
+      source: 'scene',
+      current: (e) => (sceneEngine as SceneEngine).currentFor(e),
+      hasRecord: async (e) => (sceneEngine as SceneEngine).hasRecord(e),
+      undo: (e) => (sceneEngine as SceneEngine).undoEntry(e)
+    })
     restoreService.register(micOwner({ restorePoint: () => (audioHub as AudioHub).microphoneRestorePoint(), undoGamePreset: () => (audioHub as AudioHub).undoGamePreset() }))
+  }
+  // scenes: a scene left on by a crash is left now (its display and colour steps were already put back above)
+  try {
+    const left = await (sceneEngine as SceneEngine).recoverOnStartup()
+    if (left) helperLog.info(`scenes: ${left}`)
+  } catch (err) {
+    helperLog.error(`scenes: could not leave the scene left on by the last run: ${(err as Error).message}`)
   }
   try {
     for (const note of await restoreService.resolvePending()) helperLog.info(`restore: ${note}`)

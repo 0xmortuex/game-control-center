@@ -105,9 +105,24 @@ export class DisplayService {
 
   /** The game started: switch to its refresh rate when one is chosen and it is not already in use. */
   gameStarted(game: DisplayGameRef): string | null {
-    const f = this.store.get()
-    const hz = f.perGame[game.id]
+    const hz = this.store.get().perGame[game.id]
     if (hz === undefined) return null
+    return this.switchTo(game, hz, true)
+  }
+
+  // scenes: begin
+  /**
+   * A scene asks for this refresh rate now. Same path, same restore record and same crash recovery
+   * as a game's rate; `journal` is false because the scene writes its own restore-point line.
+   * Returns a sentence when the display was left alone, null when it is at the rate.
+   */
+  switchForScene(who: DisplayGameRef, hz: number): string | null {
+    return this.switchTo(who, hz, false)
+  }
+  // scenes: end
+
+  private switchTo(game: DisplayGameRef, hz: number, journal: boolean): string | null {
+    const f = this.store.get()
     if (f.active !== null) {
       // Another game already holds a change; the display is left as it is and the earlier game restores it.
       return `${game.name}: the refresh rate was not changed because ${f.active.gameName} already switched it.`
@@ -124,7 +139,7 @@ export class DisplayService {
     try {
       // restore: begin
       jid =
-        this.d.recorder?.begin({
+        (journal ? this.d.recorder : undefined)?.begin({
           source: 'display',
           what: `Changed the refresh rate to ${hz} Hz for ${game.name}`,
           target: 'refresh rate of the main display',

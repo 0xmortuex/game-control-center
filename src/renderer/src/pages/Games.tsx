@@ -7,6 +7,7 @@ import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHead, Spinner, Switch } from '../components/ui'
 import { CrosshairGameChoice } from '../components/CrosshairGame'
 import { GameDisplayChoice } from '../components/GameDisplay' // extras
+import { GameSceneChoice } from '../components/ScenesPanel' // scenes
 import { GameAntiCheat } from '../components/AntiCheatPanel' // acgate
 import { GATE_MODE_LABELS, resolveGateMode } from '../../../shared/acgate' // acgate
 import { slug } from '../format'
@@ -199,6 +200,14 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
           <GameDisplayChoice game={game} />
         </details>
         {/* extras: end */}
+        {/* scenes: begin */}
+        <details className="xh-gamerow">
+          <summary>
+            <span className="xh-gamerow-name">Scene</span>
+          </summary>
+          <GameSceneChoice gameId={game.id} />
+        </details>
+        {/* scenes: end */}
         <div className="row between">
           <span className="small muted">
             Boost: <strong style={{ color: 'var(--text)' }}>{boostSummary}</strong>

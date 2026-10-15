@@ -13,7 +13,7 @@ export const JOURNAL_FILE_VERSION = 1
 export const JOURNAL_MAX_ENTRIES = 2000
 export const JOURNAL_MAX_BYTES = 2 * 1024 * 1024
 
-export const JOURNAL_SOURCES = ['boost', 'boost2', 'startup', 'display', 'dns', 'gamma', 'mic', 'overlay'] as const
+export const JOURNAL_SOURCES = ['boost', 'boost2', 'startup', 'display', 'dns', 'gamma', 'mic', 'overlay', 'scene'] as const
 export type JournalSource = (typeof JOURNAL_SOURCES)[number]
 
 export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
@@ -24,7 +24,8 @@ export const JOURNAL_SOURCE_LABELS: Record<JournalSource, string> = {
   dns: 'DNS',
   gamma: 'Screen colours',
   mic: 'Microphone',
-  overlay: 'Overlay'
+  overlay: 'Overlay',
+  scene: 'Scene'
 }
 
 /** pending = written before the change; the app may have stopped before it knew how it went. */

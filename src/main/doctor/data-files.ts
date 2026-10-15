@@ -29,6 +29,7 @@ import { SESSIONS_MIGRATIONS } from '../sessions/service'
 import { DIARY_FILE, DIARY_FILE_VERSION, diaryFileSchema } from '../../shared/diary' // diary
 import { RUNCARDS_FILE, RUNCARDS_FILE_VERSION, runcardsFileSchema } from '../../shared/runcard' // runcard
 import { COACH_FILE, COACH_FILE_VERSION, coachFileSchema } from '../../shared/coach' // coach
+import { SCENES_FILE, SCENES_FILE_VERSION, scenesFileSchema, MAX_SCENES } from '../../shared/scenes' // scenes
 // restore: begin
 import { JOURNAL_FILE, JOURNAL_FILE_VERSION, journalFileSchema } from '../../shared/restore'
 // restore: end
@@ -278,6 +279,20 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // coach: end
+  // scenes: begin
+  {
+    name: SCENES_FILE,
+    label: 'Scenes (named bundles of settings)',
+    required: false,
+    currentVersion: SCENES_FILE_VERSION,
+    describe(_v, raw) {
+      const d = scenesFileSchema.parse(raw)
+      const lines = [plural(d.scenes.length, 'scene') + ` (at most ${MAX_SCENES})`]
+      if (d.active) lines.push(`"${d.active.sceneName}" is on`)
+      return lines
+    }
+  },
+  // scenes: end
   // restore: begin
   {
     name: JOURNAL_FILE,

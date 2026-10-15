@@ -51,6 +51,7 @@ import { voicePatchSchema } from '../shared/voice' // voice: import
 // sessions: end
 import { lagExportRequestSchema, lagNeighbourhoodRequestSchema, lagSettingsSchema } from '../shared/lag' // lag: import (flight: export + neighbourhood)
 import { diaryEditSchema, diaryExportRequestSchema } from '../shared/diary' // diary: import
+import { bindingSchema, sceneInputSchema } from '../shared/scenes' // scenes: import
 import { cardIncludeSchema, cardUserInputSchema } from '../shared/runcard' // runcard: import
 import { coachModelSchema, coachSubjectSchema } from '../shared/coach' // coach: import
 // boost2: begin
@@ -217,6 +218,16 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'coach:explain': z.tuple([coachSubjectSchema]),
   'coach:cancel': none,
   // coach: end
+  // scenes: begin
+  'scenes:get': none,
+  'scenes:save': z.tuple([idSchema.nullable(), sceneInputSchema]),
+  'scenes:remove': z.tuple([idSchema]),
+  'scenes:bind': z.tuple([z.string().min(1).max(80), bindingSchema.nullable()]),
+  'scenes:preview': z.tuple([idSchema, z.string().min(1).max(80).nullable()]),
+  'scenes:apply': z.tuple([idSchema, z.string().min(1).max(80).nullable()]),
+  'scenes:leave': none,
+  'scenes:resetBroken': none,
+  // scenes: end
   // lag: begin
   'lag:get': none,
   'lag:setSettings': z.tuple([lagSettingsSchema]),

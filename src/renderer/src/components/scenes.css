@@ -1,0 +1,37 @@
+.scene-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--border, rgba(128, 128, 128, 0.25));
+}
+.scene-edit-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.scene-edit-on {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+.scene-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.scene-table th,
+.scene-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border, rgba(128, 128, 128, 0.25));
+}
+.scene-table tr[data-verdict='blocked'] td,
+.scene-table tr[data-verdict='unavailable'] td {
+  color: var(--muted, #888);
+}
+.scene-outcomes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

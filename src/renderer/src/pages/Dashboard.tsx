@@ -9,6 +9,7 @@ import { ReadyCard, SetupCard } from '../components/ReadySetup'
 import { Term } from '../components/Term'
 import { BypassBadge, HelperBadge } from '../components/status'
 import { QuickStrip } from '../components/QuickStrip' // quick: the strip
+import { ScenesPanel } from '../components/ScenesPanel' // scenes
 import { BottleneckLine } from '../components/BottleneckCard' // bottleneck
 import { formatUptime, ms, pretty } from '../format'
 
@@ -46,6 +47,7 @@ export function Dashboard(): ReactNode {
 
       {/* quick: the strip */}
       <QuickStrip />
+      <ScenesPanel /> {/* scenes */}
 
       <div className="grid cols-3">
         <Card title="Bypass" icon={ShieldCheck} actions={<BypassBadge s={b} />}>

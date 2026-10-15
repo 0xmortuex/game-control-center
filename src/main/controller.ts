@@ -113,6 +113,21 @@ export interface DisplayHooks {
   hasChoice?(game: GameProfile): boolean
 }
 
+// scenes: begin
+/** Scenes bound to games. Each call can raise; the controller reports it. */
+export interface ScenesHooks {
+  /**
+   * A game started: apply its scene when the person ticked "apply automatically", or offer it.
+   * Returns the one toast to show (what was done, or the offer), or null when the game has no scene.
+   */
+  gameStarted(game: GameProfile): Promise<{ title: string; body: string } | null>
+  /** The game exited: leave the scene that was applied for it. Returns what could not be put back. */
+  gameExited(game: GameProfile): Promise<string[]>
+  /** The app is quitting: leave a scene that is on. Returns what could not be put back. */
+  shutdown(): Promise<string[]>
+}
+// scenes: end
+
 /** Records an event in the notification centre (the same events the app already shows elsewhere). */
 export type NoticeSink = (kind: NoticeKind, title: string, body: string) => void
 // extras: end
@@ -201,6 +216,7 @@ export interface ControllerDeps {
   audio?: AudioHooks // audio: microphone preset per game
   restore?: RestoreHooks // restore: restore points
   acgate?: AcGateHooks // acgate: anti-cheat gate
+  scenes?: ScenesHooks // scenes: bundles of settings
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -574,6 +590,14 @@ export class AppController {
       this.reportError(`Microphone preset for ${game.name}: ${msg(err)}`)
     }
     // audio: end
+    // scenes: begin (after everything the game itself switched on, so the anti-cheat gate has already spoken)
+    try {
+      const toast = await this.d.scenes?.gameStarted(game)
+      if (toast) this.d.ui.notify(toast.title, toast.body, () => this.d.ui.navigate('games', game.id))
+    } catch (err) {
+      this.reportError(`Scene for ${game.name}: ${msg(err)}`)
+    }
+    // scenes: end
     this.sessionHook('applied', (s) => s.gameApplied(game, this.captureApplied(game))) // sessions: what the start switched on
   }
 
@@ -581,6 +605,14 @@ export class AppController {
     const appliedAtExit = this.captureApplied(game) // sessions: what was on, before anything is put back
     const problems: string[] = [] // sessions: the restore steps that failed
     if (this.boost.pendingGameId === game.id) this.boost = { ...this.boost, pendingGameId: null }
+    // scenes: begin (left first: it was applied after everything else)
+    try {
+      problems.push(...((await this.d.scenes?.gameExited(game)) ?? []))
+    } catch (err) {
+      problems.push(`scene: ${msg(err)}`)
+      this.reportError(`Leave the scene after ${game.name}: ${msg(err)}`)
+    }
+    // scenes: end
     // boost2: begin
     try {
       problems.push(...((await this.d.advanced?.gameExited(game)) ?? []))
@@ -1240,6 +1272,13 @@ export class AppController {
       const r = await this.restoreBoostNow()
       problems.push(...r.errors)
     }
+    // scenes: begin
+    try {
+      problems.push(...((await this.d.scenes?.shutdown()) ?? []))
+    } catch (err) {
+      problems.push(`scene: ${msg(err)}`)
+    }
+    // scenes: end
     // boost2: begin
     try {
       problems.push(...((await this.d.advanced?.shutdown()) ?? []))

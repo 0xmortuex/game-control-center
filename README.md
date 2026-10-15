@@ -789,6 +789,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `health.json` | The Hardware health card's daily trend (see [Hardware health](#hardware-health-doctor)): the last read's items, the verdict per item (to tell what changed) and at most 90 daily readings (drive wear and temperature by model name, free space %, event counts, battery wear). Its **own version** (1) and validation; a damaged file is not overwritten and a newer one is refused. The Doctor lists it and its backup includes it. |
 | `runcards.json` | The Run Cards you imported (see [Run Card and Friend exchange](#run-card-and-friend-exchange)): at most 50, each with its hash. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `coach.json` | The local AI coach: only the name of the model you chose (`{ "version": 1, "model": null }` while it is off). Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
+| `scenes.json` | Your scenes (see [Scenes](#scenes)): at most 30 scenes of at most 40 steps, which game has which scene, and which scene is on right now. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it; it is never in `data.json`. |
 | `startup.json` | The Startup tab's change history (see [Tools](#tools)): the last 100 on/off changes with the bytes that were there before, for undo. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. |
 | `display.json` | The refresh rate chosen per game and, while a game holds a change, the display mode from before it (so a crash can be undone at the next start). Its **own version** (1). |
 | `notifications.json` | The notification centre: the last 50 notices and whether each was read. Its **own version** (1). |
@@ -878,6 +879,18 @@ An **Explain this** button sits on a Doctor finding that is not a pass, a lag in
 ![The coach, off](docs/screenshots/coach-off.png)
 ![The coach's answer](docs/screenshots/coach-answer.png)
 ![Ollama not running](docs/screenshots/coach-no-ollama.png)
+
+## Scenes
+
+A scene is a named bundle of settings the app already has, switched on and off as one unit (for example "Competitive": 240 Hz, the High performance plan, light screen colours). It lives on the Dashboard under the quick strip, and each game's card on the Games page has a **Scene** row.
+
+- **Steps.** One step per setting, at most one of each: refresh rate, power plan, screen colours, Discord bypass profile, stats overlay, microphone preset. A step is only a value for a setting the app already controls; a scene cannot run a program or a command.
+- **Review first.** "Review and apply" lists every step as now -> scene value, and says which are already as wanted, unavailable (a refresh rate the display does not offer, safe mode, no helper) or blocked.
+- **Restore points.** Each step is written to the History tab before it is made. "Leave scene" puts every step back exactly as it was, newest first. Leaving also happens when the game the scene was applied for exits, and when the app quits or starts after a crash.
+- **A failed step.** The scene stops, what was applied before it is put back, and the result names the step that failed. A step that cannot be put back stays listed as on so "Leave scene" can try again.
+- **Anti-cheat.** For a running game (and for the game the scene is applied for) steps its anti-cheat documents as risky (refresh rate, screen colours, bypass, overlay, microphone engine) are left alone, as in the anti-cheat gate. Setting a game's gate to "off" turns this off for that game.
+- **Games.** A scene bound to a game is offered in a notice when it starts. It is applied without asking only if you tick "Apply it automatically when the game starts".
+- **Data.** `scenes.json`, own version (1), validated, at most 30 scenes x 40 steps. Nothing leaves the PC. Not included: per-game boost presets, notification muting and the soundboard (they have no setting a scene could switch and restore).
 
 ## Run Card and Friend exchange
 
