@@ -74,7 +74,7 @@ describe('state classification from the helper counts', () => {
     const v = noFramesVerdict({ exe, sinceStartMs: NO_FRAMES_AFTER_MS + 4000, stats: stats() })
     expect(v.reason.stage).toBe('no-rows')
     expect(v.reason.short).toBe('no frames (12 s)')
-    expect(v.reason.long).toMatch(/running for 12 s and has not reported a single frame from any program/)
+    expect(v.reason.long).toMatch(/running.*no present events yet.*in 12 s/)
     expect(v.details).toContain("Bytes on PresentMon's output: 0")
     expect(v.details).toContain('CSV header: not received')
     expect(v.todo).toMatch(/Test FPS capture/)

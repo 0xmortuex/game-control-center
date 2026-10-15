@@ -133,14 +133,30 @@ export function noFramesVerdict(i: NoFramesInput): NoFramesVerdict {
   const running = seconds(i.sinceStartMs)
   const base = [`Watching: ${i.exe}`, `PresentMon started ${running} s ago`]
   if (s.rows === 0) {
+    const p = s.process
     const counts = [...base, `Frames received from any program: 0`, `Bytes on PresentMon's output: ${s.bytes}`, `CSV header: ${s.headerSeen ? 'received' : 'not received'}`]
+    if (p) {
+      counts.push(
+        p.alive
+          ? `PresentMon process: running (PID ${p.pid ?? 'unknown'})`
+          : `PresentMon process: exited (exit code ${p.exitCode ?? 'none'}${p.signal ? `, signal ${p.signal}` : ''})`,
+        `First output from PresentMon: ${p.firstByteMs === null ? 'none yet' : `after ${Math.round(p.firstByteMs)} ms`}`
+      )
+    }
     if (i.sinceStartMs < NO_FRAMES_AFTER_MS) {
       return { reason: FPS_REASONS.startingCapture, details: counts, todo: null }
     }
+    const tail = s.bytes > 0 && !s.headerSeen ? `, and it wrote ${s.bytes} bytes that are not a CSV table (see the capture log)` : ''
+    // PresentMon may print its CSV header only together with the first present event, so a missing
+    // header on a running process means the same thing as zero rows: Windows has not delivered an event.
+    const long =
+      p && !p.alive
+        ? `FPS: PresentMon exited (exit code ${p.exitCode ?? 'none'}${p.signal ? `, signal ${p.signal}` : ''}) after ${running} s without reporting a frame from any program${tail}. See the capture log for what it printed.`
+        : `FPS: PresentMon is running${p?.pid ? ` (PID ${p.pid})` : ''} but Windows delivered no present events yet: no frame from any program in ${running} s${tail}. A launcher or a loading screen presents nothing; otherwise Windows is not handing it frame events.`
     const reason: FpsReason = {
       short: `no frames (${running} s)`,
-      long: `FPS: PresentMon has been running for ${running} s and has not reported a single frame from any program${s.bytes > 0 && !s.headerSeen ? `, and it wrote ${s.bytes} bytes that are not a CSV table (see the capture log)` : ''}. A launcher or a loading screen presents nothing; otherwise Windows is not handing it frame events.`,
-      stage: 'no-rows'
+      long,
+      stage: p && !p.alive ? 'exited' : 'no-rows'
     }
     return {
       reason,
@@ -276,7 +292,7 @@ export function shapeTestResult(raw: FpsTestRaw, gameStillRunning: boolean): Fps
     return {
       ...base,
       verdict: 'no-rows',
-      summary: `PresentMon ran for ${raw.seconds} s and reported 0 frames from any program (${s.bytes} bytes of output, CSV header ${s.headerSeen ? 'received' : 'not received'}).`,
+      summary: `PresentMon was running${s.process?.pid ? ` (PID ${s.process.pid})` : ''} for ${raw.seconds} s but Windows delivered no present events: 0 frames from any program (${s.bytes} bytes of output, CSV header ${s.headerSeen ? 'received' : 'not received'}${s.process ? `, first output ${s.process.firstByteMs === null ? 'never' : `after ${Math.round(s.process.firstByteMs)} ms`}` : ''}).`,
       todo:
         'Make sure the game is past its launcher and loading screen and is drawing frames, then test again. If it stays at 0 while the game is on screen, close other frame-capture tools and read the capture log.'
     }

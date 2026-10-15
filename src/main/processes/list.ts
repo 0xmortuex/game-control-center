@@ -1,5 +1,6 @@
 import type { ProcessGroup, ProcessInfo } from '../../shared/types'
-import { runFile, runPowerShell } from '../exec'
+import { runPowerShell } from '../exec'
+import { snapshotProcesses } from '../native/win32'
 
 export type { ProcessGroup, ProcessInfo }
 
@@ -49,9 +50,14 @@ export function parseTasklistCsv(text: string): ProcessInfo[] {
   return result
 }
 
+/**
+ * Every running process. Read in-process from a Toolhelp snapshot: tasklist.exe, which this used
+ * to start, was seen stalling for the full 15 s timeout on a PC under full CPU load (an admin
+ * helper request failed with "it did not finish in time and was stopped"). A snapshot is one call
+ * that takes a few milliseconds and has no child process to hang.
+ */
 export async function listProcesses(): Promise<ProcessInfo[]> {
-  const { stdout } = await runFile('tasklist.exe', ['/fo', 'csv', '/nh'])
-  return parseTasklistCsv(stdout)
+  return snapshotProcesses().map((p) => ({ name: p.name, pid: p.pid }))
 }
 
 /** Group processes by exe name (case-insensitive), sorted by name. */

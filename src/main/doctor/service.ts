@@ -188,6 +188,7 @@ export class DoctorService {
     const s = this.deps.readers.fpsDiag()
     const lines = [`Now: ${s.diagnosis.headline}`, ...s.diagnosis.details.map((d) => `  ${d}`)]
     if (s.diagnosis.todo) lines.push(`  To do: ${s.diagnosis.todo}`)
+    if (s.overlayWindow) lines.push(`  ${s.overlayWindow.summary}`)
     return [...lines, ...(s.log.length === 0 ? ['(no capture ran since the app started)'] : s.log)]
   }
 

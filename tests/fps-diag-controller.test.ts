@@ -132,7 +132,7 @@ describe('FPS capture diagnosis', () => {
     t.clock.now += 15_000
     const d = t.ctl.fpsDiagnosis()
     expect(d.stage).toBe('no-rows')
-    expect(d.headline).toMatch(/running for 15 s and has not reported a single frame from any program/)
+    expect(d.headline).toMatch(/running.*no present events yet.*in 15 s/)
     expect(d.details).toContain('CSV header: received')
     expect(d.details).toContain('Frames received from any program: 0')
     expect(d.todo).toMatch(/Test FPS capture/)

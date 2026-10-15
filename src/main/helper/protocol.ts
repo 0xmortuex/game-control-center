@@ -134,7 +134,18 @@ const helperEventSchema = z.discriminatedUnion('type', [
           matchedRows: z.number().int().nonnegative(),
           usableFrames: z.number().int().nonnegative(),
           apps: z.array(z.object({ name: z.string().max(120), rows: z.number().int().nonnegative() }).strict()).max(12),
-          appsOther: z.number().int().nonnegative()
+          appsOther: z.number().int().nonnegative(),
+          process: z
+            .object({
+              pid: z.number().int().nullable(),
+              alive: z.boolean(),
+              exitCode: z.number().int().nullable(),
+              signal: z.string().max(40).nullable(),
+              firstByteMs: z.number().nonnegative().nullable(),
+              ageMs: z.number().nonnegative()
+            })
+            .strict()
+            .optional()
         })
         .strict()
     })

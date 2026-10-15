@@ -9,6 +9,21 @@ export interface FpsAppSeen {
   rows: number
 }
 
+/** The PresentMon process itself, as the helper saw it. */
+export interface FpsProcessInfo {
+  /** PID of PresentMon.exe; null when it never started. */
+  pid: number | null
+  /** Still running (false once it exited or failed to start). */
+  alive: boolean
+  exitCode: number | null
+  /** The signal that ended it, if any. */
+  signal: string | null
+  /** Milliseconds from the start to the first byte of its output; null while there is none. */
+  firstByteMs: number | null
+  /** Milliseconds since the capture object was created. */
+  ageMs: number
+}
+
 /**
  * What the helper counted on PresentMon's output since the capture started. Counted on every
  * row of the CSV, before the rows of other programs are thrown away.
@@ -28,6 +43,8 @@ export interface FpsCaptureStats {
   apps: FpsAppSeen[]
   /** Rows of programs that did not fit in `apps`. */
   appsOther: number
+  /** The PresentMon process (absent from a helper that predates this). */
+  process?: FpsProcessInfo
 }
 
 export const EMPTY_CAPTURE_STATS: FpsCaptureStats = { rows: 0, bytes: 0, headerSeen: false, matchedRows: 0, usableFrames: 0, apps: [], appsOther: 0 }
@@ -100,6 +117,25 @@ export interface FpsTestResult {
   todo: string
 }
 
+/** What is true of the stats overlay window itself, read from the window (not from the app's own state). */
+export interface OverlayWindowState {
+  /** The window object exists (it is created the first time the overlay is shown). */
+  exists: boolean
+  /** The app's state says the overlay is shown. */
+  wanted: boolean
+  /** What Windows says; null without a window. */
+  isVisible: boolean | null
+  bounds: { x: number; y: number; width: number; height: number } | null
+  /** The display the window is on; null when it is on none of them. */
+  display: string | null
+  onScreen: boolean | null
+  /** Times the always-on-top level was asserted again, and times a hidden window had to be shown again. */
+  reasserts: number
+  repaired: number
+  /** The whole thing in one sentence. */
+  summary: string
+}
+
 /** Everything the diagnostics panel shows. */
 export interface FpsDiagState {
   diagnosis: FpsDiagnosis
@@ -107,4 +143,6 @@ export interface FpsDiagState {
   log: string[]
   /** Whether the test button can be used, and why not. */
   test: { allowed: boolean; reason: string | null }
+  /** The overlay window's real state (set by the app, which owns the window). */
+  overlayWindow?: OverlayWindowState
 }

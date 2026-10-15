@@ -62,6 +62,9 @@ export class PresentMonCapture {
   private ended = false
   private frameMsSum = 0
   private frameCount = 0
+  private readonly createdAt: number
+  private firstByteAt: number | null = null
+  private exited: { code: number | null; signal: string | null } | null = null
   /** Resolves when PresentMon is gone (exit or failed start); the value is how it ended. */
   readonly done: Promise<{ code: number | null; error: string | null; onPurpose: boolean }>
   private finish!: (v: { code: number | null; error: string | null; onPurpose: boolean }) => void
@@ -73,13 +76,20 @@ export class PresentMonCapture {
     this.done = new Promise((resolve) => {
       this.finish = resolve
     })
+    this.createdAt = this.now()
     this.flushTimer = setInterval(() => this.flush(), opts.flushMs ?? 250)
-    this.statsTimer = setInterval(() => opts.sink.stats(this.acc.snapshot()), opts.statsMs ?? 1000)
+    this.statsTimer = setInterval(() => opts.sink.stats(this.snapshot()), opts.statsMs ?? 1000)
     this.flushTimer.unref()
     this.statsTimer.unref()
 
     if (child.stdout) {
-      child.stdout.on('data', (d: Buffer | string) => this.acc.addBytes(Buffer.byteLength(d)))
+      child.stdout.on('data', (d: Buffer | string) => {
+        if (this.firstByteAt === null) {
+          this.firstByteAt = this.now()
+          opts.sink.log(`PresentMon's first output arrived ${this.firstByteAt - this.createdAt} ms after it was started (${Buffer.byteLength(d)} bytes)`)
+        }
+        this.acc.addBytes(Buffer.byteLength(d))
+      })
       readline.createInterface({ input: child.stdout }).on('line', (line) => this.onStdoutLine(line))
     }
     if (child.stderr) {
@@ -91,17 +101,41 @@ export class PresentMonCapture {
         opts.sink.log(`PresentMon stderr: ${t.slice(0, 300)}`)
       })
     }
+    child.once('spawn', () => {
+      opts.sink.log(`PresentMon process started: PID ${child.pid ?? 'unknown'}`)
+    })
     child.on('error', (err: Error) => {
       this.end(null, err.message)
     })
     // 'exit' can come before the last output has been read; 'close' comes after it. The timer is
     // only for a child whose streams never close.
-    child.on('exit', (code: number | null) => {
+    child.on('exit', (code: number | null, signal?: string | null) => {
+      this.exited = { code, signal: signal ?? null }
       setTimeout(() => this.end(code, null), 500).unref()
     })
-    child.on('close', (code: number | null) => {
+    child.on('close', (code: number | null, signal?: string | null) => {
+      this.exited ??= { code, signal: signal ?? null }
       this.end(code, null)
     })
+  }
+
+  private now(): number {
+    return (this.opts.now ?? Date.now)()
+  }
+
+  /** The counts plus what is known about the PresentMon process. */
+  private snapshot(): FpsCaptureStats {
+    return {
+      ...this.acc.snapshot(),
+      process: {
+        pid: this.child.pid ?? null,
+        alive: this.exited === null && !this.ended,
+        exitCode: this.exited?.code ?? null,
+        signal: this.exited?.signal ?? null,
+        firstByteMs: this.firstByteAt === null ? null : this.firstByteAt - this.createdAt,
+        ageMs: this.now() - this.createdAt
+      }
+    }
   }
 
   private onStdoutLine(line: string): void {
@@ -112,7 +146,7 @@ export class PresentMonCapture {
       if (!hadHeader && this.parser.hasHeader()) {
         this.acc.markHeader()
         this.opts.sink.log(`CSV header received: ${this.parser.columnCount()} columns, frame time column "${this.parser.frameTimeColumn() ?? ''}"`)
-        this.opts.sink.stats(this.acc.snapshot())
+        this.opts.sink.stats(this.snapshot())
         return
       }
       if (row === null) {
@@ -129,7 +163,7 @@ export class PresentMonCapture {
       if (!this.loggedFirstRow) {
         this.loggedFirstRow = true
         this.opts.sink.log(`first row: ${row.app || '(no name)'}, PID ${row.pid ?? '?'}, frame time ${row.ms === null ? 'NA' : `${row.ms} ms`}${matched ? ' (the game)' : ' (not the game)'}`)
-        this.opts.sink.stats(this.acc.snapshot())
+        this.opts.sink.stats(this.snapshot())
       }
       if (!matched || !usable || row.ms === null || row.pid === null) return
       this.frameMsSum += row.ms
@@ -165,10 +199,11 @@ export class PresentMonCapture {
     // A capture the app replaced or stopped says nothing more: its last counts would only be read as the new one's.
     if (!onPurpose) {
       this.flush()
-      this.opts.sink.stats(this.acc.snapshot())
+      this.opts.sink.stats(this.snapshot())
       const tail = this.stderrLines.join(' | ').slice(-500)
       const reason = this.failure ?? error ?? (tail === '' ? null : tail)
-      this.opts.sink.log(error !== null ? `PresentMon could not run: ${error}` : `PresentMon exited on its own, exit code ${code ?? 'none'}${reason ? `: ${reason}` : ''}`)
+      const signal = this.exited?.signal ? `, signal ${this.exited.signal}` : ''
+      this.opts.sink.log(error !== null ? `PresentMon could not run: ${error}` : `PresentMon exited on its own, exit code ${code ?? 'none'}${signal}, ${Math.round((this.now() - this.createdAt) / 1000)} s after it started${reason ? `: ${reason}` : ''}`)
       this.opts.sink.exit(code, reason)
     }
     this.finish({ code, error: this.failure ?? error, onPurpose })
@@ -182,7 +217,7 @@ export class PresentMonCapture {
   }
 
   stats(): FpsCaptureStats {
-    return this.acc.snapshot()
+    return this.snapshot()
   }
 
   /** Average FPS of the game's frames since the capture started; null with none. */

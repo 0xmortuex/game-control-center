@@ -189,7 +189,7 @@ describe('FPS capture lifecycle', () => {
     t.clock.now += 20_000
     const f = t.ctl.currentFps()
     expect(f.fps.short).toBe('no frames (20 s)')
-    expect(f.fps.unavailable).toMatch(/running for 20 s and has not reported a single frame from any program/)
+    expect(f.fps.unavailable).toMatch(/running.*no present events yet.*in 20 s/)
   })
 
   it('PresentMon ending on its own is reported with its reason', async () => {

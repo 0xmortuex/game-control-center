@@ -125,6 +125,14 @@ export function FpsDiagPanel(): ReactNode {
             )}
           </div>
         )}
+        {state?.overlayWindow && (
+          <p className="small" style={{ margin: 0 }}>
+            {state.overlayWindow.summary}
+            {state.overlayWindow.wanted && (state.overlayWindow.isVisible === false || state.overlayWindow.onScreen === false) && (
+              <strong> The overlay should be on screen but Windows says it is not: this is the problem.</strong>
+            )}
+          </p>
+        )}
         <div className="btn-row">
           <AsyncButton
             icon={Activity}

@@ -32,6 +32,7 @@ import {
   type FpsReason
 } from './overlay/fps'
 import { CaptureLog, noFramesVerdict, plainDiagnosis, shapeTestResult, todoForStage, type NoFramesVerdict } from './overlay/fps-diag'
+import { describeWhy, FpsTargetChooser, gameOwningPid, runningGameAmong, type TargetProbe, type TargetWhy } from './overlay/fps-target'
 import type { FpsCaptureStats, FpsDiagnosis, FpsDiagState, FpsTestResult } from '../shared/fps-diag'
 import type { WeakReason } from '../shared/weak-names'
 // sessions: begin
@@ -218,6 +219,9 @@ export interface AudioHooks {
 
 const IDLE_CROSSHAIR: CrosshairStatus ={ visible: false, source: null, presetName: null, gameName: null, displayLabel: null, displayHow: null, error: null }
 
+/** How often the choice between several running games is looked at while the overlay is shown. */
+const FPS_TARGET_POLL_MS = 2000
+
 export interface ControllerDeps {
   store: DataStore
   dataDir: string
@@ -240,6 +244,8 @@ export interface ControllerDeps {
   acgate?: AcGateHooks // acgate: anti-cheat gate
   scenes?: ScenesHooks // scenes: bundles of settings
   conductor?: ConductorHooks // conductor: run sheet choice and last run
+  /** What the FPS target choice reads from Windows (the window in front, parent PIDs, visible windows); absent = list order. */
+  fpsTarget?: TargetProbe
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -293,6 +299,12 @@ export class AppController {
   private fpsGeneration = 0
   /** The program a capture could not be started for; it is not retried until a game or overlay event. */
   private fpsFailedExe: string | null = null
+  /** Which running game the capture belongs to when several run (see src/main/overlay/fps-target.ts). */
+  private readonly fpsChooser = new FpsTargetChooser()
+  private fpsChosenWhy: TargetWhy | null = null
+  private fpsTargetTimer: unknown = null
+  /** Frames from another running game were seen and the capture moved to it: done once per overlay session. */
+  private fpsRowsRetargeted = false
   hotkeyProblems: AppStatus['hotkeys'] = { overlay: null, gamma: null, crosshair: null }
   // extras: begin
   private helperEverUp = false
@@ -346,7 +358,10 @@ export class AppController {
           this.d.frames?.onFrames(this.fpsExe, e.streams) // extras
         }
       } else if (e.type === 'fps.stats') {
-        if (this.fpsExe !== null) this.fpsStats = e.stats
+        if (this.fpsExe !== null) {
+          this.fpsStats = e.stats
+          this.retargetFromRows(e.stats)
+        }
       } else if (e.type === 'fps.log') {
         this.fpsLog.add(this.nowMs(), e.line)
       } else if (e.type === 'fps.exit') {
@@ -1153,7 +1168,15 @@ export class AppController {
 
   setOverlay(visible: boolean): void {
     this.overlayVisible = visible
+    this.fpsRowsRetargeted = false
     this.d.ui.setOverlayVisible(visible)
+    // While the overlay is shown the choice between several running games is looked at again every few seconds.
+    if (visible && this.fpsTargetTimer === null) {
+      this.fpsTargetTimer = this.d.scheduler.setInterval(() => this.syncFps(false), FPS_TARGET_POLL_MS)
+    } else if (!visible && this.fpsTargetTimer !== null) {
+      this.d.scheduler.clearInterval(this.fpsTargetTimer)
+      this.fpsTargetTimer = null
+    }
     if (visible) {
       this.d.ping.subscribe()
     } else {
@@ -1188,7 +1211,7 @@ export class AppController {
       this.stopFps(FPS_REASONS.hidden)
       return
     }
-    const game = this.runningGames().find((g) => g.pids.length > 0)
+    const game = this.chosenGame()
     if (!game) {
       this.fpsFailedExe = null
       this.stopFps(FPS_REASONS.noGame)
@@ -1197,7 +1220,12 @@ export class AppController {
     const key = game.exe.toLowerCase()
     if (this.fpsExe === key) return
     if (this.fpsFailedExe === key) return
-    if (this.fpsExe !== null) this.stopFps(FPS_REASONS.startingCapture)
+    if (this.fpsExe !== null) {
+      this.fpsLog.add(this.nowMs(), `app: the capture moves from ${this.fpsExe} to ${key}: ${describeWhy(this.fpsChosenWhy ?? 'first-listed')}`)
+      this.stopFps(FPS_REASONS.startingCapture)
+    } else if (this.runningGames().filter((g) => g.pids.length > 0).length > 1) {
+      this.fpsLog.add(this.nowMs(), `app: several games are running; ${key} is captured because ${describeWhy(this.fpsChosenWhy ?? 'first-listed')}`)
+    }
     const st = this.d.helper.status.state
     if (st === 'safe-mode') {
       this.fpsReason = FPS_REASONS.safeMode
@@ -1208,6 +1236,38 @@ export class AppController {
       return
     }
     void this.startFps(key, game.pids[0] as number)
+  }
+
+  /** A line from the overlay window's keeper, for the capture log in the Doctor. */
+  noteOverlay(line: string): void {
+    this.fpsLog.add(this.nowMs(), `app: ${line}`)
+  }
+
+  /** Whether a process is a running game of the library or a child of one (the overlay follows such a window). */
+  isGameProcess(pid: number): boolean {
+    return gameOwningPid(this.runningGames(), pid, () => this.d.fpsTarget?.parentMap?.()) !== undefined
+  }
+
+  /** The running game the FPS capture and the overlay's numbers belong to (null when none runs). */
+  private chosenGame(): RunningGame | null {
+    const choice = this.fpsChooser.choose(this.runningGames(), this.d.fpsTarget ?? {}, this.nowMs())
+    this.fpsChosenWhy = choice?.why ?? null
+    return choice?.game ?? null
+  }
+
+  /**
+   * PresentMon sees frames, none from the watched program, and one of the programs it sees is
+   * another game of the library that is running: that game is the one on screen. Moves the
+   * capture to it, once per overlay session (so two games can never make it swing back and forth).
+   */
+  private retargetFromRows(s: FpsCaptureStats): void {
+    if (this.fpsRowsRetargeted || this.fpsExe === null || !this.overlayVisible || s.rows === 0 || s.matchedRows > 0) return
+    const other = runningGameAmong(this.runningGames(), s.apps.map((a) => a.name), this.fpsExe)
+    if (!other) return
+    this.fpsRowsRetargeted = true
+    this.fpsLog.add(this.nowMs(), `app: PresentMon sees frames from ${other.exe}, another running game of yours, and none from ${this.fpsExe}; the capture moves to ${other.exe}`)
+    this.fpsChooser.force(other.exe)
+    this.syncFps(true)
   }
 
   private async startFps(key: string, pid: number): Promise<void> {
@@ -1326,7 +1386,7 @@ export class AppController {
   async testFpsCapture(): Promise<FpsTestResult> {
     const blocked = this.fpsTestBlocked()
     if (blocked !== null) throw new Error(blocked)
-    const game = this.runningGames().find((g) => g.pids.length > 0)
+    const game = this.chosenGame()
     const client = this.d.helper.connectedClient()
     if (!game || !client) throw new Error('No game is running or the helper is not connected.')
     const pid = game.pids[0] as number

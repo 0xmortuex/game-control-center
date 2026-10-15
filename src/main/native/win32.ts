@@ -5,6 +5,10 @@
  *  - NtSuspendProcess / NtResumeProcess on a PID (game boost "suspend")
  *  - GetForegroundWindow / GetWindowRect / GetWindowThreadProcessId (read only: which window is in
  *    front and where it is, so the crosshair can go on that window's display)
+ *  - CreateToolhelp32Snapshot / Process32FirstW / Process32NextW (read only: the process list with
+ *    parent PIDs, in-process, so a stalled tasklist.exe can not hold anything up)
+ *  - EnumWindows / IsWindowVisible / GetWindowRect / DwmGetWindowAttribute (read only: which PIDs own
+ *    a real, visible, uncloaked top-level window)
  * Loaded lazily so tests and non-Windows tooling never touch it.
  */
 import koffi from 'koffi'
@@ -24,6 +28,14 @@ interface Bindings {
   GetForegroundWindow: () => unknown
   GetWindowRect: (hwnd: unknown, rect: Int32Array) => number
   GetWindowThreadProcessId: (hwnd: unknown, pid: Uint32Array) => number
+  CreateToolhelp32Snapshot: (flags: number, pid: number) => number
+  Process32FirstW: (snapshot: number, entry: Buffer) => number
+  Process32NextW: (snapshot: number, entry: Buffer) => number
+  CloseSnapshot: (snapshot: number) => number
+  EnumWindows: (cb: unknown, lparam: number) => number
+  IsWindowVisible: (hwnd: unknown) => number
+  DwmGetWindowAttribute: (hwnd: unknown, attr: number, value: Uint32Array, size: number) => number
+  EnumWindowsProc: unknown
   // boost2: begin
   GetProcessInformation: (h: unknown, cls: number, info: Uint32Array, size: number) => number
   SetProcessInformation: (h: unknown, cls: number, info: Uint32Array, size: number) => number
@@ -43,11 +55,20 @@ function load(): Bindings {
   const gdi32 = koffi.load('gdi32.dll')
   const kernel32 = koffi.load('kernel32.dll')
   const ntdll = koffi.load('ntdll.dll')
+  const dwmapi = koffi.load('dwmapi.dll')
   bindings = {
     GetDC: user32.func('void * __stdcall GetDC(void *hWnd)'),
     GetForegroundWindow: user32.func('void * __stdcall GetForegroundWindow()'),
     GetWindowRect: user32.func('int __stdcall GetWindowRect(void *hWnd, _Out_ int32_t *rect)'),
     GetWindowThreadProcessId: user32.func('uint32_t __stdcall GetWindowThreadProcessId(void *hWnd, _Out_ uint32_t *pid)'),
+    CreateToolhelp32Snapshot: kernel32.func('intptr_t __stdcall CreateToolhelp32Snapshot(uint32_t flags, uint32_t pid)'),
+    Process32FirstW: kernel32.func('int __stdcall Process32FirstW(intptr_t h, _Inout_ uint8_t *entry)'),
+    Process32NextW: kernel32.func('int __stdcall Process32NextW(intptr_t h, _Inout_ uint8_t *entry)'),
+    CloseSnapshot: kernel32.func('int __stdcall CloseHandle(intptr_t h)'),
+    EnumWindowsProc: koffi.proto('int __stdcall GccEnumWindowsProc(void *hwnd, intptr_t lparam)'),
+    EnumWindows: user32.func('int __stdcall EnumWindows(GccEnumWindowsProc *cb, intptr_t lparam)'),
+    IsWindowVisible: user32.func('int __stdcall IsWindowVisible(void *hwnd)'),
+    DwmGetWindowAttribute: dwmapi.func('int32_t __stdcall DwmGetWindowAttribute(void *hwnd, uint32_t attr, _Out_ uint32_t *value, uint32_t size)'),
     ReleaseDC: user32.func('int __stdcall ReleaseDC(void *hWnd, void *hDC)'),
     GetDeviceGammaRamp: gdi32.func('int __stdcall GetDeviceGammaRamp(void *hdc, _Out_ uint16_t *ramp)'),
     SetDeviceGammaRamp: gdi32.func('int __stdcall SetDeviceGammaRamp(void *hdc, uint16_t *ramp)'),
@@ -141,6 +162,80 @@ export function readForegroundWindow(): ForegroundWindow | null {
   const r = new Int32Array(4)
   if (!b.GetWindowRect(hwnd, r)) throw new Error(`GetWindowRect failed (Win32 error ${b.GetLastError()})`)
   return { pid: pid[0] ?? 0, rect: { left: r[0] ?? 0, top: r[1] ?? 0, right: r[2] ?? 0, bottom: r[3] ?? 0 } }
+}
+
+export interface ProcessEntry {
+  pid: number
+  ppid: number
+  name: string
+}
+
+const TH32CS_SNAPPROCESS = 0x2
+// PROCESSENTRY32W on x64: dwSize 0, cntUsage 4, th32ProcessID 8, th32DefaultHeapID 16, th32ModuleID 24,
+// cntThreads 28, th32ParentProcessID 32, pcPriClassBase 36, dwFlags 40, szExeFile[260] WCHAR at 44.
+const PROCESSENTRY32W_SIZE = 568
+const INVALID_SNAPSHOT = -1
+
+/**
+ * Every process with its parent PID and image name, read in-process from a Toolhelp snapshot
+ * (no child program, so nothing to hang: tasklist.exe could stall for 15 s on a loaded PC).
+ */
+export function snapshotProcesses(): ProcessEntry[] {
+  const b = load()
+  const snap = b.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+  if (snap === INVALID_SNAPSHOT || snap === 0) throw new Error(`CreateToolhelp32Snapshot failed (Win32 error ${b.GetLastError()})`)
+  try {
+    const entry = Buffer.alloc(PROCESSENTRY32W_SIZE)
+    entry.writeUInt32LE(PROCESSENTRY32W_SIZE, 0)
+    const out: ProcessEntry[] = []
+    let ok = b.Process32FirstW(snap, entry)
+    if (!ok) throw new Error(`Process32FirstW failed (Win32 error ${b.GetLastError()})`)
+    while (ok) {
+      const name = entry.toString('utf16le', 44, 44 + 520).split(' ')[0] ?? ''
+      out.push({ pid: entry.readUInt32LE(8), ppid: entry.readUInt32LE(32), name })
+      ok = b.Process32NextW(snap, entry)
+    }
+    return out
+  } finally {
+    b.CloseSnapshot(snap)
+  }
+}
+
+const DWMWA_CLOAKED = 14
+/** Smaller than this is a helper window, a tray flyout or a tooltip, not a game window. */
+const MIN_GAME_WINDOW = { width: 200, height: 120 }
+
+/**
+ * The PIDs that own at least one visible, uncloaked top-level window of a plausible size (read
+ * only). A program that lives in the tray has none.
+ */
+export function pidsWithVisibleWindow(): Set<number> {
+  const b = load()
+  const pids = new Set<number>()
+  let failure: Error | null = null
+  const cb = koffi.register((hwnd: unknown): number => {
+    try {
+      if (!b.IsWindowVisible(hwnd)) return 1
+      const r = new Int32Array(4)
+      if (!b.GetWindowRect(hwnd, r)) return 1
+      if ((r[2] ?? 0) - (r[0] ?? 0) < MIN_GAME_WINDOW.width || (r[3] ?? 0) - (r[1] ?? 0) < MIN_GAME_WINDOW.height) return 1
+      const cloaked = new Uint32Array(1)
+      if (b.DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, cloaked, 4) === 0 && cloaked[0] !== 0) return 1
+      const pid = new Uint32Array(1)
+      if (b.GetWindowThreadProcessId(hwnd, pid) !== 0 && (pid[0] ?? 0) > 0) pids.add(pid[0] as number)
+    } catch (err) {
+      failure = err as Error
+      return 0
+    }
+    return 1
+  }, koffi.pointer(b.EnumWindowsProc as never))
+  try {
+    b.EnumWindows(cb, 0)
+  } finally {
+    koffi.unregister(cb)
+  }
+  if (failure) throw failure
+  return pids
 }
 
 // boost2: begin

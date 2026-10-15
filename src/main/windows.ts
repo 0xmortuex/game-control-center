@@ -62,8 +62,9 @@ export function createMainWindow(opts: { preload: string; loc: RendererLocation;
 
 export const OVERLAY_SIZE = { width: 250, height: 280 }
 
-export function overlayBounds(position: OverlayPosition): { x: number; y: number } {
-  const area = screen.getPrimaryDisplay().workArea
+/** Top-left corner of the overlay in the work area of a display (the primary one when none is given). */
+export function overlayBounds(position: OverlayPosition, workArea?: { x: number; y: number; width: number; height: number }): { x: number; y: number } {
+  const area = workArea ?? screen.getPrimaryDisplay().workArea
   const margin = 16
   const left = area.x + margin
   const right = area.x + area.width - OVERLAY_SIZE.width - margin
@@ -87,8 +88,14 @@ export function overlayBounds(position: OverlayPosition): { x: number; y: number
  * is drawn inside the game. Exclusive-fullscreen games hide it (use
  * borderless/windowed fullscreen).
  */
-export function createOverlayWindow(opts: { preload: string; loc: RendererLocation; position: OverlayPosition; opacity: number }): BrowserWindow {
-  const { x, y } = overlayBounds(opts.position)
+export function createOverlayWindow(opts: {
+  preload: string
+  loc: RendererLocation
+  position: OverlayPosition
+  opacity: number
+  workArea?: { x: number; y: number; width: number; height: number }
+}): BrowserWindow {
+  const { x, y } = overlayBounds(opts.position, opts.workArea)
   const win = new BrowserWindow({
     ...OVERLAY_SIZE,
     x,
@@ -107,7 +114,8 @@ export function createOverlayWindow(opts: { preload: string; loc: RendererLocati
     show: false,
     title: `${APP_NAME} overlay`,
     backgroundColor: '#00000000',
-    webPreferences: securePrefs(opts.preload)
+    // A covered window is not throttled: it must draw again the moment it is on top again.
+    webPreferences: { ...securePrefs(opts.preload), backgroundThrottling: false }
   })
   win.setAlwaysOnTop(true, 'screen-saver')
   win.setIgnoreMouseEvents(true)

@@ -28,6 +28,10 @@ import { setProcessDefaultCpuSets, setProcessPowerThrottling } from '../main/nat
 import type { BypassAutostart } from '../main/zapret/autostart'
 // zapret: end
 
+/** A live capture that is still silent after this long gets the trace-session check. */
+const NO_OUTPUT_CHECK_MS = 8000
+const LOGMAN_TIMEOUT_MS = 8000
+
 export const PRIORITY_VALUES: Record<PriorityLevel, number> = {
   idle: os.constants.priority.PRIORITY_LOW,
   belowNormal: os.constants.priority.PRIORITY_BELOW_NORMAL,
@@ -53,6 +57,10 @@ export interface HandlerContext {
     spawn?: (file: string, args: string[]) => ChildProcess
     /** Length of a test capture in ms (default TEST_SECONDS). */
     testMs?: number
+    /** Output of `logman query -ets` (tests). */
+    logman?: () => Promise<string>
+    /** How long a live capture may be silent before the helper looks at the trace sessions (default 8 s). */
+    noOutputMs?: number
   }
   // zapret: begin
   /** Registers/removes the logon task. Absent in tests that do not exercise it. */
@@ -237,7 +245,14 @@ export class HelperHandlers {
       }
     })
     this.fps = { child, capture }
+    // A capture that has produced nothing after a few seconds: say what the PC's trace sessions look like, once.
+    const silent = setTimeout(() => {
+      if (this.fps?.capture !== capture || capture.hasEnded || capture.stats().rows > 0) return
+      void this.logSilentCapture(capture, pid, log)
+    }, this.ctx.fpsHooks?.noOutputMs ?? NO_OUTPUT_CHECK_MS)
+    silent.unref()
     void capture.done.then(() => {
+      clearTimeout(silent)
       if (this.fps?.capture === capture) this.fps = null
     })
     return { pid: child.pid ?? -1, exe: proc.name }
@@ -281,6 +296,7 @@ export class HelperHandlers {
         result = await Promise.race([capture.done, new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))])
       }
       const endedEarly = ended !== null
+      if (!endedEarly && capture.stats().rows === 0) await this.logSilentCapture(capture, pid, log)
       const stats = capture.stats()
       log(`finished: ${stats.rows} rows, ${stats.matchedRows} for the game, ${stats.bytes} bytes${endedEarly ? `, PresentMon ended by itself (exit code ${ended.code ?? 'none'})` : ''}`)
       return {
@@ -298,6 +314,42 @@ export class HelperHandlers {
       }
     } finally {
       this.fpsTest = null
+    }
+  }
+
+  /**
+   * PresentMon has been running without printing a row. Records the facts that tell why, each
+   * from its own source: the PresentMon process, the ETW trace sessions that mention PresentMon
+   * or this app (`logman query -ets`, bounded), and other PresentMon programs that are running.
+   * Never changes anything.
+   */
+  private async logSilentCapture(capture: PresentMonCapture, targetPid: number, log: (line: string) => void): Promise<void> {
+    const p = capture.stats().process
+    log(
+      `helper: no output from PresentMon yet: ${p ? `process ${p.alive ? 'running' : 'exited'}${p.pid ? ` (PID ${p.pid})` : ''}, ${Math.round(p.ageMs / 1000)} s old` : 'process state unknown'}, ${capture.stats().bytes} bytes, CSV header ${capture.stats().headerSeen ? 'received' : 'not received'}; game PID ${targetPid}`
+    )
+    try {
+      const out = await (this.ctx.fpsHooks?.logman ?? (async () => (await runFile('logman.exe', ['query', '-ets'], LOGMAN_TIMEOUT_MS)).stdout))()
+      const lines = out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '')
+      const sessions = lines.filter((l) => /\bRunning\s*$/i.test(l))
+      const mine = lines.filter((l) => /presentmon|gamecontrolcenter/i.test(l))
+      log(
+        mine.length === 0
+          ? `helper: ETW trace sessions (logman query -ets): ${sessions.length} running, none mentions PresentMon or GameControlCenter`
+          : `helper: ETW trace sessions (logman query -ets): ${sessions.length} running; mentioning PresentMon/GameControlCenter: ${mine.slice(0, 8).map((l) => l.slice(0, 120)).join(' | ')}`
+      )
+    } catch (err) {
+      log(`helper: could not list the ETW trace sessions: ${(err as Error).message}`)
+    }
+    try {
+      const others = (await (this.ctx.fpsHooks?.listProcesses ?? listProcesses)()).filter((x) => /presentmon/i.test(x.name) && x.pid !== (p?.pid ?? -1))
+      log(
+        others.length === 0
+          ? 'helper: no other PresentMon program is running'
+          : `helper: other PresentMon programs running: ${others.slice(0, 8).map((x) => `${x.name} (PID ${x.pid})`).join(', ')}; they can hold the trace`
+      )
+    } catch (err) {
+      log(`helper: could not list the running programs: ${(err as Error).message}`)
     }
   }
 

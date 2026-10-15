@@ -46,7 +46,9 @@ import { realDetectFs } from './library/detect'
 import { fixtureDetectContext } from './library/fixture'
 import { LibraryService } from './library/service'
 import { readSteamPathFromRegistry } from './library/steam-registry'
-import { readForegroundWindow, readGammaRamp, writeGammaRamp } from './native/win32'
+import { pidsWithVisibleWindow, readForegroundWindow, readGammaRamp, snapshotProcesses, writeGammaRamp } from './native/win32'
+import { OverlayKeeper, type KeeperDisplay } from './overlay/overlay-keeper'
+import type { TargetProbe } from './overlay/fps-target'
 import { DNS_PRESETS, readDns } from './network/dns'
 import { PingMonitor } from './network/monitor'
 import { pingOnce } from './network/ping'
@@ -424,6 +426,7 @@ export async function startApp(): Promise<void> {
   // mic: end
   let mainWindow: BrowserWindow | null = createMainWindow({ preload, loc, icon: iconPath, show: !settings.startMinimized && !micStartMinimised && !process.argv.includes('--minimised'), dark: settings.theme === 'dark' })
   let overlayWindow: BrowserWindow | null = null
+  let overlayKeeper: OverlayKeeper | null = null // keeps the overlay window on top and on the game's display
   let quitting = false
   let cleanedUp = false
 
@@ -449,6 +452,13 @@ export async function startApp(): Promise<void> {
     })
     // Windows logoff or shutdown: close the running games' sessions as an ordinary quit (the next start does the restore).
     win.on('session-end', () => controller.endSessionsForWindowsExit())
+    // The overlay is raised again when the app's own window takes or gives up the focus (it may have gone behind the game).
+    win.on('focus', () => overlayKeeper?.nudge('app window focus'))
+    win.on('blur', () => overlayKeeper?.nudge('app window blur'))
+    win.on('show', () => overlayKeeper?.nudge('app window show'))
+    win.on('hide', () => overlayKeeper?.nudge('app window hide'))
+    win.on('restore', () => overlayKeeper?.nudge('app window restore'))
+    win.on('minimize', () => overlayKeeper?.nudge('app window minimize'))
   }
   hookMainWindow(mainWindow)
 
@@ -527,21 +537,48 @@ export async function startApp(): Promise<void> {
       reading = false
     }
   }
+  const displayLabel = (d: Electron.Display): string => {
+    const all = screen.getAllDisplays()
+    const primary = screen.getPrimaryDisplay().id
+    return `Display ${all.findIndex((x) => x.id === d.id) + 1}${d.id === primary ? ' (main)' : ''}, ${d.size.width}x${d.size.height} DIP at ${d.bounds.x},${d.bounds.y}`
+  }
+  const keeperDisplay = (d: Electron.Display): KeeperDisplay => ({ label: displayLabel(d), workArea: d.workArea })
+  overlayKeeper = new OverlayKeeper({
+    window: () => (overlayWindow && !overlayWindow.isDestroyed() ? overlayWindow : null),
+    wanted: () => controller.isOverlayVisible(),
+    scheduler: realScheduler,
+    foreground: () => readForegroundWindow(),
+    isGameProcess: (pid) => controller.isGameProcess(pid),
+    displayFor: (r) => keeperDisplay(screen.getDisplayMatching(screen.screenToDipRect(null, { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top }))),
+    displays: () => screen.getAllDisplays().map(keeperDisplay),
+    place: (wa) => overlayBounds(store.get().settings.overlay.position, wa),
+    ownPid: process.pid,
+    now: () => Date.now(),
+    log: (line) => controller.noteOverlay(line),
+    problem: (m) => controller.reportError(m)
+  })
+  screen.on('display-metrics-changed', () => overlayKeeper?.nudge('display change'))
+  screen.on('display-added', () => overlayKeeper?.nudge('display added'))
+  screen.on('display-removed', () => overlayKeeper?.nudge('display removed'))
   const setOverlayVisible = (visible: boolean): void => {
     const o = store.get().settings.overlay
     if (visible) {
       if (!overlayWindow || overlayWindow.isDestroyed()) {
-        overlayWindow = createOverlayWindow({ preload, loc, position: o.position, opacity: o.opacity })
+        const placedOn = overlayKeeper?.workArea() ?? null
+        overlayWindow = createOverlayWindow({ preload, loc, position: o.position, opacity: o.opacity, ...(placedOn ? { workArea: placedOn } : {}) })
         const w = overlayWindow
         w.webContents.once('did-finish-load', () => send(w, 'overlay:settings', store.get().settings.overlay))
       }
       overlayWindow.showInactive()
+      overlayKeeper?.start()
+      overlayKeeper?.nudge('overlay shown')
       if (!metricsTimer) metricsTimer = setInterval(() => void pushMetrics(), 1000)
       void pushMetrics()
     } else {
       if (metricsTimer) clearInterval(metricsTimer)
       metricsTimer = null
       sensors.stop() // ends the typeperf processes; they start again when the overlay is shown
+      overlayKeeper?.stop()
       overlayWindow?.hide()
     }
   }
@@ -866,6 +903,27 @@ export async function startApp(): Promise<void> {
   // ---- controller ----------------------------------------------------------
   let tray: Tray | null = null
   let statusTimer: NodeJS.Timeout | null = null
+  // Read only: which window is in front, parent PIDs and which PIDs own a visible window. A failed read is
+  // reported once per distinct message and the choice falls back to the list order; it is never silent.
+  let lastTargetProblem: string | null = null
+  const targetRead = <T,>(what: string, read: () => T): T | undefined => {
+    try {
+      lastTargetProblem = null
+      return read()
+    } catch (err) {
+      const text = `Could not read ${what}, so the overlay's game is chosen by list order: ${(err as Error).message}`
+      if (lastTargetProblem !== text) {
+        lastTargetProblem = text
+        controller.reportError(text)
+      }
+      return undefined
+    }
+  }
+  const fpsTargetProbe: TargetProbe = {
+    foregroundPid: () => targetRead('which window is in front', () => readForegroundWindow()?.pid ?? null) ?? null,
+    parentMap: () => targetRead('the process tree', () => new Map(snapshotProcesses().map((p) => [p.pid, p.ppid] as const))),
+    visibleWindowPids: () => targetRead('which programs have a window', () => pidsWithVisibleWindow())
+  }
   const controller: AppController = new AppController({
     store,
     dataDir,
@@ -878,6 +936,7 @@ export async function startApp(): Promise<void> {
     listProcesses,
     listPowerPlans,
     readDns,
+    fpsTarget: fpsTargetProbe,
     crosshair: crosshairService,
     sessions: diarySessionHooks, // sessions: history (blackbox: listening; diary: start facts)
     advanced: tune.wrapHooks(advanced, () => store.get().games), // boost2: advanced boost (tune: Auto-tune decides the start of the games it tunes)
@@ -1383,7 +1442,10 @@ export async function startApp(): Promise<void> {
         }
       },
       legacy: () => zapret.legacyScan(),
-      fpsDiag: () => controller.fpsDiagState(),
+      fpsDiag: () => {
+        const state = controller.fpsDiagState()
+        return overlayKeeper ? { ...state, overlayWindow: overlayKeeper.state() } : state
+      },
       fpsTest: () => controller.testFpsCapture(),
       fpsCapture: async () => {
         const sourceFile = path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'), 'presentmon', PRESENTMON_SHIPPED_NAME)
@@ -2024,7 +2086,7 @@ export async function startApp(): Promise<void> {
       const s = next.settings
       if (before.overlay.hotkey !== s.overlay.hotkey || before.gamma.hotkey !== s.gamma.hotkey || before.crosshair.hotkey !== s.crosshair.hotkey) applyHotkeys()
       if (overlayWindow && !overlayWindow.isDestroyed()) {
-        const { x, y } = overlayBounds(s.overlay.position)
+        const { x, y } = overlayBounds(s.overlay.position, overlayKeeper?.workArea() ?? undefined)
         overlayWindow.setPosition(x, y)
         overlayWindow.setOpacity(s.overlay.opacity)
       }
