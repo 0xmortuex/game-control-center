@@ -8,6 +8,7 @@ import { showTour } from '../components/Tour' // guide: the tour
 import { useApp } from '../state'
 import { AsyncButton, Button, Card, Field, HotkeyInput, Notice, PageHead, Segmented, SwitchRow } from '../components/ui'
 import { QuickHotkeys } from '../components/QuickHotkeys' // quick: hotkeys
+import { VoicePanel } from '../components/VoicePanel' // voice
 import { HelperBadge } from '../components/status'
 import { BlackBoxSettingsCard } from '../components/BlackBoxSettings' // blackbox
 import { requestDoctorHistory } from '../restore-nav' // restore: link to the History tab
@@ -159,6 +160,10 @@ export function SettingsPage(): ReactNode {
             <QuickHotkeys /> {/* quick: the new quick-action hotkeys */}
           </div>
         </Card>
+
+        {/* voice: begin */}
+        <VoicePanel />
+        {/* voice: end */}
 
         {/* netq: begin */}
         <NetqSettingsCard />

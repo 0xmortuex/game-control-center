@@ -136,6 +136,13 @@ import { SESSIONS_FILE } from '../shared/sessions'
 import { QUICK_FILE } from '../shared/quick-actions'
 import { QuickService } from './quick/service'
 import { GUIDE_FILE } from '../shared/guide' // guide: import
+// voice: begin
+import { otherHotkeys } from '../shared/quick-actions'
+import { VOICE_FILE } from '../shared/voice'
+import { VoiceService } from './voice/service'
+import { FakeRecogniser } from './voice/fake'
+import { WindowsRecogniser } from './voice/recogniser'
+// voice: end
 import { GuideService } from './guide/service' // guide: import
 import { HEARTBEAT_MS, SessionsService } from './sessions/service'
 // lag: begin (imports)
@@ -867,6 +874,7 @@ export async function startApp(): Promise<void> {
   let audioHub: AudioHub | null = null // audio: set once the microphone and the sounds exist
   // sessions: begin
   let quick: QuickService | null = null // set below, like `sounds`
+  let voice: VoiceService | null = null // voice: set below; its push key must not clash with a sound or quick key
   /** The strip also shows Sounds and Microphone state, which change on their own. */
   const pushQuick = (): void => {
     if (quick) send(mainWindow, 'quick:state', quick.state())
@@ -947,6 +955,7 @@ export async function startApp(): Promise<void> {
     // quick: begin
     quick?.applyHotkeys() // ... and the quick-action hotkeys
     // quick: end
+    voice?.applyKey() // voice: ... and the voice push-to-listen key
   }
 
   const commit = (next: AppData): AppData => {
@@ -1110,7 +1119,8 @@ export async function startApp(): Promise<void> {
       { name: 'the gamma hotkey', accelerator: store.get().settings.gamma.hotkey },
       // sessions: begin (a sound must not take a key the crosshair or a quick action holds)
       { name: 'the crosshair hotkey', accelerator: store.get().settings.crosshair.hotkey },
-      ...(quick?.ownHotkeysNamed() ?? [])
+      ...(quick?.ownHotkeysNamed() ?? []),
+      ...(voice?.ownHotkeysNamed() ?? []) // voice
       // sessions: end
     ],
     isGameActive: () => controller.runningGames().length > 0,
@@ -1427,7 +1437,7 @@ export async function startApp(): Promise<void> {
     },
     soundHotkeys: () => {
       const file = soundsRuntime.service.snapshot().file
-      return collectBindings(file).map((b) => ({ name: ownerLabel(file, b.owner), accelerator: b.accelerator }))
+      return [...collectBindings(file).map((b) => ({ name: ownerLabel(file, b.owner), accelerator: b.accelerator })), ...(voice?.ownHotkeysNamed() ?? [])] // voice
     },
     mic: () => {
       const st = mic.status()
@@ -1449,6 +1459,71 @@ export async function startApp(): Promise<void> {
     }
   })
   quick = quickService
+  // voice: begin (opt-in voice commands; a closed grammar, the Windows recogniser, every action through an existing path)
+  const voiceFake = safeMode && process.env['GCC_VOICE_FAKE'] === '1' ? new FakeRecogniser() : null
+  const voiceService = new VoiceService({
+    filePath: path.join(dataDir, VOICE_FILE),
+    safeMode,
+    hotkeysOff: safeMode ? 'Hotkeys are off in safe mode.' : null,
+    recogniser: voiceFake ?? new WindowsRecogniser(),
+    simulated: voiceFake !== null,
+    simulate: voiceFake ? (text, confidence) => voiceFake.say(text, confidence) : undefined,
+    registrar: {
+      register: (accelerator, callback) => globalShortcut.register(accelerator, callback),
+      unregister: (accelerator) => globalShortcut.unregister(accelerator)
+    },
+    sounds: () => soundsRuntime.service.snapshot().file.sounds.map((s) => ({ id: s.id, name: s.name })),
+    others: () => [
+      ...otherHotkeys(store.get(), collectBindings(soundsRuntime.service.snapshot().file).map((b) => ({ name: ownerLabel(soundsRuntime.service.snapshot().file, b.owner), accelerator: b.accelerator }))),
+      ...quickService.ownHotkeysNamed()
+    ],
+    execute: async (action) => {
+      switch (action.kind) {
+        case 'mic-off':
+          if (!mic.status().running) return 'the microphone engine was already stopped.'
+          await quickService.run('mic') // the same validated path as the Dashboard button
+          return 'the microphone engine is stopped.'
+        case 'mic-on':
+          if (mic.status().running) return 'the microphone engine was already running.'
+          await quickService.run('mic')
+          return 'the microphone engine is starting.'
+        case 'sound-play': {
+          const r = await soundsRuntime.service.play(action.soundId)
+          return r.warnings.length > 0 ? `playing (${r.warnings.join('; ')}).` : 'playing.'
+        }
+        case 'sound-stop':
+          await quickService.run('sounds-stop')
+          return 'all sounds stopped.'
+        case 'boost-on': {
+          // The boost itself runs the anti-cheat gate and writes the change journal, exactly like the Boost page.
+          const games = controller.runningGames().filter((g) => g.weak !== true)
+          if (games.length === 0) throw new Error('no configured game is running.')
+          if (games.length > 1) throw new Error('more than one game is running; use the Game boost page to choose.')
+          const game = games[0]
+          if (!game) throw new Error('no configured game is running.')
+          await controller.applyBoost(game.gameId)
+          return `boost applied for ${game.name}.`
+        }
+        case 'boost-off': {
+          const r = await controller.restoreBoostNow()
+          if (r.errors.length > 0) throw new Error(`restoring had problems: ${r.errors.join('; ')}`)
+          return r.notes.length > 0 ? r.notes.join(' ') : 'boost restored.'
+        }
+        case 'ping': {
+          const targets = netq.monitor.data().filter((t) => t.stats.last !== null)
+          const t = targets.find((x) => x.source === 'game') ?? targets[0]
+          if (!t || t.stats.last === null) throw new Error('no ping measured yet: the network monitor runs while the Network page is open or while a game runs.')
+          const avg = t.stats.avg === null ? '' : `, average ${Math.round(t.stats.avg)} ms`
+          return `${t.label}: ${Math.round(t.stats.last)} ms${avg}, ${t.stats.lossPercent}% lost.`
+        }
+      }
+    },
+    changed: (state) => send(mainWindow, 'voice:state', state)
+  })
+  voice = voiceService
+  voiceService.start().catch((err: unknown) => controller.reportError('Voice commands: ' + (err as Error).message))
+  app.once('will-quit', () => voiceService.shutdown())
+  // voice: end
   // guide: begin (what the getting-started help remembers)
   const guideService = new GuideService({ filePath: path.join(dataDir, GUIDE_FILE), safeMode, forceTour: process.env['GCC_SHOW_TOUR'] === '1' })
   // guide: end
@@ -1820,6 +1895,17 @@ export async function startApp(): Promise<void> {
     'quick:setBypassProfile': (profileId) => quickService.setBypassProfile(profileId),
     'quick:resetBroken': () => quickService.resetBroken(),
     // sessions: end
+    // voice: begin
+    'voice:state': () => voiceService.state(),
+    'voice:set': (patch) => voiceService.patch(patch),
+    'voice:setKey': (accelerator) => voiceService.setPushKey(accelerator),
+    'voice:listen': () => {
+      voiceService.pushPressed()
+      return voiceService.state()
+    },
+    'voice:resetBroken': () => voiceService.resetBroken(),
+    'voice:simulate': (text, confidence) => voiceService.simulate(text, confidence),
+    // voice: end
     // guide: begin
     'guide:get': () => guideService.state(),
     'guide:update': (patch) => guideService.update(patch),

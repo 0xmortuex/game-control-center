@@ -42,6 +42,9 @@ import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
 import type { SessionsSnapshot } from './sessions'
 // sessions: end
 import type { DiaryEdit, DiaryExportRequest, DiarySnapshot } from './diary' // diary
+// voice: begin
+import type { VoicePatch, VoiceState } from './voice'
+// voice: end
 import type { CardInclude, CardMade, CardPrepared, CardUserInput, CardImportResult, StoredCard } from './runcard' // runcard
 import type { CoachPreview, CoachResult, CoachStatus, CoachSubject } from './coach' // coach
 // lag: begin (imports)
@@ -618,6 +621,18 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   'quick:setBypassProfile': { args: [string | null]; result: QuickState }
   'quick:resetBroken': { args: []; result: QuickState }
   // quick: end
+  // voice: begin
+  'voice:state': { args: []; result: VoiceState }
+  /** Turn voice commands on or off, or change the mode, wake phrase or confidence threshold. Raises with the reason when the Windows recogniser is missing. */
+  'voice:set': { args: [VoicePatch]; result: VoiceState }
+  /** Set or clear the push-to-listen key. Raises with the reason when refused. */
+  'voice:setKey': { args: [string | null]; result: VoiceState }
+  /** Open the microphone for one short listening window (the same as pressing the push key). */
+  'voice:listen': { args: []; result: VoiceState }
+  'voice:resetBroken': { args: []; result: VoiceState }
+  /** Test only: raises unless GCC_VOICE_FAKE=1. Acts as if the recogniser heard this text. */
+  'voice:simulate': { args: [string, number]; result: VoiceState }
+  // voice: end
   // guide: begin
   /** What the getting-started help remembers (the boost checklist open or closed, the tour seen). */
   'guide:get': { args: []; result: GuideState }
@@ -810,6 +825,14 @@ export const INVOKE_CHANNELS = [
   'quick:setBypassProfile',
   'quick:resetBroken',
   // quick: end
+  // voice: begin
+  'voice:state',
+  'voice:set',
+  'voice:setKey',
+  'voice:listen',
+  'voice:resetBroken',
+  'voice:simulate',
+  // voice: end
   // guide: begin
   'guide:get',
   'guide:update',
@@ -849,6 +872,9 @@ export interface EventMap {
   // quick: begin
   'quick:state': QuickState
   // quick: end
+  // voice: begin
+  'voice:state': VoiceState
+  // voice: end
 }
 
 export type EventChannel = keyof EventMap
@@ -880,8 +906,11 @@ export const EVENT_CHANNELS = [
   'lag:live',
   // lag: end
   // quick: begin
-  'quick:state'
+  'quick:state',
   // quick: end
+  // voice: begin
+  'voice:state'
+  // voice: end
 ] as const satisfies readonly EventChannel[]
 
 /** What the preload puts on window.gcc. */

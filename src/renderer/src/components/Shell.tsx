@@ -11,6 +11,7 @@ import { HelperBadge } from './status'
 import { invoke } from '../api'
 import { showTour } from './Tour' // guide: the tour
 import { NotificationBell } from './NotificationBell' // extras: notification centre
+import { VoiceListeningBadge } from './VoicePanel' // voice: the microphone-open mark
 
 export function Logo({ size = 22 }: { size?: number }): ReactNode {
   return (
@@ -37,6 +38,7 @@ export function TitleBar(): ReactNode {
         <Logo size={18} />
         <span>{APP_NAME}</span>
         {info.safeMode && <span className="badge accent">Safe mode: no system changes</span>}
+        <VoiceListeningBadge /> {/* voice */}
       </div>
       <div className="spacer" />
       <div className="win-buttons">

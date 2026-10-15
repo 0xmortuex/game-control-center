@@ -19,6 +19,7 @@ import { NETQ_FILE_VERSION, netqFileSchema } from '../../shared/netq'
 import { AUTOTUNE_FILE, AUTOTUNE_VERSION, autotuneFileSchema } from '../../shared/autotune' // tune: Auto-tune
 import { GUIDE_FILE, GUIDE_FILE_VERSION, guideFileSchema } from '../../shared/guide'
 import { QUICK_FILE, QUICK_FILE_VERSION, quickFileSchema } from '../../shared/quick-actions'
+import { VOICE_FILE, VOICE_FILE_VERSION, voiceFileSchema } from '../../shared/voice' // voice
 import { SESSIONS_FILE, SESSIONS_FILE_VERSION, sessionsFileSchema } from '../../shared/sessions'
 import { NETQ_FILE } from '../netq/store'
 // isp: begin
@@ -141,6 +142,18 @@ export const DATA_FILES: readonly DataFileSpec[] = [
       return [plural(Object.values(d.hotkeys).filter((h) => h !== null).length, 'hotkey')]
     }
   },
+  // voice: begin
+  {
+    name: VOICE_FILE,
+    label: 'Voice commands (settings)',
+    required: false,
+    currentVersion: VOICE_FILE_VERSION,
+    describe(_v, raw) {
+      const d = voiceFileSchema.parse(raw)
+      return [d.enabled ? 'voice commands on' : 'voice commands off']
+    }
+  },
+  // voice: end
   {
     name: NETQ_FILE,
     label: 'Network quality (targets and game servers)',

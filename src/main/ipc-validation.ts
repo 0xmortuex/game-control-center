@@ -47,6 +47,7 @@ import { addOptionsSchema, categoryOrderSchema, categoryPatchSchema, playInCateg
 // sessions: begin
 import { quickActionIdSchema, quickOwnIdSchema } from '../shared/quick-actions'
 import { guidePatchSchema } from '../shared/guide' // guide: import
+import { voicePatchSchema } from '../shared/voice' // voice: import
 // sessions: end
 import { lagExportRequestSchema, lagNeighbourhoodRequestSchema, lagSettingsSchema } from '../shared/lag' // lag: import (flight: export + neighbourhood)
 import { diaryEditSchema, diaryExportRequestSchema } from '../shared/diary' // diary: import
@@ -227,6 +228,14 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'quick:setBypassProfile': z.tuple([idSchema.nullable()]),
   'quick:resetBroken': none,
   // sessions: end
+  // voice: begin
+  'voice:state': none,
+  'voice:set': z.tuple([voicePatchSchema]),
+  'voice:setKey': z.tuple([acceleratorSchema.nullable()]),
+  'voice:listen': none,
+  'voice:resetBroken': none,
+  'voice:simulate': z.tuple([z.string().min(1).max(200), z.number().min(0).max(1)]),
+  // voice: end
   // boost2: begin
   'boost2:state': z.tuple([idSchema]),
   'boost2:setConfig': z.tuple([idSchema, configPatchSchema]),

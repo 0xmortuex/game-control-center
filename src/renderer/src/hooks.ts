@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { GuidePatch, GuideState } from '../../shared/guide' // guide: types
 import type { QuickState } from '../../shared/quick-actions' // sessions: types
+import type { VoiceState } from '../../shared/voice' // voice: types
 import type { SessionsSnapshot } from '../../shared/sessions' // sessions: types
 import type { LagLive } from '../../shared/lag' // lag: types
 import type { NetworkTargetData } from '../../shared/types'
@@ -45,6 +46,27 @@ export function useQuickState(): { state: QuickState | null; error: string | nul
   }, [])
   return { state, error }
 }
+
+// voice: begin
+/** Voice command settings, listening state and the "heard" log; follows the main process. */
+export function useVoiceState(): { state: VoiceState | null; error: string | null } {
+  const [state, setState] = useState<VoiceState | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    invoke('voice:state').then(
+      (s) => alive && setState(s),
+      (e: unknown) => alive && setError(errorMessage(e))
+    )
+    const off = on('voice:state', setState)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+  return { state, error }
+}
+// voice: end
 
 /** The play-session history; follows the main process while the page is open. */
 export function useSessions(): { snapshot: SessionsSnapshot | null; error: string | null; setSnapshot: (s: SessionsSnapshot) => void } {
