@@ -1,0 +1,45 @@
+/* Local AI coach dialog. Colours come from the app's tokens. */
+.coach {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.coach-subject {
+  margin: 0;
+}
+.coach-h {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.coach-steps {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.coach-sees {
+  margin: 6px 0;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-bg, transparent);
+  color: var(--text);
+}
+.coach-answer {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+.coach-evidence ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.coach-model select {
+  min-width: 200px;
+}

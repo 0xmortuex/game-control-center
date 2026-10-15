@@ -105,6 +105,10 @@ import { RunCardService } from './runcard/service'
 import { DIARY_FILE, type DiaryFacts } from '../shared/diary'
 import { DiaryService } from './diary/service'
 // diary: end
+// coach: begin
+import { COACH_FILE } from '../shared/coach'
+import { CoachService } from './coach/service'
+// coach: end
 import { ExecError, runPowerShell } from './exec'
 import { hashFileSha256 } from './mic/discovery'
 import { PRESENTMON_SHIPPED_NAME, signatureNote } from './overlay/presentmon-gate'
@@ -1331,6 +1335,15 @@ export async function startApp(): Promise<void> {
   })
   // runcard: end
 
+  // coach: begin (local AI coach: its own file coach.json holds only the chosen model's name; talks only to Ollama on this PC)
+  // GCC_COACH_OLLAMA_URL is read in safe mode only (probes); the service refuses anything but a loopback address.
+  const coach = new CoachService({
+    filePath: path.join(dataDir, COACH_FILE),
+    ollamaUrl: safeMode ? process.env['GCC_COACH_OLLAMA_URL'] : undefined,
+    redact: createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
+  })
+  // coach: end
+
   // netq: begin (service)
   // Nothing here measures until the Network page asks or "monitor while a game runs" is on and a game runs.
   const netqFixture = loadNetqFixture(process.env, safeMode)
@@ -1731,6 +1744,13 @@ export async function startApp(): Promise<void> {
     'runcard:importFile': () => runcards.importFile(),
     'runcard:remove': (id) => runcards.remove(id),
     // runcard: end
+    // coach: begin
+    'coach:status': () => coach.status(),
+    'coach:setModel': (model) => coach.setModel(model),
+    'coach:preview': (subject) => coach.preview(subject),
+    'coach:explain': (subject) => coach.explain(subject),
+    'coach:cancel': () => coach.cancel(),
+    // coach: end
     // lag: begin
     'lag:get': () => (lagRecorder as LagRecorder).live(),
     'lag:setSettings': (settings) => {

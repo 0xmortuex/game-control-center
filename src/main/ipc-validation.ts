@@ -51,6 +51,7 @@ import { guidePatchSchema } from '../shared/guide' // guide: import
 import { lagExportRequestSchema, lagNeighbourhoodRequestSchema, lagSettingsSchema } from '../shared/lag' // lag: import (flight: export + neighbourhood)
 import { diaryEditSchema, diaryExportRequestSchema } from '../shared/diary' // diary: import
 import { cardIncludeSchema, cardUserInputSchema } from '../shared/runcard' // runcard: import
+import { coachModelSchema, coachSubjectSchema } from '../shared/coach' // coach: import
 // boost2: begin
 import { configPatchSchema } from '../shared/boost2'
 // boost2: end
@@ -206,6 +207,13 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'runcard:importFile': none,
   'runcard:remove': z.tuple([z.string().min(1).max(64)]),
   // runcard: end
+  // coach: begin
+  'coach:status': none,
+  'coach:setModel': z.tuple([coachModelSchema]),
+  'coach:preview': z.tuple([coachSubjectSchema]),
+  'coach:explain': z.tuple([coachSubjectSchema]),
+  'coach:cancel': none,
+  // coach: end
   // lag: begin
   'lag:get': none,
   'lag:setSettings': z.tuple([lagSettingsSchema]),

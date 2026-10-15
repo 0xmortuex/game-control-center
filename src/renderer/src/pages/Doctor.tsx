@@ -5,6 +5,8 @@ import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, Modal, Notice, PageHead, Segmented, Spinner } from '../components/ui'
 import { FpsDiagPanel } from '../components/FpsDiagPanel'
+import { CoachExplain } from '../components/CoachExplain' // coach
+import { doctorFindingSubject } from '../../../shared/coach-subjects' // coach
 import { RestoreHistory } from '../components/RestoreHistory' // restore
 import { takeDoctorTabRequest } from '../restore-nav' // restore
 import './doctor.css'
@@ -29,6 +31,11 @@ function CheckRow({ check }: { check: DoctorCheck }): ReactNode {
           </span>
         )}
       </div>
+      {check.status !== 'pass' && (
+        <div className="doctor-coach">
+          <CoachExplain subject={doctorFindingSubject(check)} /> {/* coach */}
+        </div>
+      )}
     </li>
   )
 }

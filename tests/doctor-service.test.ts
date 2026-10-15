@@ -111,7 +111,7 @@ describe('backup export', () => {
     h.saveTo.value = path.join(out, 'b.gcc-backup.json')
     const r = await h.svc.exportBackup()
     expect(r?.files.sort()).toEqual(['data.json', 'mic.json'])
-    expect(r?.absent.sort()).toEqual(['autotune.json', 'blackbox.json', 'boost-compare.json', 'boost2.json', 'bypass-extra.json', 'diary.json', 'display.json', 'guide.json', 'isp-evidence.json', 'journal.json', 'netq.json', 'notifications.json', 'quick.json', 'runcards.json', 'sessions.json', 'sounds.json', 'startup.json', 'tools.json'])
+    expect(r?.absent.sort()).toEqual(['autotune.json', 'blackbox.json', 'boost-compare.json', 'boost2.json', 'bypass-extra.json', 'coach.json', 'diary.json', 'display.json', 'guide.json', 'isp-evidence.json', 'journal.json', 'netq.json', 'notifications.json', 'quick.json', 'runcards.json', 'sessions.json', 'sounds.json', 'startup.json', 'tools.json'])
     const env = JSON.parse(fs.readFileSync(h.saveTo.value, 'utf8')) as { format: string; hash: string; files: { name: string }[] }
     expect(env.format).toBe('gcc-backup')
     expect(env.hash).toMatch(/^[0-9a-f]{64}$/)

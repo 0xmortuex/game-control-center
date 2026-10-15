@@ -18,6 +18,8 @@ import {
   type ThrottleSummary
 } from '../../../shared/throttle'
 import { Badge, Card, Notice } from './ui'
+import { CoachExplain } from './CoachExplain' // coach
+import { throttleSubject } from '../../../shared/coach-subjects' // coach
 import './throttle.css'
 
 // throttle: begin
@@ -182,6 +184,7 @@ export function ThrottleBody({ session }: { session: SessionRecord }): ReactNode
       <p style={{ margin: 0 }}>
         <strong>{summaryLine(th)}</strong>
       </p>
+      {th.dominant !== null && <div><CoachExplain subject={throttleSubject(th)} /></div>} {/* coach */}
       <dl className="th-facts small">
         <dt>Held back</dt>
         <dd>

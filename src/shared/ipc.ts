@@ -42,6 +42,7 @@ import type { SessionsSnapshot } from './sessions'
 // sessions: end
 import type { DiaryEdit, DiaryExportRequest, DiarySnapshot } from './diary' // diary
 import type { CardInclude, CardMade, CardPrepared, CardUserInput, CardImportResult, StoredCard } from './runcard' // runcard
+import type { CoachPreview, CoachResult, CoachStatus, CoachSubject } from './coach' // coach
 // lag: begin (imports)
 import type { LagExportRequest, LagExportResult, LagLive, LagNeighbourhood, LagNeighbourhoodRequest, LagSettings } from './lag'
 // lag: end (imports)
@@ -539,6 +540,18 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   'runcard:importFile': { args: []; result: CardImportResult | null }
   'runcard:remove': { args: [string]; result: StoredCard[] }
   // runcard: end
+  // coach: begin
+  /** Whether the local AI coach is off, ready, or cannot reach Ollama on this PC. Never raises for an absent Ollama. */
+  'coach:status': { args: []; result: CoachStatus }
+  /** Choose the local model (null turns the coach off). Raises when Ollama is absent or does not list it. */
+  'coach:setModel': { args: [string | null]; result: CoachStatus }
+  /** Exactly what a question would send to the model (nothing is sent). */
+  'coach:preview': { args: [CoachSubject]; result: CoachPreview }
+  /** Ask the chosen local model. Raises when no model is chosen; text only, never applies anything. */
+  'coach:explain': { args: [CoachSubject]; result: CoachResult }
+  /** Stop the question in progress; true when there was one. */
+  'coach:cancel': { args: []; result: boolean }
+  // coach: end
   // lag: begin
   /** The lag detective's live state: switches, this session's event counts, the measured cost of reading. */
   'lag:get': { args: []; result: LagLive }
@@ -747,6 +760,13 @@ export const INVOKE_CHANNELS = [
   'runcard:importFile',
   'runcard:remove',
   // runcard: end
+  // coach: begin
+  'coach:status',
+  'coach:setModel',
+  'coach:preview',
+  'coach:explain',
+  'coach:cancel',
+  // coach: end
   // lag: begin
   'lag:get',
   'lag:setSettings',

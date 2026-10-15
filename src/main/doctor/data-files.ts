@@ -27,6 +27,7 @@ import { ISP_FILE, ISP_FILE_VERSION, ispFileSchema } from '../../shared/isp'
 import { SESSIONS_MIGRATIONS } from '../sessions/service'
 import { DIARY_FILE, DIARY_FILE_VERSION, diaryFileSchema } from '../../shared/diary' // diary
 import { RUNCARDS_FILE, RUNCARDS_FILE_VERSION, runcardsFileSchema } from '../../shared/runcard' // runcard
+import { COACH_FILE, COACH_FILE_VERSION, coachFileSchema } from '../../shared/coach' // coach
 // restore: begin
 import { JOURNAL_FILE, JOURNAL_FILE_VERSION, journalFileSchema } from '../../shared/restore'
 // restore: end
@@ -249,6 +250,18 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // runcard: end
+  // coach: begin
+  {
+    name: COACH_FILE,
+    label: 'Local AI coach (the model you chose)',
+    required: false,
+    currentVersion: COACH_FILE_VERSION,
+    describe(_v, raw) {
+      const d = coachFileSchema.parse(raw)
+      return [d.model === null ? 'coach off' : `model ${d.model}`]
+    }
+  },
+  // coach: end
   // restore: begin
   {
     name: JOURNAL_FILE,

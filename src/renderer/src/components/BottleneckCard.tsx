@@ -9,6 +9,8 @@ import { useSessions } from '../hooks'
 import { AsyncButton, Badge, Button, Card, Notice } from './ui'
 import './bottleneck.css'
 import { ThrottleLine } from './ThrottleCard' // throttle
+import { CoachExplain } from './CoachExplain' // coach
+import { bottleneckSubject } from '../../../shared/coach-subjects' // coach
 
 // bottleneck: begin
 
@@ -80,6 +82,7 @@ function Verdict({ v, onAction, overlayOn }: { v: BottleneckVerdict; onAction: (
         <strong>{a.headline}</strong> {a.explain}
       </p>
       {second && <p className="muted small" style={{ margin: 0 }}>Next most likely: {second}.</p>}
+      <div><CoachExplain subject={bottleneckSubject(v)} /></div> {/* coach */}
       <Bars v={v} />
       <ul className="bn-evidence small muted">
         {evidenceLines(v).map((l) => (

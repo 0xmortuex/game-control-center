@@ -760,6 +760,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `sessions.json` | Play-session history (see [Sessions](#sessions)): the last 500 finished sessions (with their frame summary when there was one) and the games running right now (for crash recovery). Its **own version** (2; `sessions.json.v1.bak` is the copy made when version 1 was upgraded) and its own validation; it never touches `data.json`. A file that cannot be read, or was written by a newer app, is not overwritten: the Sessions page says so and offers "Keep a copy and start fresh" (the old file is renamed `sessions.json.broken-<time>`). |
 | `diary.json` | The Play diary (see [Play diary](#play-diary)): your one-line notes, tags and 1-5 feel per session, plus the few facts read when a session started (driver, refresh rate, power plan, boost preset). At most 2,000 entries, a note at most 280 characters. Its **own version** (1); never part of `sessions.json`. A damaged or newer file is handled like `sessions.json`. The Doctor lists it and its backup includes it. |
 | `runcards.json` | The Run Cards you imported (see [Run Card and Friend exchange](#run-card-and-friend-exchange)): at most 50, each with its hash. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
+| `coach.json` | The local AI coach: only the name of the model you chose (`{ "version": 1, "model": null }` while it is off). Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `startup.json` | The Startup tab's change history (see [Tools](#tools)): the last 100 on/off changes with the bytes that were there before, for undo. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. |
 | `display.json` | The refresh rate chosen per game and, while a game holds a change, the display mode from before it (so a crash can be undone at the next start). Its **own version** (1). |
 | `notifications.json` | The notification centre: the last 50 notices and whether each was read. Its **own version** (1). |
@@ -831,6 +832,23 @@ The **Play diary** is a card on the **Sessions** page: a private diary per game,
 - **Save as Markdown.** Writes the diary where you choose. User name, computer name, paths, addresses and e-mails are masked, and no program path or file name is included.
 
 Notes live in their own file, `diary.json` (own version, at most 2,000 entries). They are never written into `sessions.json`, so the history's 500-session cap does not take them: when a session with a note, tag or rating ages out of the history, the diary keeps a short stub (game, date, length, FPS and your text) marked **Kept note**. Entries with nothing written on them are dropped with the session. Nothing is sent anywhere.
+
+## Local AI coach ("Explain this")
+
+An **Explain this** button sits on a Doctor finding that is not a pass, a lag incident and each cause the flight recorder found for it, a throttling verdict, a bottleneck verdict and a failed advanced-boost step. It opens a dialog with a short plain-English explanation and a ranked list of things to try, written by a model **you run yourself in Ollama on this PC**.
+
+- **Off until you choose a model.** The dialog lists the models your Ollama has; "Use this model" turns the coach on and "Turn the coach off" turns it off. Only the model's name is stored (`coach.json`). With no model, or with Ollama not running, the dialog says so in one sentence and still shows the plain explanation the app already had for the finding (it is not AI and is labelled as the app's own).
+- **You see what it sees.** "What the coach sees" shows the exact question and the exact instructions that are sent, before you click **Ask the coach**, and keeps showing them next to the answer. Nothing is sent until you click.
+- **Only masked facts.** The question holds only text the page already shows for that finding. It is masked by the same redactor the Doctor export uses (user name, profile folder, computer name, e-mail, tokens) plus a second pass for paths, IP addresses and MAC addresses. It is capped at 3,500 characters; facts are dropped from the end first.
+- **It cannot change anything.** The service has no way to apply anything. A suggestion is text; where it matches an existing page it carries a button that **opens that page** (Game boost, Doctor, Overlay, Network, Sessions, Settings, Tools, Bypass), and that page asks you before it changes anything. Page names the model invents are dropped.
+- **Labelled and traceable.** Every answer says "AI-written by a model on this PC. It may be wrong." and lists the exact lines it is based on.
+- **Bounded.** One question at a time, a 90 s timeout, at most 400 answer tokens, a reply over 256 KB is ignored, a **Cancel** button, no streaming to disk. The last five answers are kept in memory only, until the app closes.
+
+**Privacy.** The only address used is Ollama's default on this PC (`http://127.0.0.1:11434`); the service refuses any address that is not 127.x.x.x, localhost or ::1. (Probes may set `GCC_COACH_OLLAMA_URL`, honoured in safe mode only.) Nothing goes to any cloud model, and the app makes no other outbound request because of it. It sends the question only when you click **Ask the coach**. The probe is `node scripts/coach-probe.mjs` (a stub Ollama on a random localhost port).
+
+![The coach, off](docs/screenshots/coach-off.png)
+![The coach's answer](docs/screenshots/coach-answer.png)
+![Ollama not running](docs/screenshots/coach-no-ollama.png)
 
 ## Run Card and Friend exchange
 

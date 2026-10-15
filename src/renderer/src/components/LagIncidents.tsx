@@ -6,6 +6,8 @@ import { invoke } from '../api' // flight
 import { useApp } from '../state' // flight
 import type { LagNeighbourhood } from '../../../shared/lag' // flight
 import './lag.css'
+import { CoachExplain } from './CoachExplain' // coach
+import { flightCauseSubject, lagIncidentSubject } from '../../../shared/coach-subjects' // coach
 
 const CAUSE_ICON = {
   disk: HardDrive,
@@ -191,6 +193,7 @@ function IncidentRow({ incident, sessionId }: { incident: LagIncident; sessionId
                 <li key={c.kind}>
                   <strong>{CAUSE_LABEL[c.kind]}:</strong> {c.text}.
                   {c.confidence !== undefined && <span className="muted small"> About {Math.round(c.confidence * 100)}% sure.</span>}
+                  {' '}<CoachExplain subject={flightCauseSubject(incident, c)} label="Explain this cause" /> {/* coach */}
                   {c.evidence && c.evidence.length > 0 && (
                     <ul className="lag-evidence muted small">
                       {c.evidence.map((e, i) => (
@@ -227,6 +230,7 @@ function IncidentRow({ incident, sessionId }: { incident: LagIncident; sessionId
               <Lightbulb size={16} aria-hidden="true" /> <span>{incident.suggestion}</span>
             </p>
           )}
+          <div className="lag-actions"><CoachExplain subject={lagIncidentSubject(incident)} /></div> {/* coach */}
           {sessionId !== null && (
             <div className="lag-actions">
               <ExportIncidentButton sessionId={sessionId} incidentId={incident.id} />

@@ -23,6 +23,8 @@ import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, CheckRow, Notice, Segmented, Switch, SwitchRow } from '../components/ui'
 import { advancedBanner, ALREADY_ON_HINT, GUIDE_TARGETS, showAlreadyOnHint } from './guide-logic'
+import { CoachExplain } from '../components/CoachExplain' // coach
+import { boostFailureSubject } from '../../../shared/coach-subjects' // coach
 
 const EVIDENCE_TONE: Record<EvidenceLevel, 'ok' | 'warn' | 'default'> = { proven: 'ok', situational: 'warn', placebo: 'default' }
 
@@ -359,6 +361,16 @@ export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gam
           <Notice tone={banner.tone} title={banner.title}>
             {banner.body}
           </Notice>
+          {/* coach: begin */}
+          {(() => {
+            const problems = sess && sess.errors.length > 0 ? sess.errors : (snap.last?.errors ?? [])
+            return problems.length > 0 ? (
+              <div>
+                <CoachExplain subject={boostFailureSubject(sess?.gameName ?? snap.last?.gameName ?? null, problems)} label="Explain this problem" />
+              </div>
+            ) : null
+          })()}
+          {/* coach: end */}
           {sess && (sess.notes?.length ?? 0) > 0 && (
             <Notice tone="info" title="Skipped on purpose">
               {(sess.notes ?? []).join(' ')}
