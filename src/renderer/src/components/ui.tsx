@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { CircleCheck, CircleX, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import type { PingSample } from '../../../shared/types'
 import { useApp } from '../state'
@@ -214,7 +215,10 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
       prev?.focus()
     }
   }, [])
-  return (
+  // Drawn into document.body, not where the caller sits: a dialog opened from inside a card used to be
+  // laid out relative to that card (a backdrop-filter on an ancestor makes `position: fixed` follow it), so
+  // it was clipped to the card and its buttons ended up off screen.
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
         <h2 id={titleId}>{title}</h2>
@@ -223,7 +227,8 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
           {footer}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 

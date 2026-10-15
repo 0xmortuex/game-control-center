@@ -25,6 +25,15 @@ describe('shared UI components', () => {
     expect(body).toMatch(/\}, \[\]\)/)
   })
 
+  it('Modal is drawn into document.body, so a card with a backdrop-filter cannot clip it (2026-10-15)', () => {
+    // position: fixed follows an ancestor that has backdrop-filter; a dialog opened from inside a card was
+    // clipped to that card and its buttons were off screen.
+    const body = fn('Modal')
+    expect(body).toContain('return createPortal(')
+    expect(body).toContain('document.body')
+    expect(ui).toContain("import { createPortal } from 'react-dom'")
+  })
+
   it('Modal leaves disabled fields out of its first-focus and Tab-trap lists', () => {
     const body = fn('Modal')
     expect(body).toContain('input:not(:disabled)')
