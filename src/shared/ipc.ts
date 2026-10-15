@@ -40,6 +40,7 @@ import type { IspReportOptions, IspReportResult, IspSnapshot, RouteRequest, Rout
 import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
 import type { SessionsSnapshot } from './sessions'
 // sessions: end
+import type { DiaryEdit, DiaryExportRequest, DiarySnapshot } from './diary' // diary
 import type { CardInclude, CardMade, CardPrepared, CardUserInput, CardImportResult, StoredCard } from './runcard' // runcard
 // lag: begin (imports)
 import type { LagExportRequest, LagExportResult, LagLive, LagNeighbourhood, LagNeighbourhoodRequest, LagSettings } from './lag'
@@ -512,6 +513,16 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** sessions.json could not be read: move it aside (never deleted) and start with an empty history. */
   'sessions:resetBroken': { args: []; result: SessionsSnapshot }
   // sessions: end
+  // diary: begin
+  /** The Play Diary: notes, tags, feels and the facts read when sessions started (diary.json). */
+  'diary:get': { args: []; result: DiarySnapshot }
+  /** Set the note, tag and feel of one session; an empty entry is removed. */
+  'diary:set': { args: [DiaryEdit]; result: DiarySnapshot }
+  /** Ask where to save and write the diary as masked Markdown; the path, or null when cancelled. */
+  'diary:export': { args: [DiaryExportRequest]; result: string | null }
+  /** diary.json could not be read: move it aside (never deleted) and start fresh. */
+  'diary:resetBroken': { args: []; result: DiarySnapshot }
+  // diary: end
   // runcard: begin
   /** What could go on the card for a session (nothing is written). */
   'runcard:prepare': { args: [string, CardUserInput]; result: CardPrepared }
@@ -720,6 +731,12 @@ export const INVOKE_CHANNELS = [
   'sessions:export',
   'sessions:resetBroken',
   // sessions: end
+  // diary: begin
+  'diary:get',
+  'diary:set',
+  'diary:export',
+  'diary:resetBroken',
+  // diary: end
   // runcard: begin
   'runcard:prepare',
   'runcard:make',

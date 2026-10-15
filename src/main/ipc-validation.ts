@@ -49,6 +49,7 @@ import { quickActionIdSchema, quickOwnIdSchema } from '../shared/quick-actions'
 import { guidePatchSchema } from '../shared/guide' // guide: import
 // sessions: end
 import { lagExportRequestSchema, lagNeighbourhoodRequestSchema, lagSettingsSchema } from '../shared/lag' // lag: import (flight: export + neighbourhood)
+import { diaryEditSchema, diaryExportRequestSchema } from '../shared/diary' // diary: import
 import { cardIncludeSchema, cardUserInputSchema } from '../shared/runcard' // runcard: import
 // boost2: begin
 import { configPatchSchema } from '../shared/boost2'
@@ -189,6 +190,12 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'sessions:clear': none,
   'sessions:export': none,
   'sessions:resetBroken': none,
+  // diary: begin
+  'diary:get': none,
+  'diary:set': z.tuple([diaryEditSchema]),
+  'diary:export': z.tuple([diaryExportRequestSchema]),
+  'diary:resetBroken': none,
+  // diary: end
   // runcard: begin
   'runcard:prepare': z.tuple([idSchema, cardUserInputSchema]),
   'runcard:make': z.tuple([idSchema, cardUserInputSchema, cardIncludeSchema]),

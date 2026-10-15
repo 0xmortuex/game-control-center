@@ -101,6 +101,10 @@ import { PRESETS, TWEAKS, matchingPreset } from '../shared/boost2'
 import { RUNCARDS_FILE } from '../shared/runcard'
 import { RunCardService } from './runcard/service'
 // runcard: end
+// diary: begin
+import { DIARY_FILE, type DiaryFacts } from '../shared/diary'
+import { DiaryService } from './diary/service'
+// diary: end
 import { ExecError, runPowerShell } from './exec'
 import { hashFileSha256 } from './mic/discovery'
 import { PRESENTMON_SHIPPED_NAME, signatureNote } from './overlay/presentmon-gate'
@@ -589,6 +593,7 @@ export async function startApp(): Promise<void> {
   // sessions: end
   blackboxSessions = sessionsService // blackbox
   // blackbox: begin (OS build, GPU driver and app version are compared once with the last start; one read, no timer)
+  let diaryGpuDriver: string | null = null // diary: the driver read once at start (the Black Box read), reused as a session's start fact
   void (async () => {
     let gpuDriver: string | null = null
     if (!safeMode) {
@@ -599,6 +604,7 @@ export async function startApp(): Promise<void> {
         restoreLog(`PC Black Box: the GPU driver version could not be read: ${(err as Error).message}`)
       }
     }
+    diaryGpuDriver = gpuDriver // diary
     blackbox.startup({ osBuild: os.release(), gpuDriver, appVersion: app.getVersion() })
   })()
   // blackbox: end
@@ -709,6 +715,68 @@ export async function startApp(): Promise<void> {
   })
   // tune: end
 
+  // diary: begin (Play Diary: own file diary.json; one cheap read per session start; nothing leaves this PC)
+  const diaryRedactor = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
+  const diary = new DiaryService({
+    filePath: path.join(dataDir, DIARY_FILE),
+    now: () => Date.now(),
+    sessions: () => sessionsService.snapshot().sessions,
+    activeIds: () => sessionsService.activeSessions().map((s) => s.id),
+    redact: diaryRedactor,
+    chooseExportPath: async (defaultName) => {
+      // Safe mode shows no dialog; a probe may name the file with GCC_DIARY_EXPORT_FILE.
+      if (safeMode) {
+        const forced = process.env['GCC_DIARY_EXPORT_FILE']
+        if (forced) return forced
+        throw new Error('Safe mode: file dialogs are disabled.')
+      }
+      const options = { title: 'Save play diary', defaultPath: defaultName, filters: [{ name: 'Markdown file', extensions: ['md'] }] }
+      const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+      return r.canceled || !r.filePath ? null : r.filePath
+    }
+  })
+  /** The facts of a session start: the display mode and boost config are in memory; the power plan is one small powercfg call. Each is null when it cannot be read. */
+  const readDiaryFacts = async (gameId: string): Promise<DiaryFacts> => {
+    let refreshHz: number | null = null
+    const hz = display.state().current.refreshHz
+    if (hz > 0) refreshHz = Math.round(hz)
+    let powerPlan: string | null = null
+    if (!safeMode) {
+      try {
+        const { stdout } = await runFile('powercfg.exe', ['/getactivescheme'])
+        powerPlan = parseActiveScheme(stdout)?.name.slice(0, 60) ?? null
+      } catch (err) {
+        restoreLog(`Play Diary: the power plan could not be read: ${(err as Error).message}`)
+      }
+    }
+    let boostPreset: string | null = null
+    let tweaks: string[] = []
+    if (store.get().games.some((g) => g.id === gameId)) {
+      const cfg = advanced.config(gameId)
+      const matched = matchingPreset(cfg.tweaks)
+      boostPreset = matched ? (PRESETS.find((p) => p.id === matched)?.title ?? null) : null
+      tweaks = cfg.tweaks.map((id) => (TWEAKS.find((t) => t.id === id)?.title ?? id).slice(0, 80)).slice(0, 40)
+    }
+    return { driver: diaryGpuDriver, refreshHz, powerPlan, boostPreset, tweaks }
+  }
+  const sessionHooks = sessionHooksWithBlackBox(sessionsService, blackbox, (m) => restoreLog(m))
+  const diarySessionHooks: typeof sessionHooks = {
+    ...sessionHooks,
+    gameStarted(game, applied) {
+      sessionHooks.gameStarted(game, applied)
+      // Errors are logged in the app log, not shown as a game problem: the diary is an extra.
+      void (async () => {
+        const s = sessionsService.activeSessions().find((a) => a.gameId === game.id)
+        if (!s) return
+        if (diary.snapshot().entries.some((e) => e.sessionId === s.id && e.facts !== null)) return
+        const started = sessionsService.snapshot().active.find((a) => a.id === s.id)
+        if (!started) return
+        diary.recordFacts({ sessionId: s.id, gameId: s.gameId, gameName: s.gameName, startedAt: started.startedAt }, await readDiaryFacts(game.id))
+      })().catch((err: unknown) => restoreLog(`Play Diary: could not record the start facts: ${(err as Error).message}`))
+    }
+  }
+  // diary: end
+
   // ---- controller ----------------------------------------------------------
   let tray: Tray | null = null
   let statusTimer: NodeJS.Timeout | null = null
@@ -725,7 +793,7 @@ export async function startApp(): Promise<void> {
     listPowerPlans,
     readDns,
     crosshair: crosshairService,
-    sessions: sessionHooksWithBlackBox(sessionsService, blackbox, (m) => restoreLog(m)), // sessions: history (blackbox: listening)
+    sessions: diarySessionHooks, // sessions: history (blackbox: listening; diary: start facts)
     advanced: tune.wrapHooks(advanced, () => store.get().games), // boost2: advanced boost (tune: Auto-tune decides the start of the games it tunes)
     frames, // extras: frame summary
     display, // extras: display refresh rate
@@ -1647,6 +1715,12 @@ export async function startApp(): Promise<void> {
     'sessions:clear': () => sessionsService.clear(),
     'sessions:export': () => sessionsService.exportCsv(),
     'sessions:resetBroken': () => sessionsService.resetBroken(),
+    // diary: begin
+    'diary:get': () => diary.snapshot(),
+    'diary:set': (edit) => diary.set(edit),
+    'diary:export': (req) => diary.exportMarkdown(req.gameId),
+    'diary:resetBroken': () => diary.resetBroken(),
+    // diary: end
     // runcard: begin
     'runcard:prepare': (id, user) => runcards.prepare(id, user),
     'runcard:make': (id, user, include) => runcards.make(id, user, include),

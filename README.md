@@ -758,6 +758,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `blackbox.json` | The PC Black Box's settings (see [PC Black Box](#pc-black-box)): on/off, days and megabytes kept. Its **own version** (1). The events themselves are NOT here: they are in `%LOCALAPPDATA%\PCBlackBox\` (`events-YYYY-MM-DD.ndjson`, plus `state-gcc.json`, the small OS/driver/version baseline), shared with Vex. |
 | `isp-evidence.json` | The ISP evidence log, with its **own version** (1) and validation: the retention choice (7 to 90 days), at most 5000 problem minutes (time, target, loss, 95th percentile, jitter, average, sample counts) and per-day counts of measured and problem minutes. Lives next to `netq.json` so a damaged log never takes your targets with it; a file that cannot be read or is newer than the app is reported and not overwritten. It is part of the Doctor's data-file check and of the backup. |
 | `sessions.json` | Play-session history (see [Sessions](#sessions)): the last 500 finished sessions (with their frame summary when there was one) and the games running right now (for crash recovery). Its **own version** (2; `sessions.json.v1.bak` is the copy made when version 1 was upgraded) and its own validation; it never touches `data.json`. A file that cannot be read, or was written by a newer app, is not overwritten: the Sessions page says so and offers "Keep a copy and start fresh" (the old file is renamed `sessions.json.broken-<time>`). |
+| `diary.json` | The Play diary (see [Play diary](#play-diary)): your one-line notes, tags and 1-5 feel per session, plus the few facts read when a session started (driver, refresh rate, power plan, boost preset). At most 2,000 entries, a note at most 280 characters. Its **own version** (1); never part of `sessions.json`. A damaged or newer file is handled like `sessions.json`. The Doctor lists it and its backup includes it. |
 | `runcards.json` | The Run Cards you imported (see [Run Card and Friend exchange](#run-card-and-friend-exchange)): at most 50, each with its hash. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `startup.json` | The Startup tab's change history (see [Tools](#tools)): the last 100 on/off changes with the bytes that were there before, for undo. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. |
 | `display.json` | The refresh rate chosen per game and, while a game holds a change, the display mode from before it (so a crash can be undone at the next start). Its **own version** (1). |
@@ -819,6 +820,17 @@ What it cannot know: which program used the network or the memory (no per-progra
 ![Incident](docs/screenshots/lag-incident-open.png)
 ![Settings](docs/screenshots/lag-settings.png)
 ![Overlay badge](docs/screenshots/lag-overlay-badge.png)
+
+## Play diary
+
+The **Play diary** is a card on the **Sessions** page: a private diary per game, built from what the app already knows and what you add.
+
+- **Timeline.** Every session of the chosen game, newest first, with its length and average FPS, and a note, a tag and a 1-5 "how it felt" rating that you type (**Add a note**). Notes are at most 280 characters and tags 24.
+- **What changed since last time.** Under each session the app lists what differs from the game's session before it: graphics driver version, display refresh rate, power plan, the game's Advanced boost preset and switches, and what the app had switched on (game boost, gamma, crosshair, overlay, bypass profile). The first four are read **once when a session starts** (the driver is the one value the Black Box already reads at app start, the refresh rate is the display's current mode, the power plan is one `powercfg /getactivescheme`, the boost preset is the game's saved configuration). A value that could not be read is left out of the comparison, never guessed.
+- **Best and worst.** The best and worst session of the game by average FPS and what differed between them, and hours played per week for the last eight weeks.
+- **Save as Markdown.** Writes the diary where you choose. User name, computer name, paths, addresses and e-mails are masked, and no program path or file name is included.
+
+Notes live in their own file, `diary.json` (own version, at most 2,000 entries). They are never written into `sessions.json`, so the history's 500-session cap does not take them: when a session with a note, tag or rating ages out of the history, the diary keeps a short stub (game, date, length, FPS and your text) marked **Kept note**. Entries with nothing written on them are dropped with the session. Nothing is sent anywhere.
 
 ## Run Card and Friend exchange
 

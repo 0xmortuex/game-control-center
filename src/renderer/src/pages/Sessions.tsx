@@ -15,6 +15,7 @@ import { requestDoctorHistory } from '../restore-nav'
 import { ThrottleBody } from '../components/ThrottleCard' // throttle
 import { RunCardShare } from '../components/RunCardShare' // runcard
 import { RunCardsPanel } from '../components/RunCardsPanel' // runcard
+import { PlayDiary } from '../components/PlayDiary' // diary
 import { invoke } from '../api'
 import { useLagLive, useSessions } from '../hooks'
 import { useApp, useNow } from '../state'
@@ -278,6 +279,12 @@ export function SessionsPage(): ReactNode {
         <LagSettingsCard settings={snapshot.lag} live={lagLive} incidentCount={snapshot.sessions.reduce((n, s) => n + (s.incidents?.length ?? 0), 0)} />
       </div>
       {/* lag: end */}
+
+      {/* diary: begin */}
+      <div className="sessions-gap">
+        <PlayDiary sessions={snapshot.sessions} />
+      </div>
+      {/* diary: end */}
 
       {/* runcard: begin */}
       <div className="sessions-gap">

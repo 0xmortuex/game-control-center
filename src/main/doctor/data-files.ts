@@ -25,6 +25,7 @@ import { NETQ_FILE } from '../netq/store'
 import { ISP_FILE, ISP_FILE_VERSION, ispFileSchema } from '../../shared/isp'
 // isp: end
 import { SESSIONS_MIGRATIONS } from '../sessions/service'
+import { DIARY_FILE, DIARY_FILE_VERSION, diaryFileSchema } from '../../shared/diary' // diary
 import { RUNCARDS_FILE, RUNCARDS_FILE_VERSION, runcardsFileSchema } from '../../shared/runcard' // runcard
 // restore: begin
 import { JOURNAL_FILE, JOURNAL_FILE_VERSION, journalFileSchema } from '../../shared/restore'
@@ -224,6 +225,18 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // extras: end
+  // diary: begin
+  {
+    name: DIARY_FILE,
+    label: 'Play diary (notes and what changed)',
+    required: false,
+    currentVersion: DIARY_FILE_VERSION,
+    describe(_v, raw) {
+      const d = diaryFileSchema.parse(raw)
+      return [plural(d.entries.filter((e) => e.note !== '').length, 'note'), plural(d.entries.length, 'diary entry', 'diary entries')]
+    }
+  },
+  // diary: end
   // runcard: begin
   {
     name: RUNCARDS_FILE,

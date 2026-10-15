@@ -1,0 +1,73 @@
+/* Play diary. Colours come from the app tokens so both themes and the contrast check apply. */
+.diary-h {
+  margin: 18px 0 8px;
+  font-size: 15px;
+}
+.diary-weeks {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+.diary-week {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.diary-bar-wrap {
+  height: 72px;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--panel-border);
+}
+.diary-bar {
+  width: 100%;
+  min-height: 2px;
+  background: var(--accent);
+  border-radius: 3px 3px 0 0;
+}
+.diary-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.diary-item {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  padding: 10px 12px;
+}
+.diary-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.diary-note {
+  margin: 8px 0;
+}
+.diary-changes {
+  margin: 6px 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+}
+.diary-editor {
+  margin-top: 10px;
+  display: grid;
+  gap: 10px;
+}
+.diary-label {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+@media (max-width: 640px) {
+  .diary-weeks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
