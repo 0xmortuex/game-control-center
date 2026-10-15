@@ -794,6 +794,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `runcards.json` | The Run Cards you imported (see [Run Card and Friend exchange](#run-card-and-friend-exchange)): at most 50, each with its hash. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `coach.json` | The local AI coach: only the name of the model you chose (`{ "version": 1, "model": null }` while it is off). Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `scenes.json` | Your scenes (see [Scenes](#scenes)): at most 30 scenes of at most 40 steps, which game has which scene, and which scene is on right now. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it; it is never in `data.json`. |
+| `saferun.json` | The runs of Safe Run (see [Safe Run](#safe-run)): at most 20, each with its file name, SHA-256, options and a one-line result. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The recorded results live in `saferun<id>esults`. The Doctor lists it and its backup includes it. |
 | `startup.json` | The Startup tab's change history (see [Tools](#tools)): the last 100 on/off changes with the bytes that were there before, for undo. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. |
 | `conductor.json` | The Game Conductor (see [Game Conductor](#game-conductor)): per game, the steps switched off, the order of the movable steps and the record of the last run. Its **own version** (1). |
 | `display.json` | The refresh rate chosen per game and, while a game holds a change, the display mode from before it (so a crash can be undone at the next start). Its **own version** (1). |
@@ -932,3 +933,24 @@ On the **Sessions** page the **What changed?** card answers "my game got worse, 
 **Statistics.** Sessions under 5 minutes, with a clock warning or without frame data are left out. Each side has at most the nearest 12 sessions and stops at the next change point, so two changes are not blamed on each other. The typical value is a median; the difference is tested with an exact rank-sum test (no normal approximation, outlier robust), and with several measures tested at once the bar is raised. Fewer than 3 usable sessions on a side is "Not enough sessions yet". Lag events per hour are not compared once the history has hit its lag-event keeping limit (older sessions may have lost theirs). Wording is always "coincides with"; it never says a change caused anything.
 
 ![What changed?](docs/screenshots/regress-dark.png)
+
+## Safe Run
+
+**Tools > Safe Run** tries a file you do not trust (a cheat-looking tool, a mod loader, an "FPS booster", an installer) inside **Windows Sandbox**, Microsoft's built-in disposable virtual machine, instead of on your PC, and writes down what it did.
+
+**Needs.** Windows 11 Pro, Enterprise or Education with the optional feature "Windows Sandbox" turned on and virtualization enabled in the BIOS. The page looks for `System32WindowsSandbox.exe` (no admin rights needed). When it is missing the page explains, in words, how you turn it on yourself (Turn Windows features on or off, Windows Sandbox, restart). The app never turns a feature on and never asks for admin.
+
+**What happens.** Choose a file (exe, msi, bat, cmd, ps1, vbs, js, jar, scr; archives are refused). The page shows its SHA-256 and what Windows says about its signature. The file is copied once into `saferun<id>guestsample`, which the sandbox sees **read-only**, together with a recorder script and its settings. The `.wsb` file turns **networking off** (a checkbox allows it), and turns off the clipboard, printer, audio, video input and GPU sharing and turns protected client mode on. Inside the sandbox the recorder copies the file to the sandbox desktop, starts it, and every few seconds writes down: new processes (name, path, command line), connection attempts and DNS names, new or changed files under the desktop, Documents, AppData, Temp, ProgramData and Program Files, the Startup folder, Run keys, scheduled tasks and services; it takes screenshots at 5, 30 and 60 seconds. It ends at the time limit you chose (1, 2, 5 or 10 minutes) or when the program and everything it started have ended and gone quiet, then shuts the sandbox down. The host never starts the file.
+
+**The report** answers: did it start, did it ask to start with Windows, did it create tasks or services, which other programs did it start, who did it try to contact, what files did it write. Each answer is "nothing seen", "seen" or "worth a closer look". *A quiet run does not prove a file is safe: some malware waits, or checks whether it is inside a virtual machine.* "Save masked report" writes a text file with your user name, profile folder and computer name masked.
+
+**Limits worth knowing.**
+- The results folder is the one folder the sandbox can write to, so what comes out of it is untrusted. It is read only from five known file names, with size and line caps, never as a link, never executed.
+- Closing: the sandbox shuts itself down at the end. If it has not finished by the limit plus about 2.5 minutes, or you press Stop, the app closes the one WindowsSandbox.exe process it started, through its own handle. It never closes anything by name. If that launcher process has already handed over to the sandbox, you may need to close the sandbox window yourself; the page says when the sandbox did not report back.
+- Only one Windows Sandbox can run at a time. With "Allow internet" on, the sandbox can also reach other devices on your home network.
+- It cannot run real games or anti-cheat (they need the graphics card and refuse to start in a virtual machine). Anti-cheat program names are refused.
+- The newest 20 runs are kept under `saferun<id>`; each has a Delete button. Nothing persists on your PC from the sandbox itself.
+- The signature check asks Windows (`Get-AuthenticodeSignature`), which may check certificate revocation online as it does anywhere else in the app.
+
+![Safe Run report](docs/screenshots/saferun-report.png)
+![Windows Sandbox not turned on](docs/screenshots/saferun-not-enabled.png)

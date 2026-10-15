@@ -412,7 +412,45 @@ export const BLACKBOX_INVOKE_CHANNELS = [
 export type BlackboxChannel = (typeof BLACKBOX_INVOKE_CHANNELS)[number]
 // blackbox: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, ConductorInvokeMap, BlackboxInvokeMap, NlInvokeMap { // blackbox (conductor, nl)
+// saferun: begin (types)
+import type { PickedFile, SafeRunSnapshot, StartOptions } from './saferun'
+import type { RunReportView } from './saferun-report'
+
+export interface SaferunInvokeMap {
+  /** Whether Windows Sandbox is available (cached), the kept runs and the run in progress. Reads only. */
+  'saferun:get': { args: []; result: SafeRunSnapshot }
+  /** Look for Windows Sandbox again (after the person turned it on). */
+  'saferun:recheck': { args: []; result: SafeRunSnapshot }
+  /** Ask which file to test; null when cancelled. Reads the file (hash, signature); never runs it. */
+  'saferun:pick': { args: []; result: PickedFile | null }
+  /** Start a run of the picked file. Refuses with a sentence when the sandbox is not available. */
+  'saferun:start': { args: [StartOptions]; result: SafeRunSnapshot }
+  /** Stop the run: closes only the sandbox this app opened and keeps what was recorded. */
+  'saferun:cancel': { args: []; result: SafeRunSnapshot }
+  'saferun:report': { args: [string]; result: RunReportView }
+  /** Delete one run and its results folder. */
+  'saferun:remove': { args: [string]; result: SafeRunSnapshot }
+  /** Ask where to save a masked text report; the path, or null when cancelled. */
+  'saferun:export': { args: [string]; result: string | null }
+  /** saferun.json could not be read: move it aside (never deleted) and start empty. */
+  'saferun:resetBroken': { args: []; result: SafeRunSnapshot }
+}
+
+export const SAFERUN_INVOKE_CHANNELS = [
+  'saferun:get',
+  'saferun:recheck',
+  'saferun:pick',
+  'saferun:start',
+  'saferun:cancel',
+  'saferun:report',
+  'saferun:remove',
+  'saferun:export',
+  'saferun:resetBroken'
+] as const satisfies readonly (keyof SaferunInvokeMap)[]
+export type SaferunChannel = (typeof SAFERUN_INVOKE_CHANNELS)[number]
+// saferun: end (types)
+
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, ConductorInvokeMap, BlackboxInvokeMap, NlInvokeMap, SaferunInvokeMap { // blackbox (conductor, nl)
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -823,6 +861,7 @@ export const INVOKE_CHANNELS = [
   ...ACGATE_INVOKE_CHANNELS, // acgate: registered here
   ...CONDUCTOR_INVOKE_CHANNELS, // conductor: registered here
   ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
+  ...SAFERUN_INVOKE_CHANNELS, // saferun: registered here
   ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
   ...NL_INVOKE_CHANNELS, // nlcontrol: registered here
   // sounds: begin

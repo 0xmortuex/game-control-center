@@ -119,7 +119,9 @@ describe('the backup covers every file the app writes', () => {
       'settings.json', // micboost's own file (read only)
       'manifest.json', // inside a staged restore
       'index.json', // the shipped preset index
-      'restore.gcc-backup.json'
+      'restore.gcc-backup.json',
+      'config.json', // saferun: the recorder's settings inside one run's throwaway folder (saferun\<id>\guest)
+      'done.json' // saferun: the recorder's finish note inside one run's results folder
     ])
     const root = path.join(__dirname, '..', 'src')
     const found = new Set<string>()

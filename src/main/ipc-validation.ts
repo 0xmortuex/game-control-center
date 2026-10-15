@@ -39,6 +39,7 @@ import { doctorIpcArgSchemas } from './doctor/ipc-schemas' // doctor: import
 import { restoreIpcArgSchemas } from './restore/ipc-schemas' // restore: import
 import { nlIpcArgSchemas } from './nlcontrol/ipc-schemas' // nlcontrol: import
 import { blackboxIpcArgSchemas } from './blackbox/ipc-schemas' // blackbox: import
+import { saferunIpcArgSchemas } from './saferun/ipc-schemas' // saferun: import
 // netq: begin
 import { netqGameServerSchema, netqSettingsSchema, netqTargetInputSchema } from '../shared/netq'
 // netq: end
@@ -166,6 +167,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   ...restoreIpcArgSchemas, // restore: registered here
   ...nlIpcArgSchemas, // nlcontrol: registered here
   ...blackboxIpcArgSchemas, // blackbox: registered here
+  ...saferunIpcArgSchemas, // saferun: registered here
   // netq: begin
   'netq:get': none,
   'netq:subscribe': z.tuple([z.boolean()]),

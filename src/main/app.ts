@@ -224,6 +224,12 @@ import { blackBoxDiagnosticsLines } from './blackbox/doctor'
 import { createBlackboxHandlers } from './blackbox/handlers'
 import { BlackBoxService } from './blackbox/service'
 // blackbox: end
+// saferun: begin
+import { SAFERUN_DIR, SAFERUN_FILE } from '../shared/saferun'
+import { createSaferunHandlers } from './saferun/handlers'
+import { fakeLauncher, realFeatureReader, realLauncher, type FakeMode } from './saferun/platform'
+import { SafeRunService } from './saferun/service'
+// saferun: end
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
@@ -1540,6 +1546,62 @@ export async function startApp(): Promise<void> {
     redact: createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
   })
   // coach: end
+  // saferun: begin (Safe Run: a file is tried inside Windows Sandbox; own file saferun.json; results under <data dir>\saferun\<id>)
+  let saferunSeq = 0
+  const saferunRedactor = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
+  const saferunFeature = realFeatureReader()
+  const saferunFakeDir = safeMode ? process.env['GCC_SAFERUN_FAKE'] : undefined
+  const saferunFeatureEnv = safeMode ? process.env['GCC_SAFERUN_FEATURE'] : undefined
+  let saferunExe: string | null = null
+  const saferun = new SafeRunService({
+    rootDir: path.join(dataDir, SAFERUN_DIR),
+    filePath: path.join(dataDir, SAFERUN_FILE),
+    safeMode,
+    now: () => new Date(),
+    newId: () => `sr-${Date.now().toString(36)}-${(saferunSeq++).toString(36)}`,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    bootGraceSec: safeMode && process.env['GCC_SAFERUN_GRACE_SEC'] ? Number(process.env['GCC_SAFERUN_GRACE_SEC']) : undefined,
+    detect: async () => {
+      const real = await saferunFeature()
+      saferunExe = real.exePath
+      // Safe mode may pretend the feature is on (with a stand-in launcher) or off, so the page can be shown both ways.
+      if (saferunFeatureEnv === 'ready' && saferunFakeDir) return { ...real, state: 'ready' as const, message: 'Windows Sandbox is turned on (stand-in for a probe).', steps: [] }
+      if (saferunFeatureEnv === 'not-enabled') return { ...real, state: 'not-enabled' as const, exePath: null }
+      return real
+    },
+    choosePath: async () => {
+      if (safeMode) {
+        const forced = process.env['GCC_SAFERUN_FILE']
+        if (forced) return forced
+        throw new Error('Safe mode: file dialogs are disabled.')
+      }
+      const options = { title: 'Choose a file to try in Windows Sandbox', properties: ['openFile' as const], filters: [{ name: 'Programs and scripts', extensions: ['exe', 'msi', 'bat', 'cmd', 'ps1', 'vbs', 'js', 'jar', 'scr'] }] }
+      const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
+    },
+    hashFile: (file) => hashFileSha256(file),
+    readSignature: (file) => readAuthenticodeSignature(file),
+    launch: (wsbPath) => {
+      if (saferunFakeDir) {
+        const mode = (process.env['GCC_SAFERUN_FAKE_MODE'] ?? 'normal') as FakeMode
+        return fakeLauncher(saferunFakeDir, mode)(wsbPath)
+      }
+      if (safeMode) throw new Error('Safe mode: Windows Sandbox is not started.')
+      return realLauncher(() => saferunExe)(wsbPath)
+    },
+    redact: saferunRedactor,
+    chooseSavePath: async (defaultName) => {
+      if (safeMode) {
+        const forced = process.env['GCC_SAFERUN_SAVE_FILE']
+        if (forced) return forced
+        throw new Error('Safe mode: file dialogs are disabled.')
+      }
+      const options = { title: 'Save Safe Run report', defaultPath: defaultName, filters: [{ name: 'Text', extensions: ['txt'] }] }
+      const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+      return r.canceled || !r.filePath ? null : r.filePath
+    }
+  })
+  // saferun: end
 
   // netq: begin (service)
   // Nothing here measures until the Network page asks or "monitor while a game runs" is on and a game runs.
@@ -1834,6 +1896,8 @@ export async function startApp(): Promise<void> {
     ...createNlHandlers(nlControl), // nlcontrol: handlers
     ...createBlackboxHandlers(blackbox), // blackbox: handlers
     ...createNetqHandlers(netq, wifiShield), // netq: handlers
+    ...createSaferunHandlers(saferun), // saferun: handlers
+    ...createNetqHandlers(netq), // netq: handlers
     ...createIspHandlers(isp), // isp: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),

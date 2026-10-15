@@ -30,6 +30,9 @@ import { DIARY_FILE, DIARY_FILE_VERSION, diaryFileSchema } from '../../shared/di
 import { RUNCARDS_FILE, RUNCARDS_FILE_VERSION, runcardsFileSchema } from '../../shared/runcard' // runcard
 import { COACH_FILE, COACH_FILE_VERSION, coachFileSchema } from '../../shared/coach' // coach
 import { SCENES_FILE, SCENES_FILE_VERSION, scenesFileSchema, MAX_SCENES } from '../../shared/scenes' // scenes
+// saferun: begin
+import { SAFERUN_FILE, SAFERUN_FILE_VERSION, saferunFileSchema } from '../../shared/saferun'
+// saferun: end
 // restore: begin
 import { JOURNAL_FILE, JOURNAL_FILE_VERSION, journalFileSchema } from '../../shared/restore'
 // restore: end
@@ -287,6 +290,18 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // diary: end
+  // saferun: begin
+  {
+    name: SAFERUN_FILE,
+    label: 'Safe Run (runs of files tried in Windows Sandbox)',
+    required: false,
+    currentVersion: SAFERUN_FILE_VERSION,
+    describe(_v, raw) {
+      const d = saferunFileSchema.parse(raw)
+      return [plural(d.runs.length, 'kept run')]
+    }
+  },
+  // saferun: end
   // runcard: begin
   {
     name: RUNCARDS_FILE,

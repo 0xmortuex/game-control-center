@@ -1,0 +1,89 @@
+/* Safe Run tab of the Tools page. Uses the shared tokens from styles.css. */
+.saferun-steps {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+
+.saferun-picked {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.saferun-limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.saferun-runs,
+.saferun-verdicts,
+.saferun-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.saferun-runs > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--panel-border);
+}
+
+.saferun-runs > li:first-child {
+  border-top: 0;
+}
+
+.saferun-run-main {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.saferun-report {
+  display: grid;
+  gap: 12px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.saferun-verdict {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid var(--panel-border);
+}
+
+.saferun-verdict:first-child {
+  border-top: 0;
+}
+
+.saferun-items {
+  display: grid;
+  gap: 2px;
+  padding-left: 12px;
+  overflow-wrap: anywhere;
+}
+
+.saferun-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.saferun-shots img {
+  width: 220px;
+  max-width: 100%;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+
+.saferun-shots figure {
+  margin: 0;
+}
