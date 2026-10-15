@@ -1897,7 +1897,6 @@ export async function startApp(): Promise<void> {
     ...createBlackboxHandlers(blackbox), // blackbox: handlers
     ...createNetqHandlers(netq, wifiShield), // netq: handlers
     ...createSaferunHandlers(saferun), // saferun: handlers
-    ...createNetqHandlers(netq), // netq: handlers
     ...createIspHandlers(isp), // isp: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),

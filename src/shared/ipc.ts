@@ -862,7 +862,6 @@ export const INVOKE_CHANNELS = [
   ...CONDUCTOR_INVOKE_CHANNELS, // conductor: registered here
   ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
   ...SAFERUN_INVOKE_CHANNELS, // saferun: registered here
-  ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
   ...NL_INVOKE_CHANNELS, // nlcontrol: registered here
   // sounds: begin
   'sounds:get',
