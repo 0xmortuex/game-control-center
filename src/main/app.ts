@@ -48,6 +48,7 @@ import { LibraryService } from './library/service'
 import { readSteamPathFromRegistry } from './library/steam-registry'
 import { pidsWithVisibleWindow, processCreationTime, readForegroundWindow, readGammaRamp, snapshotProcesses, writeGammaRamp } from './native/win32'
 import { OverlayKeeper, type KeeperDisplay } from './overlay/overlay-keeper'
+import { readUserNotificationState } from './native/notification-state'
 import type { TargetProbe } from './overlay/fps-target'
 import { DNS_PRESETS, readDns } from './network/dns'
 import { PingMonitor } from './network/monitor'
@@ -549,6 +550,8 @@ export async function startApp(): Promise<void> {
     scheduler: realScheduler,
     foreground: () => readForegroundWindow(),
     isGameProcess: (pid) => controller.isGameProcess(pid),
+    notificationState: () => readUserNotificationState(),
+    programName: (pid) => snapshotProcesses().find((p) => p.pid === pid)?.name ?? null,
     displayFor: (r) => keeperDisplay(screen.getDisplayMatching(screen.screenToDipRect(null, { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top }))),
     displays: () => screen.getAllDisplays().map(keeperDisplay),
     place: (wa) => overlayBounds(store.get().settings.overlay.position, wa),

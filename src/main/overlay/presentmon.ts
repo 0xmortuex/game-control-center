@@ -114,10 +114,26 @@ export function isSafeExeName(name: string): boolean {
   return true
 }
 
-/** Session name of the live capture. A leftover trace session of that name is replaced. */
+/** Base of the live capture's session names; the helper adds its PID and a counter (see uniqueSessionName). Also the fixed name older versions used. */
 export const LIVE_SESSION_NAME = 'GameControlCenter'
-/** Session name of a "Test FPS capture" run, so it never stops the live capture's trace session. */
+/** Base of a "Test FPS capture" run's session names, so it never stops the live capture's trace session. */
 export const TEST_SESSION_NAME = 'GameControlCenterTest'
+
+/** A trace session name no earlier run can own: base, the helper's PID and a per-start counter. */
+export function uniqueSessionName(base: string, helperPid: number, n: number): string {
+  return `${base}_${helperPid}_${n}`
+}
+
+/**
+ * Parses a trace session name this app created: the helper PID for the unique names (null for the
+ * fixed names older versions used). Anything else (another program's session, a name that merely
+ * starts alike) is null: it must never be stopped by this app.
+ */
+export function parseOwnSessionName(name: string): { name: string; helperPid: number | null } | null {
+  const m = /^GameControlCenter(?:Test)?(?:_(\d{1,10})_\d{1,10})?$/.exec(name)
+  if (!m) return null
+  return { name, helperPid: m[1] === undefined ? null : Number(m[1]) }
+}
 
 /**
  * Arguments for watching every presenting program. The capture is NOT limited with --process_name:
@@ -125,10 +141,14 @@ export const TEST_SESSION_NAME = 'GameControlCenterTest'
  * not from your game" and to list which programs do present (a game started by a stub program
  * presents from a different executable than the one in the library). The CSV says which process
  * presented each frame, so a game that restarts under a new PID is still followed.
+ *
+ * No --stop_existing_session: the helper ends leftover sessions in a step of its own (logman stop)
+ * and gives every start a session name that cannot exist yet, so a name clash is an explicit
+ * PresentMon error and not a silently replaced trace.
  */
 export function presentMonCaptureArgs(sessionName: string = LIVE_SESSION_NAME): string[] {
   if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(sessionName)) throw new Error(`refusing to give PresentMon the session name "${sessionName}"`)
-  return ['--output_stdout', '--no_console_stats', '--v2_metrics', '--stop_existing_session', '--session_name', sessionName]
+  return ['--output_stdout', '--no_console_stats', '--v2_metrics', '--session_name', sessionName]
 }
 
 /**

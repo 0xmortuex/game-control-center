@@ -258,6 +258,8 @@ describe('the helper commands with a fake PresentMon', () => {
           queueMicrotask(() => c.emit('spawn'))
           return c as unknown as ChildProcess
         },
+        // Never the real logman.exe: it would stop the live trace session of whatever runs on this PC.
+        logman: () => Promise.resolve('The command completed successfully.'),
         testMs: 150
       }
     })
@@ -269,7 +271,7 @@ describe('the helper commands with a fake PresentMon', () => {
     const r = await h.handle({ type: 'fps.start', pid: 4242 })
     expect(r).toEqual({ pid: 777, exe: 'Game.exe' })
     expect(argv[0]).not.toContain('--process_name')
-    expect(argv[0]).toContain('GameControlCenter')
+    expect(argv[0]?.at(-1)).toMatch(/^GameControlCenter_\d+_1$/)
     children[0]?.out(HEADER, row('Game.exe', 4242, 10), row('Other.exe', 5, 16))
     await settle(1150) // the periodic stats event is once a second
     const frames = events.filter((e) => e.type === 'fps.frames')
@@ -278,7 +280,7 @@ describe('the helper commands with a fake PresentMon', () => {
     expect(stats?.stats).toMatchObject({ rows: 2, matchedRows: 1, headerSeen: true })
     const logs = events.filter((e): e is Extract<HelperEvent, { type: 'fps.log' }> => e.type === 'fps.log').map((e) => e.line)
     expect(logs[0]).toBe('helper: capture requested for Game.exe (PID 4242); elevated: yes')
-    expect(logs[1]).toMatch(/^helper: starting PresentMon-2\.6\.0-b2a706bc6ad4\.exe --output_stdout /)
+    expect(logs.find((l) => l.startsWith('helper: starting '))).toMatch(/^helper: starting PresentMon-2\.6\.0-b2a706bc6ad4\.exe --output_stdout .*\(attempt 1; trace session GameControlCenter_\d+_1\)$/)
     expect(h.stopFps()).toBe(true)
     await settle()
   })
@@ -306,14 +308,13 @@ describe('the helper commands with a fake PresentMon', () => {
     await settle(30)
     children[1]?.out(HEADER, row('Game.exe', 4242, 8), row('Game.exe', 4242, 8), row('Other.exe', 5, 16))
     const raw = await pending
-    expect(argv[1]?.at(-1)).toBe('GameControlCenterTest')
+    expect(argv[1]?.at(-1)).toMatch(/^GameControlCenterTest_\d+_2$/)
     expect(children[0]?.killed).toBe(false)
     expect(raw).toMatchObject({ exe: 'Game.exe', targetPid: 4242, seconds: 0.15, spawned: true, startError: null, endedEarly: false })
     expect(raw).toMatchObject({ stats: { rows: 3, matchedRows: 2, usableFrames: 2, headerSeen: true } })
     expect((raw as { avgFps: number }).avgFps).toBeCloseTo(125)
     expect(children[1]?.killed).toBe(true)
-    h.stopAllFps()
-    await settle()
+    await h.stopAllFps()
   })
 
   it('fps.test reports a PresentMon that ends at once, with its exit code', async () => {
@@ -363,6 +364,7 @@ describe('a stop that arrives while a start is being verified', () => {
       },
       fpsHooks: {
         listProcesses: () => Promise.resolve([{ name: 'Game.exe', pid: 4242 }]),
+        logman: () => Promise.resolve('The command completed successfully.'),
         spawn: () => {
           const c = new FakeChild()
           children.push(c)

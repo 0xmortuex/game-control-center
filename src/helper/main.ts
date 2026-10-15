@@ -31,6 +31,8 @@ import { parseStartBypass, runStandaloneBypass } from './standalone'
 export interface HelperActions {
   handle(command: HelperCommand): Promise<unknown>
   stopAll(): Promise<void>
+  /** Best effort at helper start: end leftover trace sessions of this app (logged). */
+  sweep?(): Promise<void>
 }
 
 export interface RunHelperDeps {
@@ -102,8 +104,11 @@ function realActions(ctx: HandlerContext): HelperActions {
   const handlers = new HelperHandlers(ctx)
   return {
     handle: (cmd) => handlers.handle(cmd),
+    sweep: async () => {
+      await handlers.sweepSessions()
+    },
     stopAll: async () => {
-      handlers.stopAllFps()
+      await handlers.stopAllFps()
       await handlers.stopWinws()
     }
   }
@@ -152,11 +157,14 @@ export async function runHelper(argv: readonly string[], exit: (code: number) =>
       winwsSha256: args.winwsSha256,
       elevated,
       emit: (e) => emit(e),
+      log: (line) => log.info(line),
       presentMon: deps.presentMon ?? realPresentMon(argv),
       // zapret: begin
       autostart: deps.autostart ?? realAutostart(argv, args, log)
       // zapret: end
     })
+    // Leftover trace sessions of an earlier run are ended in the background; a failure is logged, not fatal.
+    void actions.sweep?.().catch((err: unknown) => log.error(`trace session sweep failed: ${(err as Error).message}`))
     const link = await connectToApp({
       pipePath: session.pipe,
       token: session.token,

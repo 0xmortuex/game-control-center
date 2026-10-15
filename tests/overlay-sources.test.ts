@@ -43,13 +43,12 @@ describe('PresentMon CSV parsing', () => {
 describe('PresentMon arguments', () => {
   it('uses only flags PresentMon 2.6.0 lists, with the program name', () => {
     const args = presentMonArgs('Game.exe')
-    expect(args).toEqual(['--process_name', 'Game.exe', '--output_stdout', '--no_console_stats', '--v2_metrics', '--stop_existing_session', '--session_name', 'GameControlCenter'])
+    expect(args).toEqual(['--process_name', 'Game.exe', '--output_stdout', '--no_console_stats', '--v2_metrics', '--session_name', 'GameControlCenter'])
     const listedByHelp = new Set([
       '--process_name',
       '--output_stdout',
       '--no_console_stats',
       '--v2_metrics',
-      '--stop_existing_session',
       '--session_name'
     ])
     for (const a of args.filter((x) => x.startsWith('--'))) expect(listedByHelp.has(a)).toBe(true)

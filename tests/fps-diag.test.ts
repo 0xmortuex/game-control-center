@@ -41,7 +41,8 @@ describe('PresentMon arguments', () => {
   it('capture arguments carry no --process_name: every program is counted, the helper filters', () => {
     const live = presentMonCaptureArgs()
     expect(live).not.toContain('--process_name')
-    expect(live).toEqual(['--output_stdout', '--no_console_stats', '--v2_metrics', '--stop_existing_session', '--session_name', 'GameControlCenter'])
+    expect(live).toEqual(['--output_stdout', '--no_console_stats', '--v2_metrics', '--session_name', 'GameControlCenter'])
+    expect(live).not.toContain('--stop_existing_session')
   })
 
   it('a test capture uses its own session name so it cannot stop the live one', () => {

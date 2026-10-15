@@ -16,7 +16,15 @@ import { listProcesses } from '../main/processes/list'
 import { ExecError, explainWindowsCode, runFile, runPowerShell } from '../main/exec'
 import { buildResetDnsScript, buildSetDnsScript } from '../main/network/dns'
 import { sha256File } from '../main/helper/setup'
-import { LIVE_SESSION_NAME, TEST_SESSION_NAME, isSafeExeName, presentMonCaptureArgs, sameProgram } from '../main/overlay/presentmon'
+import {
+  LIVE_SESSION_NAME,
+  TEST_SESSION_NAME,
+  isSafeExeName,
+  parseOwnSessionName,
+  presentMonCaptureArgs,
+  sameProgram,
+  uniqueSessionName
+} from '../main/overlay/presentmon'
 import { TEST_SECONDS } from '../main/overlay/fps-diag'
 import { PresentMonCapture } from './fps-capture'
 import type { PriorityLevel } from '../main/boost/executor'
@@ -33,6 +41,10 @@ import type { BypassAutostart } from '../main/zapret/autostart'
 /** A live capture that is still silent after this long gets the trace-session check. */
 const NO_OUTPUT_CHECK_MS = 8000
 const LOGMAN_TIMEOUT_MS = 8000
+/** How long a stopped PresentMon gets to exit before its trace session is ended anyway. */
+const CHILD_EXIT_WAIT_MS = 3000
+/** A sweep ends at most this many leftover sessions (ETW allows about 64 in all). */
+const MAX_SWEEP_STOPS = 16
 
 /** What logman said when it failed, with its exit code in words; nothing beyond what Windows' own text and the code say. */
 export function describeLogmanFailure(err: unknown): string {
@@ -42,6 +54,16 @@ export function describeLogmanFailure(err: unknown): string {
     return `logman exited with code ${words ?? err.exitCode}${words === null ? ' (no text for this code is known to this app)' : ''}${out === '' ? '' : `; it printed: ${out}`}`
   }
   return (err as Error).message
+}
+
+/** Whether a PID is a running process (signal 0; EPERM means it exists). */
+function defaultPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM'
+  }
 }
 
 export const PRIORITY_VALUES: Record<PriorityLevel, number> = {
@@ -57,6 +79,8 @@ export interface HandlerContext {
   winwsSha256: string
   elevated: boolean
   emit: (event: HelperEvent) => void
+  /** The helper's own log file (helper.log): every FPS capture line is written here as well, so a failure is readable from disk. */
+  log?: (line: string) => void
   /**
    * PresentMon: the file shipped with the app and the gate that returns a verified copy of it
    * in an admin-only folder (raises with the reason when a check fails). Absent in tests that
@@ -73,6 +97,8 @@ export interface HandlerContext {
     logman?: (args?: readonly string[]) => Promise<string>
     /** How long a live capture may be silent before the helper looks at the trace sessions (default 8 s). */
     noOutputMs?: number
+    /** Whether a PID is a running process (default: signal 0); the sweep leaves sessions of other live helpers alone. */
+    pidAlive?: (pid: number) => boolean
     /** The process list with parent PIDs and the start time of a PID, for following the game's child programs (tests). */
     processTree?: () => readonly TreeProcess[]
     createdAt?: CreatedAt
@@ -85,9 +111,17 @@ export interface HandlerContext {
 
 export class HelperHandlers {
   private winws: { child: ChildProcess; pid: number; startedAt: string } | null = null
-  private fps: { child: ChildProcess; capture: PresentMonCapture } | null = null
+  private fps: { child: ChildProcess; capture: PresentMonCapture; sessionName: string; log: (line: string) => void } | null = null
   /** The running test capture, if any (one at a time). */
   private fpsTest: PresentMonCapture | null = null
+  /** Counter in the unique trace session names of this helper. */
+  private sessionSeq = 0
+  /** Trace sessions this helper started and has not ended yet: the sweep never touches them. */
+  private readonly sessions = new Set<string>()
+  /** Session cleanups still running (after a stop); a new start and the exit wait for them. */
+  private readonly cleanups = new Set<Promise<void>>()
+  /** The fixed session names older versions used were ended once already. */
+  private legacyEnded = false
   /** Bumped by every start and stop, so a start that was overtaken by a stop knows it. */
   private fpsGeneration = 0
   /** Verifying and copying PresentMon is one job at a time: two starts must not fight over the same temporary file. */
@@ -238,16 +272,38 @@ export class HelperHandlers {
     const proc = (await (this.ctx.fpsHooks?.listProcesses ?? listProcesses)()).find((p) => p.pid === pid)
     if (!proc) throw new Error(`process ${pid} is not running, so there is nothing to capture`)
     if (!isSafeExeName(proc.name)) throw new Error(`refusing to capture "${proc.name}": not a plain program name`)
-    const log = (line: string): void => this.ctx.emit({ type: 'fps.log', line })
+    const log = this.fpsLogger()
     log(`helper: capture requested for ${proc.name} (PID ${pid}); elevated: ${this.ctx.elevated ? 'yes' : 'no'}`)
     const file = await this.preparePresentMon(log)
-    if (generation !== this.fpsGeneration) {
+    const started = await this.beginLiveCapture({ proc, pid, file, log, generation, attempt: 0 })
+    if (started === null) {
       // A stop (or a newer start) arrived while this one was being verified: that is not a failure.
       log('helper: capture start was superseded by a stop or a newer start; nothing was started')
       return { pid: -1, exe: proc.name, cancelled: true }
     }
-    const args = presentMonCaptureArgs(LIVE_SESSION_NAME)
-    log(`helper: starting ${path.basename(file)} ${args.join(' ')}`)
+    return { pid: started.pid, exe: proc.name }
+  }
+
+  /**
+   * Start one live PresentMon. Order: wait for the cleanup of earlier captures, end leftover trace
+   * sessions in a step of their own, and only then start PresentMon under a session name that did
+   * not exist before. Returns null when a stop or a newer start overtook this one.
+   */
+  private async beginLiveCapture(job: {
+    proc: { name: string; pid: number }
+    pid: number
+    file: string
+    log: (line: string) => void
+    generation: number
+    attempt: number
+  }): Promise<{ pid: number } | null> {
+    const { proc, pid, file, log, generation, attempt } = job
+    await Promise.all([...this.cleanups])
+    await this.endLegacySessions(log)
+    if (generation !== this.fpsGeneration) return null
+    const sessionName = this.newSessionName(LIVE_SESSION_NAME)
+    const args = presentMonCaptureArgs(sessionName)
+    log(`helper: starting ${path.basename(file)} ${args.join(' ')} (attempt ${attempt + 1}; trace session ${sessionName})`)
     const child = this.spawnPresentMon(file, args)
     const capture = new PresentMonCapture(child, {
       target: proc.name,
@@ -260,18 +316,135 @@ export class HelperHandlers {
         exit: (code, reason) => this.ctx.emit({ type: 'fps.exit', code, reason })
       }
     })
-    this.fps = { child, capture }
-    // A capture that has produced nothing after a few seconds: say what the PC's trace sessions look like, once.
+    this.fps = { child, capture, sessionName, log }
+    // A capture that has produced nothing after a few seconds: say what the PC's trace sessions look like, once,
+    // and (first attempt only) start it again under a fresh session name.
     const silent = setTimeout(() => {
       if (this.fps?.capture !== capture || capture.hasEnded || capture.stats().rows > 0) return
-      void this.logSilentCapture(capture, pid, log)
+      void this.onSilentCapture(job, capture)
     }, this.ctx.fpsHooks?.noOutputMs ?? NO_OUTPUT_CHECK_MS)
     silent.unref()
     void capture.done.then(() => {
       clearTimeout(silent)
-      if (this.fps?.capture === capture) this.fps = null
+      if (this.fps?.capture !== capture) return
+      // PresentMon ended on its own (nobody stopped it): its trace session may be left behind.
+      this.fps = null
+      this.trackCleanup(this.terminateSession(sessionName, log))
     })
-    return { pid: child.pid ?? -1, exe: proc.name }
+    return { pid: child.pid ?? -1 }
+  }
+
+  /** The capture is silent: record why, and once per start try again with a fresh session. */
+  private async onSilentCapture(job: Parameters<HelperHandlers['beginLiveCapture']>[0], capture: PresentMonCapture): Promise<void> {
+    const { proc, pid, log, generation, attempt } = job
+    await this.logSilentCapture(capture, pid, log)
+    const stillCurrent = (): boolean => this.fps?.capture === capture && !capture.hasEnded && generation === this.fpsGeneration && capture.stats().rows === 0
+    if (!stillCurrent()) return
+    if (attempt > 0) {
+      log('helper: the second capture is silent too; not starting a third (see the trace session lines above)')
+      return
+    }
+    let gameRuns: boolean
+    try {
+      gameRuns = (await (this.ctx.fpsHooks?.listProcesses ?? listProcesses)()).some((p) => p.pid === pid)
+    } catch (err) {
+      log(`helper: not restarting the silent capture: could not list the running programs: ${(err as Error).message}`)
+      return
+    }
+    if (!gameRuns) {
+      log(`helper: not restarting the silent capture: ${proc.name} (PID ${pid}) is no longer running`)
+      return
+    }
+    if (!stillCurrent()) return
+    log(`helper: capture of ${proc.name} (PID ${pid}) received nothing for ${Math.round((this.ctx.fpsHooks?.noOutputMs ?? NO_OUTPUT_CHECK_MS) / 1000)} s while the game runs; ending its trace session and starting once more under a fresh session name`)
+    this.stopFpsProcess()
+    await Promise.all([...this.cleanups])
+    if (generation !== this.fpsGeneration) {
+      log('helper: restart cancelled: a stop or a newer start arrived meanwhile')
+      return
+    }
+    try {
+      const again = await this.beginLiveCapture({ ...job, attempt: attempt + 1 })
+      if (again === null) log('helper: restart cancelled: a stop or a newer start arrived meanwhile')
+    } catch (err) {
+      log(`helper: the restart failed: ${(err as Error).message}`)
+      this.ctx.emit({ type: 'fps.exit', code: null, reason: `restart of PresentMon failed: ${(err as Error).message}` })
+    }
+  }
+
+  /** One logger for the capture: the app's capture log (fps.log events) and helper.log. */
+  private fpsLogger(prefix = ''): (line: string) => void {
+    return (line) => {
+      const text = `${prefix}${line}`
+      this.ctx.emit({ type: 'fps.log', line: text })
+      this.ctx.log?.(`fps: ${text}`)
+    }
+  }
+
+  private newSessionName(base: string): string {
+    const name = uniqueSessionName(base, process.pid, ++this.sessionSeq)
+    this.sessions.add(name)
+    return name
+  }
+
+  private trackCleanup(job: Promise<void>): void {
+    this.cleanups.add(job)
+    void job.finally(() => this.cleanups.delete(job))
+  }
+
+  /**
+   * End one ETW trace session by name (`logman stop <name> -ets`). Its exit code and text are
+   * logged either way; "not running" is the normal answer for a session that already ended. Never raises.
+   */
+  private async terminateSession(name: string, log: (line: string) => void): Promise<void> {
+    try {
+      const out = await this.logman(['stop', name, '-ets'])
+      const text = out.trim().replace(/\s+/g, ' ').slice(0, 160)
+      log(`helper: trace session ${name} ended (logman stop -ets, exit code 0)${text === '' ? '' : `: ${text}`}`)
+    } catch (err) {
+      log(`helper: trace session ${name}: ${describeLogmanFailure(err)} (a session that was not running gives this too)`)
+    } finally {
+      this.sessions.delete(name)
+    }
+  }
+
+  /** The fixed session names of older versions: ended once per helper, before the first start. */
+  private async endLegacySessions(log: (line: string) => void): Promise<void> {
+    if (this.legacyEnded) return
+    this.legacyEnded = true
+    await Promise.all([LIVE_SESSION_NAME, TEST_SESSION_NAME].map((n) => this.terminateSession(n, log)))
+  }
+
+  /**
+   * Best effort: end every trace session of this app that no live helper owns (left by a PresentMon
+   * that was killed, or by a helper that is gone). Sessions of this helper and of other running
+   * helpers are left alone, and so is anything whose name is not exactly one of ours. Logged.
+   */
+  async sweepSessions(): Promise<number> {
+    const log = this.fpsLogger()
+    let listing: string
+    try {
+      listing = await this.logman(['query', '-ets'])
+    } catch (err) {
+      log(`helper: session sweep: could not list the ETW trace sessions: ${describeLogmanFailure(err)}`)
+      return 0
+    }
+    const alive = this.ctx.fpsHooks?.pidAlive ?? defaultPidAlive
+    const stale: string[] = []
+    for (const line of listing.split(/\r?\n/)) {
+      const first = line.trim().split(/\s+/)[0] ?? ''
+      const own = parseOwnSessionName(first)
+      if (!own || this.sessions.has(own.name)) continue
+      if (own.helperPid !== null && own.helperPid !== process.pid && alive(own.helperPid)) continue
+      stale.push(own.name)
+    }
+    if (stale.length === 0) {
+      log('helper: session sweep: no leftover GameControlCenter trace session')
+      return 0
+    }
+    log(`helper: session sweep: ending ${Math.min(stale.length, MAX_SWEEP_STOPS)} of ${stale.length} leftover trace session(s): ${stale.slice(0, MAX_SWEEP_STOPS).join(', ')}`)
+    for (const name of stale.slice(0, MAX_SWEEP_STOPS)) await this.terminateSession(name, log)
+    return Math.min(stale.length, MAX_SWEEP_STOPS)
   }
 
   /**
@@ -286,13 +459,15 @@ export class HelperHandlers {
     const proc = (await (this.ctx.fpsHooks?.listProcesses ?? listProcesses)()).find((p) => p.pid === pid)
     if (!proc) throw new Error(`process ${pid} is not running, so there is nothing to test`)
     if (!isSafeExeName(proc.name)) throw new Error(`refusing to capture "${proc.name}": not a plain program name`)
-    const log = (line: string): void => this.ctx.emit({ type: 'fps.log', line: `test: ${line}` })
+    const log = this.fpsLogger('test: ')
     const testMs = this.ctx.fpsHooks?.testMs ?? TEST_SECONDS * 1000
     log(`capture of ${proc.name} (PID ${pid}) for ${testMs / 1000} s`)
     const file = await this.preparePresentMon(log)
     if (this.fpsTest) throw new Error('an FPS test is already running')
-    const args = presentMonCaptureArgs(TEST_SESSION_NAME)
-    log(`starting ${path.basename(file)} ${args.join(' ')}`)
+    await this.endLegacySessions(log)
+    const sessionName = this.newSessionName(TEST_SESSION_NAME)
+    const args = presentMonCaptureArgs(sessionName)
+    log(`starting ${path.basename(file)} ${args.join(' ')} (trace session ${sessionName})`)
     const child = this.spawnPresentMon(file, args)
     let spawned = false
     child.once('spawn', () => {
@@ -331,6 +506,8 @@ export class HelperHandlers {
       }
     } finally {
       this.fpsTest = null
+      // PresentMon was stopped with TerminateProcess, which cannot close its ETW session: end it here.
+      await this.terminateSession(sessionName, log)
     }
   }
 
@@ -408,15 +585,27 @@ export class HelperHandlers {
   }
 
   /** Stops the live capture and a test capture: the app is going away. */
-  stopAllFps(): void {
+  async stopAllFps(): Promise<void> {
     this.stopFps()
     this.fpsTest?.stop()
+    await Promise.all([...this.cleanups])
+    // A test capture ends its own session in its finally block; any session still listed is ended here.
+    const log = this.fpsLogger()
+    await Promise.all([...this.sessions].map((n) => this.terminateSession(n, log)))
   }
 
   private stopFpsProcess(): boolean {
     if (!this.fps) return false
-    const { capture } = this.fps
+    const { capture, sessionName, log } = this.fps
     this.fps = null
-    return capture.stop()
+    const stopped = capture.stop()
+    // The stopped PresentMon cannot close its own ETW session: end it once PresentMon is gone (bounded wait).
+    this.trackCleanup(
+      (async () => {
+        await Promise.race([capture.done, new Promise<void>((resolve) => setTimeout(resolve, CHILD_EXIT_WAIT_MS).unref())])
+        await this.terminateSession(sessionName, log)
+      })()
+    )
+    return stopped
   }
 }

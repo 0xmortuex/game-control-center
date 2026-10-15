@@ -138,6 +138,11 @@ export function FpsDiagPanel(): ReactNode {
             )}
           </p>
         )}
+        {state?.overlayWindow?.exclusiveNotice && (
+          <p className="small" style={{ margin: 0 }}>
+            <strong>{state.overlayWindow.exclusiveNotice}</strong>
+          </p>
+        )}
         <div className="btn-row">
           <AsyncButton
             icon={Activity}

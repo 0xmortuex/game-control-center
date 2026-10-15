@@ -49,6 +49,10 @@ export interface KeeperDeps {
   displays: () => KeeperDisplay[]
   /** Top-left corner of the overlay in a work area, for the chosen corner. */
   place: (workArea: PixelRect) => { x: number; y: number }
+  /** SHQueryUserNotificationState now (3 = a full-screen Direct3D program). May raise. Absent: no check. */
+  notificationState?: () => number
+  /** Image name of a PID, for the notice. */
+  programName?: (pid: number) => string | null
   ownPid: number
   now: () => number
   log: (line: string) => void
@@ -56,6 +60,14 @@ export interface KeeperDeps {
 }
 
 export const KEEP_INTERVAL_MS = 2000
+/** QUNS_RUNNING_D3D_FULL_SCREEN of SHQueryUserNotificationState. */
+const QUNS_D3D_FULL_SCREEN = 3
+
+/** What the Overlay page and the Doctor say; a hint, because Windows reports 3 for some borderless games too. */
+export function exclusiveFullscreenNotice(exe: string): string {
+  const base = `Windows reports ${exe} as a full-screen Direct3D program. The overlay cannot be drawn over a game in exclusive fullscreen. In ${exe}, set Display Mode to Fullscreen Windowed (borderless).`
+  return /^cs2(\.exe)?$/i.test(exe.trim()) ? `${base} In Counter-Strike 2: Settings > Video > Display Mode > Fullscreen Windowed.` : base
+}
 
 export class OverlayKeeper {
   private handle: unknown = null
@@ -65,6 +77,9 @@ export class OverlayKeeper {
   private repaired = 0
   private moved = 0
   private lastReassertAt: number | null = null
+  private lastStateProblem: string | null = null
+  private exclusive: { pid: number; exe: string } | null = null
+  private skippedExclusive = 0
 
   constructor(private readonly d: KeeperDeps) {}
 
@@ -97,6 +112,9 @@ export class OverlayKeeper {
       this.lastFgProblem = null
       if (fg && fg.pid !== this.d.ownPid && this.d.isGameProcess(fg.pid) && fg.rect.right > fg.rect.left && fg.rect.bottom > fg.rect.top) {
         this.followDisplay(win, this.d.displayFor(fg.rect))
+        this.checkExclusive(fg.pid)
+      } else {
+        this.setExclusive(null)
       }
     } catch (err) {
       const text = `Could not read which window is in front, so the overlay stays on its display: ${(err as Error).message}`
@@ -104,6 +122,12 @@ export class OverlayKeeper {
         this.lastFgProblem = text
         this.d.problem(text)
       }
+    }
+    // A game Windows reports as full-screen Direct3D may hide any window: raising and showing the
+    // overlay every 2 s would change nothing and only fill the log. The notice says what to do.
+    if (this.exclusive !== null) {
+      this.skippedExclusive++
+      return
     }
     if (!win.isVisible()) {
       // The app says it is shown and Windows says it is not: hidden by something else. Say so, then show it again.
@@ -115,6 +139,41 @@ export class OverlayKeeper {
     win.moveTop()
     this.reasserts++
     this.lastReassertAt = this.d.now()
+  }
+
+  /** Asks Windows whether the game in front is a full-screen Direct3D program (needs the optional dependency). */
+  private checkExclusive(pid: number): void {
+    if (!this.d.notificationState) return
+    let state: number | null
+    try {
+      state = this.d.notificationState()
+    } catch (err) {
+      const text = `Could not read whether the game is in exclusive fullscreen: ${(err as Error).message}`
+      if (this.lastStateProblem !== text) {
+        this.lastStateProblem = text
+        this.d.problem(text)
+      }
+      return
+    }
+    this.lastStateProblem = null
+    this.setExclusive(state === QUNS_D3D_FULL_SCREEN ? pid : null)
+  }
+
+  private setExclusive(pid: number | null): void {
+    if (pid === null) {
+      if (this.exclusive !== null) this.d.log(`overlay: ${this.exclusive.exe} is no longer reported as full-screen Direct3D; keeping the overlay on top again`)
+      this.exclusive = null
+      return
+    }
+    if (this.exclusive?.pid === pid) return
+    let exe = 'the game'
+    try {
+      exe = this.d.programName?.(pid) ?? exe
+    } catch {
+      // The name is only for the message; the generic wording is used.
+    }
+    this.exclusive = { pid, exe }
+    this.d.log(`overlay: Windows reports ${exe} (PID ${pid}) as a full-screen Direct3D program, so it may be in exclusive fullscreen and hide the overlay; not re-asserting the window until that changes`)
   }
 
   private followDisplay(win: KeeperWindow, display: KeeperDisplay): void {
@@ -162,7 +221,8 @@ export class OverlayKeeper {
       onScreen: containing !== null,
       reasserts: this.reasserts,
       repaired: this.repaired,
-      summary
+      ...(this.exclusive !== null ? { exclusiveNotice: exclusiveFullscreenNotice(this.exclusive.exe) } : {}),
+      summary: this.skippedExclusive > 0 ? `${summary} Not re-asserted ${this.skippedExclusive} times while the game was reported as full-screen Direct3D.` : summary
     }
   }
 }

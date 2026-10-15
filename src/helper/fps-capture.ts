@@ -50,6 +50,7 @@ export interface CaptureOptions {
 }
 
 const MAX_STDERR_LINES = 8
+const MAX_STDERR_LOGGED = 40
 const MAX_PREAMBLE_LINES = 6
 const MAX_STREAMS_PER_BATCH = 16
 const MAX_FRAMES_PER_STREAM = 4000
@@ -64,6 +65,7 @@ export class PresentMonCapture {
   private readonly statsTimer: NodeJS.Timeout
   private failure: string | null = null
   private loggedFirstRow = false
+  private stderrSeen = 0
   private stoppedOnPurpose = false
   private ended = false
   private frameMsSum = 0
@@ -107,7 +109,9 @@ export class PresentMonCapture {
         if (t === '') return
         this.stderrLines.push(t)
         if (this.stderrLines.length > MAX_STDERR_LINES) this.stderrLines.shift()
-        opts.sink.log(`PresentMon stderr: ${t.slice(0, 300)}`)
+        this.stderrSeen++
+        if (this.stderrSeen <= MAX_STDERR_LOGGED) opts.sink.log(`PresentMon stderr: ${t.slice(0, 300)}`)
+        else if (this.stderrSeen === MAX_STDERR_LOGGED + 1) opts.sink.log('PresentMon stderr: further lines are not logged')
       })
     }
     child.once('spawn', () => {

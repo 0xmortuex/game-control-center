@@ -143,6 +143,11 @@ export interface OverlayWindowState {
   /** Times the always-on-top level was asserted again, and times a hidden window had to be shown again. */
   reasserts: number
   repaired: number
+  /**
+   * Windows reports the game in front as a full-screen Direct3D program, so the overlay may not be
+   * drawn over it (a hint: some borderless games report this too). Absent when not.
+   */
+  exclusiveNotice?: string
   /** The whole thing in one sentence. */
   summary: string
 }
