@@ -185,6 +185,11 @@ import { createAcgateHandlers } from './acgate/handlers'
 import { readDriverFacts } from './acgate/driver-scan'
 import { AcGateService, loadAcTable } from './acgate/service'
 // acgate: end
+// conductor: begin (imports)
+import { createConductorHandlers } from './conductor/handlers'
+import { ConductorService } from './conductor/service'
+import { CONDUCTOR_FILE } from '../shared/conductor'
+// conductor: end
 import { createExtrasHandlers } from './extras/handlers'
 import { NotificationsService } from './extras/notifications'
 import { StartupService } from './extras/startup'
@@ -828,6 +833,9 @@ export async function startApp(): Promise<void> {
     }
   }
   // diary: end
+  // conductor: begin (what a person switched off or moved per game, and the last run)
+  const conductorService = new ConductorService(path.join(dataDir, CONDUCTOR_FILE), () => new Set(store.get().games.map((g) => g.id)))
+  // conductor: end
 
   // ---- controller ----------------------------------------------------------
   let tray: Tray | null = null
@@ -852,6 +860,7 @@ export async function startApp(): Promise<void> {
     restore: { recorder: journal, gameStarted: (g) => restoreService.gameStarted(g), gameExited: (g) => restoreService.gameExited(g) }, // restore: restore points
     notices: recordNotice, // extras: notification centre
     acgate, // acgate: anti-cheat gate
+    conductor: conductorService, // conductor: run sheet choice and last run
     // audio: begin (a microphone preset per game; the hub exists once the microphone and the sounds are up)
     audio: {
       hasPreset: (game) => audioHub?.hasPreset(game.id) ?? false, // acgate
@@ -1761,6 +1770,7 @@ export async function startApp(): Promise<void> {
     },
     // extras: end
     ...createAcgateHandlers({ gate: acgate, skipSession: (gameId) => controller.skipRiskyThisSession(gameId) }), // acgate: handlers
+    ...createConductorHandlers({ service: conductorService, sheet: (id) => controller.runSheet(id) }), // conductor: handlers
     ...createDoctorHandlers(doctor, health), // doctor: handlers
     ...createRestoreHandlers(restoreService, journal, doctor), // restore: handlers
     ...createBlackboxHandlers(blackbox), // blackbox: handlers

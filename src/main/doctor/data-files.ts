@@ -33,6 +33,9 @@ import { SCENES_FILE, SCENES_FILE_VERSION, scenesFileSchema, MAX_SCENES } from '
 // restore: begin
 import { JOURNAL_FILE, JOURNAL_FILE_VERSION, journalFileSchema } from '../../shared/restore'
 // restore: end
+// conductor: begin
+import { CONDUCTOR_FILE, CONDUCTOR_FILE_VERSION, conductorFileSchema } from '../../shared/conductor'
+// conductor: end
 // blackbox: begin
 import { BLACKBOX_FILE, BLACKBOX_FILE_VERSION, blackBoxFileSchema } from '../../shared/blackbox'
 // blackbox: end
@@ -345,6 +348,19 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // health: end
+  // conductor: begin
+  {
+    name: CONDUCTOR_FILE,
+    label: 'Game run sheets (steps switched off, step order, last run)',
+    required: false,
+    currentVersion: CONDUCTOR_FILE_VERSION,
+    describe(_v, raw) {
+      const d = conductorFileSchema.parse(raw)
+      const games = Object.values(d.games)
+      return [plural(games.length, 'game'), plural(games.filter((g) => g.off.length > 0 || g.order.length > 0).length, 'customised sheet')]
+    }
+  },
+  // conductor: end
   {
     name: GUIDE_FILE,
     label: 'Getting-started help (checklist and tour)',

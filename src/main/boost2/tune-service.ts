@@ -482,6 +482,14 @@ export class AutoTuneService {
     const ref = (g: { id: string; name: string; exe: string }): GameRef => games().find((x) => x.id === g.id) ?? { id: g.id, name: g.name, exe: g.exe }
     return {
       recoverOnStartup: (notes, problems) => base.recoverOnStartup(notes, problems),
+      // The gate and run-sheet questions go to the advanced boost itself (they were dropped by this wrapper before).
+      hasProcessTweaks: (g) => base.hasProcessTweaks?.(g) ?? false,
+      setGateSkip: (id, on) => base.setGateSkip?.(id, on),
+      appliedFor: (g) => base.appliedFor?.(g) ?? false,
+      autoInfo: (g) => {
+        const i = base.autoInfo?.(g) ?? { auto: false, tweaks: 0, tuned: false }
+        return { ...i, tuned: this.store.get().games[g.id]?.enabled === true }
+      },
       gameStarted: (g) => this.gameStarted(ref(g), () => base.gameStarted(g)),
       gameExited: async (g) => {
         try {

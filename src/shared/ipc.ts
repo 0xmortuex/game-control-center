@@ -138,6 +138,22 @@ export const ACGATE_INVOKE_CHANNELS = ['acgate:table', 'acgate:scanDrivers', 'ac
 export type AcgateChannel = (typeof ACGATE_INVOKE_CHANNELS)[number]
 // acgate: end (types)
 
+// conductor: begin (types)
+import type { RunSheet } from './conductor'
+
+export interface ConductorInvokeMap {
+  /** The run sheet of a game: what happens when it starts and ends and why (a dry run; nothing is changed). */
+  'conductor:sheet': { args: [string]; result: RunSheet }
+  /** Switch steps off and/or reorder the movable ones for one game. Resolves to the new sheet. */
+  'conductor:set': { args: [string, { off?: string[]; order?: string[] }]; result: RunSheet }
+  /** Forget the switched-off steps and the order for one game. */
+  'conductor:reset': { args: [string]; result: RunSheet }
+}
+
+export const CONDUCTOR_INVOKE_CHANNELS = ['conductor:sheet', 'conductor:set', 'conductor:reset'] as const satisfies readonly (keyof ConductorInvokeMap)[]
+export type ConductorChannel = (typeof CONDUCTOR_INVOKE_CHANNELS)[number]
+// conductor: end (types)
+
 // tools: begin (types)
 import type {
   CleanCategoryId,
@@ -374,7 +390,7 @@ export const BLACKBOX_INVOKE_CHANNELS = [
 export type BlackboxChannel = (typeof BLACKBOX_INVOKE_CHANNELS)[number]
 // blackbox: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, BlackboxInvokeMap { // blackbox
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, ConductorInvokeMap, BlackboxInvokeMap { // blackbox (conductor)
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -783,6 +799,7 @@ export const INVOKE_CHANNELS = [
   ...EXTRAS_INVOKE_CHANNELS, // extras: registered here
   ...RESTORE_INVOKE_CHANNELS, // restore: registered here
   ...ACGATE_INVOKE_CHANNELS, // acgate: registered here
+  ...CONDUCTOR_INVOKE_CHANNELS, // conductor: registered here
   ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
   // sounds: begin
   'sounds:get',

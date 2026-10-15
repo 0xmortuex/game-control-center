@@ -103,6 +103,16 @@ export class DisplayService {
     return this.store.get().perGame[game.id] !== undefined
   }
 
+  // conductor: begin
+  chosenHz(game: DisplayGameRef): number | null {
+    return this.store.get().perGame[game.id] ?? null
+  }
+
+  holds(game: DisplayGameRef): boolean {
+    return this.store.get().active?.gameId === game.id
+  }
+  // conductor: end
+
   /** The game started: switch to its refresh rate when one is chosen and it is not already in use. */
   gameStarted(game: DisplayGameRef): string | null {
     const hz = this.store.get().perGame[game.id]

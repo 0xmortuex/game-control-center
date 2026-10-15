@@ -187,6 +187,17 @@ export class AdvancedBoostService {
     return this.config(game.id).tweaks.some((t) => PROCESS_TWEAKS.includes(t))
   }
 
+  // conductor: begin
+  autoInfo(game: { id: string }): { auto: boolean; tweaks: number; tuned: boolean } {
+    const c = this.config(game.id)
+    return { auto: c.auto, tweaks: c.tweaks.length, tuned: false }
+  }
+
+  appliedFor(game: { id: string }): boolean {
+    return this.session?.gameId === game.id
+  }
+  // conductor: end
+
   setGateSkip(gameId: string, on: boolean): void {
     if (on) this.gateSkip.add(gameId)
     else this.gateSkip.delete(gameId)

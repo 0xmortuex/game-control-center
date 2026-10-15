@@ -9,6 +9,7 @@ import { CrosshairGameChoice } from '../components/CrosshairGame'
 import { GameDisplayChoice } from '../components/GameDisplay' // extras
 import { GameSceneChoice } from '../components/ScenesPanel' // scenes
 import { GameAntiCheat } from '../components/AntiCheatPanel' // acgate
+import { GameRunSheet } from '../components/RunSheetPanel' // conductor
 import { GATE_MODE_LABELS, resolveGateMode } from '../../../shared/acgate' // acgate
 import { slug } from '../format'
 import { checkNewGame, MAX_GAME_EXE, MAX_GAME_NAME } from './games-logic'
@@ -192,6 +193,15 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
           <GameAntiCheat game={game} />
         </details>
         {/* acgate: end */}
+        {/* conductor: begin */}
+        <details className="xh-gamerow">
+          <summary>
+            <span className="xh-gamerow-name">Run sheet</span>
+            <span className="small muted">What happens before, during and after this game</span>
+          </summary>
+          <GameRunSheet game={game} />
+        </details>
+        {/* conductor: end */}
         {/* extras: begin */}
         <details className="xh-gamerow">
           <summary>

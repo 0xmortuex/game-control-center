@@ -45,6 +45,11 @@ import type { FrameBatch } from './extras/frames'
 import { FEATURE_LABELS, GATE_TEXTS, type DriverScanResult, type GateFeature } from '../shared/acgate'
 import type { AcGateStart } from './acgate/service'
 // acgate: end
+// conductor: begin
+import { buildRunSheet, movableOrder, type ConductorChoice, type ConductorFacts, type MovableStep, type RunRecord, type RunResult, type RunSheet, type StepId } from '../shared/conductor'
+import { resolveGateMode } from '../shared/acgate'
+import { weakReasonDetail } from '../shared/weak-names'
+// conductor: end
 
 export interface ControllerUi {
   notify(title: string, body: string, onClick?: () => void): void
@@ -111,6 +116,10 @@ export interface DisplayHooks {
   shutdown(): string[]
   /** acgate: true when a refresh rate is chosen for this game (what the anti-cheat gate looks at). */
   hasChoice?(game: GameProfile): boolean
+  /** conductor: the refresh rate chosen for this game, or null. */
+  chosenHz?(game: GameProfile): number | null
+  /** conductor: true while this game holds a refresh-rate change that has to be put back. */
+  holds?(game: GameProfile): boolean
 }
 
 // scenes: begin
@@ -157,6 +166,10 @@ export interface AdvancedHooks {
   /** Leave those tweaks out of this game's plans (manual ones too) until it is turned off again. */
   setGateSkip?(gameId: string, on: boolean): void
   // acgate: end
+  /** conductor: how this game's advanced boost is set up, and whether Auto-tune decides its start. */
+  autoInfo?(game: GameProfile): { auto: boolean; tweaks: number; tuned: boolean }
+  /** conductor: true while this game's advanced boost holds applied tweaks. */
+  appliedFor?(game: GameProfile): boolean
 }
 // boost2: end
 
@@ -174,6 +187,15 @@ export interface AcGateHooks {
   scan?(): Promise<DriverScanResult>
 }
 // acgate: end
+
+// conductor: begin
+/** The run sheet's per-game choice and the record of the last run. The controller reads the choice and writes the record. */
+export interface ConductorHooks {
+  choice(gameId: string): ConductorChoice
+  last(gameId: string): RunRecord | null
+  saveRun(run: RunRecord): void
+}
+// conductor: end
 
 // audio: begin
 /**
@@ -217,6 +239,7 @@ export interface ControllerDeps {
   restore?: RestoreHooks // restore: restore points
   acgate?: AcGateHooks // acgate: anti-cheat gate
   scenes?: ScenesHooks // scenes: bundles of settings
+  conductor?: ConductorHooks // conductor: run sheet choice and last run
   listPowerPlans: () => Promise<PowerPlan[]>
   readDns: () => Promise<AdapterDns[]>
   scheduler: Scheduler
@@ -241,6 +264,10 @@ export class AppController {
   private boost: BoostStatus = { active: null, last: null, pendingGameId: null }
   private boostSession: BoostSession | null = null
   private gammaForExe: string | null = null
+  // conductor: begin (the run in progress or just finished, per game; the steps the sheet planned for it)
+  private readonly runs = new Map<string, RunRecord>()
+  private readonly planned = new WeakMap<RunRecord, Set<StepId>>()
+  // conductor: end
   private gammaRestoredOnStartup = false
   private gammaError: string | null = null
   private overlayVisible = false
@@ -516,80 +543,107 @@ export class AppController {
     this.sessionHook('start', (s) => s.gameStarted(game, this.captureApplied(game))) // sessions: the clock starts now
     // acgate: begin (what the game's anti-cheat documents as risky is looked at first; nothing holds the game back)
     const skip = this.runGate(game)
-    const stopBypass = game.stopBypassBeforeGame === true
+    // conductor: begin (what the person switched off or moved in the run sheet; the sheet's plan is taken before anything changes)
+    const choice = this.d.conductor?.choice(game.id) ?? { off: [], order: [] }
+    const off = new Set<string>(choice.off)
+    const run = this.beginRun(game)
+    // conductor: end
+    const stopBypass = game.stopBypassBeforeGame === true && !off.has('stop-bypass') // conductor: off
     if (stopBypass) await this.stopBypassForGame(game)
     // acgate: end
-    if (game.bypassProfileId && !skip.has('bypass') && !stopBypass) {
+    if (game.bypassProfileId && !skip.has('bypass') && !stopBypass && !off.has('bypass')) {
       const b = this.d.bypass.status
       if (b.state === 'stopped' || b.state === 'error') {
         await this.d.bypass.start(game.bypassProfileId, game.exe).catch((err: unknown) => {
-          this.reportError(`Auto-start bypass for ${game.name}: ${msg(err)}`)
+          this.failStep(run, 'bypass', `Auto-start bypass for ${game.name}: ${msg(err)}`) // conductor
           this.d.ui.notify(`Bypass did not start for ${game.name}`, msg(err))
         })
       }
     }
-    if (game.gammaPreset !== 'off' && !skip.has('gamma') && this.d.gamma.getStatus().active === 'off') {
-      try {
-        this.applyGamma(game.gammaPreset)
-        this.gammaForExe = game.exe
-      } catch (err) {
-        this.reportError(`Gamma for ${game.name}: ${msg(err)}`)
-      }
-    }
-    // extras: begin (the refresh rate chosen for this game on the Games page)
-    try {
-      const kept = skip.has('refresh-rate') ? null : (this.d.display?.gameStarted(game) ?? null) // acgate: skip
-      if (kept) this.reportError(kept)
-    } catch (err) {
-      this.reportError(`Display refresh rate for ${game.name}: ${msg(err)}`)
-      this.d.ui.notify(`The refresh rate was not changed for ${game.name}`, msg(err))
-    }
-    // extras: end
-    if (game.overlay && !skip.has('overlay') && !this.overlayVisible) {
-      this.overlayForExe = game.exe
-      this.setOverlay(true) // also starts FPS for the running game
-    } else if (this.overlayVisible) {
-      this.syncFps(true)
-    }
-    try {
-      if (!skip.has('crosshair')) this.d.crosshair?.gameStarted(game) // acgate: skip
-    } catch (err) {
-      this.reportError(`Crosshair for ${game.name}: ${msg(err)}`)
-      this.d.ui.notify(`The crosshair did not show for ${game.name}`, msg(err))
-    }
-    if (game.boost.enabled && !this.boost.active) {
-      if (game.boost.auto) {
-        // acgate: begin (when the gate left nothing to do, that is not an error)
-        let nothingLeft = false
-        if (skip.has('boost-priority') || skip.has('boost-suspend')) {
+    // conductor: begin (the steps that do not depend on each other run in the order chosen for this game)
+    const movable: Record<MovableStep, () => Promise<void>> = {
+      gamma: async () => {
+        if (game.gammaPreset !== 'off' && !skip.has('gamma') && !off.has('gamma') && this.d.gamma.getStatus().active === 'off') {
           try {
-            nothingLeft = isEmptyPlan(await this.previewBoost(game.id))
+            this.applyGamma(game.gammaPreset)
+            this.gammaForExe = game.exe
           } catch (err) {
-            this.reportError(`Boost for ${game.name}: ${msg(err)}`)
+            this.failStep(run, 'gamma', `Gamma for ${game.name}: ${msg(err)}`)
           }
         }
-        // acgate: end
-        if (!nothingLeft) await this.applyBoost(game.id).catch((err: unknown) => this.reportError(`Boost for ${game.name}: ${msg(err)}`))
-      } else {
-        this.boost = { ...this.boost, pendingGameId: game.id }
-        this.d.ui.notify(`${game.name} started`, 'Boost is ready. Click to review what it will change.', () => this.d.ui.navigate('boost', game.id))
+      },
+      // extras: begin (the refresh rate chosen for this game on the Games page)
+      'refresh-rate': async () => {
+        try {
+          const kept = skip.has('refresh-rate') || off.has('refresh-rate') ? null : (this.d.display?.gameStarted(game) ?? null) // acgate: skip
+          if (kept) {
+            this.reportError(kept)
+            this.noteStep(run, 'refresh-rate', false, kept)
+          }
+        } catch (err) {
+          this.failStep(run, 'refresh-rate', `Display refresh rate for ${game.name}: ${msg(err)}`)
+          this.d.ui.notify(`The refresh rate was not changed for ${game.name}`, msg(err))
+        }
+      },
+      // extras: end
+      overlay: async () => {
+        if (game.overlay && !skip.has('overlay') && !off.has('overlay') && !this.overlayVisible) {
+          this.overlayForExe = game.exe
+          this.setOverlay(true) // also starts FPS for the running game
+        } else if (this.overlayVisible) {
+          this.syncFps(true)
+        }
+      },
+      crosshair: async () => {
+        try {
+          if (!skip.has('crosshair') && !off.has('crosshair')) this.d.crosshair?.gameStarted(game) // acgate: skip
+        } catch (err) {
+          this.failStep(run, 'crosshair', `Crosshair for ${game.name}: ${msg(err)}`)
+          this.d.ui.notify(`The crosshair did not show for ${game.name}`, msg(err))
+        }
+      },
+      boost: async () => {
+        if (game.boost.enabled && !this.boost.active && !off.has('boost')) {
+          if (game.boost.auto) {
+            // acgate: begin (when the gate left nothing to do, that is not an error)
+            let nothingLeft = false
+            if (skip.has('boost-priority') || skip.has('boost-suspend')) {
+              try {
+                nothingLeft = isEmptyPlan(await this.previewBoost(game.id))
+              } catch (err) {
+                this.reportError(`Boost for ${game.name}: ${msg(err)}`)
+              }
+            }
+            // acgate: end
+            if (!nothingLeft) await this.applyBoost(game.id).catch((err: unknown) => this.failStep(run, 'boost', `Boost for ${game.name}: ${msg(err)}`))
+          } else {
+            this.boost = { ...this.boost, pendingGameId: game.id }
+            this.d.ui.notify(`${game.name} started`, 'Boost is ready. Click to review what it will change.', () => this.d.ui.navigate('boost', game.id))
+          }
+        }
+      },
+      // boost2: begin (applies by itself only when the owner turned "apply when the game starts" on for this game)
+      advanced: async () => {
+        if (off.has('advanced')) return
+        try {
+          this.d.advanced?.setGateSkip?.(game.id, skip.has('boost-priority')) // acgate: its plans leave the process tweaks out
+          await this.d.advanced?.gameStarted(game)
+        } catch (err) {
+          this.failStep(run, 'advanced', `Advanced boost for ${game.name}: ${msg(err)}`)
+        }
+      },
+      // boost2: end
+      // audio: begin (the game's microphone preset, when one is chosen on the Audio page)
+      mic: async () => {
+        try {
+          if (!skip.has('mic-engine') && !off.has('mic')) await this.d.audio?.gameStarted(game) // acgate: skip
+        } catch (err) {
+          this.failStep(run, 'mic', `Microphone preset for ${game.name}: ${msg(err)}`)
+        }
       }
+      // audio: end
     }
-    // boost2: begin (applies by itself only when the owner turned "apply when the game starts" on for this game)
-    try {
-      this.d.advanced?.setGateSkip?.(game.id, skip.has('boost-priority')) // acgate: its plans leave the process tweaks out
-      await this.d.advanced?.gameStarted(game)
-    } catch (err) {
-      this.reportError(`Advanced boost for ${game.name}: ${msg(err)}`)
-    }
-    // boost2: end
-    // audio: begin (the game's microphone preset, when one is chosen on the Audio page)
-    try {
-      if (!skip.has('mic-engine')) await this.d.audio?.gameStarted(game) // acgate: skip
-    } catch (err) {
-      this.reportError(`Microphone preset for ${game.name}: ${msg(err)}`)
-    }
-    // audio: end
+    for (const id of movableOrder(choice.order)) await movable[id]()
     // scenes: begin (after everything the game itself switched on, so the anti-cheat gate has already spoken)
     try {
       const toast = await this.d.scenes?.gameStarted(game)
@@ -598,12 +652,23 @@ export class AppController {
       this.reportError(`Scene for ${game.name}: ${msg(err)}`)
     }
     // scenes: end
+    this.settleRun(run, game)
+    // conductor: end
     this.sessionHook('applied', (s) => s.gameApplied(game, this.captureApplied(game))) // sessions: what the start switched on
   }
 
   private async onGameExited(game: GameProfile): Promise<void> {
     const appliedAtExit = this.captureApplied(game) // sessions: what was on, before anything is put back
     const problems: string[] = [] // sessions: the restore steps that failed
+    // conductor: begin (each put-back step says whether it worked, for the run's summary)
+    const run = this.runs.get(game.id) ?? null
+    if (run && run.endedAt === null && this.boostSession?.gameId === game.id) this.settleStep(run, 'boost', true) // applied by hand during the game
+    const undone = (id: StepId, from: number): void => {
+      const s = run?.steps.find((x) => x.id === id)
+      if (!s || !s.applied) return
+      s.undo = problems.length > from ? 'failed' : 'restored'
+    }
+    // conductor: end
     if (this.boost.pendingGameId === game.id) this.boost = { ...this.boost, pendingGameId: null }
     // scenes: begin (left first: it was applied after everything else)
     try {
@@ -614,21 +679,26 @@ export class AppController {
     }
     // scenes: end
     // boost2: begin
+    let n = problems.length
     try {
       problems.push(...((await this.d.advanced?.gameExited(game)) ?? []))
     } catch (err) {
       problems.push(`advanced boost: ${msg(err)}`)
       this.reportError(`Restore the advanced boost after ${game.name}: ${msg(err)}`)
     }
+    undone('advanced', n) // conductor
     // boost2: end
     // audio: begin
+    n = problems.length
     try {
       problems.push(...((await this.d.audio?.gameExited(game)) ?? []))
     } catch (err) {
       problems.push(`microphone preset: ${msg(err)}`)
       this.reportError(`Put back the microphone settings after ${game.name}: ${msg(err)}`)
     }
+    undone('mic', n) // conductor
     // audio: end
+    n = problems.length
     if (this.boostSession?.gameId === game.id) {
       await this.restoreBoostNow().then(
         (r) => void problems.push(...r.errors),
@@ -638,12 +708,16 @@ export class AppController {
         }
       )
     }
+    undone('boost', n) // conductor
+    n = problems.length
     if (this.d.bypass.status.autoStartedFor?.toLowerCase() === game.exe.toLowerCase()) {
       await this.d.bypass.stop().catch((err: unknown) => {
         problems.push(`bypass: ${msg(err)}`)
         this.reportError(`Stop bypass after ${game.name}: ${msg(err)}`)
       })
     }
+    undone('bypass', n) // conductor
+    n = problems.length
     if (this.gammaForExe?.toLowerCase() === game.exe.toLowerCase()) {
       this.gammaForExe = null
       try {
@@ -653,17 +727,22 @@ export class AppController {
         this.reportError(`Restore gamma after ${game.name}: ${msg(err)}`)
       }
     }
+    undone('gamma', n) // conductor
     if (this.overlayForExe?.toLowerCase() === game.exe.toLowerCase()) {
       this.overlayForExe = null
       this.setOverlay(false)
     }
+    undone('overlay', problems.length) // conductor: hiding a window has no failure to report
+    n = problems.length
     try {
       this.d.crosshair?.gameExited(game)
     } catch (err) {
       problems.push(`crosshair: ${msg(err)}`)
       this.reportError(`Hide the crosshair after ${game.name}: ${msg(err)}`)
     }
+    undone('crosshair', n) // conductor
     // extras: begin (the refresh rate goes back; the frame record becomes the session's summary)
+    n = problems.length
     try {
       for (const p of this.d.display?.gameExited(game) ?? []) {
         problems.push(p)
@@ -673,6 +752,7 @@ export class AppController {
       problems.push(`display: ${msg(err)}`)
       this.reportError(`Restore the refresh rate after ${game.name}: ${msg(err)}`)
     }
+    undone('refresh-rate', n) // conductor
     const summary = this.d.frames?.take(game.exe) ?? null
     if (problems.length > 0) {
       this.d.notices?.('restore', `Not everything was put back after ${game.name}`, problems.join('; '))
@@ -686,8 +766,139 @@ export class AppController {
     this.d.acgate?.gameExited(game.id)
     this.d.advanced?.setGateSkip?.(game.id, false)
     // acgate: end
+    this.finishRun(game, run, problems) // conductor: the summary of what was put back
     this.sessionHook('exit', (s) => s.gameExited(game, appliedAtExit, problems, summary, gateNotes)) // sessions: end of this game's session
   }
+
+  // conductor: begin
+  /** What the run sheet is built from: the game's own settings and what is true right now. */
+  private conductorFacts(game: GameProfile): ConductorFacts {
+    const weak = this.d.weakGuard?.weakReason(game) ?? null
+    const skipNow = this.d.acgate?.skipped(game.id) ?? new Set<GateFeature>()
+    let gate: ConductorFacts['gate'] = { active: false, mode: resolveGateMode(game), product: null, risky: [], skip: [...skipNow] }
+    if (this.d.acgate) {
+      const start = this.d.acgate.decide(game, this.configuredFeatures(game))
+      gate = {
+        active: start.decision.active,
+        mode: start.decision.mode,
+        product: start.profile.name,
+        risky: start.decision.risky,
+        skip: [...new Set([...start.decision.skip, ...skipNow])]
+      }
+    }
+    const profile = this.data.bypassProfiles.find((p) => p.id === game.bypassProfileId)
+    const adv = this.d.advanced?.autoInfo?.(game) ?? { auto: false, tweaks: 0, tuned: false }
+    return {
+      game: { id: game.id, name: game.name, exe: game.exe },
+      weakReason: weak ? weakReasonDetail(weak) : null,
+      bypass: { profileName: game.bypassProfileId ? (profile?.name ?? game.bypassProfileId) : null, stopFirst: game.stopBypassBeforeGame === true, state: this.d.bypass.status.state },
+      gamma: { preset: game.gammaPreset, activeNow: this.d.gamma.getStatus().active },
+      refreshHz: this.d.display?.chosenHz?.(game) ?? null,
+      overlay: { wanted: game.overlay, visibleNow: this.overlayVisible },
+      crosshair: game.crosshair?.show === true,
+      boost: {
+        enabled: game.boost.enabled,
+        auto: game.boost.auto,
+        closeApps: game.boost.closeApps.length,
+        suspendApps: game.boost.suspendApps.length,
+        raisePriority: game.boost.raisePriority,
+        powerPlan: game.boost.powerPlan,
+        activeNow: this.boost.active !== null
+      },
+      advanced: adv,
+      mic: this.d.audio?.hasPreset?.(game) ?? false,
+      gate,
+      choice: this.d.conductor?.choice(game.id) ?? { off: [], order: [] }
+    }
+  }
+
+  /** The run sheet of one game: a dry run (nothing is read from the game, nothing is changed). While the game runs it shows what this run did. */
+  runSheet(gameId: string): RunSheet {
+    const game = this.data.games.find((g) => g.id === gameId)
+    if (!game) throw new Error(`game "${gameId}" does not exist`)
+    const record = this.runs.get(gameId) ?? null
+    const live = record && record.endedAt === null ? record : null
+    const last = record ?? this.d.conductor?.last(gameId) ?? null
+    return buildRunSheet(this.conductorFacts(game), last, live)
+  }
+
+  /** Take the plan of this start (before anything changes) and open the record of the run. */
+  private beginRun(game: GameProfile): RunRecord {
+    const planned = new Set<StepId>()
+    const steps: RunResult[] = []
+    try {
+      const sheet = buildRunSheet(this.conductorFacts(game))
+      for (const s of sheet.before) {
+        if (s.id === null || s.id === 'gate') continue
+        if (s.outcome === 'runs') planned.add(s.id)
+        steps.push({ id: s.id, applied: false, note: s.reason.slice(0, 400), startFailed: false, undo: 'none' })
+      }
+    } catch (err) {
+      this.reportError(`Run sheet for ${game.name}: ${msg(err)}`)
+    }
+    const run: RunRecord = { gameId: game.id, gameName: game.name, startedAt: (this.d.now ?? (() => new Date()))().toISOString(), endedAt: null, steps, problems: [] }
+    this.runs.set(game.id, run)
+    this.planned.set(run, planned)
+    return run
+  }
+
+  private runStep(run: RunRecord, id: StepId): RunResult | undefined {
+    return run.steps.find((s) => s.id === id)
+  }
+
+  private noteStep(run: RunRecord, id: StepId, applied: boolean, note: string): void {
+    const s = this.runStep(run, id)
+    if (!s) return
+    s.applied = applied
+    s.note = note.slice(0, 400)
+  }
+
+  /** A start step raised: the problem goes to the dashboard (as it always did) and the run's summary counts it. */
+  private failStep(run: RunRecord, id: StepId, text: string): void {
+    this.reportError(text)
+    const s = this.runStep(run, id)
+    if (!s) return
+    s.startFailed = true
+    s.applied = false
+    s.note = text.slice(0, 400)
+  }
+
+  private settleStep(run: RunRecord, id: StepId, applied: boolean): void {
+    const s = this.runStep(run, id)
+    if (!s) return
+    s.applied = applied && !s.startFailed
+    s.undo = s.applied ? 'pending' : 'none'
+    if (s.applied) s.note = 'Done in this run.'
+  }
+
+  /** After the start: what each step really changed, from the state the features themselves keep. */
+  private settleRun(run: RunRecord, game: GameProfile): void {
+    const key = game.exe.toLowerCase()
+    const cross = this.d.crosshair?.status()
+    this.settleStep(run, 'bypass', this.d.bypass.status.autoStartedFor?.toLowerCase() === key)
+    this.settleStep(run, 'gamma', this.gammaForExe?.toLowerCase() === key)
+    this.settleStep(run, 'overlay', this.overlayForExe?.toLowerCase() === key)
+    this.settleStep(run, 'crosshair', cross?.visible === true && cross.gameName === game.name)
+    this.settleStep(run, 'boost', this.boostSession?.gameId === game.id)
+    this.settleStep(run, 'advanced', this.d.advanced?.appliedFor?.(game) ?? false)
+    this.settleStep(run, 'refresh-rate', this.d.display?.holds?.(game) ?? false)
+    this.settleStep(run, 'mic', (this.planned.get(run)?.has('mic') ?? false) && !(this.runStep(run, 'mic')?.startFailed ?? false))
+    this.settleStep(run, 'stop-bypass', false)
+  }
+
+  /** The exit is done: whatever worked is "restored", the record is kept, and the summary is one line away. */
+  private finishRun(game: GameProfile, run: RunRecord | null, problems: readonly string[]): void {
+    if (!run) return
+    for (const s of run.steps) if (s.applied && s.undo === 'pending') s.undo = 'restored'
+    run.endedAt = (this.d.now ?? (() => new Date()))().toISOString()
+    run.problems = problems.slice(0, 20).map((p) => p.slice(0, 400))
+    try {
+      this.d.conductor?.saveRun(run)
+    } catch (err) {
+      this.reportError(`Run summary for ${game.name} could not be saved: ${msg(err)}`)
+    }
+  }
+  // conductor: end
 
   // acgate: begin
   /** Features the game has switched on, for the gate to look at. */

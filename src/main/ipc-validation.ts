@@ -34,6 +34,7 @@ import { zapretIpcArgSchemas } from './zapret/ipc-schemas'
 import { toolsIpcArgSchemas } from './tools/ipc-schemas' // tools: import
 import { extrasIpcArgSchemas } from './extras/ipc-schemas' // extras: import
 import { acgateIpcArgSchemas } from './acgate/ipc-schemas' // acgate: import
+import { conductorIpcArgSchemas } from './conductor/ipc-schemas' // conductor: import
 import { doctorIpcArgSchemas } from './doctor/ipc-schemas' // doctor: import
 import { restoreIpcArgSchemas } from './restore/ipc-schemas' // restore: import
 import { blackboxIpcArgSchemas } from './blackbox/ipc-schemas' // blackbox: import
@@ -159,6 +160,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   ...toolsIpcArgSchemas, // tools: registered here
   ...extrasIpcArgSchemas, // extras: registered here
   ...acgateIpcArgSchemas, // acgate: registered here
+  ...conductorIpcArgSchemas, // conductor: registered here
   ...doctorIpcArgSchemas, // doctor: registered here
   ...restoreIpcArgSchemas, // restore: registered here
   ...blackboxIpcArgSchemas, // blackbox: registered here
