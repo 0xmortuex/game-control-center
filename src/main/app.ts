@@ -198,6 +198,18 @@ import { createRealStartupRegistry, sampleStartupRegistry } from './extras/start
 // restore: begin (restore points)
 import { JOURNAL_FILE } from '../shared/restore'
 import { ChangeJournal } from './restore/journal'
+// nlcontrol: begin (imports)
+import { buildQuickActions } from '../shared/quick-actions'
+import { NL_FILE } from '../shared/nlcontrol'
+import { isUndoable } from '../shared/restore'
+import { isEmptyPlan as isEmptyBoostPlan } from './boost/plan'
+import { createRealActions } from './nlcontrol/actions'
+import { createFakePc } from './nlcontrol/fake'
+import { createNlHandlers } from './nlcontrol/handlers'
+import { createOllamaAssist } from './nlcontrol/ollama'
+import { NlControlService } from './nlcontrol/service'
+import type { GateDecision, GateFeature } from '../shared/acgate'
+// nlcontrol: end
 import { createRestoreHandlers } from './restore/handlers'
 import { fixtureJournalFile, fixtureOwners } from './restore/fixture'
 import { boost2Owner, boostOwner, displayOwner, dnsOwner, gammaOwner, micOwner, mixerOwner, startupOwner } from './restore/owners'
@@ -1694,6 +1706,52 @@ export async function startApp(): Promise<void> {
   voiceService.start().catch((err: unknown) => controller.reportError('Voice commands: ' + (err as Error).message))
   app.once('will-quit', () => voiceService.shutdown())
   // voice: end
+  // nlcontrol: begin (plain sentences -> a plan to confirm; every step is an action the app already has)
+  const nlFake = safeMode && process.env['GCC_NLCONTROL_FAKE'] === '1'
+  const nlGate = (gameId: string, features: readonly GateFeature[]): { decision: GateDecision; name: string | null } => {
+    const game = store.get().games.find((g) => g.id === gameId)
+    if (!game) return { decision: { active: false, mode: 'off', risky: [], skip: [], unknown: [] }, name: null }
+    const r = acgate.decide(game, features)
+    return { decision: r.decision, name: r.profile.name }
+  }
+  const nlRedact = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
+  const nlFakePc = nlFake ? createFakePc({ journal, games: () => store.get().games.map((g) => ({ id: g.id, name: g.name, exe: g.exe })), gate: nlGate }) : null
+  const nlActions = nlFakePc
+    ? nlFakePc.actions
+    : createRealActions({
+        games: () => store.get().games,
+        status: () => controller.getStatus(),
+        quickViews: () => buildQuickActions({ status: controller.getStatus(), data: store.get(), state: quickService.state() }),
+        quickRun: (id) => quickService.run(id),
+        gate: nlGate,
+        applyGamma: (preset) => controller.applyGamma(preset),
+        previewBoost: (id) => controller.previewBoost(id),
+        isEmptyBoostPlan,
+        applyBoost: (id) => controller.applyBoost(id),
+        restoreBoost: () => controller.restoreBoostNow(),
+        applyAdvanced: (id) => advanced.apply(id),
+        restoreAdvanced: () => advanced.restoreNow(),
+        displayState: () => display.state(),
+        setGameHz: (id, hz) => display.setGameHz(id, hz),
+        startupList: () => startup.list(),
+        setStartup: (id, on) => startup.setEnabled(id, on),
+        runDoctor: () => doctor.run()
+      })
+  const nlControl = new NlControlService({
+    filePath: path.join(dataDir, NL_FILE),
+    actions: nlActions,
+    journalIds: () => journal.entries().map((e) => e.id),
+    undoable: (ids) => ids.filter((id) => {
+      const e = journal.find(id)
+      return e !== undefined && isUndoable(e)
+    }),
+    undoEntries: (ids) => restoreService.undoMany(ids),
+    assist: nlFake ? null : createOllamaAssist(),
+    mask: nlRedact,
+    now: () => new Date(),
+    newId: () => `nl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  })
+  // nlcontrol: end
   // guide: begin (what the getting-started help remembers)
   const guideService = new GuideService({ filePath: path.join(dataDir, GUIDE_FILE), safeMode, forceTour: process.env['GCC_SHOW_TOUR'] === '1' })
   // guide: end
@@ -1773,6 +1831,7 @@ export async function startApp(): Promise<void> {
     ...createConductorHandlers({ service: conductorService, sheet: (id) => controller.runSheet(id) }), // conductor: handlers
     ...createDoctorHandlers(doctor, health), // doctor: handlers
     ...createRestoreHandlers(restoreService, journal, doctor), // restore: handlers
+    ...createNlHandlers(nlControl), // nlcontrol: handlers
     ...createBlackboxHandlers(blackbox), // blackbox: handlers
     ...createNetqHandlers(netq, wifiShield), // netq: handlers
     ...createIspHandlers(isp), // isp: handlers
@@ -2168,6 +2227,8 @@ export async function startApp(): Promise<void> {
   // restore: begin (the owners can be asked now; entries whose outcome was never written are settled from their record)
   if (restoreFixture) {
     for (const o of fixtureOwners(journal)) restoreService.register(o)
+  } else if (nlFakePc) {
+    for (const o of nlFakePc.owners) restoreService.register(o) // nlcontrol: in-memory PC for the safe-mode probe
   } else {
     restoreService.register(boost2Owner(advanced))
     restoreService.register(boostOwner(controller))

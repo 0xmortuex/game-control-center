@@ -251,3 +251,53 @@
   font-family: var(--mono);
   color: var(--text-muted);
 }
+
+/* nlcontrol: sentence plans inside Quick find */
+.palette .nl-panel {
+  padding: 12px 14px;
+  overflow: auto;
+}
+.nl-head {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.nl-note,
+.nl-detail {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.nl-problem {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 12px;
+}
+.palette .nl-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.palette .nl-steps li {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  cursor: default;
+}
+.nl-steps label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nl-risk {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+.nl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}

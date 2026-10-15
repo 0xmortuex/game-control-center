@@ -49,6 +49,8 @@ import { MIXER_FILE, MIXER_FILE_VERSION, mixerFileSchema } from '../../shared/mi
 import { DISPLAY_FILE, DISPLAY_FILE_VERSION, displayFileSchema, NOTIFICATIONS_FILE, NOTIFICATIONS_FILE_VERSION, notificationsFileSchema, STARTUP_FILE, STARTUP_FILE_VERSION, startupFileSchema } from '../../shared/extras'
 // extras: end
 
+import { NL_FILE, NL_FILE_VERSION, nlFileSchema } from '../../shared/nlcontrol' // nlcontrol
+
 export type DataFileInspection =
   | { state: 'ok'; version: number; summary: string[] }
   | { state: 'invalid'; reason: string }
@@ -70,6 +72,18 @@ function plural(n: number, one: string, many: string = `${one}s`): string {
 }
 
 export const DATA_FILES: readonly DataFileSpec[] = [
+  // nlcontrol: begin
+  {
+    name: NL_FILE,
+    label: 'Quick find: sentence runs',
+    required: false,
+    currentVersion: NL_FILE_VERSION,
+    describe(_v, raw) {
+      const d = nlFileSchema.parse(raw)
+      return [plural(d.runs.length, 'remembered run'), d.model === null ? 'rules only' : `helper model ${d.model}`]
+    }
+  },
+  // nlcontrol: end
   {
     name: DATA_FILE,
     label: 'Settings, profiles, games and crosshairs',

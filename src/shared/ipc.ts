@@ -361,6 +361,28 @@ export const RESTORE_INVOKE_CHANNELS = [
 export type RestoreChannel = (typeof RESTORE_INVOKE_CHANNELS)[number]
 // restore: end (types)
 
+// nlcontrol: begin (types)
+import type { NlAssistState, NlResult, NlRunResult, NlUndoResult } from './nlcontrol'
+
+export interface NlInvokeMap {
+  /** Read a sentence and return a plan to confirm, a question, or the undo preview. Changes nothing. */
+  'nl:interpret': { args: [string]; result: NlResult }
+  /** Run the ticked steps of a shown plan (plan id, step numbers). Every step goes through the action's own validation and journal. */
+  'nl:run': { args: [string, number[]]; result: NlRunResult }
+  /** Take back the steps of one earlier run ("undo that"), through the restore points and the actions' own put-back. */
+  'nl:undo': { args: [string]; result: NlUndoResult }
+  /** The optional local model helper: which model is chosen and which exist. */
+  'nl:assist': { args: []; result: NlAssistState }
+  /** Choose a local model (null = rules only). */
+  'nl:setModel': { args: [string | null]; result: NlAssistState }
+  /** nlcontrol.json could not be read: move it aside (never deleted) and start empty. */
+  'nl:resetBroken': { args: []; result: void }
+}
+
+export const NL_INVOKE_CHANNELS = ['nl:interpret', 'nl:run', 'nl:undo', 'nl:assist', 'nl:setModel', 'nl:resetBroken'] as const satisfies readonly (keyof NlInvokeMap)[]
+export type NlChannel = (typeof NL_INVOKE_CHANNELS)[number]
+// nlcontrol: end (types)
+
 // blackbox: begin (types)
 import type { BlackBoxEvents, BlackBoxQuery, BlackBoxSettingsPatch, BlackBoxSnapshot } from './blackbox'
 
@@ -391,6 +413,7 @@ export type BlackboxChannel = (typeof BLACKBOX_INVOKE_CHANNELS)[number]
 // blackbox: end (types)
 
 export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, ConductorInvokeMap, BlackboxInvokeMap { // blackbox (conductor)
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, BlackboxInvokeMap, NlInvokeMap { // blackbox
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -801,6 +824,8 @@ export const INVOKE_CHANNELS = [
   ...ACGATE_INVOKE_CHANNELS, // acgate: registered here
   ...CONDUCTOR_INVOKE_CHANNELS, // conductor: registered here
   ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
+  ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
+  ...NL_INVOKE_CHANNELS, // nlcontrol: registered here
   // sounds: begin
   'sounds:get',
   'sounds:pickFiles',

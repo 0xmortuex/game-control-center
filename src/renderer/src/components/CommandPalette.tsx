@@ -9,6 +9,7 @@ import { invoke } from '../api'
 import { useApp, type PageId } from '../state'
 import { NAV, SHOW_PALETTE_EVENT } from './Shell'
 import { showTour } from './Tour'
+import { NlPanel, type NlView } from './NlPanel'
 import './friendly.css'
 
 const PAGE_KEYWORDS: Partial<Record<PageId, string[]>> = {
@@ -31,6 +32,7 @@ const PAGE_KEYWORDS: Partial<Record<PageId, string[]>> = {
 
 interface Item extends PaletteEntry {
   run: () => void
+  keepOpen?: boolean
 }
 
 export function CommandPalette(): ReactNode {
@@ -38,6 +40,8 @@ export function CommandPalette(): ReactNode {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
+  const [nl, setNl] = useState<NlView | null>(null) // nlcontrol
+  const [nlBusy, setNlBusy] = useState(false)
   const listId = useId()
   const input = useRef<HTMLInputElement>(null)
   const returnTo = useRef<HTMLElement | null>(null)
@@ -48,6 +52,7 @@ export function CommandPalette(): ReactNode {
       returnTo.current = document.activeElement as HTMLElement | null
       setQuery('')
       setIndex(0)
+      setNl(null)
       setOpen(true)
     }
     const onKey = (e: KeyboardEvent): void => {
@@ -66,6 +71,19 @@ export function CommandPalette(): ReactNode {
 
   useEffect(() => {
     if (open) input.current?.focus()
+  }, [open])
+
+  // nlcontrol: Esc closes Quick find even when focus is on a plan button or nowhere
+  useEffect(() => {
+    if (!open) return
+    const onEsc = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        returnTo.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onEsc)
+    return () => window.removeEventListener('keydown', onEsc)
   }, [open])
 
   const close = (): void => {
@@ -93,12 +111,31 @@ export function CommandPalette(): ReactNode {
     return [...pages, ...actions]
   }, [go, run, mode])
 
-  const ranked = useMemo(() => rankPalette(items, query) as Item[], [items, query])
+  // nlcontrol: begin (a typed sentence becomes a plan to confirm; nothing runs from here)
+  const askNl = (text: string): void => {
+    setNlBusy(true)
+    invoke('nl:interpret', text)
+      .then((result) => setNl({ kind: 'result', result }))
+      .catch((err: unknown) => setNl({ kind: 'error', message: err instanceof Error ? err.message : String(err) }))
+      .finally(() => setNlBusy(false))
+  }
+  const ranked = useMemo(() => {
+    const base = rankPalette(items, query) as Item[]
+    const words = query.trim().split(/\s+/).filter(Boolean)
+    if (words.length < 2 || query.trim().length > 300) return base
+    const sentence: Item = { id: 'nl:sentence', label: `Do this: ${query.trim()}`, keywords: [], group: 'Actions', keepOpen: true, run: () => askNl(query.trim()) }
+    return words.length >= 3 || base.length === 0 ? [sentence, ...base] : [...base, sentence]
+  }, [items, query])
+  // nlcontrol: end
   const safeIndex = Math.min(index, Math.max(0, ranked.length - 1))
 
   if (!open) return null
   const choose = (it: Item | undefined): void => {
     if (!it) return
+    if (it.keepOpen) {
+      it.run()
+      return
+    }
     setOpen(false)
     it.run()
   }
@@ -115,9 +152,10 @@ export function CommandPalette(): ReactNode {
           aria-controls={listId}
           aria-activedescendant={active ? `${listId}-${active.id}` : undefined}
           aria-label="Search pages and actions"
-          placeholder="Search pages and actions"
+          placeholder="Search, or type a sentence such as: get my PC ready for Valorant"
           value={query}
           onChange={(e) => {
+            setNl(null)
             setQuery(e.target.value)
             setIndex(0)
           }}
@@ -139,7 +177,13 @@ export function CommandPalette(): ReactNode {
             }
           }}
         />
-        {ranked.length === 0 ? (
+        {nl !== null ? (
+          <NlPanel view={nl} onView={setNl} onAsk={askNl} />
+        ) : nlBusy ? (
+          <div className="palette-empty" role="status">
+            Reading your sentence...
+          </div>
+        ) : ranked.length === 0 ? (
           <div className="palette-empty" role="status">
             Nothing matches "{query}". Try a shorter word, such as "ping" or "mic".
           </div>
