@@ -16,6 +16,7 @@ import './netq/netq.css'
 // isp: begin (imports)
 import { IspReportTab } from './netq/IspReport'
 // isp: end (imports)
+import { WifiTab } from './netq/Wifi' // wifi
 import { MAX_TARGETS, MAX_TARGET_LABEL, newPingTarget } from './network-logic'
 
 const DNS_PRESETS: { id: DnsPresetId; label: string; servers: string }[] = [
@@ -252,7 +253,7 @@ function PingTab(): ReactNode {
 }
 
 // netq: begin (page)
-type NetTab = 'ping' | 'quality' | 'dns' | 'doctor' | 'isp'
+type NetTab = 'ping' | 'quality' | 'dns' | 'doctor' | 'isp' | 'wifi'
 
 export function NetworkPage(): ReactNode {
   const [tab, setTab] = useState<NetTab>('ping')
@@ -261,7 +262,8 @@ export function NetworkPage(): ReactNode {
     quality: 'Round-trip time, jitter and loss over a rolling window, with a plain verdict. Measures only while this tab is open, or in the background while a game runs if you turn that on.',
     dns: 'See and switch the DNS servers, and measure which public DNS is fastest from this PC.',
     doctor: 'Read-only checks of your router, internet, DNS and HTTPS, with advice. Nothing is changed.',
-    isp: 'Turn what the app measured into a dated report for your internet provider, and check where on the route a problem starts. Nothing is uploaded.'
+    isp: 'Turn what the app measured into a dated report for your internet provider, and check where on the route a problem starts. Nothing is uploaded.',
+    wifi: 'If you play on Wi-Fi: signal, channel, crowding and whether your lag spikes line up with the wireless link. Read-only; nothing is changed.' // wifi
   }
   return (
     <div className="page">
@@ -276,7 +278,8 @@ export function NetworkPage(): ReactNode {
             { value: 'quality', label: 'Quality monitor' },
             { value: 'dns', label: 'DNS' },
             { value: 'doctor', label: 'Doctor' },
-            { value: 'isp', label: 'ISP report' }
+            { value: 'isp', label: 'ISP report' },
+            { value: 'wifi', label: 'Wi-Fi' } // wifi
           ]}
         />
       </div>
@@ -290,6 +293,7 @@ export function NetworkPage(): ReactNode {
       )}
       {tab === 'doctor' && <DoctorTab onOpenDns={() => setTab('dns')} />}
       {tab === 'isp' && <IspReportTab onOpenQuality={() => setTab('quality')} />}
+      {tab === 'wifi' && <WifiTab onOpenQuality={() => setTab('quality')} onOpenDoctor={() => setTab('doctor')} />} {/* wifi */}
     </div>
   )
 }

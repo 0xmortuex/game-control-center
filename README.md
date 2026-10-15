@@ -383,6 +383,10 @@ Instead of guessing which tweaks help a game, GCC can measure it. **Per game, of
 
 (The three screenshots above were taken against loopback fakes with set delays, so their numbers are the fakes' numbers, not this PC's line.)
 
+#### Wi-Fi shield (Network > Wi-Fi tab)
+
+For players on Wi-Fi. It reads the link with `netsh wlan show interfaces` and `netsh wlan show networks mode=bssid` and the power plan's Wi-Fi power saving mode with `powercfg /query` (all read-only), at most once per 5 seconds, and only while the Quality monitor runs (Network page open, or a game running with "monitor while a game runs" on). It adds no second poller and writes no file; readings stay in memory (30 minutes). It shows band, channel, signal (with an approximate dBm), link speed, access point switches, a channel crowding score, and says "your spikes line up with ..." only when at least half of the lag spikes fall on a signal drop, an access point switch or a link speed collapse, and are at least twice as common there; otherwise "not enough data" or "no link". Recommendations are text only; the app changes nothing. Windows does not report channel width, so none is shown. On a wired connection it says "You are on a wired connection" and re-checks once a minute. Output is parsed by structure (en and tr fixtures); if it cannot be understood it says "Could not read this on your Windows language". Network names and access point addresses are replaced by random per-run masks as soon as they are read and never appear in the page, summaries or exports.
+
 #### ISP report (evidence pack and route check)
 
 ![ISP report overview](docs/screenshots/isp-overview.png)

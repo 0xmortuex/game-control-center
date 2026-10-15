@@ -25,6 +25,17 @@ export const netqFixtureSchema = z
     /** Plain http is accepted here only (the real check is always https). */
     httpsUrl: z.string().url().optional(),
     dnsNames: z.array(hostSchema).min(1).max(10).optional(),
+    // wifi: begin
+    /** Canned `netsh wlan` output for the Wi-Fi shield. `interfaces` is a list of readings, used one per read in a loop. */
+    wifi: z
+      .object({
+        interfaces: z.array(z.array(z.string().max(300)).min(1).max(60)).min(1).max(120),
+        networks: z.array(z.string().max(300)).max(400).optional(),
+        powerSaving: z.object({ ac: z.number().int().min(0).max(3), dc: z.number().int().min(0).max(3) }).strict().optional()
+      })
+      .strict()
+      .optional(),
+    // wifi: end
     // isp: begin
     /** Canned tracert / pathping output (one string per line) so no real route check runs in a test. */
     route: z

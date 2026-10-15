@@ -155,6 +155,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'netq:settings': z.tuple([netqSettingsSchema]),
   'netq:dnsBench': none,
   'netq:doctor': none,
+  'netq:wifi': none, // wifi
   // netq: end
   // isp: begin
   'isp:get': none,

@@ -65,3 +65,7 @@ tr.isp-start-hop td {
   background: var(--danger-bg, rgba(255, 80, 80, 0.12));
 }
 /* isp: end */
+
+/* wifi: begin */
+.wifi-spark { width: 100%; max-width: 480px; height: 60px; color: var(--accent, currentColor); }
+/* wifi: end */

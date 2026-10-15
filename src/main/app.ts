@@ -124,6 +124,8 @@ import { fixtureRouteRunner, loadNetqFixture } from './netq/fixture'
 import { createNetqHandlers } from './netq/handlers'
 import { icmpProbe, probeTarget, tcpProbe } from './netq/probes'
 import { NetqService } from './netq/service'
+import { fixtureWifiReaders, readWlanInterfaces, readWlanNetworks, readWlanPowerSaving } from './netq/wifi-read' // wifi
+import { WifiShield } from './netq/wifi-service' // wifi
 // netq: end (imports)
 // isp: begin (imports)
 import { createIspHandlers } from './netq/isp-handlers'
@@ -1420,6 +1422,18 @@ export async function startApp(): Promise<void> {
   })
   netq.monitor.on('update', () => isp.observe())
   // isp: end (evidence log)
+  // wifi: begin (Wi-Fi shield; read-only, driven by the same monitor loop, no second poller)
+  const wifiReaders = netqFixture?.wifi
+    ? fixtureWifiReaders(netqFixture.wifi)
+    : { readInterfaces: readWlanInterfaces, readNetworks: readWlanNetworks, readPowerSaving: readWlanPowerSaving }
+  const wifiShield = new WifiShield({
+    ...wifiReaders,
+    targets: () => netq.monitor.data(),
+    measuring: () => netq.monitor.isRunning(),
+    reportError: (message) => controller.reportError(message)
+  })
+  netq.monitor.on('update', () => wifiShield.observe())
+  // wifi: end
   // sessions: begin
   // Quick actions: the strip's buttons and the hotkeys call what the app already had.
   const quickService = new QuickService({
@@ -1603,7 +1617,7 @@ export async function startApp(): Promise<void> {
     ...createDoctorHandlers(doctor, health), // doctor: handlers
     ...createRestoreHandlers(restoreService, journal, doctor), // restore: handlers
     ...createBlackboxHandlers(blackbox), // blackbox: handlers
-    ...createNetqHandlers(netq), // netq: handlers
+    ...createNetqHandlers(netq, wifiShield), // netq: handlers
     ...createIspHandlers(isp), // isp: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),
