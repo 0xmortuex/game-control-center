@@ -377,6 +377,22 @@ function baseKey(name: string): string {
   return name.toLowerCase().replace(/\.exe$/, '')
 }
 
+// leaderboard: begin (which kind of program a name is, for the culprit leaderboard's advice)
+export type CulpritProgramKind = 'update' | 'defender' | 'index' | 'sync' | 'launcher' | 'browser' | 'recorder' | 'backup'
+export function culpritKindOf(name: string): CulpritProgramKind | null {
+  const k = baseKey(name)
+  if (UPDATE_PROCS.has(k)) return 'update'
+  if (DEFENDER_PROCS.has(k)) return 'defender'
+  if (INDEX_PROCS.has(k)) return 'index'
+  if (SYNC_PROCS.has(k)) return 'sync'
+  if (LAUNCHER_PROCS.has(k)) return 'launcher'
+  if (BROWSER_PROCS.has(k)) return 'browser'
+  if (RECORDER_PROCS.has(k)) return 'recorder'
+  if (BACKUP_PROCS.has(k)) return 'backup'
+  return null
+}
+// leaderboard: end
+
 /** One safe sentence of advice for the program that was busiest, or null. Never an automatic change. */
 export function suggestionFor(name: string): string | null {
   const k = baseKey(name)

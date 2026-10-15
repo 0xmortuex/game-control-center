@@ -223,6 +223,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'diary:export': z.tuple([diaryExportRequestSchema]),
   'diary:resetBroken': none,
   // diary: end
+  'culprits:export': none, // leaderboard
   'regression:get': z.tuple([idSchema]), // regress
   // runcard: begin
   'runcard:prepare': z.tuple([idSchema, cardUserInputSchema]),

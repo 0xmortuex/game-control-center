@@ -167,6 +167,7 @@ import { RealLagInputs } from './lag/inputs'
 import { LagRecorder, OverheadMeter, type LagInputs } from './lag/recorder'
 // flight: begin (imports)
 import { exportFileName, incidentMarkdown, sessionIncidentsMarkdown } from '../shared/lag-export'
+import { buildLeaderboard, leaderboardMarkdown } from '../shared/culprits' // leaderboard
 import { NEIGHBOURHOOD_SECONDS, type LagIncident, type LagNeighbourLine } from '../shared/lag'
 import { eventsAround } from '../shared/pcbb'
 import { maskText } from '../shared/pcbb/registry'
@@ -2209,6 +2210,17 @@ export async function startApp(): Promise<void> {
       fs.writeFileSync(target, redact(plain), 'utf8')
       return { saved: true, path: target, incidents: chosen.length }
     },
+    // leaderboard: begin (the culprit leaderboard as masked Markdown; read-only over the stored incidents)
+    'culprits:export': async () => {
+      const board = buildLeaderboard(sessionsService.snapshot().sessions)
+      const plain = leaderboardMarkdown(board, app.getVersion())
+      const redact = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
+      const target = await saveDialog({ title: 'Save lag culprit leaderboard', defaultName: 'lag-culprits.md', filterName: 'Markdown', extensions: ['md'] })
+      if (target === null) return null
+      fs.writeFileSync(target, redact(plain), 'utf8')
+      return target
+    },
+    // leaderboard: end
     'lag:neighbourhood': (req) => {
       const rec = sessionsService.finished(req.sessionId)
       const inc = rec?.incidents?.find((i) => i.id === req.incidentId)

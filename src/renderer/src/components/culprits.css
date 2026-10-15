@@ -1,0 +1,36 @@
+/* Culprit leaderboard. Colours come from the app tokens so both themes and the contrast check apply. */
+.culprit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.culprit-row {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  padding: 10px 12px;
+}
+.culprit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.culprit-bar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--panel-border);
+  overflow: hidden;
+}
+.culprit-fill {
+  height: 100%;
+  background: var(--accent);
+}
+.culprit-advice {
+  margin: 8px 0;
+}

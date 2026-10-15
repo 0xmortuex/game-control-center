@@ -631,6 +631,10 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** diary.json could not be read: move it aside (never deleted) and start fresh. */
   'diary:resetBroken': { args: []; result: DiarySnapshot }
   // diary: end
+  // leaderboard: begin
+  /** Ask where to save and write the culprit leaderboard as masked Markdown; the path, or null when cancelled. */
+  'culprits:export': { args: []; result: string | null }
+  // leaderboard: end
   // regress: begin
   /** What changed for one game (a game id): the before / after comparison at each change point. Read only. */
   'regression:get': { args: [string]; result: RegressionReport }
@@ -898,6 +902,7 @@ export const INVOKE_CHANNELS = [
   'diary:export',
   'diary:resetBroken',
   // diary: end
+  'culprits:export', // leaderboard
   'regression:get', // regress
   // runcard: begin
   'runcard:prepare',

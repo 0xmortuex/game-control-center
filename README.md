@@ -869,6 +869,15 @@ The **Play diary** is a card on the **Sessions** page: a private diary per game,
 
 Notes live in their own file, `diary.json` (own version, at most 2,000 entries). They are never written into `sessions.json`, so the history's 500-session cap does not take them: when a session with a note, tag or rating ages out of the history, the diary keeps a short stub (game, date, length, FPS and your text) marked **Kept note**. Entries with nothing written on them are dropped with the session. Nothing is sent anywhere.
 
+## Lag culprits
+
+The **Culprits** card on the **Sessions** page adds up the lag detective's verdicts over your last 30 sessions: which program (or cause, such as the disk) ranked first in how many lag events, how many sessions it showed up in, the two-hour window it mostly happened in, and the games it coincided with most. Each entry has one plain-English suggestion; where an existing page can help it has a button that only opens that page (Game boost, Tools, Network). Nothing is changed for you.
+
+- **Needs enough data.** Lag events in at least 5 sessions, otherwise it says "Not enough data yet".
+- **Counts only.** It says "ranked first in 7 of 12 lag events" and "coincided with", never that something caused the lag. A time of day is named only for a culprit with at least 3 events when one two-hour window holds at least 60% of them.
+- **Left out.** The game and this app (already excluded when the event was recorded) and the helpers this app starts (Zapret's winws, PowerShell, typeperf, PresentMon).
+- **Nothing new is stored.** It reads the ranked causes and busiest program names already kept with each incident in `sessions.json` (no version change). **Save as Markdown** writes the same list; program names pass a character allow-list and user name, computer name, paths and addresses are masked. Nothing is sent anywhere.
+
 ## Local AI coach ("Explain this")
 
 An **Explain this** button sits on a Doctor finding that is not a pass, a lag incident and each cause the flight recorder found for it, a throttling verdict, a bottleneck verdict and a failed advanced-boost step. It opens a dialog with a short plain-English explanation and a ranked list of things to try, written by a model **you run yourself in Ollama on this PC**.
