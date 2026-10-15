@@ -88,6 +88,12 @@ import { readUninstallEntries } from './tools/uninstall'
 import { startSounds, type SoundsRuntime } from './sounds'
 // sounds: end
 import { AudioHub } from './audio/hub' // audio: the microphone and the soundboard together
+// mixer: begin
+import { FileMixerBackend, PowerShellMixerBackend, type MixerBackend } from './mixer/backend'
+import { MixerService } from './mixer/service'
+import { MixerStore } from './mixer/store'
+import { MIXER_FILE } from '../shared/mixer'
+// mixer: end
 // doctor: begin (imports)
 import { REQUIRED_BUNDLE_FILES } from '../shared/zapret'
 import { winwsBinDir } from './bypass/winws-args'
@@ -189,7 +195,7 @@ import { JOURNAL_FILE } from '../shared/restore'
 import { ChangeJournal } from './restore/journal'
 import { createRestoreHandlers } from './restore/handlers'
 import { fixtureJournalFile, fixtureOwners } from './restore/fixture'
-import { boost2Owner, boostOwner, displayOwner, dnsOwner, gammaOwner, micOwner, startupOwner } from './restore/owners'
+import { boost2Owner, boostOwner, displayOwner, dnsOwner, gammaOwner, micOwner, mixerOwner, startupOwner } from './restore/owners'
 import { RestoreService } from './restore/service'
 // restore: end
 // sessions: end
@@ -850,7 +856,7 @@ export async function startApp(): Promise<void> {
     audio: {
       hasPreset: (game) => audioHub?.hasPreset(game.id) ?? false, // acgate
       gameStarted: async (game) => {
-        await audioHub?.gameStarted(game.id)
+        await audioHub?.gameStarted(game.id, game.name) // mixer: the name goes on the history line
       },
       gameExited: async (game) => (await audioHub?.gameExited(game.id)) ?? [],
       // Part of the controller's init, before the watcher can see a game that is still running.
@@ -938,6 +944,7 @@ export async function startApp(): Promise<void> {
   // sounds: end
   let audioHub: AudioHub | null = null // audio: set once the microphone and the sounds exist
   let sceneEngine: SceneEngine | null = null // scenes: set once the microphone exists (its steps need it)
+  let mixerService: MixerService | null = null // mixer: set with the audio hub
   // sessions: begin
   let quick: QuickService | null = null // set below, like `sounds`
   let voice: VoiceService | null = null // voice: set below; its push key must not clash with a sound or quick key
@@ -1199,9 +1206,36 @@ export async function startApp(): Promise<void> {
   // sounds: end
   // audio: begin
   // "Duck the microphone while a sound plays", a microphone preset per game and "Test my mic".
+  // mixer: begin (per-app volumes: rules per game, put back exactly; GCC_MIXER_FAKE=<json file> in safe mode replaces Windows for probes)
+  const mixerFake = safeMode ? (process.env['GCC_MIXER_FAKE'] ?? null) : null
+  const mixerBackend: MixerBackend = mixerFake
+    ? new FileMixerBackend(mixerFake)
+    : safeMode
+      ? (() => {
+          // Safe mode with Windows itself: the list is a read, a change is refused.
+          const real = new PowerShellMixerBackend()
+          return {
+            check: () => real.check(),
+            list: () => real.list(),
+            set: () => Promise.reject(new Error('Safe mode: app volumes are listed but not changed.'))
+          }
+        })()
+      : new PowerShellMixerBackend()
+  mixerService = new MixerService({
+    backend: mixerBackend,
+    store: MixerStore.open(path.join(dataDir, MIXER_FILE)),
+    recorder: journal, // restore
+    ownExe: path.basename(process.execPath).toLowerCase(),
+    safeMode,
+    log: (line) => helperLog.info(line),
+    reportError: (message) => controller.reportError(message),
+    ...(safeMode && process.env['GCC_MIXER_POLL_MS'] ? { pollMs: Number(process.env['GCC_MIXER_POLL_MS']) } : {})
+  })
+  // mixer: end
   audioHub = new AudioHub({
     mic,
     sounds: soundsRuntime.service,
+    mixer: mixerService, // mixer
     reportError: (message) => controller.reportError(message),
     log: (line) => helperLog.info(line),
     recorder: journal // restore
@@ -1878,6 +1912,20 @@ export async function startApp(): Promise<void> {
     'mic:browse': (kind) => mic.browse(kind),
     // mic: end
     'audio:testMic': () => (audioHub as AudioHub).testMic(), // audio: Test my mic
+    // mixer: begin
+    'mixer:snapshot': () => (mixerService as MixerService).snapshot(),
+    'mixer:setApp': ({ exe, volume, muted }) => (mixerService as MixerService).setApp(exe, { volume, muted }),
+    'mixer:saveRule': async ({ gameId, entries }) => {
+      const svc = mixerService as MixerService
+      svc.saveRule(gameId, entries)
+      return svc.snapshot()
+    },
+    'mixer:restoreAll': async () => {
+      const svc = mixerService as MixerService
+      const r = await svc.restoreAll()
+      return { ...r, snapshot: await svc.snapshot() }
+    },
+    // mixer: end
     'library:openSource': async (url) => {
       if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')
       library.assertKnownSource(url)
@@ -2131,6 +2179,7 @@ export async function startApp(): Promise<void> {
       undo: (e) => (sceneEngine as SceneEngine).undoEntry(e)
     })
     restoreService.register(micOwner({ restorePoint: () => (audioHub as AudioHub).microphoneRestorePoint(), undoGamePreset: () => (audioHub as AudioHub).undoGamePreset() }))
+    restoreService.register(mixerOwner(mixerService as MixerService)) // mixer
   }
   // scenes: a scene left on by a crash is left now (its display and colour steps were already put back above)
   try {

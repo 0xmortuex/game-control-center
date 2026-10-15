@@ -7,12 +7,13 @@ import type { SoundRoute, SoundsSettings } from './sounds'
 
 // ---- tabs and page ids ------------------------------------------------------------------
 
-export const AUDIO_TABS = ['microphone', 'soundboard', 'routing', 'hotkeys'] as const
+export const AUDIO_TABS = ['microphone', 'soundboard', 'mixer', 'routing', 'hotkeys'] as const
 export type AudioTab = (typeof AUDIO_TABS)[number]
 
 export const AUDIO_TAB_LABELS: Record<AudioTab, string> = {
   microphone: 'Microphone',
   soundboard: 'Soundboard',
+  mixer: 'App volumes',
   routing: 'Routing and devices',
   hotkeys: 'Hotkeys'
 }

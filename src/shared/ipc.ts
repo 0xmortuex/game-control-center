@@ -9,6 +9,7 @@ import type { PresetSelection } from './library'
 import type { MicAppOptionsPatch, MicConflict, MicImportResult, MicMeters, MicPresetName, MicSettingsPatch, MicSnapshot } from './mic'
 // mic: end
 import type { MicTestResult } from './audio-test' // audio: import
+import type { MixerRestoreOutcome, MixerRuleEntry, MixerSnapshot } from './mixer' // mixer: import
 import type { AppData, BypassProfile, CrosshairSpec, DisplayInfo, GameProfile, GammaPresetId, GammaSettings, SettingsPatch, UserCrosshair } from './schemas'
 // zapret: begin
 import type {
@@ -470,6 +471,16 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** "Test my mic": about five seconds of the engine's level meters, read into a plain verdict. Nothing is recorded. */
   'audio:testMic': { args: []; result: MicTestResult }
   // audio: end
+  // mixer: begin
+  /** The apps making sound now (read-only), the rules and what is still changed. */
+  'mixer:snapshot': { args: []; result: MixerSnapshot }
+  /** One program's volume (0 to 100) and/or mute, all of its sessions. Never the system volume. */
+  'mixer:setApp': { args: [{ exe: string; volume?: number; muted?: boolean }]; result: MixerSnapshot }
+  /** A game's rule (null removes it). */
+  'mixer:saveRule': { args: [{ gameId: string; entries: MixerRuleEntry[] | null }]; result: MixerSnapshot }
+  /** "Restore my volumes": everything this app changed goes back exactly. */
+  'mixer:restoreAll': { args: []; result: MixerRestoreOutcome }
+  // mixer: end
   // zapret: begin
   /** The app's own Zapret copy, the logon autostart and other WinDivert users. */
   'zapret:overview': { args: []; result: ZapretOverview }
@@ -744,6 +755,12 @@ export const INVOKE_CHANNELS = [
   // audio: begin
   'audio:testMic',
   // audio: end
+  // mixer: begin
+  'mixer:snapshot',
+  'mixer:setApp',
+  'mixer:saveRule',
+  'mixer:restoreAll',
+  // mixer: end
   // zapret: begin
   'zapret:overview',
   'zapret:browseFolder',

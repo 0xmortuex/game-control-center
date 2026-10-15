@@ -22,6 +22,9 @@ import {
 import { EDIT_COMMANDS } from '../shared/types'
 import { MS_SETTINGS_URI_PATTERN } from '../shared/library'
 import { dnsPresetIds } from './network/dns'
+// mixer: begin
+import { mixerRuleEntrySchema, MIXER_MAX_ENTRIES_PER_RULE } from '../shared/mixer'
+// mixer: end
 // mic: begin
 import { MIC_PRESET_NAMES, micAppOptionsPatchSchema, micSettingsPatchSchema } from '../shared/mic'
 // mic: end
@@ -136,6 +139,20 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   // audio: begin
   'audio:testMic': none,
   // audio: end
+  // mixer: begin
+  'mixer:snapshot': none,
+  'mixer:setApp': z.tuple([
+    z
+      .object({
+        exe: z.string().min(1).max(80),
+        volume: z.number().min(0).max(100).optional(),
+        muted: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  'mixer:saveRule': z.tuple([z.object({ gameId: z.string().min(1).max(100), entries: z.array(mixerRuleEntrySchema).max(MIXER_MAX_ENTRIES_PER_RULE).nullable() }).strict()]),
+  'mixer:restoreAll': none,
+  // mixer: end
   // zapret: begin
   ...zapretIpcArgSchemas,
   // zapret: end

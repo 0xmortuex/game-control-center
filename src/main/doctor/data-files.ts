@@ -39,6 +39,9 @@ import { BLACKBOX_FILE, BLACKBOX_FILE_VERSION, blackBoxFileSchema } from '../../
 // health: begin
 import { HEALTH_FILE, HEALTH_FILE_VERSION, healthFileSchema } from '../../shared/health'
 // health: end
+// mixer: begin
+import { MIXER_FILE, MIXER_FILE_VERSION, mixerFileSchema } from '../../shared/mixer'
+// mixer: end
 // extras: begin
 import { DISPLAY_FILE, DISPLAY_FILE_VERSION, displayFileSchema, NOTIFICATIONS_FILE, NOTIFICATIONS_FILE_VERSION, notificationsFileSchema, STARTUP_FILE, STARTUP_FILE_VERSION, startupFileSchema } from '../../shared/extras'
 // extras: end
@@ -96,6 +99,18 @@ export const DATA_FILES: readonly DataFileSpec[] = [
       return [plural(d.sounds.length, 'sound'), plural(d.categories.length, 'category', 'categories')]
     }
   },
+  // mixer: begin
+  {
+    name: MIXER_FILE,
+    label: 'Audio page: app volumes (mixer)',
+    required: false,
+    currentVersion: MIXER_FILE_VERSION,
+    describe(_v, raw) {
+      const d = mixerFileSchema.parse(raw)
+      return [plural(Object.keys(d.rules).length, 'game rule'), plural(d.held.length, 'app still changed', 'apps still changed')]
+    }
+  },
+  // mixer: end
   {
     name: TOOLS_FILE,
     label: 'Tools page (cleaning log)',

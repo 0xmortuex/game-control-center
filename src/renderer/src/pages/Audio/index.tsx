@@ -15,6 +15,7 @@ import { AudioGuide, guideDismissed, showGuideAgain } from './AudioGuide'
 import { AudioStrip } from './AudioStrip'
 import { HotkeysTab } from './Hotkeys'
 import { GamePresetsCard, TestMicCard } from './MicTools'
+import { MixerTab } from './MixerTab' // mixer
 import { RoutingTab } from './Routing'
 
 /**
@@ -149,6 +150,7 @@ export function AudioPage(): ReactNode {
           {soundpad ? <SoundpadPanel run={run} /> : <Soundboard snap={ss} onSnapshot={sounds.setSnap} run={run} />}
         </div>
       )}
+      {audioTab === 'mixer' && <MixerTab run={run} />}
       {audioTab === 'routing' && <RoutingTab mic={snap} sounds={ss} onSounds={sounds.setSnap} run={run} />}
       {audioTab === 'hotkeys' && <HotkeysTab sounds={ss} onSounds={sounds.setSnap} run={run} />}
     </div>

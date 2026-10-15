@@ -165,3 +165,29 @@ export function micOwner(m: MicLike): RestoreOwner {
     undo: async () => m.undoGamePreset()
   }
 }
+
+// mixer: begin
+// ---- app volumes (the mixer) ----------------------------------------------------------------------------------------
+
+export interface MixerLike {
+  isChanged(ref: { kind: 'game'; id: string } | { kind: 'manual'; exe: string }): boolean
+  undoRef(ref: { kind: 'game'; id: string } | { kind: 'manual'; exe: string }): Promise<void>
+}
+
+function mixerRef(e: JournalEntry): { kind: 'game'; id: string } | { kind: 'manual'; exe: string } {
+  const r = refOf(e)
+  if (r['kind'] === 'game' && typeof r['id'] === 'string') return { kind: 'game', id: r['id'] }
+  if (r['kind'] === 'manual' && typeof r['exe'] === 'string') return { kind: 'manual', exe: r['exe'] }
+  throw new Error('This entry does not say which app volume it changed.')
+}
+
+/** App volumes: "now" is what the entry says while the mixer still holds the earlier values, else the earlier values. */
+export function mixerOwner(m: MixerLike): RestoreOwner {
+  return {
+    source: 'mixer',
+    current: async (e) => (m.isChanged(mixerRef(e)) ? e.after : e.before),
+    hasRecord: async (e) => m.isChanged(mixerRef(e)),
+    undo: async (e) => m.undoRef(mixerRef(e))
+  }
+}
+// mixer: end

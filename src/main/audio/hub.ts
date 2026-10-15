@@ -18,6 +18,7 @@ import type { MicService } from '../mic/service'
 import type { SoundsService } from '../sounds/service'
 import { GamePresets } from './game-presets'
 import type { ChangeRecorder } from '../restore/types' // restore
+import type { MixerService } from '../mixer/service' // mixer
 
 export interface AudioHubDeps {
   mic: MicService
@@ -28,6 +29,8 @@ export interface AudioHubDeps {
   timers?: DuckTimers
   /** The change journal (restore points). */
   recorder?: ChangeRecorder // restore
+  /** mixer: the per-app volume rules of a game (applied with the microphone preset, put back with it). */
+  mixer?: MixerService // mixer
 }
 
 export class AudioHub {
@@ -110,18 +113,56 @@ export class AudioHub {
     return this.gamePresets.hasPreset(gameId)
   }
 
-  /** The microphone preset of the game that started, if one is chosen. */
-  async gameStarted(gameId: string): Promise<void> {
-    await this.gamePresets.gameStarted(gameId)
+  /** The microphone preset (and the app volumes, mixer) of the game that started, if chosen. */
+  async gameStarted(gameId: string, gameName: string = gameId): Promise<void> {
+    // mixer: begin (each part runs even when the other raises; both errors are said)
+    const errors: string[] = []
+    try {
+      await this.gamePresets.gameStarted(gameId)
+    } catch (err) {
+      errors.push((err as Error).message)
+    }
+    try {
+      await this.d.mixer?.gameStarted(gameId, gameName)
+    } catch (err) {
+      errors.push((err as Error).message)
+    }
+    if (errors.length > 0) throw new Error(errors.join(' | '))
+    // mixer: end
   }
 
   async gameExited(gameId: string): Promise<string[]> {
-    return this.gamePresets.gameExited(gameId)
+    const problems = await this.gamePresets.gameExited(gameId)
+    // mixer: begin
+    try {
+      problems.push(...((await this.d.mixer?.gameExited(gameId)) ?? []).map((p) => `app volumes: ${p}`))
+    } catch (err) {
+      problems.push(`app volumes: ${(err as Error).message}`)
+    }
+    // mixer: end
+    return problems
   }
 
   /** At app start: put back what a game's preset replaced when the last run ended during a game. */
   async recoverOnStartup(): Promise<string | null> {
-    return this.gamePresets.recoverOnStartup()
+    // mixer: begin
+    const notes: string[] = []
+    const errors: string[] = []
+    try {
+      const n = await this.gamePresets.recoverOnStartup()
+      if (n) notes.push(n)
+    } catch (err) {
+      errors.push((err as Error).message)
+    }
+    try {
+      const n = await this.d.mixer?.recoverOnStartup()
+      if (n) notes.push(n)
+    } catch (err) {
+      errors.push((err as Error).message)
+    }
+    if (errors.length > 0) throw new Error(errors.join(' | '))
+    return notes.length > 0 ? notes.join(' ') : null
+    // mixer: end
   }
 
   testMic(durationMs?: number): Promise<MicTestResult> {
@@ -134,5 +175,9 @@ export class AudioHub {
     this.off = null
     await this.ducker.restoreNow()
     await this.gamePresets.endAll()
+    // mixer: begin
+    const problems = (await this.d.mixer?.shutdown()) ?? []
+    if (problems.length > 0) throw new Error(`App volumes: ${problems.join('; ')}`)
+    // mixer: end
   }
 }
