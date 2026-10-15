@@ -9,6 +9,15 @@ export interface FpsAppSeen {
   rows: number
 }
 
+/** A program that is not the library's exe but descends from it, and whose frames count as the game's. */
+export interface FpsFollowed {
+  pid: number
+  name: string
+  /** Name of the listed program it descends from (the library's exe). */
+  parentName: string
+  rows: number
+}
+
 /** The PresentMon process itself, as the helper saw it. */
 export interface FpsProcessInfo {
   /** PID of PresentMon.exe; null when it never started. */
@@ -45,6 +54,8 @@ export interface FpsCaptureStats {
   appsOther: number
   /** The PresentMon process (absent from a helper that predates this). */
   process?: FpsProcessInfo
+  /** Child programs of the watched game whose frames were counted as the game's (absent from a helper that predates this). */
+  followed?: FpsFollowed[]
 }
 
 export const EMPTY_CAPTURE_STATS: FpsCaptureStats = { rows: 0, bytes: 0, headerSeen: false, matchedRows: 0, usableFrames: 0, apps: [], appsOther: 0 }
@@ -145,4 +156,6 @@ export interface FpsDiagState {
   test: { allowed: boolean; reason: string | null }
   /** The overlay window's real state (set by the app, which owns the window). */
   overlayWindow?: OverlayWindowState
+  /** One line per running library game whose listed program started the program that draws the game and that is not in the library. */
+  libraryHints?: string[]
 }

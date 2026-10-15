@@ -13,10 +13,10 @@ import type { HelperCommand, HelperEvent, HelperResults, WinwsStatus } from '../
 import type { FpsTestRaw } from '../shared/fps-diag'
 import { buildWinwsCommand, winwsExePath } from '../main/bypass/winws-args'
 import { listProcesses } from '../main/processes/list'
-import { runFile, runPowerShell } from '../main/exec'
+import { ExecError, explainWindowsCode, runFile, runPowerShell } from '../main/exec'
 import { buildResetDnsScript, buildSetDnsScript } from '../main/network/dns'
 import { sha256File } from '../main/helper/setup'
-import { LIVE_SESSION_NAME, TEST_SESSION_NAME, isSafeExeName, presentMonCaptureArgs } from '../main/overlay/presentmon'
+import { LIVE_SESSION_NAME, TEST_SESSION_NAME, isSafeExeName, presentMonCaptureArgs, sameProgram } from '../main/overlay/presentmon'
 import { TEST_SECONDS } from '../main/overlay/fps-diag'
 import { PresentMonCapture } from './fps-capture'
 import type { PriorityLevel } from '../main/boost/executor'
@@ -24,6 +24,8 @@ import type { PriorityLevel } from '../main/boost/executor'
 import { POWER_SETTINGS } from '../shared/boost2'
 import { setProcessDefaultCpuSets, setProcessPowerThrottling } from '../main/native/win32'
 // boost2: end
+import { processCreationTime, snapshotProcesses } from '../main/native/win32'
+import { TreeMatcher, type CreatedAt, type TreeProcess } from '../main/processes/game-tree'
 // zapret: begin
 import type { BypassAutostart } from '../main/zapret/autostart'
 // zapret: end
@@ -31,6 +33,16 @@ import type { BypassAutostart } from '../main/zapret/autostart'
 /** A live capture that is still silent after this long gets the trace-session check. */
 const NO_OUTPUT_CHECK_MS = 8000
 const LOGMAN_TIMEOUT_MS = 8000
+
+/** What logman said when it failed, with its exit code in words; nothing beyond what Windows' own text and the code say. */
+export function describeLogmanFailure(err: unknown): string {
+  if (err instanceof ExecError && err.exitCode !== null && !err.timedOut) {
+    const words = explainWindowsCode(err.exitCode)
+    const out = (err.stdout + ' ' + err.stderr).trim().replace(/\s+/g, ' ').slice(0, 200)
+    return `logman exited with code ${words ?? err.exitCode}${words === null ? ' (no text for this code is known to this app)' : ''}${out === '' ? '' : `; it printed: ${out}`}`
+  }
+  return (err as Error).message
+}
 
 export const PRIORITY_VALUES: Record<PriorityLevel, number> = {
   idle: os.constants.priority.PRIORITY_LOW,
@@ -57,10 +69,13 @@ export interface HandlerContext {
     spawn?: (file: string, args: string[]) => ChildProcess
     /** Length of a test capture in ms (default TEST_SECONDS). */
     testMs?: number
-    /** Output of `logman query -ets` (tests). */
-    logman?: () => Promise<string>
+    /** Output of `logman query -ets`, or of `logman query <name> -ets` when called with the arguments (tests). */
+    logman?: (args?: readonly string[]) => Promise<string>
     /** How long a live capture may be silent before the helper looks at the trace sessions (default 8 s). */
     noOutputMs?: number
+    /** The process list with parent PIDs and the start time of a PID, for following the game's child programs (tests). */
+    processTree?: () => readonly TreeProcess[]
+    createdAt?: CreatedAt
   }
   // zapret: begin
   /** Registers/removes the logon task. Absent in tests that do not exercise it. */
@@ -237,6 +252,7 @@ export class HelperHandlers {
     const capture = new PresentMonCapture(child, {
       target: proc.name,
       targetPid: pid,
+      tree: this.treeFor(proc),
       sink: {
         frames: (streams) => this.ctx.emit({ type: 'fps.frames', streams }),
         stats: (stats) => this.ctx.emit({ type: 'fps.stats', stats }),
@@ -285,6 +301,7 @@ export class HelperHandlers {
     const capture = new PresentMonCapture(child, {
       target: proc.name,
       targetPid: pid,
+      tree: this.treeFor(proc),
       sink: { frames: () => undefined, stats: () => undefined, log, exit: () => undefined }
     })
     this.fpsTest = capture
@@ -329,7 +346,7 @@ export class HelperHandlers {
       `helper: no output from PresentMon yet: ${p ? `process ${p.alive ? 'running' : 'exited'}${p.pid ? ` (PID ${p.pid})` : ''}, ${Math.round(p.ageMs / 1000)} s old` : 'process state unknown'}, ${capture.stats().bytes} bytes, CSV header ${capture.stats().headerSeen ? 'received' : 'not received'}; game PID ${targetPid}`
     )
     try {
-      const out = await (this.ctx.fpsHooks?.logman ?? (async () => (await runFile('logman.exe', ['query', '-ets'], LOGMAN_TIMEOUT_MS)).stdout))()
+      const out = await this.logman(['query', '-ets'])
       const lines = out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '')
       const sessions = lines.filter((l) => /\bRunning\s*$/i.test(l))
       const mine = lines.filter((l) => /presentmon|gamecontrolcenter/i.test(l))
@@ -339,7 +356,16 @@ export class HelperHandlers {
           : `helper: ETW trace sessions (logman query -ets): ${sessions.length} running; mentioning PresentMon/GameControlCenter: ${mine.slice(0, 8).map((l) => l.slice(0, 120)).join(' | ')}`
       )
     } catch (err) {
-      log(`helper: could not list the ETW trace sessions: ${(err as Error).message}`)
+      log(`helper: could not list the ETW trace sessions: ${describeLogmanFailure(err)}`)
+      // The full listing failed; asking for this app's own two sessions by name is a different question that logman may still answer.
+      for (const name of [LIVE_SESSION_NAME, TEST_SESSION_NAME]) {
+        try {
+          await this.logman(['query', name, '-ets'])
+          log(`helper: logman query ${name} -ets: the session exists`)
+        } catch (named) {
+          log(`helper: logman query ${name} -ets: ${describeLogmanFailure(named)}`)
+        }
+      }
     }
     try {
       const others = (await (this.ctx.fpsHooks?.listProcesses ?? listProcesses)()).filter((x) => /presentmon/i.test(x.name) && x.pid !== (p?.pid ?? -1))
@@ -351,6 +377,23 @@ export class HelperHandlers {
     } catch (err) {
       log(`helper: could not list the running programs: ${(err as Error).message}`)
     }
+  }
+
+  /** Which presenting programs count as the game's children: those that descend from the watched program. */
+  private treeFor(proc: { name: string; pid: number }): { match: (pid: number) => number | null } {
+    const hooks = this.ctx.fpsHooks
+    return new TreeMatcher({
+      read: hooks?.processTree ?? snapshotProcesses,
+      createdAt: hooks?.createdAt ?? processCreationTime,
+      now: Date.now,
+      isGameName: (name) => sameProgram(name, proc.name),
+      knownPids: [proc.pid]
+    })
+  }
+
+  private async logman(args: readonly string[]): Promise<string> {
+    const hook = this.ctx.fpsHooks?.logman
+    return hook ? hook(args) : (await runFile('logman.exe', args, LOGMAN_TIMEOUT_MS)).stdout
   }
 
   private spawnPresentMon(file: string, args: string[]): ChildProcess {

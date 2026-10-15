@@ -7,6 +7,8 @@
  *    front and where it is, so the crosshair can go on that window's display)
  *  - CreateToolhelp32Snapshot / Process32FirstW / Process32NextW (read only: the process list with
  *    parent PIDs, in-process, so a stalled tasklist.exe can not hold anything up)
+ *  - OpenProcess(QUERY_LIMITED) / GetProcessTimes (read only: when a process started, to refuse a
+ *    parent PID that was reused by another program)
  *  - EnumWindows / IsWindowVisible / GetWindowRect / DwmGetWindowAttribute (read only: which PIDs own
  *    a real, visible, uncloaked top-level window)
  * Loaded lazily so tests and non-Windows tooling never touch it.
@@ -36,6 +38,7 @@ interface Bindings {
   IsWindowVisible: (hwnd: unknown) => number
   DwmGetWindowAttribute: (hwnd: unknown, attr: number, value: Uint32Array, size: number) => number
   EnumWindowsProc: unknown
+  GetProcessTimes: (h: unknown, creation: Uint32Array, exit: Uint32Array, kernel: Uint32Array, user: Uint32Array) => number
   // boost2: begin
   GetProcessInformation: (h: unknown, cls: number, info: Uint32Array, size: number) => number
   SetProcessInformation: (h: unknown, cls: number, info: Uint32Array, size: number) => number
@@ -73,6 +76,7 @@ function load(): Bindings {
     GetDeviceGammaRamp: gdi32.func('int __stdcall GetDeviceGammaRamp(void *hdc, _Out_ uint16_t *ramp)'),
     SetDeviceGammaRamp: gdi32.func('int __stdcall SetDeviceGammaRamp(void *hdc, uint16_t *ramp)'),
     OpenProcess: kernel32.func('void * __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)'),
+    GetProcessTimes: kernel32.func('int __stdcall GetProcessTimes(void *h, _Out_ uint32_t *creation, _Out_ uint32_t *exit, _Out_ uint32_t *kernel, _Out_ uint32_t *user)'),
     CloseHandle: kernel32.func('int __stdcall CloseHandle(void *h)'),
     GetLastError: kernel32.func('uint32_t __stdcall GetLastError()'),
     NtSuspendProcess: ntdll.func('int32_t __stdcall NtSuspendProcess(void *h)'),
@@ -198,6 +202,26 @@ export function snapshotProcesses(): ProcessEntry[] {
     return out
   } finally {
     b.CloseSnapshot(snap)
+  }
+}
+
+const PROCESS_QUERY_LIMITED = 0x1000
+
+/**
+ * When a process was started, as FILETIME ticks (100 ns), read only. Used to tell a real parent
+ * from a reused PID. Null when the process is gone or cannot be opened (a protected process).
+ */
+export function processCreationTime(pid: number): number | null {
+  if (!Number.isInteger(pid) || pid <= 4) return null
+  const b = load()
+  const h = b.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid)
+  if (!h) return null
+  try {
+    const t = [new Uint32Array(2), new Uint32Array(2), new Uint32Array(2), new Uint32Array(2)] as const
+    if (!b.GetProcessTimes(h, t[0], t[1], t[2], t[3])) return null
+    return (t[0][1] as number) * 4294967296 + (t[0][0] as number)
+  } finally {
+    b.CloseHandle(h)
   }
 }
 

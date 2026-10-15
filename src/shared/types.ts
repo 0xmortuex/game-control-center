@@ -3,6 +3,7 @@
  * No runtime code here, so the renderer bundle stays free of Node modules.
  */
 import type { GamePreset } from './preset-schema'
+import type { GameChildView } from './game-tree'
 import type { CrosshairStatus, GammaPresetId } from './schemas'
 import type { ThrottleSensor } from './throttle' // throttle
 
@@ -43,7 +44,12 @@ export interface BoostPlan {
   suspend: AppAction[]
   /** Configured apps that are not running right now (nothing to do for them). */
   notRunning: string[]
-  priority: { pids: number[]; to: 'high' } | null
+  priority: {
+    pids: number[]
+    to: 'high'
+    /** Which program each PID is, and which listed program started it (null for the listed program itself). Absent in older plans. */
+    targets?: { pid: number; name: string; startedBy: string | null }[]
+  } | null
   powerPlan: PowerPlanChange | null
   relaunchClosed: boolean
   warnings: string[]
@@ -173,6 +179,8 @@ export interface RunningGame {
   pids: number[]
   /** The program name is shared or generic and was accepted only because it runs inside the game's own folder. Nothing is applied automatically for it. */
   weak?: boolean
+  /** Programs this one started that are the ones actually playing (a launcher or stub in the library). Absent when there are none or they were not read. */
+  children?: GameChildView[]
 }
 
 export interface AppStatus {

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Gamepad2, Library, Plus, Rocket, Trash } from 'lucide-react'
 import type { GameProfile, GammaPresetId } from '../../../shared/schemas'
 import type { ProcessGroup } from '../../../shared/types'
+import { libraryHint } from '../../../shared/game-tree'
 import { invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHead, Spinner, Switch } from '../components/ui'
@@ -153,6 +154,14 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
             </Button>
           )}
         </div>
+        {running?.children
+          ?.filter((c) => !c.inLibrary)
+          .slice(0, 1)
+          .map((c) => (
+            <p key={c.pid} className="small muted" style={{ margin: 0 }}>
+              {libraryHint(game.exe, c.name)}
+            </p>
+          ))}
         <div className="grid cols-2">
           <Field label="Bypass when it starts" htmlFor={`gb-${game.id}`}>
             <select id={`gb-${game.id}`} className="input" value={game.bypassProfileId ?? ''} onChange={(e) => save({ bypassProfileId: e.target.value === '' ? null : e.target.value })}>

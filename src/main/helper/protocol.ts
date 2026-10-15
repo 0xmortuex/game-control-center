@@ -145,6 +145,10 @@ const helperEventSchema = z.discriminatedUnion('type', [
               ageMs: z.number().nonnegative()
             })
             .strict()
+            .optional(),
+          followed: z
+            .array(z.object({ pid: z.number().int().positive(), name: z.string().max(120), parentName: z.string().max(120), rows: z.number().int().nonnegative() }).strict())
+            .max(8)
             .optional()
         })
         .strict()

@@ -199,6 +199,16 @@ export class FpsTracker {
     return best
   }
 
+  /** PIDs that presented a frame in the last STALE_AFTER_MS (the processes whose frames are being counted). */
+  presentingPids(now: number): Set<number> {
+    const out = new Set<number>()
+    for (const entry of this.streams.values()) {
+      const newest = entry.frames[entry.frames.length - 1]
+      if (newest && now - newest.at <= STALE_AFTER_MS) out.add(entry.pid)
+    }
+    return out
+  }
+
   /** Numbers now. `idleReason` is what to say when there is nothing to show yet. */
   snapshot(now: number, idleReason: FpsReason = FPS_REASONS.notPresenting): FpsSnapshot {
     this.prune(now)

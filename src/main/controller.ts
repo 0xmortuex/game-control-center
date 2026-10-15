@@ -11,9 +11,11 @@ import { plainErrorOrNull } from '../shared/friendly'
 import { settingsForPreset } from '../shared/gamma-curve'
 import type { AppData, CrosshairStatus, GameProfile, GammaPresetId } from '../shared/schemas'
 import type { AdapterDns, AppStatus, BoostPlan, BoostStatus, DnsPresetId, Metric, PowerPlan, ProcessInfo, RestoreResult, RunningGame } from '../shared/types'
+import { libraryHint, type GameChildView } from '../shared/game-tree'
+import { findGameChildren, TREE_CACHE_MS, type GameChild } from './processes/game-tree'
 import type { BypassManager } from './bypass/manager'
 import { boostSessionSchema, executeBoost, restoreBoost, type BoostOps, type BoostSession } from './boost/executor'
-import { buildBoostPlan, isEmptyPlan } from './boost/plan'
+import { buildBoostPlan, isEmptyPlan, PROTECTED_EXES } from './boost/plan'
 import type { GammaController } from './gamma/controller'
 import type { HelperConnection } from './helper/connection'
 import { readJsonFile, removeFile, writeJsonFile } from './json-file'
@@ -305,6 +307,8 @@ export class AppController {
   private fpsTargetTimer: unknown = null
   /** Frames from another running game were seen and the capture moved to it: done once per overlay session. */
   private fpsRowsRetargeted = false
+  /** The programs a running game started that are the ones playing, per game, read at most every TREE_CACHE_MS. */
+  private readonly gameChildCache = new Map<string, { at: number; children: GameChild[] }>()
   hotkeyProblems: AppStatus['hotkeys'] = { overlay: null, gamma: null, crosshair: null }
   // extras: begin
   private helperEverUp = false
@@ -493,6 +497,50 @@ export class AppController {
     return out
   }
 
+  /**
+   * The programs a running library game started that are the ones actually playing: they present
+   * frames (per the capture) or own a visible window of at least 200x120, and they are not a
+   * protected Windows or app program. Empty when the game is not running or the process list
+   * cannot be read (that is reported by the probe, once).
+   */
+  gameChildren(gameId: string): GameChild[] {
+    const now = this.nowMs()
+    const cached = this.gameChildCache.get(gameId)
+    if (cached && now - cached.at < TREE_CACHE_MS) return cached.children
+    const game = this.runningGames().find((g) => g.gameId === gameId)
+    const probe = this.d.fpsTarget
+    let children: GameChild[] = []
+    if (game && game.pids.length > 0 && probe?.processes && probe.createdAt) {
+      const procs = probe.processes()
+      if (procs) {
+        children = findGameChildren({
+          procs,
+          rootPids: game.pids,
+          presenting: this.fpsTracker.presentingPids(now),
+          windowPids: probe.visibleWindowPids?.() ?? new Set<number>(),
+          createdAt: probe.createdAt,
+          protectedNames: PROTECTED_EXES
+        })
+      }
+    }
+    this.gameChildCache.set(gameId, { at: now, children })
+    return children
+  }
+
+  /** Lower-case program names (without .exe) of the child programs of every running game: the lag detective never blames them. */
+  gameChildNames(): Set<string> {
+    const names = new Set<string>()
+    for (const g of this.runningGames()) {
+      for (const c of this.gameChildren(g.gameId)) names.add(c.name.toLowerCase().replace(/\.exe$/, ''))
+    }
+    return names
+  }
+
+  private childViews(gameId: string): GameChildView[] {
+    const exes = new Set(this.data.games.map((g) => g.exe.toLowerCase()))
+    return this.gameChildren(gameId).map((c) => ({ pid: c.pid, name: c.name, via: c.via, inLibrary: exes.has(c.name.toLowerCase()) }))
+  }
+
   getStatus(): AppStatus {
     return {
       safeMode: this.d.safeMode,
@@ -503,7 +551,10 @@ export class AppController {
       overlay: this.overlayStatus(),
       crosshair: this.d.crosshair?.status() ?? IDLE_CROSSHAIR,
       hotkeys: this.hotkeyProblems,
-      runningGames: this.runningGames(),
+      runningGames: this.runningGames().map((g) => {
+        const children = this.childViews(g.gameId)
+        return children.length > 0 ? { ...g, children } : g
+      }),
       dnsSnapshotAt: readJsonFile(this.path(DNS_SNAPSHOT_FILE), dnsSnapshotSchema)?.takenAt ?? null,
       lastError: this.lastError
     }
@@ -1093,6 +1144,8 @@ export class AppController {
     const game = this.data.games.find((g) => g.id === gameId)
     if (!game) throw new Error(`game "${gameId}" does not exist`)
     const [processes, plans] = await Promise.all([this.d.listProcesses(), this.d.listPowerPlans()])
+    this.gameChildCache.delete(game.id) // a preview is read fresh: the game may have started its real program since the last look
+    const children = this.gameChildren(game.id)
     // acgate: begin (what this run's anti-cheat gate skips is left out of the plan, for manual applies too)
     const skip = this.d.acgate?.skipped(game.id)
     if (skip && (skip.has('boost-priority') || skip.has('boost-suspend'))) {
@@ -1104,13 +1157,13 @@ export class AppController {
           suspendApps: skip.has('boost-suspend') ? [] : game.boost.suspendApps
         }
       }
-      const plan = buildBoostPlan(gated, processes, plans, this.d.ownPids)
+      const plan = buildBoostPlan(gated, processes, plans, this.d.ownPids, children)
       const left = [...skip].filter((f) => f === 'boost-priority' || f === 'boost-suspend')
       plan.warnings.push(`Left out for this session because the game's anti-cheat documents them as risky: ${left.map((f) => FEATURE_LABELS[f]).join(', ')}.`)
       return plan
     }
     // acgate: end
-    return buildBoostPlan(game, processes, plans, this.d.ownPids)
+    return buildBoostPlan(game, processes, plans, this.d.ownPids, children)
   }
 
   async applyBoost(gameId: string): Promise<void> {
@@ -1339,7 +1392,7 @@ export class AppController {
       return { fps: none, low1: none, low01: none, source: null }
     }
     const snap = this.fpsTracker.snapshot(this.nowMs(), this.noFramesNow().reason)
-    return { fps: snap.fps, low1: snap.low1, low01: snap.low01, source: snap.pid === null ? null : `${this.fpsExe}, PID ${snap.pid}` }
+    return { fps: snap.fps, low1: snap.low1, low01: snap.low01, source: snap.pid === null ? null : `${this.followedName(snap.pid) ?? this.fpsExe}, PID ${snap.pid}` }
   }
 
   /** The specific state of the FPS capture, with the facts behind it. */
@@ -1351,9 +1404,11 @@ export class AppController {
     const snap = this.fpsTracker.snapshot(this.nowMs(), verdict.reason)
     const s = this.fpsStats
     if (snap.fps.value !== null) {
-      const details = [`Watching: ${this.fpsProgram ?? this.fpsExe}`, `Frames from PID ${snap.pid ?? '?'}`]
+      const watched = this.fpsProgram ?? this.fpsExe
+      const child = snap.pid === null ? null : this.followedName(snap.pid)
+      const details = [`Watching: ${watched}`, `Frames from PID ${snap.pid ?? '?'}${child ? ` (${child}, started by ${watched})` : ''}`]
       if (s) details.push(`Rows received from all programs: ${s.rows}, for the game: ${s.matchedRows}`)
-      return { stage: 'ok', headline: `FPS: ${snap.fps.value} from ${this.fpsProgram ?? this.fpsExe}.`, details, todo: null }
+      return { stage: 'ok', headline: `FPS: ${snap.fps.value} from ${child ? `${child} (started by ${watched})` : watched}.`, details, todo: null }
     }
     // Frames had arrived and stopped: the tracker's own wording, with the counts behind it.
     if (snap.fps.short === FPS_REASONS.stalled.short) {
@@ -1365,7 +1420,14 @@ export class AppController {
   /** The panel's data: diagnosis, the capture log and whether the test can run now. */
   fpsDiagState(): FpsDiagState {
     const blocked = this.fpsTestBlocked()
-    return { diagnosis: this.fpsDiagnosis(), log: this.fpsLog.all(), test: { allowed: blocked === null, reason: blocked } }
+    const state: FpsDiagState = { diagnosis: this.fpsDiagnosis(), log: this.fpsLog.all(), test: { allowed: blocked === null, reason: blocked } }
+    const hints = this.runningGames().flatMap((g) => this.childViews(g.gameId).filter((c) => !c.inLibrary).map((c) => libraryHint(g.exe, c.name)))
+    return hints.length > 0 ? { ...state, libraryHints: hints } : state
+  }
+
+  /** The program name of a followed child PID of the current capture, from the helper's counts; null for the listed program itself. */
+  private followedName(pid: number): string | null {
+    return this.fpsStats?.followed?.find((f) => f.pid === pid)?.name ?? null
   }
 
   /** Why a test capture cannot run now, or null when it can. */

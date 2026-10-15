@@ -123,9 +123,17 @@ export function PlanView({ plan }: { plan: BoostPlan }): ReactNode {
         <>
           <h3>Priority</h3>
           <ul>
-            <li>
-              {plan.gameExe} to High <span className="faint mono small">PID {plan.priority.pids.join(', ')}</span>
-            </li>
+            {plan.priority.targets ? (
+              plan.priority.targets.map((t) => (
+                <li key={t.pid}>
+                  {t.startedBy ? `${t.name} (started by ${t.startedBy})` : t.name} to High <span className="faint mono small">PID {t.pid}</span>
+                </li>
+              ))
+            ) : (
+              <li>
+                {plan.gameExe} to High <span className="faint mono small">PID {plan.priority.pids.join(', ')}</span>
+              </li>
+            )}
           </ul>
         </>
       )}

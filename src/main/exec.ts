@@ -21,6 +21,25 @@ export class ExecError extends Error {
   }
 }
 
+/**
+ * A Windows error code in words, for the codes whose text was read from Windows itself on a PC
+ * (FormatMessage via .NET's Win32Exception): 2, 5 and 4200. An HRESULT of the form 0x8007xxxx is
+ * the Win32 error xxxx. Null for any other code: nothing is guessed.
+ */
+export function explainWindowsCode(code: number): string | null {
+  const win32 = code > 0xffff && Math.floor(code / 0x10000) === 0x8007 ? code % 0x10000 : code
+  const text = WINDOWS_CODE_TEXT[win32]
+  if (text === undefined) return null
+  const hex = code > 0xffff ? ` = 0x${code.toString(16).toUpperCase()}` : ''
+  return `${code}${hex} is Windows error ${win32}: "${text}"`
+}
+
+const WINDOWS_CODE_TEXT: Record<number, string> = {
+  2: 'The system cannot find the file specified.',
+  5: 'Access is denied.',
+  4200: 'The GUID passed was not recognized as valid by a WMI data provider.'
+}
+
 /** One line saying how a program failed: exit code, timeout or signal, and what it wrote to stderr. */
 export function describeExecFailure(err: ExecError): string {
   const parts: string[] = []

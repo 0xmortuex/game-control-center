@@ -169,13 +169,13 @@ export function noFramesVerdict(i: NoFramesInput): NoFramesVerdict {
     const list = describeApps(s.apps)
     const reason: FpsReason = {
       short: 'other programs only',
-      long: `FPS: PresentMon sees frames from ${list}, but none from ${i.exe}. The game's frames come from a different program than the one in your library, or the game is not presenting yet.`,
+      long: `FPS: PresentMon sees frames from ${list}, but none from ${i.exe} or from a program ${i.exe} started. The game's frames come from a different program than the one in your library, or the game is not presenting yet.`,
       stage: 'no-match'
     }
     return {
       reason,
-      details: [...base, `Frames received: ${s.rows}`, `None of them from ${i.exe}`, `Programs presenting: ${list}`],
-      todo: `If the game's real program is in the list, the library entry names a launcher or a stub: edit the game and use that program's name. If it is not in the list, the game has not started presenting yet.`
+      details: [...base, `Frames received: ${s.rows}`, `None of them from ${i.exe} or from a program it started`, `Programs presenting: ${list}`],
+      todo: NO_MATCH_TODO
     }
   }
   if (s.usableFrames === 0) {
@@ -189,6 +189,14 @@ export function noFramesVerdict(i: NoFramesInput): NoFramesVerdict {
   // Frames did arrive; the tracker decides between numbers and "stalled".
   return { reason: FPS_REASONS.stalled, details: [...base, `Rows for ${i.exe}: ${s.matchedRows}`, `Usable frames: ${s.usableFrames}`], todo: null }
 }
+
+/**
+ * The advice for "frames, but not from the game". A program that the library entry started
+ * itself is followed automatically, so what is left is a presenting program that is not one of
+ * its children (or whose parent link could not be verified).
+ */
+const NO_MATCH_TODO =
+  `If the game's real program is in the list, the library entry names a launcher or a stub that this app could not follow: it follows a program only when the entry itself started it. Edit the game in your library and use the real program's name. If it is not in the list, the game has not started presenting yet.`
 
 /** What to try for a stage that has no counts of its own; null when nothing needs doing. */
 export function todoForStage(stage: FpsStage): string | null {
@@ -302,8 +310,8 @@ export function shapeTestResult(raw: FpsTestRaw, gameStillRunning: boolean): Fps
     return {
       ...base,
       verdict: 'no-match',
-      summary: `PresentMon saw ${s.rows} frames from: ${list}. None came from ${raw.exe}.`,
-      todo: `If the game's real program is in that list, edit the game in your library and use that program's name (a launcher or stub started it). If it is not in the list, the game was not presenting during the test.`
+      summary: `PresentMon saw ${s.rows} frames from: ${list}. None came from ${raw.exe} or from a program it started.`,
+      todo: `If the game's real program is in that list, edit the game in your library and use that program's name: ${raw.exe} may be a launcher or a stub that this app could not follow (it follows a program only when ${raw.exe} itself started it). If it is not in the list, the game was not presenting during the test.`
     }
   }
   if (s.usableFrames === 0 || raw.avgFps === null) {
@@ -314,10 +322,11 @@ export function shapeTestResult(raw: FpsTestRaw, gameStillRunning: boolean): Fps
       todo: 'Save a diagnostics report and send it with the capture log.'
     }
   }
+  const child = s.followed?.[0]
   return {
     ...base,
     verdict: 'ok',
-    summary: `FPS capture works: ${s.usableFrames} frames from ${raw.exe} in ${raw.seconds} s, about ${Math.round(raw.avgFps)} FPS on average.`,
+    summary: `FPS capture works: ${s.usableFrames} frames from ${child ? `${child.name} (started by ${raw.exe})` : raw.exe} in ${raw.seconds} s, about ${Math.round(raw.avgFps)} FPS on average.`,
     todo: 'Nothing to do. If the overlay still says it has no FPS, hide and show the overlay to start the live capture again.'
   }
 }

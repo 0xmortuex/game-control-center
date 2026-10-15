@@ -19,6 +19,7 @@ import {
   type TweakId
 } from '../../shared/boost2'
 import { PROTECTED_EXES } from '../boost/plan'
+import type { GameChild } from '../processes/game-tree'
 import { DENY_NAMES, DENY_PREFIXES, baseName } from '../tools/memory'
 
 // ---- parsers -----------------------------------------------------------------------------------
@@ -202,6 +203,8 @@ export interface PlanEnv {
   /** The compat layer value for the game's exe path: string, null (absent) or an error. */
   layer: { value: string | null } | { error: string } | null
   hybrid: HybridInfo
+  /** The programs the listed game started that are the ones playing (they present frames or own the window). */
+  children?: readonly GameChild[]
 }
 
 export interface PlanGame {
@@ -221,6 +224,31 @@ function fileNameOf(p: string): string {
   return p.slice(p.lastIndexOf('\\') + 1).toLowerCase()
 }
 
+/**
+ * The programs a per-process tweak goes to: the listed game's own processes, and the child
+ * programs that actually play (listed first-hand by the caller, already filtered by the gate).
+ * A child never has a protected name and is never this app.
+ */
+export function playingProcesses(procs: readonly ProcRow[], gameExe: string, ownPids: ReadonlySet<number>, children: readonly GameChild[] = []): { row: ProcRow; startedBy: string | null }[] {
+  const gameKey = gameExe.toLowerCase()
+  const own = procs.filter((p) => p.name.toLowerCase() === gameKey && !ownPids.has(p.pid)).map((row) => ({ row, startedBy: null as string | null }))
+  const ids = new Set(own.map((o) => o.row.pid))
+  const kids: { row: ProcRow; startedBy: string | null }[] = []
+  for (const c of children) {
+    if (ids.has(c.pid) || ownPids.has(c.pid) || PROTECTED_EXES.has(c.name.toLowerCase())) continue
+    const row = procs.find((p) => p.pid === c.pid)
+    if (row) kids.push({ row, startedBy: c.parentName || gameExe })
+  }
+  return [...own, ...kids]
+}
+
+/** The file of the program that plays: a child's own file when the listed program started one, else the listed program's. */
+export function playingExePath(procs: readonly ProcRow[], gameExe: string, ownPids: ReadonlySet<number>, children: readonly GameChild[] = []): string | null {
+  const all = playingProcesses(procs, gameExe, ownPids, children)
+  const kid = all.find((x) => x.startedBy !== null && x.row.path !== null)
+  return (kid ?? all.find((x) => x.row.path !== null))?.row.path ?? null
+}
+
 /** A game's exe path only counts when its file name is that game's own exe (never another game's). */
 export function exeBelongsToGame(exePath: string, gameExe: string): boolean {
   return fileNameOf(exePath) === gameExe.trim().toLowerCase()
@@ -231,8 +259,10 @@ export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, en
   const skipped: PlanSkip[] = []
   const warnings: string[] = []
   const on = new Set(config.tweaks)
-  const gameKey = game.exe.toLowerCase()
-  const gameProcs = env.procs.filter((p) => p.name.toLowerCase() === gameKey && !env.ownPids.has(p.pid))
+  const playing = playingProcesses(env.procs, game.exe, env.ownPids, env.children)
+  const gameProcs = playing.map((x) => x.row)
+  const startedBy = new Map(playing.map((x) => [x.row.pid, x.startedBy] as const))
+  const label = (p: ProcRow): string => (startedBy.get(p.pid) ? `${p.name} (started by ${startedBy.get(p.pid)})` : p.name)
   const gamePids = gameProcs.map((p) => p.pid)
 
   const add = (tweak: TweakId, spec: StepSpec, text: string): void => {
@@ -245,7 +275,7 @@ export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, en
   // Order matters: the restore walks it backwards.
   if (on.has('game.ecoQosOff')) {
     if (gamePids.length === 0) skip('game.ecoQosOff', `${game.exe} is not running.`)
-    for (const p of gameProcs) add('game.ecoQosOff', { kind: 'throttle', pid: p.pid, name: p.name, mode: 'off' }, `${p.name} (PID ${p.pid}): efficiency mode forced off`)
+    for (const p of gameProcs) add('game.ecoQosOff', { kind: 'throttle', pid: p.pid, name: p.name, mode: 'off' }, `${label(p)} (PID ${p.pid}): efficiency mode forced off`)
   }
 
   if (on.has('game.cpuSetPCores')) {
@@ -253,7 +283,7 @@ export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, en
     else if (!env.hybrid.reliable) skip('game.cpuSetPCores', `Not used: ${env.hybrid.note}`)
     else if (!env.hybrid.hybrid) skip('game.cpuSetPCores', 'Not used: this CPU has only one core type.')
     else {
-      for (const p of gameProcs) add('game.cpuSetPCores', { kind: 'cpuSet', pid: p.pid, name: p.name, ids: env.hybrid.pCoreIds }, `${p.name} (PID ${p.pid}): prefer ${env.hybrid.pCores} performance cores`)
+      for (const p of gameProcs) add('game.cpuSetPCores', { kind: 'cpuSet', pid: p.pid, name: p.name, ids: env.hybrid.pCoreIds }, `${label(p)} (PID ${p.pid}): prefer ${env.hybrid.pCores} performance cores`)
     }
   }
 
@@ -328,7 +358,7 @@ export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, en
   }
 
   if (on.has('game.fullscreenOptOff')) {
-    const running = gameProcs.map((g) => g.path).find((x): x is string => x !== null)
+    const running = playingExePath(env.procs, game.exe, env.ownPids, env.children) ?? undefined
     const saved = config.exePath !== null && exeBelongsToGame(config.exePath, game.exe) ? config.exePath : null
     const p = running ?? saved
     if (!p && config.exePath !== null) {

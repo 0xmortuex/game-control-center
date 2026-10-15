@@ -10,7 +10,7 @@
 import { EventEmitter } from 'node:events'
 import readline from 'node:readline'
 import type { Readable } from 'node:stream'
-import type { FpsCaptureStats } from '../shared/fps-diag'
+import type { FpsCaptureStats, FpsFollowed } from '../shared/fps-diag'
 import type { FpsFrameStream } from '../main/helper/protocol'
 import { StatsAccumulator } from '../main/overlay/fps-diag'
 import { PresentMonParser, sameProgram } from '../main/overlay/presentmon'
@@ -37,6 +37,12 @@ export interface CaptureOptions {
   /** The PID the capture was started for; its frames count even when PresentMon cannot name it. */
   targetPid: number
   sink: CaptureSink
+  /**
+   * Tells which game PID a presenting PID descends from (null when none). Rows of such a child
+   * count as the game's, so a launcher or stub in the library still gets the frames of the program
+   * it started. Absent: only the program name and the PID above match.
+   */
+  tree?: { match: (pid: number) => number | null }
   /** Frame flush and stats interval; tests pass small numbers. */
   flushMs?: number
   statsMs?: number
@@ -63,6 +69,9 @@ export class PresentMonCapture {
   private frameMsSum = 0
   private frameCount = 0
   private readonly createdAt: number
+  /** Child programs whose frames were counted as the game's, by PID. */
+  private readonly followed = new Map<number, FpsFollowed>()
+  private treeFailure: string | null = null
   private firstByteAt: number | null = null
   private exited: { code: number | null; signal: string | null } | null = null
   /** Resolves when PresentMon is gone (exit or failed start); the value is how it ended. */
@@ -134,8 +143,38 @@ export class PresentMonCapture {
         signal: this.exited?.signal ?? null,
         firstByteMs: this.firstByteAt === null ? null : this.firstByteAt - this.createdAt,
         ageMs: this.now() - this.createdAt
-      }
+      },
+      ...(this.followed.size > 0 ? { followed: [...this.followed.values()].sort((a, b) => b.rows - a.rows).slice(0, 8) } : {})
     }
+  }
+
+  /** Whether a presenting PID descends from the game; a process list that cannot be read is said once and not retried. */
+  private isGameChild(pid: number, app: string): boolean {
+    const tree = this.opts.tree
+    if (!tree || this.treeFailure !== null) return false
+    let root: number | null
+    try {
+      root = tree.match(pid)
+    } catch (err) {
+      this.treeFailure = (err as Error).message
+      this.opts.sink.log(`could not read the process tree (${this.treeFailure}); frames of programs started by ${this.opts.target} are not followed`)
+      return false
+    }
+    if (root === null) return false
+    const known = this.followed.get(pid)
+    if (known) {
+      known.rows++
+      return true
+    }
+    if (this.followed.size >= 8) return true
+    const name = app === '' ? '(no name)' : app.slice(0, 120)
+    this.followed.set(pid, { pid, name, parentName: this.opts.target.slice(0, 120), rows: 1 })
+    this.opts.sink.log(
+      this.followed.size === 1
+        ? `frames come from ${name} (a child of ${this.opts.target}); using it for FPS`
+        : `frames also come from ${name} (a child of ${this.opts.target}); the stream with the most frames is used for FPS`
+    )
+    return true
   }
 
   private onStdoutLine(line: string): void {
@@ -157,7 +196,8 @@ export class PresentMonCapture {
         }
         return
       }
-      const matched = sameProgram(row.app, this.opts.target) || (row.pid !== null && row.pid === this.opts.targetPid)
+      const own = sameProgram(row.app, this.opts.target) || (row.pid !== null && row.pid === this.opts.targetPid)
+      const matched = own || (row.pid !== null && this.isGameChild(row.pid, row.app))
       const usable = row.ms !== null && row.pid !== null && row.swapChain !== ''
       this.acc.addRow(row.app, matched, usable)
       if (!this.loggedFirstRow) {

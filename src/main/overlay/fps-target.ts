@@ -12,6 +12,7 @@
  * click on another window and back does not stop and restart the capture.
  */
 import { normalizeProgramName } from './presentmon'
+import type { CreatedAt, TreeProcess } from '../processes/game-tree'
 
 export interface TargetGame {
   exe: string
@@ -25,6 +26,10 @@ export interface TargetProbe {
   parentMap?: () => ReadonlyMap<number, number> | undefined
   /** PIDs that own a visible top-level window. */
   visibleWindowPids?: () => ReadonlySet<number> | undefined
+  /** Every process with its parent PID and name (for following a launcher's child programs). */
+  processes?: () => readonly TreeProcess[] | undefined
+  /** When a process started (to refuse a parent PID that was reused); null when it cannot be read. */
+  createdAt?: CreatedAt
 }
 
 export type TargetWhy = 'foreground' | 'recent-foreground' | 'visible-window' | 'first-listed'

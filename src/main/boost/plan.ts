@@ -8,6 +8,7 @@ import type { AppAction, BoostPlan, PowerPlanChange } from '../../shared/types'
 import type { ProcessInfo } from '../processes/list'
 import { groupByName } from '../processes/list'
 import { choosePlan, type PowerPlan } from '../power/powercfg'
+import type { GameChild } from '../processes/game-tree'
 
 /** Never closed or suspended, whatever the profile says. */
 export const PROTECTED_EXES: ReadonlySet<string> = new Set(
@@ -39,11 +40,17 @@ export const PROTECTED_EXES: ReadonlySet<string> = new Set(
 
 export type { BoostPlan }
 
+/**
+ * `children` are the programs the listed game started that are the ones playing (see
+ * gameChildren in the controller). The priority step goes to them as well as to the listed
+ * program, so a launcher or stub entry does not leave the real game at normal priority.
+ */
 export function buildBoostPlan(
   game: GameProfile,
   processes: readonly ProcessInfo[],
   plans: readonly PowerPlan[],
-  ownPids: ReadonlySet<number>
+  ownPids: ReadonlySet<number>,
+  children: readonly GameChild[] = []
 ): BoostPlan {
   const warnings: string[] = []
   const groups = groupByName(processes.filter((p) => !ownPids.has(p.pid)))
@@ -82,8 +89,18 @@ export function buildBoostPlan(
 
   let priority: BoostPlan['priority'] = null
   if (game.boost.enabled && game.boost.raisePriority) {
-    if (gamePids.length > 0) priority = { pids: [...gamePids], to: 'high' }
-    else warnings.push(`${game.exe} is not running, so its priority cannot be raised yet.`)
+    // A child only counts when it is in the current process list, is not this app and is not on the protected list.
+    const running = new Set(processes.map((p) => p.pid))
+    const kids = children.filter((c) => running.has(c.pid) && !ownPids.has(c.pid) && !PROTECTED_EXES.has(c.name.toLowerCase()) && !gamePids.includes(c.pid))
+    if (gamePids.length > 0 || kids.length > 0) {
+      priority = { pids: [...gamePids, ...kids.map((c) => c.pid)], to: 'high' }
+      if (kids.length > 0) {
+        priority.targets = [
+          ...gamePids.map((pid) => ({ pid, name: game.exe, startedBy: null })),
+          ...kids.map((c) => ({ pid: c.pid, name: c.name, startedBy: c.parentName || game.exe }))
+        ]
+      }
+    } else warnings.push(`${game.exe} is not running, so its priority cannot be raised yet.`)
   }
 
   let powerPlan: PowerPlanChange | null = null

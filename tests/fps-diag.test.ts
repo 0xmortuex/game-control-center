@@ -203,7 +203,7 @@ describe('test capture result', () => {
   it('no match: lists the programs it saw', () => {
     const r = shapeTestResult(raw({ stats: stats({ rows: 90, headerSeen: true, apps: [{ name: 'Game-Win64-Shipping.exe', rows: 90 }] }) }), true)
     expect(r.verdict).toBe('no-match')
-    expect(r.summary).toBe('PresentMon saw 90 frames from: Game-Win64-Shipping.exe (90 rows). None came from Game.exe.')
+    expect(r.summary).toBe('PresentMon saw 90 frames from: Game-Win64-Shipping.exe (90 rows). None came from Game.exe or from a program it started.')
     expect(r.apps).toEqual([{ name: 'Game-Win64-Shipping.exe', rows: 90 }])
   })
 

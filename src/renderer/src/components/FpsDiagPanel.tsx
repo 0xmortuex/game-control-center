@@ -125,6 +125,11 @@ export function FpsDiagPanel(): ReactNode {
             )}
           </div>
         )}
+        {state?.libraryHints?.map((h) => (
+          <p key={h} className="small" style={{ margin: 0 }}>
+            {h}
+          </p>
+        ))}
         {state?.overlayWindow && (
           <p className="small" style={{ margin: 0 }}>
             {state.overlayWindow.summary}

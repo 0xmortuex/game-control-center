@@ -78,18 +78,20 @@ export async function executeBoost(
 
   if (plan.priority) {
     for (const pid of plan.priority.pids) {
+      const target = plan.priority.targets?.find((t) => t.pid === pid)
+      const exeName = target?.name ?? plan.gameExe // the listed program, or the program it started that plays
       let jid = '' // restore
       try {
         const previous = ops.getPriority(pid)
         // restore: begin
-        jid = rec?.begin({ source: 'boost', what: `Raised the priority of ${plan.gameExe}`, target: `priority of ${plan.gameName} (PID ${pid})`, before: previous, after: plan.priority.to, reversible: 'yes', ref: { gameId: plan.gameId } }) ?? ''
+        jid = rec?.begin({ source: 'boost', what: `Raised the priority of ${exeName}`, target: `priority of ${plan.gameName} (PID ${pid})`, before: previous, after: plan.priority.to, reversible: 'yes', ref: { gameId: plan.gameId } }) ?? ''
         // restore: end
         await ops.setPriority(pid, plan.priority.to)
         session.priorities.push({ pid, previous })
         if (jid) rec?.applied(jid) // restore
       } catch (err) {
         if (jid) rec?.failed(jid, message(err)) // restore
-        session.errors.push(`Priority of ${plan.gameExe} (PID ${pid}): ${message(err)}`)
+        session.errors.push(`Priority of ${exeName} (PID ${pid}): ${message(err)}`)
       }
     }
     persist(session)

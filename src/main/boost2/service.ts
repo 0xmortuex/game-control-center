@@ -46,7 +46,8 @@ import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { CompareRecorder, compareRuns, type Reading } from './compare'
 import { accessDeniedNote, applyAdvanced, isProcessStep, journalCurrent, restoreAdvanced, revertItem, type AdvancedOps } from './executor'
 import type { ChangeRecorder } from '../restore/types' // restore
-import { buildAdvancedPlan, exeBelongsToGame, type HybridInfo, type PlanEnv, type PowerRead, type ProcRow, type RegRead } from './logic'
+import { buildAdvancedPlan, exeBelongsToGame, playingExePath, type HybridInfo, type PlanEnv, type PowerRead, type ProcRow, type RegRead } from './logic'
+import type { GameChild } from '../processes/game-tree'
 import type { AdvancedReader } from './real-ops'
 
 export const BOOST2_CONFIG_SPEC: VersionedFileSpec<Boost2ConfigFile> = {
@@ -102,6 +103,8 @@ export interface AdvancedDeps {
   ownPids: ReadonlySet<number>
   /** Games running right now (the controller's view). */
   runningPids: (gameId: string) => number[]
+  /** The programs the game's listed program started that are the ones playing (absent: only the listed program is tweaked). */
+  gameChildren?: (gameId: string) => readonly GameChild[]
   helperConnected: () => boolean
   changed: () => void
   /** The change journal (restore points); without one nothing is written down. */
@@ -238,15 +241,14 @@ export class AdvancedBoostService {
     if (wanted.has('capture.gameModeOn')) registry.autoGameMode = await this.readReg('autoGameMode', null)
     let layer: PlanEnv['layer'] = null
     if (wanted.has('game.fullscreenOptOff')) {
-      const gameKey = game.exe.toLowerCase()
       const saved = config.exePath !== null && exeBelongsToGame(config.exePath, game.exe) ? config.exePath : null
-      const p = procs.find((r) => r.name.toLowerCase() === gameKey && r.path !== null)?.path ?? saved
+      const p = playingExePath(procs, game.exe, this.d.ownPids, this.d.gameChildren?.(game.id) ?? []) ?? saved
       if (p) {
         const r = await this.readReg('compatLayer', p)
         layer = 'error' in r ? r : { value: r.present && typeof r.data === 'string' ? r.data : null }
       }
     }
-    return { env: { procs, ownPids: this.d.ownPids, activeScheme: scheme, power, registry, layer, hybrid }, procs }
+    return { env: { procs, ownPids: this.d.ownPids, activeScheme: scheme, power, registry, layer, hybrid, children: this.d.gameChildren?.(game.id) ?? [] }, procs }
   }
 
   private game(gameId: string): GameRef {

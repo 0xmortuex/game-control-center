@@ -46,7 +46,7 @@ import { realDetectFs } from './library/detect'
 import { fixtureDetectContext } from './library/fixture'
 import { LibraryService } from './library/service'
 import { readSteamPathFromRegistry } from './library/steam-registry'
-import { pidsWithVisibleWindow, readForegroundWindow, readGammaRamp, snapshotProcesses, writeGammaRamp } from './native/win32'
+import { pidsWithVisibleWindow, processCreationTime, readForegroundWindow, readGammaRamp, snapshotProcesses, writeGammaRamp } from './native/win32'
 import { OverlayKeeper, type KeeperDisplay } from './overlay/overlay-keeper'
 import type { TargetProbe } from './overlay/fps-target'
 import { DNS_PRESETS, readDns } from './network/dns'
@@ -808,6 +808,7 @@ export async function startApp(): Promise<void> {
     games: () => store.get().games,
     ownPids: new Set([process.pid]),
     runningPids: (gameId) => controller.runningGames().find((g) => g.gameId === gameId)?.pids ?? [],
+    gameChildren: (gameId) => controller.gameChildren(gameId),
     helperConnected: () => helper.isConnected(),
     changed: () => controller.notifyChanged(),
     recorder: journal // restore
@@ -911,7 +912,7 @@ export async function startApp(): Promise<void> {
       lastTargetProblem = null
       return read()
     } catch (err) {
-      const text = `Could not read ${what}, so the overlay's game is chosen by list order: ${(err as Error).message}`
+      const text = `Could not read ${what}, so the overlay's game is chosen by list order and a launcher's child programs are not followed: ${(err as Error).message}`
       if (lastTargetProblem !== text) {
         lastTargetProblem = text
         controller.reportError(text)
@@ -922,7 +923,9 @@ export async function startApp(): Promise<void> {
   const fpsTargetProbe: TargetProbe = {
     foregroundPid: () => targetRead('which window is in front', () => readForegroundWindow()?.pid ?? null) ?? null,
     parentMap: () => targetRead('the process tree', () => new Map(snapshotProcesses().map((p) => [p.pid, p.ppid] as const))),
-    visibleWindowPids: () => targetRead('which programs have a window', () => pidsWithVisibleWindow())
+    visibleWindowPids: () => targetRead('which programs have a window', () => pidsWithVisibleWindow()),
+    processes: () => targetRead('the process tree', () => snapshotProcesses()),
+    createdAt: (pid) => processCreationTime(pid)
   }
   const controller: AppController = new AppController({
     store,
@@ -2016,6 +2019,7 @@ export async function startApp(): Promise<void> {
             // The game itself and this app are never blamed; neither are the readers.
             exclude: () => {
               const games = new Set(controller.runningGames().map((g) => g.exe.toLowerCase().replace(/.exe$/, '')))
+              for (const child of controller.gameChildNames()) games.add(child) // the program a launcher entry started is the game too
               return (name) => games.has(name) || name === selfName || name === 'typeperf' || name.startsWith('presentmon')
             },
             onProblem: (message) => controller.reportError(message),
