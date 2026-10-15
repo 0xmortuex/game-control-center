@@ -188,6 +188,46 @@ export class CoachService {
     const hit = this.cache.get(key)
     if (hit) return { ...hit, cached: true }
 
+    const r = await this.chat(
+      [
+        { role: 'system', content: prompt.system },
+        { role: 'user', content: prompt.user }
+      ],
+      { numPredict: MAX_ANSWER_TOKENS }
+    )
+    if (r.kind === 'cancelled') return { kind: 'cancelled' }
+    const parsed = parseCoachAnswer(r.text, subject.actions, this.d.redact)
+    const out: Extract<CoachResult, { kind: 'answer' }> = {
+      kind: 'answer',
+      explanation: parsed.explanation,
+      steps: parsed.steps,
+      evidence: prompt.facts,
+      model,
+      label: COACH_AI_LABEL,
+      cached: false,
+      ms: r.ms
+    }
+    this.cache.set(key, out)
+    while (this.cache.size > MAX_CACHED) {
+      const oldest = this.cache.keys().next().value
+      if (oldest === undefined) break
+      this.cache.delete(oldest)
+    }
+    return out
+  }
+
+  // storagechat: begin (the one loopback-only Ollama call, shared with the storage chat; no second client)
+  /**
+   * One non-streaming chat request to the chosen local model: loopback only, one at a time, a
+   * timeout, a cancel, a bounded reply. Returns the reply text; the caller parses it.
+   */
+  async chat(
+    messages: readonly { role: 'system' | 'user' | 'assistant'; content: string }[],
+    opts: { numPredict: number; numCtx?: number }
+  ): Promise<{ kind: 'text'; text: string; model: string; ms: number } | { kind: 'cancelled' }> {
+    const model = this.model
+    if (model === null) throw new CoachError('The coach is off. Choose a local model first; nothing was sent.')
+    if (this.current) throw new CoachError('The coach is already answering another question. Wait for it or cancel it.')
     const ctl = new AbortController()
     this.current = ctl
     this.cancelled = false
@@ -207,11 +247,8 @@ export class CoachService {
           body: JSON.stringify({
             model,
             stream: false,
-            messages: [
-              { role: 'system', content: prompt.system },
-              { role: 'user', content: prompt.user }
-            ],
-            options: { temperature: 0.2, num_predict: MAX_ANSWER_TOKENS, num_ctx: 4096 }
+            messages,
+            options: { temperature: 0.2, num_predict: opts.numPredict, num_ctx: opts.numCtx ?? 4096 }
           })
         })
       } catch (e) {
@@ -232,29 +269,13 @@ export class CoachService {
         throw new CoachError('Ollama sent back something that is not an answer.')
       }
       if (typeof content !== 'string') throw new CoachError('Ollama sent back something that is not an answer.')
-      const parsed = parseCoachAnswer(content, subject.actions, this.d.redact)
-      const out: Extract<CoachResult, { kind: 'answer' }> = {
-        kind: 'answer',
-        explanation: parsed.explanation,
-        steps: parsed.steps,
-        evidence: prompt.facts,
-        model,
-        label: COACH_AI_LABEL,
-        cached: false,
-        ms: Math.max(0, (this.d.now ?? Date.now)() - started)
-      }
-      this.cache.set(key, out)
-      while (this.cache.size > MAX_CACHED) {
-        const oldest = this.cache.keys().next().value
-        if (oldest === undefined) break
-        this.cache.delete(oldest)
-      }
-      return out
+      return { kind: 'text', text: content, model, ms: Math.max(0, (this.d.now ?? Date.now)() - started) }
     } finally {
       clearTimeout(timer)
       this.current = null
     }
   }
+  // storagechat: end
 }
 
 // coach: end

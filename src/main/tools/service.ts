@@ -78,6 +78,15 @@ export class ToolsService {
   private spaceTree: SpaceTree | null = null
   private spaceAbort: AbortController | null = null
   private lastProgress = 0
+  // storagechat: begin (read-only hooks for the storage chat: it is told when a scan finishes and may read the scan and the last cleaner scan)
+  onSpaceScanned: ((tree: SpaceTree) => void) | null = null
+  currentSpaceTree(): SpaceTree | null {
+    return this.spaceTree
+  }
+  lastCleanScanResult(): CleanScanResult | null {
+    return this.scan?.result ?? null
+  }
+  // storagechat: end
 
   constructor(private readonly deps: ToolsServiceDeps) {
     this.store = new ToolsStore(deps.dataDir)
@@ -359,6 +368,7 @@ export class ToolsService {
         onProgress: (pr) => this.progress({ job: 'space-scan', done: pr.files, bytes: pr.bytes, label: pr.current })
       })
       this.spaceTree = tree
+      this.onSpaceScanned?.(tree) // storagechat
       this.progress({ job: 'space-scan', done: 0, bytes: 0, label: '' }, true)
       return tree.summary()
     } catch (err) {

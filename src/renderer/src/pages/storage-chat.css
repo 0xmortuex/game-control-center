@@ -1,0 +1,71 @@
+/* Storage chat panel on the Space viewer. Colours come from the app's tokens. */
+.storage-chat-h {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.storage-chat-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.storage-chat-bars li {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.storage-chat-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.storage-chat-bar {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--panel-border);
+  overflow: hidden;
+}
+.storage-chat-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent, currentColor);
+}
+.storage-chat-sees {
+  margin: 6px 0;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+.storage-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.storage-chat-entry {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+.storage-chat-q {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.storage-chat-based {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.storage-chat-based code {
+  overflow-wrap: anywhere;
+}

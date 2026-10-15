@@ -117,6 +117,10 @@ import { DiaryService } from './diary/service'
 import { COACH_FILE } from '../shared/coach'
 import { CoachService } from './coach/service'
 // coach: end
+// storagechat: begin
+import { STORAGE_HISTORY_FILE } from '../shared/storage-chat'
+import { StorageChatService } from './storage/service'
+// storagechat: end
 // scenes: begin
 import { SCENES_FILE } from '../shared/scenes'
 import { createSceneBackend } from './scenes/backend'
@@ -1549,6 +1553,46 @@ export async function startApp(): Promise<void> {
     redact: createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
   })
   // coach: end
+  // storagechat: begin (storage chat: reads the Space viewer's scan and the cleaner's last scan; own file storage-history.json holds only compact totals)
+  // In a safe-mode fixture run the folders it looks for are the fixture's, like the cleaner's; GCC_STORAGE_GAMES names extra game folders (probes only).
+  const storageFx = safeMode ? (process.env['GCC_TOOLS_FIXTURE'] ?? null) : null
+  const storageEnv = storageFx
+    ? {
+        userProfile: path.join(storageFx, 'User'),
+        systemRoot: path.join(storageFx, 'Windows'),
+        programFiles: path.join(storageFx, 'Program Files'),
+        programFilesX86: path.join(storageFx, 'Program Files (x86)'),
+        programData: path.join(storageFx, 'ProgramData'),
+        localAppData: path.join(storageFx, 'Local'),
+        appData: path.join(storageFx, 'Roaming')
+      }
+    : {
+        userProfile: os.homedir(),
+        systemRoot: process.env['SystemRoot'] ?? null,
+        programFiles: process.env['ProgramFiles'] ?? null,
+        programFilesX86: process.env['ProgramFiles(x86)'] ?? null,
+        programData: process.env['ProgramData'] ?? null,
+        localAppData: process.env['LOCALAPPDATA'] ?? null,
+        appData: process.env['APPDATA'] ?? null
+      }
+  const storageChat = new StorageChatService({
+    historyPath: path.join(dataDir, STORAGE_HISTORY_FILE),
+    tree: () => tools.currentSpaceTree(),
+    env: storageEnv,
+    drives: () => tools.spaceDrives(),
+    gameFolders: async () => {
+      const extra = safeMode ? (process.env['GCC_STORAGE_GAMES'] ?? '').split(';').filter((x) => x !== '') : []
+      return [...(await library.allGameFolders()), ...extra]
+    },
+    cleaner: () => tools.lastCleanScanResult(),
+    coach,
+    redact: createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() }),
+    log: (line) => helperLog.info(line)
+  })
+  tools.onSpaceScanned = (tree) => {
+    void storageChat.onScanned(tree)
+  }
+  // storagechat: end
   // saferun: begin (Safe Run: a file is tried inside Windows Sandbox; own file saferun.json; results under <data dir>\saferun\<id>)
   let saferunSeq = 0
   const saferunRedactor = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
@@ -2215,6 +2259,14 @@ export async function startApp(): Promise<void> {
     'coach:explain': (subject) => coach.explain(subject),
     'coach:cancel': () => coach.cancel(),
     // coach: end
+    // storagechat: begin
+    'storage:status': () => storageChat.status(),
+    'storage:preview': () => storageChat.preview(),
+    'storage:rule': (id) => storageChat.rule(id),
+    'storage:ask': (q) => storageChat.ask(q),
+    'storage:cancel': () => storageChat.cancel(),
+    'storage:clear': () => storageChat.clear(),
+    // storagechat: end
     // scenes: begin
     'scenes:get': () => (sceneEngine as SceneEngine).state(),
     'scenes:save': (id, input) => (sceneEngine as SceneEngine).save(id, input),

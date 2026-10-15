@@ -6,6 +6,7 @@ import { errorMessage, invoke, on } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Button, Card, Modal, Notice, Spinner } from '../components/ui'
 import { bytes, count, percent, plural } from './tools-format'
+import { StorageChat } from './ToolsSpaceChat' // storagechat
 
 type SortKey = 'name' | 'size' | 'percent' | 'files'
 
@@ -78,8 +79,9 @@ function Treemap({ nodes, selectedId, onPick, onOpen }: { nodes: SpaceNode[]; se
   )
 }
 
-export function SpaceTool(): ReactNode {
+export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): ReactNode {
   const { run, info } = useApp()
+  const [scanKey, setScanKey] = useState(0) // storagechat: bumped when a scan finishes or an item was moved, so the chat re-reads the facts
   const [drives, setDrives] = useState<SpaceDrive[]>([])
   const [target, setTarget] = useState<string>('')
   const [scanning, setScanning] = useState(false)
@@ -130,6 +132,7 @@ export function SpaceTool(): ReactNode {
       setError(errorMessage(e))
     } finally {
       setScanning(false)
+      setScanKey((k) => k + 1) // storagechat
     }
   }
 
@@ -205,6 +208,16 @@ export function SpaceTool(): ReactNode {
           )}
         </div>
       </Card>
+
+      {/* storagechat: begin */}
+      <StorageChat
+        scanKey={scanKey}
+        scanning={scanning}
+        onScan={() => void startScan()}
+        onOpenFolder={(id) => void open(id).catch((e: unknown) => setError(errorMessage(e)))}
+        onOpenCleaner={() => onOpenCleaner?.()}
+      />
+      {/* storagechat: end */}
 
       {summary && view && (
         <>
@@ -397,6 +410,7 @@ export function SpaceTool(): ReactNode {
                     setLargest(await invoke('tools:spaceLargest'))
                     const top = await invoke('tools:spaceView', summary?.rootId ?? 0)
                     setSummary((s) => (s ? { ...s, root: top.node } : s))
+                    setScanKey((k) => k + 1) // storagechat
                   }
                 }}
               >

@@ -29,6 +29,7 @@ import { SESSIONS_MIGRATIONS } from '../sessions/service'
 import { DIARY_FILE, DIARY_FILE_VERSION, diaryFileSchema } from '../../shared/diary' // diary
 import { RUNCARDS_FILE, RUNCARDS_FILE_VERSION, runcardsFileSchema } from '../../shared/runcard' // runcard
 import { COACH_FILE, COACH_FILE_VERSION, coachFileSchema } from '../../shared/coach' // coach
+import { MAX_HISTORY, STORAGE_HISTORY_FILE, STORAGE_HISTORY_VERSION, storageHistorySchema } from '../../shared/storage-chat' // storagechat
 import { SCENES_FILE, SCENES_FILE_VERSION, scenesFileSchema, MAX_SCENES } from '../../shared/scenes' // scenes
 // saferun: begin
 import { SAFERUN_FILE, SAFERUN_FILE_VERSION, saferunFileSchema } from '../../shared/saferun'
@@ -326,6 +327,18 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // coach: end
+  // storagechat: begin
+  {
+    name: STORAGE_HISTORY_FILE,
+    label: 'Storage chat (compact totals of earlier scans)',
+    required: false,
+    currentVersion: STORAGE_HISTORY_VERSION,
+    describe(_v, raw) {
+      const d = storageHistorySchema.parse(raw)
+      return [plural(d.scans.length, 'remembered scan') + ' (at most ' + MAX_HISTORY + ')']
+    }
+  },
+  // storagechat: end
   // scenes: begin
   {
     name: SCENES_FILE,

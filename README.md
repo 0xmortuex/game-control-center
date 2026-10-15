@@ -793,6 +793,7 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `health.json` | The Hardware health card's daily trend (see [Hardware health](#hardware-health-doctor)): the last read's items, the verdict per item (to tell what changed) and at most 90 daily readings (drive wear and temperature by model name, free space %, event counts, battery wear). Its **own version** (1) and validation; a damaged file is not overwritten and a newer one is refused. The Doctor lists it and its backup includes it. |
 | `runcards.json` | The Run Cards you imported (see [Run Card and Friend exchange](#run-card-and-friend-exchange)): at most 50, each with its hash. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `coach.json` | The local AI coach: only the name of the model you chose (`{ "version": 1, "model": null }` while it is off). Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
+| `storage-history.json` | The storage chat's compact scan totals (see [Storage chat](#storage-chat-tools--space-viewer)): bytes per category and file type, free space and time for at most 30 scans, never a file or folder name. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `scenes.json` | Your scenes (see [Scenes](#scenes)): at most 30 scenes of at most 40 steps, which game has which scene, and which scene is on right now. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it; it is never in `data.json`. |
 | `saferun.json` | The runs of Safe Run (see [Safe Run](#safe-run)): at most 20, each with its file name, SHA-256, options and a one-line result. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The recorded results live in `saferun<id>esults`. The Doctor lists it and its backup includes it. |
 | `startup.json` | The Startup tab's change history (see [Tools](#tools)): the last 100 on/off changes with the bytes that were there before, for undo. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. |
@@ -894,6 +895,26 @@ An **Explain this** button sits on a Doctor finding that is not a pass, a lag in
 ![The coach, off](docs/screenshots/coach-off.png)
 ![The coach's answer](docs/screenshots/coach-answer.png)
 ![Ollama not running](docs/screenshots/coach-no-ollama.png)
+
+## Storage chat (Tools > Space viewer)
+
+Under the Space viewer's drive picker there is an **Ask about your storage** panel. It answers "what is taking the most space?", "how many GB are my games?", "what is in AppData?", "why is this drive nearly full?", "what can I safely delete?", "which game is biggest?" and "what changed since the last scan?" from the scan you made, never from guesses.
+
+- **Facts first.** Everything numeric is computed from the scan tree: the drive's total and free space, Windows (and its component store when readable), Program Files, ProgramData, your user folders (Documents, Downloads, Pictures, Videos, Music, Desktop), AppData Local, Roaming and LocalLow with their biggest folders, the usual cache and temporary folders, hibernation, page and swap files (found by name), archives and disc images, the Recycle Bin (read by a Disk cleaner scan, when there is one), your game folders, the largest folders and files and the file-type totals.
+- **One-click questions, no AI.** The seven questions above are answered by fixed rules from those facts. They work with no model and with Ollama not running; the chat box says in one sentence that it is off.
+- **A model, if you choose one.** With a local Ollama model chosen (the same choice the coach uses, through the coach's own loopback-only client), you can type a question. The model cannot see the disk: it may only ask for a closed set of read-only queries (`largestFolders`, `categoryTotals`, `fileTypeTotals`, `folderSize`, `gameSizes`, `changesSince`, `cleanerCandidates`) in a strict JSON format that is validated. A path must be inside the scanned folder (`..`, UNC, device paths, other drives and alternate streams are refused), at most 6 queries run per question, and each result is capped. Answers quote the numbers the queries returned; any number the results do not hold gets "(could not verify this number)" after it. Every answer shows **Based on:** the queries and the numbers they returned.
+- **It cannot change anything.** The chat module imports nothing that can delete, move or run a program (a test checks that). Its suggestions are buttons that open the Space viewer on a folder or open the Disk cleaner; those have their own confirmations. For "what can I safely delete?" it names only what the Disk cleaner lists (temporary files and caches); a sentence that advises deleting game saves, Documents, Windows, Program Files or other system folders is removed and explained.
+- **You see what is sent.** "What is sent to the model" shows the exact instructions and a real sample result; you tick that you have seen it before the first question. Your question and every result are masked with the Doctor's redactor (user name, computer name, e-mail, tokens), and your profile folder is shown as `%USERPROFILE%`. No file contents are ever sent.
+- **Bounded.** One question at a time, a 90 s limit per model reply and 150 s per question, a **Cancel** button, and at most the last six questions and answers kept in memory (this session only; **Clear chat** forgets them). Answers carry "AI-written, may be wrong".
+- **It never scans by itself.** With no scan, or a scan more than a day old, the panel says so and offers a Scan button.
+- **Honest limits.** Sizes are file sizes, not the space Windows has reserved; folders Windows will not open for this account are counted but not sized; this is a normal folder walk, not an administrator scan of the file table.
+
+`storage-history.json` keeps only compact totals per scan (bytes per category and per file type, the drive's free space, the time and a drive letter or a hash of the folder), at most 30 scans, never a file or folder name, so "what changed since the last scan" has something to compare with. Own version (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it.
+
+**Privacy.** Nothing leaves the PC: the only network address is the coach's loopback Ollama address, used only when you press Ask. Probes may set `GCC_STORAGE_GAMES` (extra game folders, safe mode only).
+
+![The storage chat, dark](docs/screenshots/storage-chat-dark.png)
+![The storage chat, light](docs/screenshots/storage-chat-light.png)
 
 ## Scenes
 

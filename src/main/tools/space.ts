@@ -379,6 +379,34 @@ export class SpaceTree {
       })
   }
 
+  // storagechat: begin (read-only lookup by path, for the storage chat's queries)
+  /**
+   * The folder with this path, or null when it is not in the scan. Case is folded for ASCII only
+   * (as everywhere else here). Throws PathRefusedError for a path that is not a plain absolute path.
+   * Files are not looked up: only folders have an id the viewer can open.
+   */
+  findByPath(p: string): number | null {
+    const given = foldAscii(strictNormalize(p))
+    const root = foldAscii(this.rootPath)
+    if (given === root) return 0
+    const prefix = root.endsWith('\\') ? root : root + '\\'
+    if (!given.startsWith(prefix)) return null
+    let cur = 0
+    for (const seg of given.slice(prefix.length).split('\\')) {
+      let next = -1
+      for (const c of (this.recs[cur] as Rec).dirs ?? []) {
+        if (!this.detached.has(c) && foldAscii((this.recs[c] as Rec).name) === seg) {
+          next = c
+          break
+        }
+      }
+      if (next < 0) return null
+      cur = next
+    }
+    return cur
+  }
+  // storagechat: end
+
   parentId(id: number): number {
     if (id <= 0 || !this.has(id)) throw new Error('that item is not in the scan')
     return (this.recs[id] as Rec).parent

@@ -60,6 +60,7 @@ import { diaryEditSchema, diaryExportRequestSchema } from '../shared/diary' // d
 import { bindingSchema, sceneInputSchema } from '../shared/scenes' // scenes: import
 import { cardIncludeSchema, cardUserInputSchema } from '../shared/runcard' // runcard: import
 import { coachModelSchema, coachSubjectSchema } from '../shared/coach' // coach: import
+import { ruleQuestionIdSchema, storageQuestionSchema } from '../shared/storage-chat' // storagechat: import
 // boost2: begin
 import { configPatchSchema } from '../shared/boost2'
 // boost2: end
@@ -243,6 +244,14 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'coach:explain': z.tuple([coachSubjectSchema]),
   'coach:cancel': none,
   // coach: end
+  // storagechat: begin
+  'storage:status': none,
+  'storage:preview': none,
+  'storage:rule': z.tuple([ruleQuestionIdSchema]),
+  'storage:ask': z.tuple([storageQuestionSchema]),
+  'storage:cancel': none,
+  'storage:clear': none,
+  // storagechat: end
   // scenes: begin
   'scenes:get': none,
   'scenes:save': z.tuple([idSchema.nullable(), sceneInputSchema]),

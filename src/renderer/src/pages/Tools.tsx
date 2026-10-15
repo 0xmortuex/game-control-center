@@ -32,7 +32,7 @@ export function ToolsPage(): ReactNode {
           <CleanerTool />
         </div>
         <div hidden={tab !== 'space'}>
-          <SpaceTool />
+          <SpaceTool onOpenCleaner={() => setTab('cleaner')} /> {/* storagechat */}
         </div>
         <div hidden={tab !== 'memory'}>
           <MemoryTool active={tab === 'memory'} />

@@ -52,6 +52,7 @@ import type { VoicePatch, VoiceState } from './voice'
 import type { SceneApplyResult, SceneBinding, SceneInput, SceneLeaveResult, ScenePreview, ScenesState } from './scenes' // scenes
 import type { CardInclude, CardMade, CardPrepared, CardUserInput, CardImportResult, StoredCard } from './runcard' // runcard
 import type { CoachPreview, CoachResult, CoachStatus, CoachSubject } from './coach' // coach
+import type { RuleQuestionId, StorageAskResult, StorageAnswer, StoragePreview, StorageStatus } from './storage-chat' // storagechat
 // lag: begin (imports)
 import type { LagExportRequest, LagExportResult, LagLive, LagNeighbourhood, LagNeighbourhoodRequest, LagSettings } from './lag'
 // lag: end (imports)
@@ -672,6 +673,20 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** Stop the question in progress; true when there was one. */
   'coach:cancel': { args: []; result: boolean }
   // coach: end
+  // storagechat: begin
+  /** The scan state, the facts the chat answers from, the one-click questions. Reads only. */
+  'storage:status': { args: []; result: StorageStatus }
+  /** Exactly what a model would be sent (nothing is sent). */
+  'storage:preview': { args: []; result: StoragePreview }
+  /** A one-click question answered by fixed rules from the scan (no AI). Raises when nothing is scanned. */
+  'storage:rule': { args: [RuleQuestionId]; result: StorageAnswer }
+  /** Ask the chosen local model. Raises when no model is chosen or nothing is scanned; it can only read. */
+  'storage:ask': { args: [string]; result: StorageAskResult }
+  /** Stop the question in progress; true when there was one. */
+  'storage:cancel': { args: []; result: boolean }
+  /** Forget this session's earlier questions. */
+  'storage:clear': { args: []; result: void }
+  // storagechat: end
   // scenes: begin
   /** The scenes, which one is on, and the game bindings. */
   'scenes:get': { args: []; result: ScenesState }
@@ -927,6 +942,14 @@ export const INVOKE_CHANNELS = [
   'coach:explain',
   'coach:cancel',
   // coach: end
+  // storagechat: begin
+  'storage:status',
+  'storage:preview',
+  'storage:rule',
+  'storage:ask',
+  'storage:cancel',
+  'storage:clear',
+  // storagechat: end
   // scenes: begin
   'scenes:get',
   'scenes:save',
