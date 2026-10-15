@@ -41,12 +41,13 @@ the few numbers a query needs, never a copy of the owner's payload:
 | `boost.apply`, `boost.restore` | GCC `journal.json` (change journal) | entry id, source, one-line label |
 | `note` | GCC `notifications.json` | notice id, title |
 | `net.verdict` | nobody (`netq.json` holds settings only) | the verdict itself |
+| `health.change` | GCC `health.json` keeps the daily trend | the item, its group, the verdict before and after and one reading |
 | `system.update`, `perf.*`, `download.finish`, `tab.sleep` | nobody | the event itself |
 
 ### Vocabulary (version 1)
 
 `game.start`, `game.stop`, `boost.apply`, `boost.restore`, `net.verdict`, `perf.hitch`,
-`perf.throttle`, `system.update`, `download.finish` (Vex), `tab.sleep` (Vex), `note`.
+`perf.throttle`, `system.update`, `download.finish` (Vex), `tab.sleep` (Vex), `health.change` (GCC), `note`.
 
 Each kind has a zod schema in `registry.ts`. On write, fields the schema does not list are
 **stripped**, text is shortened to its limit, **URLs become `<url>` and paths are reduced to a file

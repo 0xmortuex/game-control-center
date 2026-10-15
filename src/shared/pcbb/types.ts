@@ -25,6 +25,7 @@ export const EVENT_KINDS = [
   'system.update',
   'download.finish',
   'tab.sleep',
+  'health.change',
   'note'
 ] as const
 export type PcbbKind = (typeof EVENT_KINDS)[number]

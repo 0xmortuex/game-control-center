@@ -28,6 +28,7 @@ import type {
 // zapret: end
 // doctor: begin (imports)
 import type { BackupExportResult, BackupRestoreResult, DiagnosticsResult, DoctorReport, RestorePreview } from './doctor'
+import type { HealthReport } from './health' // health
 import type { FpsDiagState, FpsTestResult } from './fps-diag'
 // doctor: end (imports)
 // netq: begin (imports)
@@ -216,6 +217,12 @@ export interface DoctorInvokeMap {
   'doctor:fpsDiag': { args: []; result: FpsDiagState }
   /** A 5-second capture of the running game through the admin helper, and what it found. Raises with the reason when it cannot run. */
   'doctor:fpsTest': { args: []; result: FpsTestResult }
+  // health: begin
+  /** The hardware health items and trend. Reads Windows (read-only) at most once a day; otherwise returns the stored read. */
+  'doctor:health': { args: []; result: HealthReport }
+  /** Read the hardware health again now (not more than once a minute). Read-only. */
+  'doctor:healthRefresh': { args: []; result: HealthReport }
+  // health: end
 }
 
 export const DOCTOR_INVOKE_CHANNELS = [
@@ -226,7 +233,9 @@ export const DOCTOR_INVOKE_CHANNELS = [
   'doctor:backupCancel',
   'doctor:diagnostics',
   'doctor:fpsDiag',
-  'doctor:fpsTest'
+  'doctor:fpsTest',
+  'doctor:health', // health
+  'doctor:healthRefresh' // health
 ] as const satisfies readonly (keyof DoctorInvokeMap)[]
 export type DoctorChannel = (typeof DOCTOR_INVOKE_CHANNELS)[number]
 // doctor: end (types)

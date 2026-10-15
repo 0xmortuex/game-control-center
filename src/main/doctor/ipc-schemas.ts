@@ -12,5 +12,7 @@ export const doctorIpcArgSchemas: { [C in DoctorChannel]: z.ZodType<InvokeMap[C]
   'doctor:backupCancel': none,
   'doctor:diagnostics': none,
   'doctor:fpsDiag': none,
-  'doctor:fpsTest': none
+  'doctor:fpsTest': none,
+  'doctor:health': none, // health
+  'doctor:healthRefresh': none // health
 }

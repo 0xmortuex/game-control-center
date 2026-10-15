@@ -8,6 +8,7 @@ import { FpsDiagPanel } from '../components/FpsDiagPanel'
 import { CoachExplain } from '../components/CoachExplain' // coach
 import { doctorFindingSubject } from '../../../shared/coach-subjects' // coach
 import { RestoreHistory } from '../components/RestoreHistory' // restore
+import { HealthPanel } from '../components/HealthPanel' // health
 import { takeDoctorTabRequest } from '../restore-nav' // restore
 import './doctor.css'
 
@@ -175,6 +176,8 @@ export function DoctorPage(): ReactNode {
             </ul>
           </Card>
         ))}
+
+        <HealthPanel /> {/* health */}
 
         <FpsDiagPanel />
 

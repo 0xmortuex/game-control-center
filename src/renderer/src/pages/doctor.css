@@ -54,3 +54,15 @@
 .doctor-restore li:first-child {
   border-top: 0;
 }
+
+/* health: begin */
+.health-row {
+  grid-template-columns: 118px 1fr;
+}
+
+.health-group {
+  margin: 12px 0 4px;
+  font-size: 0.9em;
+  color: var(--text-muted, var(--text));
+}
+/* health: end */

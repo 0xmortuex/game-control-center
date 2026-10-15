@@ -25,6 +25,7 @@ export const KIND_LABELS: Record<string, string> = {
   'system.update': 'System update',
   'download.finish': 'Download',
   'tab.sleep': 'Tabs asleep',
+  'health.change': 'Hardware health',
   note: 'Note'
 }
 
@@ -86,6 +87,11 @@ export function describeEvent(e: PcbbEvent): EventLine {
       return { title: `Downloaded ${str(d['file']) ?? 'a file'}`, detail: null, tone: 'default' }
     case 'tab.sleep':
       return { title: `Put ${num(d['count']) ?? 'some'} tab(s) to sleep`, detail: str(d['site']), tone: 'default' }
+    case 'health.change': {
+      const to = str(d['to'])
+      const label = to === 'act' ? 'needs action soon' : to === 'watch' ? 'is worth watching' : 'is fine again'
+      return { title: `${str(d['item']) ?? 'A hardware reading'} ${label}`, detail: str(d['reading']), tone: to === 'act' ? 'danger' : to === 'watch' ? 'warn' : 'ok' }
+    }
     case 'note': {
       const level = str(d['level'])
       return { title: str(d['text']) ?? 'Note', detail: null, tone: level === 'problem' ? 'danger' : level === 'warn' ? 'warn' : 'default' }

@@ -34,6 +34,9 @@ import { JOURNAL_FILE, JOURNAL_FILE_VERSION, journalFileSchema } from '../../sha
 // blackbox: begin
 import { BLACKBOX_FILE, BLACKBOX_FILE_VERSION, blackBoxFileSchema } from '../../shared/blackbox'
 // blackbox: end
+// health: begin
+import { HEALTH_FILE, HEALTH_FILE_VERSION, healthFileSchema } from '../../shared/health'
+// health: end
 // extras: begin
 import { DISPLAY_FILE, DISPLAY_FILE_VERSION, displayFileSchema, NOTIFICATIONS_FILE, NOTIFICATIONS_FILE_VERSION, notificationsFileSchema, STARTUP_FILE, STARTUP_FILE_VERSION, startupFileSchema } from '../../shared/extras'
 // extras: end
@@ -287,6 +290,18 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // blackbox: end
+  // health: begin
+  {
+    name: HEALTH_FILE,
+    label: 'Hardware health (one reading per day)',
+    required: false,
+    currentVersion: HEALTH_FILE_VERSION,
+    describe(_v, raw) {
+      const d = healthFileSchema.parse(raw)
+      return [plural(d.days.length, 'daily reading'), plural(d.latest.length, 'item')]
+    }
+  },
+  // health: end
   {
     name: GUIDE_FILE,
     label: 'Getting-started help (checklist and tour)',

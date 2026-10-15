@@ -60,6 +60,14 @@ const SCHEMAS = {
   'download.finish': z.object({ file: text(120), bytes: count.optional() }),
   /** Tabs were put to sleep (Vex). A host name at most, never a URL. */
   'tab.sleep': z.object({ site: text(80).optional(), count: count.optional() }),
+  /** The hardware health watchdog saw an item move between OK / Watch / Act soon (the daily trend lives in health.json). */
+  'health.change': z.object({
+    item: text(80),
+    group: text(24),
+    from: z.enum(['ok', 'watch', 'act', 'unavailable']).nullable(),
+    to: z.enum(['ok', 'watch', 'act']),
+    reading: text(200)
+  }),
   /** A message the owner can read. */
   note: z.object({ text: text(200), level: z.enum(['info', 'warn', 'problem']).optional() })
 } satisfies Record<PcbbKind, z.ZodType>

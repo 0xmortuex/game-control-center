@@ -94,6 +94,8 @@ import { winwsBinDir } from './bypass/winws-args'
 import { applyStagedRestore, STAGED_DIR } from './doctor/backup'
 import { parseActiveScheme, parseGameMode } from './doctor/checks'
 import { createDoctorHandlers } from './doctor/handlers'
+import { HealthService } from './health/service' // health
+import { fixtureReaders, realReaders } from './health/readers' // health
 import { DoctorService } from './doctor/service'
 // runcard: begin
 import { createRedactor } from './doctor/redact'
@@ -1257,6 +1259,21 @@ export async function startApp(): Promise<void> {
   })
   // doctor: end
 
+  // health: begin (hardware health watchdog: read-only, at most once a day, own file health.json)
+  const healthFixture = safeMode ? (process.env['GCC_HEALTH_FIXTURE'] ?? null) : null
+  const health = new HealthService({
+    dataDir,
+    now: () => new Date(),
+    readers: healthFixture ? fixtureReaders(healthFixture) : realReaders(),
+    gameFolders: () => library.allGameFolders(),
+    systemDrive: process.env['SystemDrive'] ?? null,
+    sink: blackbox,
+    log: (line) => helperLog.info(line)
+  })
+  // A little after start, so the start is not slowed; only when the last read is a day old.
+  if (!process.env['GCC_HEALTH_NO_AUTO']) setTimeout(() => void health.autoIfDue(), 45_000).unref()
+  // health: end
+
   // runcard: begin (Run Card: own file runcards.json; a card leaves this PC only as a file or text the person copies)
   let runcardSeq = 0
   const runcardRedactor = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
@@ -1508,7 +1525,7 @@ export async function startApp(): Promise<void> {
     },
     // extras: end
     ...createAcgateHandlers({ gate: acgate, skipSession: (gameId) => controller.skipRiskyThisSession(gameId) }), // acgate: handlers
-    ...createDoctorHandlers(doctor), // doctor: handlers
+    ...createDoctorHandlers(doctor, health), // doctor: handlers
     ...createRestoreHandlers(restoreService, journal, doctor), // restore: handlers
     ...createBlackboxHandlers(blackbox), // blackbox: handlers
     ...createNetqHandlers(netq), // netq: handlers

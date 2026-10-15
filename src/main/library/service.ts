@@ -86,6 +86,14 @@ export class LibraryService {
     return dirs
   }
 
+  /** Every game folder this PC has: where each game was found, and the folders the owner confirmed. Read only. */
+  async allGameFolders(): Promise<string[]> {
+    if (!this.detection) await this.detect()
+    const dirs = (this.detection?.games ?? []).map((g) => g.installDir)
+    dirs.push(...Object.values(this.d.data().library.confirmedDirs ?? {}))
+    return dirs
+  }
+
   /** True when at least one of the processes runs a file that lives inside the game's own folder. */
   async runsInsideOwnFolder(game: Pick<GameProfile, 'presetId'>, pids: readonly number[]): Promise<boolean> {
     if (!game.presetId) return false
