@@ -86,6 +86,21 @@ export class LibraryService {
     return dirs
   }
 
+  // forecast: begin
+  /** The game's folders as already known: never starts a scan. */
+  knownInstallDirsFor(presetId: string): string[] {
+    const dirs = (this.detection?.games ?? []).filter((g) => g.presetId === presetId).map((g) => g.installDir)
+    const confirmed = this.d.data().library.confirmedDirs?.[presetId]
+    if (confirmed) dirs.push(confirmed)
+    return dirs
+  }
+
+  /** Every folder known without scanning (the forecast reads this). */
+  knownGameFolders(): string[] {
+    return [...(this.detection?.games ?? []).map((g) => g.installDir), ...Object.values(this.d.data().library.confirmedDirs ?? {})]
+  }
+  // forecast: end
+
   /** Every game folder this PC has: where each game was found, and the folders the owner confirmed. Read only. */
   async allGameFolders(): Promise<string[]> {
     if (!this.detection) await this.detect()

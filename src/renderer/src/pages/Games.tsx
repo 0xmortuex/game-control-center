@@ -10,6 +10,7 @@ import { GameDisplayChoice } from '../components/GameDisplay' // extras
 import { GameSceneChoice } from '../components/ScenesPanel' // scenes
 import { GameAntiCheat } from '../components/AntiCheatPanel' // acgate
 import { GameRunSheet } from '../components/RunSheetPanel' // conductor
+import { ForecastSummary, ForecastView, useForecast } from '../components/ForecastPanel' // forecast
 import { GATE_MODE_LABELS, resolveGateMode } from '../../../shared/acgate' // acgate
 import { slug } from '../format'
 import { checkNewGame, MAX_GAME_EXE, MAX_GAME_NAME } from './games-logic'
@@ -115,6 +116,7 @@ function AddGameModal({ onClose }: { onClose: () => void }): ReactNode {
 
 function GameCard({ game }: { game: GameProfile }): ReactNode {
   const { data, status, run, go } = useApp()
+  const forecast = useForecast(game.id) // forecast
   const running = status.runningGames.find((r) => r.gameId === game.id)
   const save = (patch: Partial<GameProfile>): void => {
     void run('Save game', () => invoke('games:save', { ...game, ...patch }))
@@ -184,6 +186,15 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
           </summary>
           <CrosshairGameChoice game={game} />
         </details>
+        {/* forecast: begin */}
+        <details className="xh-gamerow" data-testid={`forecast-${game.id}`}>
+          <summary>
+            <span className="xh-gamerow-name">Before you play</span>
+            <ForecastSummary state={forecast} />
+          </summary>
+          <ForecastView gameId={game.id} state={forecast} showHead={false} />
+        </details>
+        {/* forecast: end */}
         {/* acgate: begin */}
         <details className="xh-gamerow" data-testid={`ac-${game.id}`}>
           <summary>

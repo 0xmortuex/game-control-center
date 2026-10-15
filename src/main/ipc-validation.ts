@@ -225,6 +225,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   // diary: end
   'culprits:export': none, // leaderboard
   'regression:get': z.tuple([idSchema]), // regress
+  'forecast:get': z.tuple([idSchema]), // forecast
   // runcard: begin
   'runcard:prepare': z.tuple([idSchema, cardUserInputSchema]),
   'runcard:make': z.tuple([idSchema, cardUserInputSchema, cardIncludeSchema]),

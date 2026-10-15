@@ -943,6 +943,17 @@ On the **Sessions** page the **What changed?** card answers "my game got worse, 
 
 ![What changed?](docs/screenshots/regress-dark.png)
 
+## Before you play (pre-game forecast)
+
+Each game on the **Games** page has a **Before you play** row, the **Dashboard** Ready check shows one line per game, and **Quick find** (Ctrl+K, "Before you play: <game>") shows the full list. It says what is likely to go wrong, from this PC's own history and its state right now, in three groups: **Fix before playing**, **Watch** and **Likely fine**. Each item has its evidence (the same wording the other pages use) and a button that opens the existing page that addresses it. Nothing is fixed for you and there is no FPS prediction number: only risks.
+
+**What it composes (no engine of its own).** Free space on the game's drive (the health watchdog's stored read), a graphics driver or Windows build change since the game's last sessions (each session's recorded start facts, the PC Black Box `system.update` lines, and the "What changed?" finder's own sentence when an earlier change already looked worse), clocks held back by heat or a power limit in recent sessions (the Throttle summaries) and a hot board temperature (health), a program that was named as the busiest in this game's lag incidents and is running now, little free memory right now, changes from an earlier session never put back (`journal.json`), a weak or busy Wi-Fi link (the Wi-Fi shield, only when it is measuring), the anti-cheat gate (kernel anti-cheat games: a flagged driver or a feature documented as risky), and a missing recent session with frame data.
+
+**Honesty.** With fewer than 3 sessions of that game the card says "Not enough history yet" and lists only what is true about the PC right now. A reading that could not be taken is listed under "Not checked", never as fine. One cause is shown once, however many sources show it.
+
+**Cost.** Read only. It reuses stored files and caches; the few live readings (running program names, free memory, the anti-cheat driver scan) are made at most once a minute for all games together, and only when a game card, the Ready check or Quick find asks. No new timer, no new file, no network. Safe mode never reads this PC's programs (`GCC_FORECAST_FIXTURE=<file>` supplies them for probes).
+
+![Before you play](docs/screenshots/forecast-card-light.png)
 ## Safe Run
 
 **Tools > Safe Run** tries a file you do not trust (a cheat-looking tool, a mod loader, an "FPS booster", an installer) inside **Windows Sandbox**, Microsoft's built-in disposable virtual machine, instead of on your PC, and writes down what it did.

@@ -160,6 +160,8 @@ import { GuideService } from './guide/service' // guide: import
 import { HEARTBEAT_MS, SessionsService } from './sessions/service'
 import { readSessionContext } from './sessions/context' // regress
 import { buildRegression } from './sessions/regression' // regress
+import { ForecastService } from './forecast/service' // forecast
+import { blackBoxFacts } from '../shared/regression-facts' // forecast
 // lag: begin (imports)
 import { LagCounterSource } from './lag/counters'
 import { FixtureLagInputs } from './lag/fixture'
@@ -1665,6 +1667,68 @@ export async function startApp(): Promise<void> {
   })
   netq.monitor.on('update', () => wifiShield.observe())
   // wifi: end
+  // forecast: begin (pre-game forecast: composes results the app already keeps; read only, cached for a minute)
+  interface ForecastFixture {
+    runningPrograms?: string[] | null
+    memory?: { freeBytes: number; totalBytes: number } | null
+    currentDriver?: string | null
+    currentOsBuild?: string | null
+  }
+  const forecastFixture: ForecastFixture | null =
+    safeMode && process.env['GCC_FORECAST_FIXTURE'] ? (JSON.parse(fs.readFileSync(process.env['GCC_FORECAST_FIXTURE'], 'utf8')) as ForecastFixture) : null
+  const driveOf = (dir: string): string | null => {
+    const m = /^([A-Za-z]):[\\/]/.exec(dir.trim())
+    return m && m[1] ? m[1].toUpperCase() : null
+  }
+  const forecastService = new ForecastService({
+    now: () => new Date(),
+    game: (gameId) => store.get().games.find((g) => g.id === gameId),
+    stored: (gameId) => {
+      const game = store.get().games.find((g) => g.id === gameId)
+      if (!game) throw new Error('That game is no longer on the Games page.')
+      const dirs = game.presetId ? library.knownInstallDirsFor(game.presetId) : []
+      const drives = [...new Set(dirs.map(driveOf).filter((d): d is string => d !== null))]
+      const blackBoxOn = blackbox.snapshot().settings.enabled
+      const events = blackBoxOn ? queryEvents(blackbox.dir, { kinds: ['system.update'], limit: 200 }).events : []
+      const sessions = sessionsService.snapshot().sessions
+      let regression: ReturnType<typeof buildRegression> | null = null
+      try {
+        regression = buildRegression({ sessions: () => sessions, blackBoxEvents: () => events, journal: () => journal.entries(), autotune: () => tune.file() }, gameId)
+      } catch (err) {
+        helperLog.info(`forecast: the "What changed?" analysis failed: ${(err as Error).message}`)
+      }
+      return {
+        sessions,
+        currentDriver: forecastFixture ? (forecastFixture.currentDriver ?? null) : knownGpuDriver,
+        currentOsBuild: forecastFixture ? (forecastFixture.currentOsBuild ?? null) : os.release(),
+        health: health.latest(),
+        gameDrive: drives.length === 1 ? (drives[0] as string) : null,
+        gameDrives: [...new Set(library.knownGameFolders().map(driveOf).filter((d): d is string => d !== null))],
+        journal: journal.entries(),
+        gameRunning: controller.runningGames().some((g) => g.gameId === gameId),
+        regression,
+        changes: regression ? blackBoxFacts(events).filter((f) => f.kind === 'driver' || f.kind === 'windows') : [],
+        wifi: wifiShield.snapshot(),
+        anticheat: { row: gameGateRow(game.name, acgate.profileForGame(game), game, controller.configuredFeatures(game)) }
+      }
+    },
+    live: async () => {
+      if (forecastFixture) return { runningPrograms: forecastFixture.runningPrograms ?? null, memory: forecastFixture.memory ?? null }
+      // Safe mode never reads this PC's processes.
+      let runningPrograms: string[] | null = null
+      if (!safeMode) {
+        try {
+          runningPrograms = (await listProcesses()).map((p) => p.name)
+        } catch (err) {
+          helperLog.info(`forecast: the process list could not be read: ${(err as Error).message}`)
+        }
+      }
+      return { runningPrograms, memory: { freeBytes: os.freemem(), totalBytes: os.totalmem() } }
+    },
+    scan: async () => (await acgate.scan()).rows,
+    log: (line) => helperLog.info(line)
+  })
+  // forecast: end
   // sessions: begin
   // Quick actions: the strip's buttons and the hotkeys call what the app already had.
   const quickService = new QuickService({
@@ -2189,6 +2253,9 @@ export async function startApp(): Promise<void> {
         gameId
       ),
     // regress: end
+    // forecast: begin
+    'forecast:get': (gameId) => forecastService.get(gameId),
+    // forecast: end
     // flight: begin (export one incident or a session's incidents; the Black Box neighbourhood of an incident)
     'lag:export': async (req) => {
       const rec = sessionsService.finished(req.sessionId)

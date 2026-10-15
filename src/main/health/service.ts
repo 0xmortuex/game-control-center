@@ -103,6 +103,14 @@ export class HealthService {
     }
   }
 
+  // forecast: begin
+  /** The stored read as it is, without asking Windows for anything (the pre-game forecast uses this). */
+  latest(): { at: string | null; items: HealthItem[] } {
+    const f = this.store.get()
+    return { at: f.lastRunAt, items: f.latest as HealthItem[] }
+  }
+  // forecast: end
+
   /** The Doctor page: what is stored, and an automatic read when the last one is a day old or there is none. */
   async get(): Promise<HealthReport> {
     const last = this.store.get().lastRunAt

@@ -10,6 +10,7 @@ import { useApp, type PageId } from '../state'
 import { NAV, SHOW_PALETTE_EVENT } from './Shell'
 import { showTour } from './Tour'
 import { NlPanel, type NlView } from './NlPanel'
+import { ForecastFor } from './ForecastPanel' // forecast
 import './friendly.css'
 
 const PAGE_KEYWORDS: Partial<Record<PageId, string[]>> = {
@@ -42,6 +43,7 @@ export function CommandPalette(): ReactNode {
   const [index, setIndex] = useState(0)
   const [nl, setNl] = useState<NlView | null>(null) // nlcontrol
   const [nlBusy, setNlBusy] = useState(false)
+  const [fcGame, setFcGame] = useState<string | null>(null) // forecast: a game whose forecast is shown in place of the list
   const listId = useId()
   const input = useRef<HTMLInputElement>(null)
   const returnTo = useRef<HTMLElement | null>(null)
@@ -53,6 +55,7 @@ export function CommandPalette(): ReactNode {
       setQuery('')
       setIndex(0)
       setNl(null)
+      setFcGame(null) // forecast
       setOpen(true)
     }
     const onKey = (e: KeyboardEvent): void => {
@@ -108,8 +111,18 @@ export function CommandPalette(): ReactNode {
         run: () => void run('Mode', () => invoke('settings:update', { uiMode: mode === 'simple' ? 'advanced' : 'simple' }))
       }
     ]
-    return [...pages, ...actions]
-  }, [go, run, mode])
+    // forecast: begin (what could go wrong before this game starts; shown in this window, nothing is run)
+    const forecasts: Item[] = data.games.map((g) => ({
+      id: `fc:${g.id}`,
+      label: `Before you play: ${g.name}`,
+      keywords: ['forecast', 'ready', 'risk', 'what could go wrong', 'will it run', g.name],
+      group: 'Actions' as const,
+      keepOpen: true,
+      run: () => setFcGame(g.id)
+    }))
+    // forecast: end
+    return [...pages, ...actions, ...forecasts]
+  }, [go, run, mode, data.games])
 
   // nlcontrol: begin (a typed sentence becomes a plan to confirm; nothing runs from here)
   const askNl = (text: string): void => {
@@ -156,6 +169,7 @@ export function CommandPalette(): ReactNode {
           value={query}
           onChange={(e) => {
             setNl(null)
+            setFcGame(null) // forecast
             setQuery(e.target.value)
             setIndex(0)
           }}
@@ -177,7 +191,9 @@ export function CommandPalette(): ReactNode {
             }
           }}
         />
-        {nl !== null ? (
+        {fcGame !== null ? (
+          <ForecastFor gameId={fcGame} onNavigate={() => setOpen(false)} />
+        ) : nl !== null ? (
           <NlPanel view={nl} onView={setNl} onAsk={askNl} />
         ) : nlBusy ? (
           <div className="palette-empty" role="status">

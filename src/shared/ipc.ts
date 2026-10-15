@@ -43,6 +43,7 @@ import type { IspReportOptions, IspReportResult, IspSnapshot, RouteRequest, Rout
 import type { QuickActionId, QuickOwnId, QuickState } from './quick-actions'
 import type { SessionsSnapshot } from './sessions'
 import type { RegressionReport } from './regression' // regress
+import type { Forecast } from './forecast' // forecast
 // sessions: end
 import type { DiaryEdit, DiaryExportRequest, DiarySnapshot } from './diary' // diary
 // voice: begin
@@ -639,6 +640,10 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** What changed for one game (a game id): the before / after comparison at each change point. Read only. */
   'regression:get': { args: [string]; result: RegressionReport }
   // regress: end
+  // forecast: begin
+  /** Before a game starts: what is likely to go wrong on this PC and why (a game id). Read only; reuses cached results. */
+  'forecast:get': { args: [string]; result: Forecast }
+  // forecast: end
   // runcard: begin
   /** What could go on the card for a session (nothing is written). */
   'runcard:prepare': { args: [string, CardUserInput]; result: CardPrepared }
@@ -904,6 +909,7 @@ export const INVOKE_CHANNELS = [
   // diary: end
   'culprits:export', // leaderboard
   'regression:get', // regress
+  'forecast:get', // forecast
   // runcard: begin
   'runcard:prepare',
   'runcard:make',

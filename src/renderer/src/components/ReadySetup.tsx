@@ -14,6 +14,7 @@ import { invoke } from '../api'
 import { useGuide } from '../hooks'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card } from './ui'
+import { ForecastSummary, useForecast } from './ForecastPanel' // forecast
 import './friendly.css'
 
 let doctorCache: { at: number; report: DoctorReport } | null = null
@@ -46,6 +47,22 @@ function useDoctorCounts(): ReadyInput['doctor'] {
   }
 }
 
+// forecast: begin (one line per game under the Ready check; the details are on the game's card)
+function ForecastLine({ gameId, name }: { gameId: string; name: string }): ReactNode {
+  const { go } = useApp()
+  const state = useForecast(gameId)
+  return (
+    <li className="ready-forecast" data-testid={`ready-forecast-${gameId}`}>
+      <span>{name}: </span>
+      <ForecastSummary state={state} />
+      <Button size="small" variant="ghost" onClick={() => go('games')}>
+        Details
+      </Button>
+    </li>
+  )
+}
+// forecast: end
+
 export function ReadyCard(): ReactNode {
   const { data, status, go, info } = useApp()
   const doctor = useDoctorCounts()
@@ -77,6 +94,15 @@ export function ReadyCard(): ReactNode {
             ))}
           </ul>
         )}
+        {/* forecast: begin */}
+        {data.games.length > 0 && (
+          <ul className="ready-forecasts" aria-label="Before you play">
+            {data.games.slice(0, 3).map((g) => (
+              <ForecastLine key={g.id} gameId={g.id} name={g.name} />
+            ))}
+          </ul>
+        )}
+        {/* forecast: end */}
       </div>
       {r.next && r.next.target.kind === 'page' && (
         <Button variant="primary" onClick={() => r.next && r.next.target.kind === 'page' && go(r.next.target.page)}>

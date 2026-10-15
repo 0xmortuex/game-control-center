@@ -1,0 +1,138 @@
+/* Pre-game forecast. Theme tokens only, so dark and light both work. */
+.fc {
+  display: grid;
+  gap: 10px;
+}
+.fc-head {
+  margin: 0;
+  font-weight: 600;
+}
+.fc-note {
+  margin: 0;
+  color: var(--text-muted, var(--muted));
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.fc-group h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted, var(--muted));
+}
+.fc-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.fc-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--panel-border-strong, var(--panel-border));
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+}
+.fc-item[data-level='fix'] {
+  border-left-color: var(--danger);
+}
+.fc-item[data-level='fix'] .fc-icon {
+  color: var(--danger);
+}
+.fc-item[data-level='watch'] {
+  border-left-color: var(--warn);
+}
+.fc-item[data-level='watch'] .fc-icon {
+  color: var(--warn);
+}
+.fc-item[data-level='fine'] {
+  border-left-color: var(--ok);
+}
+.fc-item[data-level='fine'] .fc-icon {
+  color: var(--ok);
+}
+.fc-title {
+  font-weight: 600;
+}
+.fc-text {
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-top: 2px;
+}
+.fc-evidence {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted, var(--muted));
+  list-style: disc;
+}
+.fc-group .fc-evidence {
+  display: block;
+}
+.fc-summary[data-worst='fix'] {
+  color: var(--danger);
+}
+.fc-summary[data-worst='watch'] {
+  color: var(--warn);
+}
+.fc-summary[data-worst='fine'] {
+  color: var(--ok);
+}
+.palette .fc {
+  padding: 10px 14px 14px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.ready-card .ready-forecasts {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  gap: 4px;
+}
+.ready-forecast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.fc-item > .btn {
+  grid-column: 2;
+  justify-self: start;
+}
+
+/* Quick find's list rules (flex rows, selection colour) must not restyle the forecast inside it. */
+.palette .fc ul {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+.palette .fc li.fc-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  justify-content: normal;
+  cursor: default;
+  background: none;
+}
+.palette .fc .fc-evidence {
+  padding-left: 16px;
+  list-style: disc;
+}
+.palette .fc .fc-evidence li {
+  display: list-item;
+  padding: 0;
+  cursor: default;
+  background: none;
+}
+.fc-icon {
+  flex: none;
+  min-width: 18px;
+}
