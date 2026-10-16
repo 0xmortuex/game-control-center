@@ -133,9 +133,11 @@ function twoGames() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-fpst-'))
   dirs.push(dir)
   const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
-  const first = store.get().games[0]
-  if (!first) throw new Error('no default game')
-  store.update((d) => ({ ...d, games: [d.games[0] as typeof first, { ...first, id: 'second-game', name: 'Second', exe: 'second.exe' }] }))
+  const base = store.get().games[0]
+  if (!base) throw new Error('no default game')
+  // the default first game is Marvel Rivals, a protected game that delays the capture; these tests are about the target choice
+  const first = { ...base, exe: 'first.exe', presetId: 'custom' }
+  store.update((d) => ({ ...d, games: [first, { ...first, id: 'second-game', name: 'Second', exe: 'second.exe' }] }))
   let ramp = identityRamp()
   const helper = new FakeHelper()
   let processes: ProcessInfo[] = []

@@ -1211,7 +1211,8 @@ export class AppController {
       }
       const plan = buildBoostPlan(gated, processes, plans, this.d.ownPids, children)
       const left = [...skip].filter((f) => f === 'boost-priority' || f === 'boost-suspend')
-      plan.warnings.push(`Left out for this session because the game's anti-cheat documents them as risky: ${left.map((f) => FEATURE_LABELS[f]).join(', ')}.`)
+      const why = this.isProtected(game) ? `${game.name} is a protected game (anti-cheat), so the app does not touch its processes by itself` : "the game's anti-cheat documents them as risky"
+      plan.warnings.push(`Left out for this session because ${why}: ${left.map((f) => FEATURE_LABELS[f]).join(', ')}.`)
       return plan
     }
     // acgate: end

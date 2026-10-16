@@ -62,6 +62,8 @@ function setup(): {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-fps-'))
   dirs.push(dir)
   const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
+  // the default first game is Marvel Rivals, a protected game that delays the capture; these tests are about the capture itself
+  store.update((d) => ({ ...d, games: d.games.map((g, i) => (i === 0 ? { ...g, exe: 'game.exe', presetId: 'custom' } : g)) }))
   const game = store.get().games[0]
   if (!game) throw new Error('no default game')
   let ramp = identityRamp()
