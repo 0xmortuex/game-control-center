@@ -39,6 +39,12 @@ export interface EngineManagerOptions {
   /** Delays before restart 1, 2, 3. Its length is the restart limit. Default 1s, 2s, 4s. */
   backoffMs?: readonly number[]
   requestTimeoutMs?: number
+  /**
+   * How long the engine gets to answer "hello" after it was spawned. The engine is a one-file exe
+   * that unpacks itself on start (3 to 4 s on an idle machine), so this is longer than a normal
+   * request. Default 30 s, or requestTimeoutMs when that is given.
+   */
+  startupTimeoutMs?: number
   /** How long a quit gets before the child is terminated. */
   quitGraceMs?: number
   /** Running but silent for this long counts as hung. 0 turns the check off. */
@@ -142,7 +148,9 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
       meterMinIntervalMs: 45,
       spawn: defaultSpawn,
       killTree: process.platform === 'win32' ? taskkillTree : null,
-      ...options
+      ...options,
+      // an explicit requestTimeoutMs keeps its old meaning for the handshake too
+      startupTimeoutMs: options.startupTimeoutMs ?? options.requestTimeoutMs ?? 30000
     }
   }
 
@@ -311,7 +319,7 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
     this.opts.log(`mic engine: started ${spec.command} (pid ${child.pid ?? '?'})`)
 
     try {
-      const hello = await this.request({ cmd: 'hello' })
+      const hello = await this.request({ cmd: 'hello' }, this.opts.startupTimeoutMs)
       if (hello.event !== 'hello') throw new Error('unexpected reply to hello')
       this.version = hello.version
       this.audioBackend = hello.audioBackend
@@ -484,14 +492,14 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
 
   // ---- requests --------------------------------------------------------------
 
-  private request(cmd: EngineCommand): Promise<EngineEvent> {
+  private request(cmd: EngineCommand, timeoutMs: number = this.opts.requestTimeoutMs): Promise<EngineEvent> {
     const child = this.child
     if (!child || !child.stdin || child.stdin.destroyed) return Promise.reject(new Error('The microphone engine is not running.'))
     return new Promise<EngineEvent>((resolve, reject) => {
       const id = ++this.seq
       const timer = setTimeout(() => {
-        if (this.pending.delete(id)) reject(new Error(`The engine did not answer "${cmd.cmd}" within ${this.opts.requestTimeoutMs} ms.`))
-      }, this.opts.requestTimeoutMs)
+        if (this.pending.delete(id)) reject(new Error(`The engine did not answer "${cmd.cmd}" within ${timeoutMs} ms.`))
+      }, timeoutMs)
       this.pending.set(id, { id, cmd: cmd.cmd, expects: EXPECTS[cmd.cmd], resolve, reject, timer })
       if (!this.writeLine({ ...cmd, id })) {
         this.pending.delete(id)

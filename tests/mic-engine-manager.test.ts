@@ -234,6 +234,17 @@ describe('watchdog', () => {
     await waitFor(() => wrong.m.status().phase === 'failed', 3000, 'failed')
   })
 
+  it('gives the engine the startup timeout, not the request timeout, to answer hello', async () => {
+    const slow = make(['--hello-delay', '800'], { requestTimeoutMs: 300, startupTimeoutMs: 3000 })
+    await slow.m.ensure()
+    expect(slow.m.status().phase).toBe('ready')
+
+    const tooSlow = make(['--hello-delay', '1500'], { requestTimeoutMs: 300, startupTimeoutMs: 500 })
+    await expect(tooSlow.m.ensure()).rejects.toThrow('did not answer "hello" within 500 ms')
+    await waitFor(() => tooSlow.m.status().phase === 'failed', 3000, 'failed')
+    expect(tooSlow.pids).toHaveLength(1)
+  })
+
   it('treats a running engine that goes silent as hung and replaces it', async () => {
     const { m, pids } = make(['--hang-after-start'], { staleMs: 400 })
     await m.start()

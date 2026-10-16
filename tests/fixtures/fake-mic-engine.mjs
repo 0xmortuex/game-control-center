@@ -7,7 +7,8 @@
 //   --no-ids               never echo the request id (the older, type-matched style)
 //   --no-cable             the device list has no "CABLE Input"
 //   --no-hello             never answer hello (a silent engine)
-//   --protocol N           say protocol N in hello
+//   --hello-delay MS       answer hello only after MS ms (a one-file exe that unpacks itself on start)
+//   --protocol N          say protocol N in hello
 //   --garbage              send non-JSON and wrong-shape lines right after hello
 //   --crash-on start|set   exit(7) when that command arrives
 //   --crash-first N --counter FILE   crash on start until the counter file says N crashes happened
@@ -118,6 +119,10 @@ function handle(msg) {
   switch (msg.cmd) {
     case 'hello':
       if (flag('no-hello')) return
+      if (value('hello-delay') !== undefined && !msg.delayed) {
+        setTimeout(() => handle({ ...msg, cmd: 'hello', delayed: true }), Number(value('hello-delay')))
+        return
+      }
       emit({ event: 'hello', version: '0.1.0-fake', protocol: Number(value('protocol') ?? 1), settings_path: settingsPath ?? null, audio_backend: 'fake' }, id)
       if (flag('garbage')) {
         process.stdout.write('this is not json\n')
