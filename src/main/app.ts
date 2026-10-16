@@ -165,6 +165,7 @@ import { WindowsRecogniser } from './voice/recogniser'
 // voice: end
 import { GuideService } from './guide/service' // guide: import
 import { HEARTBEAT_MS, SessionsService } from './sessions/service'
+import { BRIDGE_FILE, VexBridgeWriter } from './vexbridge/writer' // vexbridge
 import { readSessionContext } from './sessions/context' // regress
 import { buildRegression } from './sessions/regression' // regress
 import { ForecastService } from './forecast/service' // forecast
@@ -672,13 +673,17 @@ export async function startApp(): Promise<void> {
   // sessions: begin (play-session history: own file sessions.json; nothing leaves this PC)
   let lagRecorder: LagRecorder | null = null // lag: set below, once the controller exists
   let sessionSeq = 0
+  let vexBridge: VexBridgeWriter | null = null // vexbridge: set after the sessions service exists (its first emit comes earlier)
   let knownGpuDriver: string | null = null // regress: set by the Black Box start-up read below; the session context reuses it
   const sessionsService = new SessionsService({
     filePath: path.join(dataDir, SESSIONS_FILE),
     safeMode,
     now: () => Date.now(),
     newId: () => `s-${Date.now().toString(36)}-${(sessionSeq++).toString(36)}`,
-    emit: (snapshot) => send(mainWindow, 'sessions:snapshot', snapshot),
+    emit: (snapshot) => {
+      send(mainWindow, 'sessions:snapshot', snapshot)
+      vexBridge?.refresh() // vexbridge: a game started or ended
+    },
     incidentsFor: (gameId) => lagRecorder?.incidentsFor(gameId) ?? [], // lag: the lag events of this run
     // regress: begin (one read of the PC's facts when a game starts; a failed field is reported, then left out)
     reportProblem: (m) => controller.reportError(m),
@@ -715,6 +720,21 @@ export async function startApp(): Promise<void> {
     }
   })
   // sessions: end
+  // vexbridge: begin (tells the Vex browser which game is running: one small file, docs/vex-bridge.md; read-only for Vex)
+  if (!safeMode) {
+    vexBridge = new VexBridgeWriter({
+      filePath: path.join(dataDir, BRIDGE_FILE),
+      now: () => Date.now(),
+      // The newest running session; GCC has no streamer, capture or clips source to report yet.
+      read: () => {
+        const active = [...sessionsService.snapshot().active].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0]
+        return { game: active ? { name: active.gameName, exe: active.exe, running: true } : null }
+      },
+      reportError: (m) => controller.reportError(m)
+    })
+    app.once('will-quit', () => vexBridge?.stop())
+  }
+  // vexbridge: end
   blackboxSessions = sessionsService // blackbox
   // blackbox: begin (OS build, GPU driver and app version are compared once with the last start; one read, no timer)
   let diaryGpuDriver: string | null = null // diary: the driver read once at start (the Black Box read), reused as a session's start fact
