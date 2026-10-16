@@ -51,6 +51,7 @@ import type { AcGateStart } from './acgate/service'
 // conductor: begin
 import { buildRunSheet, movableOrder, type ConductorChoice, type ConductorFacts, type MovableStep, type RunRecord, type RunResult, type RunSheet, type StepId } from '../shared/conductor'
 import { resolveGateMode } from '../shared/acgate'
+import { captureWaitMs, isProtectedGame, PROTECTED_TEXTS } from '../shared/protected-games'
 import { weakReasonDetail } from '../shared/weak-names'
 // conductor: end
 
@@ -186,6 +187,8 @@ export interface AcGateHooks {
   addSkips(gameId: string, features: readonly GateFeature[]): void
   skipped(gameId: string): ReadonlySet<GateFeature>
   gameExited(gameId: string): void
+  /** The game's anti-cheat profile; `kernel` is what the protected-game policy reads. */
+  profileForGame?(game: GameProfile): { kernel: boolean | null }
   /** The read-only risky-driver scan. Rejects when it cannot run; the controller reports that. */
   scan?(): Promise<DriverScanResult>
 }
@@ -319,6 +322,8 @@ export class AppController {
   private readonly gateRisky = new Map<string, GateFeature[]>()
   private readonly gateNotes = new Map<string, string[]>()
   // acgate: end
+  /** protected games: when each running game (lower-case exe) was first seen, for the delayed ETW capture. */
+  private readonly gameUpSince = new Map<string, number>()
 
   constructor(private readonly d: ControllerDeps) {
     this.watcher = new ProcessWatcher({
@@ -566,12 +571,14 @@ export class AppController {
     const key = game.exe.toLowerCase()
     const weak = this.d.weakGuard?.weakReason(game) ?? null
     if (e.type === 'started') {
+      this.gameUpSince.set(key, this.nowMs())
       if (weak) {
         await this.onWeakStarted(game, e.pids)
       } else {
         await this.onGameStarted(game)
       }
     } else {
+      this.gameUpSince.delete(key)
       const seen = this.weakSeen.get(key)
       this.weakSeen.delete(key)
       // A weak name that never ran inside the game's folder was never recognised, so there is nothing to undo.
@@ -608,7 +615,8 @@ export class AppController {
     this.d.frames?.begin(game.exe) // extras: a fresh frame record for this run
     this.sessionHook('start', (s) => s.gameStarted(game, this.captureApplied(game))) // sessions: the clock starts now
     // acgate: begin (what the game's anti-cheat documents as risky is looked at first; nothing holds the game back)
-    const skip = this.runGate(game)
+    const skip = new Set<GateFeature>(this.runGate(game))
+    if (this.isProtected(game)) this.applyProtectedPolicy(game, skip) // protected games: nothing on the process is touched by itself
     // conductor: begin (what the person switched off or moved in the run sheet; the sheet's plan is taken before anything changes)
     const choice = this.d.conductor?.choice(game.id) ?? { off: [], order: [] }
     const off = new Set<string>(choice.off)
@@ -1015,6 +1023,50 @@ export class AppController {
     return gate.skipped(game.id)
   }
 
+  /**
+   * A game guarded by an anti-cheat (Marvel Rivals' ACE, Arc Raiders, CS2, Roblox, any kernel
+   * anti-cheat in the gate's table). The static list is checked first; the gate's profile adds the
+   * kernel-level ones. A table that cannot be read is reported by the gate itself; here it only
+   * means "not known to be kernel-level".
+   */
+  isProtected(game: GameProfile): boolean {
+    let kernel: boolean | null = null
+    try {
+      kernel = this.d.acgate?.profileForGame?.(game).kernel ?? null
+    } catch (err) {
+      this.reportError(`Anti-cheat profile of ${game.name} could not be read, so only the built-in list of protected games applies: ${msg(err)}`)
+    }
+    return isProtectedGame({ exe: game.exe, presetId: game.presetId, kernelAntiCheat: kernel })
+  }
+
+  /**
+   * The protected-game policy: the app does not change the game's priority, CPU sets or efficiency
+   * mode (the process tweaks of the classic and the advanced boost). It registers these as skipped
+   * for this run, so manual applies leave them out too, and puts one line in the session record.
+   * The bypass is not started for a game that did not ask for one (see protectedBypassBlock).
+   */
+  private applyProtectedPolicy(game: GameProfile, skip: Set<GateFeature>): void {
+    const left: GateFeature[] = ['boost-priority']
+    if (!game.bypassProfileId) left.push('bypass')
+    for (const f of left) skip.add(f)
+    this.d.acgate?.addSkips(game.id, left)
+    this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), PROTECTED_TEXTS.record(game.name)])
+  }
+
+  /**
+   * Why the bypass (WinDivert) may not be started or stopped right now: a protected game is running
+   * that did not ask for the bypass (no profile chosen, no "stop it before the game"). Null = allowed.
+   * An error is raised to the caller; nothing is started or stopped silently.
+   */
+  protectedBypassBlock(action: 'start' | 'stop'): string | null {
+    for (const r of this.runningGames()) {
+      const game = this.data.games.find((g) => g.id === r.gameId)
+      if (!game || game.bypassProfileId || game.stopBypassBeforeGame === true) continue
+      if (this.isProtected(game)) return PROTECTED_TEXTS.bypassBlocked(game.name, action)
+    }
+    return null
+  }
+
   /** The read-only driver scan for a game with a kernel anti-cheat; says so once when something listed is found. */
   private async scanBeforeStart(game: GameProfile, anticheat: string): Promise<void> {
     const gate = this.d.acgate
@@ -1273,6 +1325,19 @@ export class AppController {
     const key = game.exe.toLowerCase()
     if (this.fpsExe === key) return
     if (this.fpsFailedExe === key) return
+    // protected games: no ETW trace until the game has been up a while (the poll while the overlay shows retries)
+    const profile = this.data.games.find((g) => g.id === game.gameId)
+    if (profile && this.isProtected(profile)) {
+      const wait = captureWaitMs(true, this.nowMs() - (this.gameUpSince.get(key) ?? this.nowMs()))
+      if (wait > 0) {
+        if (this.fpsExe !== null) this.stopFps(FPS_REASONS.protectedWait)
+        if (this.fpsReason !== FPS_REASONS.protectedWait) {
+          this.fpsLog.add(this.nowMs(), `app: ${game.name} is a protected game; the frame capture waits ${Math.ceil(wait / 1000)} s after its start`)
+        }
+        this.fpsReason = FPS_REASONS.protectedWait
+        return
+      }
+    }
     if (this.fpsExe !== null) {
       this.fpsLog.add(this.nowMs(), `app: the capture moves from ${this.fpsExe} to ${key}: ${describeWhy(this.fpsChosenWhy ?? 'first-listed')}`)
       this.stopFps(FPS_REASONS.startingCapture)

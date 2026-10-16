@@ -88,6 +88,12 @@ export const FPS_REASONS = {
   },
   waitingHelper: { short: 'waiting for helper', long: 'FPS: waiting for the admin helper to start.', stage: 'helper-waiting' },
   startingCapture: { short: 'starting capture', long: 'FPS: starting the frame capture.', stage: 'starting' },
+  /** A protected game (anti-cheat) has only just started: the ETW capture waits so it cannot disturb the game's login. */
+  protectedWait: {
+    short: 'waiting for the game',
+    long: 'FPS: the game is guarded by an anti-cheat, so the frame capture (an ETW trace) starts only after the game has been running for a while.',
+    stage: 'starting'
+  },
   /**
    * The capture runs and nothing has been counted yet. The controller replaces this by the
    * specific no-rows / no-match / no-usable reason from the helper's counts (see fps-diag.ts).

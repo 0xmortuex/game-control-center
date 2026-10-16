@@ -395,7 +395,9 @@ export async function startApp(): Promise<void> {
   })
   const bypass = new BypassManager({
     request: (cmd) => helper.request(cmd),
-    profiles: () => ({ profiles: store.get().bypassProfiles, zapretDir: store.get().settings.zapretDir })
+    profiles: () => ({ profiles: store.get().bypassProfiles, zapretDir: store.get().settings.zapretDir }),
+    // protected games: no start/stop of the bypass (WinDivert) while an anti-cheat game that did not ask for it runs
+    blockedBy: (action) => controller.protectedBypassBlock(action)
   })
   const boostOps = safeMode
     ? createSafeModeBoostOps((line) => console.log(line))

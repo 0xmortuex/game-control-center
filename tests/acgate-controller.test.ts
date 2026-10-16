@@ -216,3 +216,50 @@ describe('game start with the anti-cheat gate', () => {
     expect(t.notes.some((n) => /drivers and settings worth a look/.test(n.title) && /Cheat Engine/.test(n.body))).toBe(true)
   })
 })
+
+describe('protected games (the Marvel Rivals error 220 report)', () => {
+  const marvel = { id: 'marvel', name: 'Marvel Rivals', exe: 'Marvel.exe', presetId: 'marvel-rivals', gammaPreset: 'off' as const }
+  const marvelProc = { name: 'Marvel.exe', pid: 5151 } as ProcessInfo
+
+  it('even with the gate off, no priority or process tweak is applied and no bypass is started', async () => {
+    const t = setup({ ...marvel, antiCheatGate: 'off' })
+    await t.ctl.init()
+    await t.tick([marvelProc])
+    expect(t.priorityCalls).toEqual([])
+    expect(t.bypassCalls).toEqual([])
+    expect(t.advancedCalls).toContain('skip:marvel:true')
+    expect(t.gate.skipped('marvel').has('boost-priority')).toBe(true)
+    // the session record says what was left alone
+    await t.tick([])
+    expect(t.sessions.snapshot().sessions[0]?.notes.join(' ')).toMatch(/Protected game: Marvel Rivals/)
+    expect(t.gate.skipped('marvel').size).toBe(0)
+  })
+
+  it('the bypass is refused while it runs, with the reason, and allowed again after the game exits', async () => {
+    const t = setup({ ...marvel, antiCheatGate: 'off' })
+    await t.ctl.init()
+    expect(t.ctl.protectedBypassBlock('start')).toBeNull()
+    await t.tick([marvelProc])
+    expect(t.ctl.protectedBypassBlock('start')).toMatch(/Marvel Rivals is running.*does not start the bypass/)
+    expect(t.ctl.protectedBypassBlock('stop')).toMatch(/does not stop the bypass/)
+    await t.tick([])
+    expect(t.ctl.protectedBypassBlock('start')).toBeNull()
+  })
+
+  it('a protected game that asked for the bypass itself (Roblox) keeps it', async () => {
+    const t = setup({ id: 'roblox', name: 'Roblox', exe: 'RobloxPlayerBeta.exe', presetId: 'roblox', bypassProfileId: 'roblox', gammaPreset: 'off', antiCheatGate: 'off' })
+    await t.ctl.init()
+    await t.tick([{ name: 'RobloxPlayerBeta.exe', pid: 6161 } as ProcessInfo])
+    expect(t.ctl.protectedBypassBlock('start')).toBeNull()
+    expect(t.bypassCalls).toEqual(['start'])
+    expect(t.priorityCalls).toEqual([])
+  })
+
+  it('a game that is not protected keeps every feature', async () => {
+    const t = setup({ antiCheatGate: 'off', presetId: 'among-us', exe: 'Among Us.exe', name: 'Among Us' })
+    await t.ctl.init()
+    await t.tick([{ name: 'Among Us.exe', pid: 7 } as ProcessInfo])
+    expect(t.ctl.protectedBypassBlock('start')).toBeNull()
+    expect(t.gate.skipped('pioneer').has('boost-priority')).toBe(false)
+  })
+})

@@ -15,6 +15,12 @@ export interface BypassDeps {
   request: <C extends HelperCommand>(command: C) => Promise<HelperResults[C['type']]>
   profiles: () => { profiles: BypassProfile[]; zapretDir: string }
   now?: () => number
+  /**
+   * A reason the bypass (WinDivert) must not be started or stopped right now, or null. Used for
+   * protected games: while one runs, the app only reports the bypass state and never changes it.
+   * The reason is raised as an error to whoever asked.
+   */
+  blockedBy?: (action: 'start' | 'stop') => string | null
 }
 
 const MAX_LOG = 1000
@@ -70,6 +76,8 @@ export class BypassManager extends EventEmitter<{ status: []; log: [LogLine] }> 
 
   async start(profileId: string, autoStartedFor: string | null = null): Promise<void> {
     const s = this._status
+    const blocked = this.deps.blockedBy?.('start') ?? null
+    if (blocked) throw new Error(blocked)
     if (s.state === 'running' || s.state === 'starting') throw new Error(`The bypass is already ${s.state} (PID ${s.pid ?? '?'}).`)
     if (s.externalPids.length > 0) {
       throw new Error(`winws.exe is already running outside the app (PID ${s.externalPids.join(', ')}); not starting a second one.`)
@@ -94,6 +102,8 @@ export class BypassManager extends EventEmitter<{ status: []; log: [LogLine] }> 
 
   async stop(): Promise<void> {
     const s = this._status
+    const blocked = this.deps.blockedBy?.('stop') ?? null
+    if (blocked && (s.state === 'running' || s.state === 'starting')) throw new Error(blocked)
     if (s.state === 'external') throw new Error('This winws was started outside the app (for example by the "Zapret Roblox Bypass" task); stop it there.')
     if (s.state !== 'running') {
       this.set({ state: s.externalPids.length > 0 ? 'external' : 'stopped', message: null, profileId: null, autoStartedFor: null })
