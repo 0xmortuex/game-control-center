@@ -674,6 +674,7 @@ export async function startApp(): Promise<void> {
   let lagRecorder: LagRecorder | null = null // lag: set below, once the controller exists
   let sessionSeq = 0
   let vexBridge: VexBridgeWriter | null = null // vexbridge: set after the sessions service exists (its first emit comes earlier)
+  let bridgeProfile: () => string | null = () => null // vexbridge: the active scene's name; set once the scene engine exists
   let knownGpuDriver: string | null = null // regress: set by the Black Box start-up read below; the session context reuses it
   const sessionsService = new SessionsService({
     filePath: path.join(dataDir, SESSIONS_FILE),
@@ -725,10 +726,11 @@ export async function startApp(): Promise<void> {
     vexBridge = new VexBridgeWriter({
       filePath: path.join(dataDir, BRIDGE_FILE),
       now: () => Date.now(),
-      // The newest running session; GCC has no streamer, capture or clips source to report yet.
+      // The newest running session. `profile` is the scene that is on (GCC's own notion of a profile).
+      // GCC has no streamer, capture or clips source, so those stay out.
       read: () => {
         const active = [...sessionsService.snapshot().active].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0]
-        return { game: active ? { name: active.gameName, exe: active.exe, running: true } : null }
+        return { game: active ? { name: active.gameName, exe: active.exe, running: true } : null, profile: bridgeProfile() }
       },
       reportError: (m) => controller.reportError(m)
     })
@@ -1399,6 +1401,7 @@ export async function startApp(): Promise<void> {
       }
     }),
     recorder: journal,
+    onActiveChange: () => vexBridge?.refresh(), // vexbridge: a scene went on or off
     now: () => new Date(),
     newId: () => `sc-${Date.now().toString(36)}-${(sceneSeq++).toString(36)}`,
     safeMode,
@@ -1412,6 +1415,7 @@ export async function startApp(): Promise<void> {
       return acgate.decide(game, features).decision.risky.filter((f) => wanted.has(f))
     }
   })
+  bridgeProfile = () => (sceneEngine as SceneEngine).state().active?.sceneName ?? null // vexbridge
   // scenes: end
   // doctor: begin
   // Read-only checks, backup/restore of the app's own data files and a masked diagnostics report.

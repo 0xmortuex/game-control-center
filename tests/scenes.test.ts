@@ -79,7 +79,7 @@ const STEPS: SceneStep[] = [
   { kind: 'gamma', preset: 'light' }
 ]
 
-function make(pc: FakePc, over: { recorder?: ChangeRecorder; blocked?: GateFeature[]; running?: { gameId: string; name: string }[] } = {}): SceneEngine {
+function make(pc: FakePc, over: { recorder?: ChangeRecorder; blocked?: GateFeature[]; running?: { gameId: string; name: string }[]; onActiveChange?: () => void } = {}): SceneEngine {
   return new SceneEngine({
     filePath: path.join(dir, SCENES_FILE),
     backend: pc.backend,
@@ -88,6 +88,7 @@ function make(pc: FakePc, over: { recorder?: ChangeRecorder; blocked?: GateFeatu
     newId: () => 'x',
     safeMode: true,
     log: () => undefined,
+    onActiveChange: over.onActiveChange,
     runningGames: () => over.running ?? [],
     gameName: () => 'Valorant',
     blockedFor: (_g, features) => features.filter((f) => (over.blocked ?? []).includes(f))
@@ -156,6 +157,21 @@ describe('engine: save, apply and leave', () => {
     expect(pc.values).toMatchObject({ 'display-refresh': '60 Hz', 'power-plan': 'Balanced', gamma: 'off' })
     expect(pc.log.slice(-3)).toEqual(['undo gamma', 'undo power-plan', 'undo display-refresh']) // newest first
     expect(rec.entries.map((x) => x.status)).toEqual(['restored', 'restored', 'restored'])
+    expect(e.state().active).toBeNull()
+  })
+
+  it('tells the app when the scene that is on changes (the Vex bridge profile follows it)', async () => {
+    const pc = new FakePc()
+    let calls = 0
+    const e = make(pc, { onActiveChange: () => { calls++ } })
+    const id = e.save(null, { name: 'Competitive', steps: STEPS }).scenes[0]?.id as string
+    expect(calls).toBe(0)
+    await e.apply(id)
+    expect(calls).toBeGreaterThan(0)
+    expect(e.state().active?.sceneName).toBe('Competitive')
+    const afterApply = calls
+    await e.leave()
+    expect(calls).toBeGreaterThan(afterApply)
     expect(e.state().active).toBeNull()
   })
 

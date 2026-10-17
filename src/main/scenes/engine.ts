@@ -81,6 +81,8 @@ export interface SceneEngineDeps {
   newId: () => string
   safeMode: boolean
   log: (line: string) => void
+  /** Told after the scene that is on changed (applied, left or half-left). Optional. */
+  onActiveChange?: () => void
   /** Games running now (their anti-cheat can block a step). */
   runningGames: () => RunningGameRef[]
   /** The name of a game by id, or null when it is not in the library. */
@@ -376,6 +378,7 @@ export class SceneEngine {
 
   private setActive(active: ActiveScene | null): void {
     this.store.update((f) => ({ ...f, active }))
+    this.d.onActiveChange?.()
   }
 
   // ---- hooks the game start / exit use ------------------------------------------------------------------------

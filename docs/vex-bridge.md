@@ -12,10 +12,12 @@ is in the Vex repository, `docs/gcc-bridge.md`. Code: `src/main/vexbridge/writer
 - When the game ends, one last write says `game: null`; after that nothing is written and the file ages out.
   On quit, the last word is written at once.
 - Not written in safe mode.
-- `profile`, `streamer`, `capture`, `clipsDir` and `recentClips` are optional in the contract. GCC has no
-  source for them today (no streaming detection, no recording, no clips folder), so they are left out
-  rather than guessed. The writer already accepts and validates them (absolute `clipsDir`, at most 50
-  clips, `file` a name not a path) for when GCC has one.
+- `profile` is the name of the scene that is on (GCC's scenes: Competitive, Quiet ...), or left out when none is. It is
+  written when a scene goes on or off, never guessed.
+- `streamer`, `capture`, `clipsDir` and `recentClips` are optional in the contract. GCC has no source for them today
+  (it does not detect streaming, does not record, and has no clips folder), so they are left out rather than guessed.
+  A running OBS or similar program is not proof that the screen is shared or that GCC is recording. The writer already
+  accepts and validates them (absolute `clipsDir`, at most 50 clips, `file` a name not a path) for when GCC has one.
 - A failed write is reported through GCC's error list and tried again at the next change.
 
 Tests: `tests/vexbridge-writer.test.ts` (temp folder, fake clock).

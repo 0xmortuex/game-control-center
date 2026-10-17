@@ -115,6 +115,20 @@ describe('the file', () => {
 })
 
 describe('when it is written', () => {
+  it('writes the profile (the active scene name) when it changes while a game runs', () => {
+    input = RUNNING
+    writer.refresh()
+    expect(read()['profile']).toBeUndefined()
+    clock.advance(MIN_WRITE_GAP_MS)
+    input = { ...RUNNING, profile: 'Competitive' }
+    writer.refresh()
+    expect(read()['profile']).toBe('Competitive')
+    clock.advance(MIN_WRITE_GAP_MS)
+    input = { ...RUNNING, profile: null }
+    writer.refresh()
+    expect(read()['profile']).toBeUndefined()
+  })
+
   it('writes nothing while nothing has ever run', () => {
     writer.refresh()
     clock.advance(5 * 60_000)
