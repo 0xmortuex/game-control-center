@@ -34,6 +34,11 @@ import { setProcessDefaultCpuSets, setProcessPowerThrottling } from '../main/nat
 // boost2: end
 import { processCreationTime, snapshotProcesses } from '../main/native/win32'
 import { TreeMatcher, type CreatedAt, type TreeProcess } from '../main/processes/game-tree'
+// diskindex: begin
+import { MftScanCancelledError, locateMft, scanMft, type MftSource } from '../main/tools/mft/scan'
+import { chunkByBytes } from '../main/tools/mft/chunks'
+import { NtfsFormatError } from '../main/tools/mft/ntfs'
+// diskindex: end
 // zapret: begin
 import type { BypassAutostart } from '../main/zapret/autostart'
 // zapret: end
@@ -103,6 +108,10 @@ export interface HandlerContext {
     processTree?: () => readonly TreeProcess[]
     createdAt?: CreatedAt
   }
+  // diskindex: begin
+  /** Opens a drive's raw volume for reading, by drive letter. Tests replace it with a volume built in memory. */
+  openVolume?: (letter: string) => Promise<Pick<fs.promises.FileHandle, 'read' | 'close'>>
+  // diskindex: end
   // zapret: begin
   /** Registers/removes the logon task. Absent in tests that do not exercise it. */
   autostart?: Pick<BypassAutostart, 'enable' | 'disable'>
@@ -178,8 +187,82 @@ export class HelperHandlers {
       case 'bypass.autostart.disable':
         return this.requireAutostart().disable()
       // zapret: end
+      // diskindex: begin
+      case 'space.mft':
+        return this.spaceMft(cmd.job, cmd.drive)
+      case 'space.cancel':
+        return { cancelled: this.spaceCancel(cmd.job) }
+      // diskindex: end
     }
   }
+
+  // diskindex: begin
+  /** The disk scan that is running (one at a time). */
+  private space: { job: number; abort: AbortController } | null = null
+
+  /**
+   * Reads one drive's NTFS file table straight from the volume (read only; this is why the helper is needed: a raw volume opens only with
+   * administrator rights) and sends the totals per folder to the app as events, a few hundred entries at a time. Nothing but a drive
+   * letter comes in, and nothing is written anywhere. The folder names and sizes go only to the app that owns the pipe.
+   */
+  private async spaceMft(job: number, drive: string): Promise<HelperResults['space.mft']> {
+    if (this.space) throw new Error('A disk scan is already running.')
+    const abort = new AbortController()
+    this.space = { job, abort }
+    const letter = drive.toUpperCase()
+    let handle: Pick<fs.promises.FileHandle, 'read' | 'close'> | null = null
+    try {
+      try {
+        handle = await (this.ctx.openVolume ?? ((l) => fs.promises.open(`\\\\.\\${l}:`, 'r')))(letter)
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code
+        throw new Error(code === 'ENOENT' ? `Drive ${letter}: was not found.` : `Drive ${letter}: could not be opened for reading (${(err as Error).message}).`, { cause: err })
+      }
+      const file = handle
+      const source: MftSource = {
+        async readAt(position, length) {
+          const buf = Buffer.allocUnsafe(length)
+          const { bytesRead } = await file.read(buf, 0, length, position)
+          return buf.subarray(0, bytesRead)
+        }
+      }
+      let located
+      try {
+        located = await locateMft(source)
+      } catch (err) {
+        if (err instanceof NtfsFormatError) throw new Error(`Drive ${letter}: is not an NTFS volume the disk index can read (${err.message})`, { cause: err })
+        throw err
+      }
+      const data = await scanMft(source, located, {
+        signal: abort.signal,
+        onProgress: (p) => this.ctx.emit({ type: 'space.progress', job, records: p.records, total: p.total, files: p.files })
+      })
+      let sent = 0
+      const pause = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+      for (const dirs of chunkByBytes(data.dirs)) {
+        if (abort.signal.aborted) throw new MftScanCancelledError()
+        this.ctx.emit({ type: 'space.dirs', job, dirs })
+        if (++sent % 16 === 0) await pause() // let the pipe drain
+      }
+      for (const files of chunkByBytes(data.bigFiles)) {
+        if (abort.signal.aborted) throw new MftScanCancelledError()
+        this.ctx.emit({ type: 'space.files', job, files })
+        if (++sent % 16 === 0) await pause()
+      }
+      return { records: data.stats.records, files: data.stats.files, dirs: data.stats.dirs, elapsedMs: data.stats.elapsedMs }
+    } finally {
+      if (handle) await handle.close()
+      if (this.space?.job === job) this.space = null
+    }
+  }
+
+  private spaceCancel(job: number): boolean {
+    if (!this.space || this.space.job !== job) return false
+    this.space.abort.abort()
+    return true
+  }
+  // diskindex: end
+
 
   // zapret: begin
   private requireAutostart(): Pick<BypassAutostart, 'enable' | 'disable'> {

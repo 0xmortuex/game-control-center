@@ -83,6 +83,8 @@ export class SpaceTree {
   elapsedMs = 0
   /** How it was scanned: by walking the folders, or from the disk's own file table (see tools/mft). */
   method: 'walk' | 'disk-index' = 'walk'
+  /** Why the disk index was not used for this scan (the helper is not set up, the drive is not NTFS, ...); null when it was used or not tried. */
+  diskIndexNote: string | null = null
 
   constructor(readonly rootPath: string) {}
 
@@ -417,7 +419,8 @@ export class SpaceTree {
       unreadableDirs: this.unreadableDirs,
       unreadableSample: this.unreadableSample,
       elapsedMs: this.elapsedMs,
-      method: this.method
+      method: this.method,
+      diskIndexNote: this.diskIndexNote
     }
   }
 

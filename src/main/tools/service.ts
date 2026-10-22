@@ -34,6 +34,8 @@ import { listFiles, runClean, scanCategories, selectionTotals, type CleanScan, t
 import { detectAll, launchTool, type DetectDeps, type SpawnFn } from './launchers'
 import { memorySnapshot, trimProcesses, type MemoryDeps } from './memory'
 import { assertInsideScan, SpaceTree } from './space'
+import type { DiskIndexOptions, DiskIndexResult } from './mft/client'
+import { ScanCancelledError } from './walk'
 import { ToolsStore } from './store'
 import { emptyRecycleBin, queryRecycleBin } from './win32-tools'
 
@@ -56,6 +58,8 @@ export interface ToolsServiceDeps {
   spawn: SpawnFn
   readShortcut: (lnk: string) => string | null
   detect: Pick<DetectDeps, 'readUninstallEntries'>
+  /** Reads one NTFS drive's file table through the admin helper (tools/mft). Absent: the space viewer always walks the folders. Rejects when the helper is not set up or the drive is not NTFS. */
+  diskIndex?: (drive: string, opts: DiskIndexOptions) => Promise<DiskIndexResult>
   memory: Pick<MemoryDeps, 'readProcesses' | 'readMemoryInfo' | 'emptyWorkingSet'>
   log: (line: string) => void
 }
@@ -363,10 +367,7 @@ export class ToolsService {
     this.spaceAbort = ac
     this.spaceTree = null
     try {
-      const tree = await SpaceTree.scan(root, {
-        signal: ac.signal,
-        onProgress: (pr) => this.progress({ job: 'space-scan', done: pr.files, bytes: pr.bytes, label: pr.current })
-      })
+      const tree = await this.buildSpaceTree(root, ac)
       this.spaceTree = tree
       this.onSpaceScanned?.(tree) // storagechat
       this.progress({ job: 'space-scan', done: 0, bytes: 0, label: '' }, true)
@@ -377,6 +378,37 @@ export class ToolsService {
     } finally {
       if (this.spaceAbort === ac) this.spaceAbort = null
     }
+  }
+
+  /**
+   * The disk index (the file table, read by the admin helper) when it can be used, else a walk of the folders. The index covers whole drives
+   * in seconds; a folder inside a drive is cut out of it. Any reason the index could not be used is kept for the page to show.
+   */
+  private async buildSpaceTree(root: string, ac: AbortController): Promise<SpaceTree> {
+    let note: string | null = null
+    if (this.deps.diskIndex && !this.deps.safeMode && /^[A-Za-z]:\\/.test(root)) {
+      const started = Date.now()
+      try {
+        const read = await this.deps.diskIndex(root.slice(0, 1), {
+          signal: ac.signal,
+          log: this.deps.log,
+          onProgress: (p) => this.progress({ job: 'space-scan', done: p.files, bytes: 0, label: `Reading the disk index (${p.total > 0 ? Math.min(100, Math.round((p.records / p.total) * 100)) : 0} %)` })
+        })
+        const tree = SpaceTree.fromMft(root, read.data, Date.now() - started)
+        this.deps.log(`tools: ${root} read from the disk index in ${tree.elapsedMs} ms (${read.records} records, ${tree.scannedFiles} files)`)
+        return tree
+      } catch (err) {
+        if (err instanceof ScanCancelledError || ac.signal.aborted) throw err
+        note = (err as Error).message
+        this.deps.log(`tools: the disk index was not used for ${root} (${note}); walking the folders instead`)
+      }
+    }
+    const tree = await SpaceTree.scan(root, {
+      signal: ac.signal,
+      onProgress: (pr) => this.progress({ job: 'space-scan', done: pr.files, bytes: pr.bytes, label: pr.current })
+    })
+    tree.diskIndexNote = note
+    return tree
   }
 
   private tree(): SpaceTree {

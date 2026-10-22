@@ -224,8 +224,9 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
           <Card title="Folders">
             <div className="stack">
               <div className="small muted" role="status">
-                {plural(summary.scannedFiles, 'file')} in {plural(summary.scannedDirs, 'folder')}, {bytes(summary.root.size)}, scanned in {(summary.elapsedMs / 1000).toFixed(1)} s.
+                {plural(summary.scannedFiles, 'file')} in {plural(summary.scannedDirs, 'folder')}, {bytes(summary.root.size)}, scanned in {(summary.elapsedMs / 1000).toFixed(1)} s{summary.method === 'disk-index' ? ', read from the disk index' : ''}.
                 {summary.skippedLinks > 0 && ` ${plural(summary.skippedLinks, 'link')} not followed.`}
+                {summary.diskIndexNote && ` The faster disk index was not used: ${summary.diskIndexNote}`}
                 {summary.unreadableDirs > 0 && ` ${plural(summary.unreadableDirs, 'folder')} could not be read (access denied); their size is missing from the totals.`}
               </div>
               <nav className="tools-crumbs" aria-label="Folder path">

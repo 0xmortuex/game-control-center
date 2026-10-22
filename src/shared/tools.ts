@@ -172,6 +172,8 @@ export interface SpaceSummary {
   elapsedMs: number
   /** `disk-index`: read from the disk's own file table (the admin helper), which also counts what Windows hides from a folder walk. */
   method: 'walk' | 'disk-index'
+  /** Why the disk index was not used (shown with the walk's result), or null. */
+  diskIndexNote: string | null
 }
 
 export interface SpaceView {

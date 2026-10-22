@@ -38,6 +38,7 @@ import { HelperConnection } from './helper/connection'
 import { installHelper, uninstallHelper } from './helper/install'
 import { writeSession } from './helper/session'
 import { isHelperTaskInstalled, runHelperTask } from './helper/setup'
+import { readDiskIndex } from './tools/mft/client'
 import { registerHotkeys } from './hotkeys'
 import { registerIpc, type IpcHandlers } from './ipc'
 import { installUnhandledRejectionReporter } from './unhandled'
@@ -1271,6 +1272,8 @@ export async function startApp(): Promise<void> {
     },
     detect: { readUninstallEntries },
     memory: { readProcesses, readMemoryInfo, emptyWorkingSet },
+    // The space viewer reads a whole NTFS drive from its file table through the admin helper when it can (tools/mft/client.ts).
+    diskIndex: (drive, opts) => readDiskIndex(helper, drive, opts),
     log: (line) => helperLog.info(line)
   })
   // tools: end (service)

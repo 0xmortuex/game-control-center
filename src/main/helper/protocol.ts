@@ -6,6 +6,8 @@
  */
 import { z } from 'zod'
 import type { FpsCaptureStats, FpsTestRaw } from '../../shared/fps-diag'
+import type { MftBigFile, MftDir } from '../../shared/space-mft'
+import { FILE_TYPE_IDS } from '../../shared/tools'
 import { idSchema, ipv4Schema } from '../../shared/schemas'
 import { GUID_RE } from '../power/powercfg'
 import { priorityLevels } from '../boost/executor'
@@ -18,6 +20,7 @@ export const MAX_LINE_BYTES = 64 * 1024
 
 const pidSchema = z.number().int().min(5).max(0x7fffffff)
 const ifIndexSchema = z.number().int().positive().max(100000)
+const jobSchema = z.number().int().positive().max(0x7fffffff)
 
 export const helperCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello') }).strict(),
@@ -45,8 +48,12 @@ export const helperCommandSchema = z.discriminatedUnion('type', [
   // boost2: end
   // zapret: begin
   z.object({ type: z.literal('bypass.autostart.enable'), profileId: idSchema }).strict(),
-  z.object({ type: z.literal('bypass.autostart.disable') }).strict()
+  z.object({ type: z.literal('bypass.autostart.disable') }).strict(),
   // zapret: end
+  // diskindex: begin (read-only: the helper reads one drive's NTFS file table and sends the per-folder totals back as events)
+  z.object({ type: z.literal('space.mft'), job: jobSchema, drive: z.string().regex(/^[A-Za-z]$/) }).strict(),
+  z.object({ type: z.literal('space.cancel'), job: jobSchema }).strict()
+  // diskindex: end
 ])
 export type HelperCommand = z.infer<typeof helperCommandSchema>
 export type HelperCommandType = HelperCommand['type']
@@ -87,6 +94,10 @@ export interface HelperResults {
   'bypass.autostart.enable': { taskName: string; profileId: string }
   'bypass.autostart.disable': { removed: boolean }
   // zapret: end
+  // diskindex: begin
+  'space.mft': { records: number; files: number; dirs: number; elapsedMs: number }
+  'space.cancel': { cancelled: boolean }
+  // diskindex: end
 }
 
 /** Frames of one swap chain of one process, newest last. */
@@ -103,6 +114,11 @@ export type HelperEvent =
   | { type: 'fps.exit'; code: number | null; reason: string | null }
   | { type: 'fps.stats'; stats: FpsCaptureStats }
   | { type: 'fps.log'; line: string }
+  // diskindex: begin
+  | { type: 'space.progress'; job: number; records: number; total: number; files: number }
+  | { type: 'space.dirs'; job: number; dirs: MftDir[] }
+  | { type: 'space.files'; job: number; files: MftBigFile[] }
+  // diskindex: end
 
 /**
  * Roles: the APP creates and owns the pipe (it runs as the normal user, and a
@@ -111,6 +127,24 @@ export type HelperEvent =
  * only answers requests. Nothing the helper sends can make the app run
  * anything; the app only reads status, results and events.
  */
+const sizeSchema = z.number().finite().nonnegative().max(Number.MAX_SAFE_INTEGER)
+const refSchema = z.number().int().nonnegative().max(2 ** 48)
+const mftDirSchema = z
+  .object({
+    ref: refSchema,
+    parent: refSchema,
+    name: z.string().max(300),
+    size: sizeSchema,
+    files: z.number().int().nonnegative(),
+    smallFiles: z.number().int().nonnegative(),
+    smallBytes: sizeSchema,
+    links: z.number().int().nonnegative(),
+    types: z.array(sizeSchema).length(FILE_TYPE_IDS.length).nullable(),
+    link: z.boolean()
+  })
+  .strict()
+const mftBigFileSchema = z.object({ dir: refSchema, name: z.string().max(300), size: sizeSchema, ty: z.number().int().min(0).max(FILE_TYPE_IDS.length - 1) }).strict()
+
 const helperEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('winws.output'), stream: z.enum(['stdout', 'stderr']), line: z.string() }).strict(),
   z.object({ type: z.literal('winws.exit'), pid: z.number().int(), code: z.number().int().nullable() }).strict(),
@@ -154,7 +188,12 @@ const helperEventSchema = z.discriminatedUnion('type', [
         .strict()
     })
     .strict(),
-  z.object({ type: z.literal('fps.log'), line: z.string().max(600) }).strict()
+  z.object({ type: z.literal('fps.log'), line: z.string().max(600) }).strict(),
+  // diskindex: begin
+  z.object({ type: z.literal('space.progress'), job: jobSchema, records: z.number().int().nonnegative(), total: z.number().int().nonnegative(), files: z.number().int().nonnegative() }).strict(),
+  z.object({ type: z.literal('space.dirs'), job: jobSchema, dirs: z.array(mftDirSchema).max(400) }).strict(),
+  z.object({ type: z.literal('space.files'), job: jobSchema, files: z.array(mftBigFileSchema).max(400) }).strict()
+  // diskindex: end
 ])
 
 /** Messages the helper sends to the app. The first one must be `auth`. */
