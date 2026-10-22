@@ -263,44 +263,58 @@ export interface MftExtent {
   runs: Run[]
   /** The size of the $MFT's data in bytes (the number of records is this over the record size). */
   realSize: number
-  /** Extension records (and the VCN each continues from) that hold more of the $DATA run list. */
+  /** Extension records (and the VCN each continues from) that hold more of the $DATA run list, from an attribute list that was inside record 0. */
   continuedIn: { record: number; startVcn: number }[]
+  /**
+   * A badly fragmented $MFT keeps its attribute list outside record 0, in clusters of its own (common on a drive that has been used for
+   * years). Where they are and how long the list is; the caller reads those bytes and passes them to `continuations`. null otherwise.
+   */
+  attributeList: { runs: Run[]; size: number } | null
 }
 
 /**
- * Where the $MFT's unnamed $DATA lives, from record 0 (fixups applied). A fragmented $MFT keeps
- * the rest of its run list in extension records named by its $ATTRIBUTE_LIST; those are returned
- * in `continuedIn` for the caller to read and pass to `moreRuns`.
+ * The extension records that continue the unnamed $DATA, in VCN order, from the bytes of an attribute list. Entries are: type u32,
+ * length u16, name length u8, name offset u8, starting VCN u64, record u64 (low 48 bits), id u16.
+ */
+export function continuations(list: Buffer, start = 0, length = list.length - start): { record: number; startVcn: number }[] {
+  const out: { record: number; startVcn: number }[] = []
+  let q = start
+  const stop = start + length
+  while (q + 0x1a <= stop) {
+    const len = list.readUInt16LE(q + 4)
+    if (len < 0x1a) break
+    const type = list.readUInt32LE(q)
+    const nameLen = list.readUInt8(q + 6)
+    const startVcn = readU64(list, q + 8)
+    const record = list.readUInt32LE(q + 0x10) + list.readUInt16LE(q + 0x14) * 4294967296
+    if (type === ATTR_DATA && nameLen === 0 && startVcn > 0) out.push({ record, startVcn })
+    q += len
+  }
+  return out.sort((x, y) => x.startVcn - y.startVcn)
+}
+
+/**
+ * Where the $MFT's unnamed $DATA lives, from record 0 (fixups applied). A fragmented $MFT keeps the rest of its run list in extension
+ * records named by its $ATTRIBUTE_LIST: inside record 0 (`continuedIn`), or, when it is long, on the disk (`attributeList`).
  */
 export function mftExtent(buf: Buffer, off: number): MftExtent {
   if (buf.readUInt32LE(off) !== RECORD_SIGNATURE) throw new NtfsFormatError('The $MFT record is not a file record.')
   const used = buf.readUInt32LE(off + 0x18)
-  let extent: MftExtent | null = null
-  const continuedIn: { record: number; startVcn: number }[] = []
+  let runs: Run[] | null = null
+  let realSize = 0
+  let continuedIn: { record: number; startVcn: number }[] = []
+  let attributeList: { runs: Run[]; size: number } | null = null
   forEachAttribute(buf, off, used, (a) => {
     if (a.type === ATTR_DATA && a.nameLen === 0 && a.nonResident && a.startVcn === 0) {
-      extent = { runs: parseRuns(buf, a.runListOff, a.end), realSize: a.realSize, continuedIn }
-    } else if (a.type === ATTR_ATTRIBUTE_LIST && !a.nonResident) {
-      // Entries: type u32, length u16, name length u8, name offset u8, starting VCN u64, record u64 (low 48 bits), id u16.
-      let q = a.valueOff
-      const stop = a.valueOff + a.valueLen
-      while (q + 0x1a <= stop) {
-        const len = buf.readUInt16LE(q + 4)
-        if (len < 0x1a) break
-        const type = buf.readUInt32LE(q)
-        const nameLen = buf.readUInt8(q + 6)
-        const startVcn = readU64(buf, q + 8)
-        const record = buf.readUInt32LE(q + 0x10) + buf.readUInt16LE(q + 0x14) * 4294967296
-        if (type === ATTR_DATA && nameLen === 0 && startVcn > 0) continuedIn.push({ record, startVcn })
-        q += len
-      }
+      runs = parseRuns(buf, a.runListOff, a.end)
+      realSize = a.realSize
     } else if (a.type === ATTR_ATTRIBUTE_LIST) {
-      throw new NtfsFormatError('The $MFT has a non-resident attribute list; this disk layout is not supported.')
+      if (a.nonResident) attributeList = { runs: parseRuns(buf, a.runListOff, a.end), size: a.realSize }
+      else continuedIn = continuations(buf, a.valueOff, a.valueLen)
     }
   })
-  if (!extent) throw new NtfsFormatError('The $MFT record has no data stream.')
-  continuedIn.sort((x, y) => x.startVcn - y.startVcn)
-  return extent
+  if (!runs) throw new NtfsFormatError('The $MFT record has no data stream.')
+  return { runs, realSize, continuedIn, attributeList }
 }
 
 /** The run list of the unnamed $DATA continuing in an extension record of the $MFT (fixups applied). */

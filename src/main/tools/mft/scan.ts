@@ -21,6 +21,7 @@ import {
   REPARSE_SYMLINK,
   ROOT_RECORD,
   applyFixups,
+  continuations,
   mftExtent,
   moreRuns,
   parseBoot,
@@ -72,6 +73,25 @@ function diskOffset(runs: readonly Run[], logical: number, bytesPerCluster: numb
   return null
 }
 
+/** The first `size` bytes of data described by `runs` (a sparse run reads as zeros). */
+async function readRuns(source: MftSource, runs: readonly Run[], size: number, bytesPerCluster: number): Promise<Buffer> {
+  const parts: Buffer[] = []
+  let left = size
+  for (const r of runs) {
+    if (left <= 0) break
+    const bytes = r.clusters * bytesPerCluster
+    if (r.lcn === null) {
+      parts.push(Buffer.alloc(Math.min(bytes, left)))
+    } else {
+      const got = await source.readAt(r.lcn * bytesPerCluster, bytes)
+      if (got.length < bytes) throw new NtfsFormatError('An attribute list could not be read from the disk.')
+      parts.push(got.subarray(0, Math.min(bytes, left)))
+    }
+    left -= bytes
+  }
+  return Buffer.concat(parts)
+}
+
 /** Reads the boot sector and the $MFT's own record to find where the file table is. Throws NtfsFormatError for anything that is not a sound NTFS volume. */
 export async function locateMft(source: MftSource): Promise<LocatedMft> {
   const boot = parseBoot(await source.readAt(0, 4096))
@@ -79,7 +99,14 @@ export async function locateMft(source: MftSource): Promise<LocatedMft> {
   if (first.length < boot.recordSize || !applyFixups(first, 0, boot.recordSize)) throw new NtfsFormatError('The $MFT record could not be read.')
   const extent = mftExtent(first, 0)
   let runs = extent.runs
-  for (const c of extent.continuedIn) {
+  let more = extent.continuedIn
+  if (extent.attributeList) {
+    // The attribute list is long enough to live in clusters of its own: read it, then it names the continuations as usual.
+    const list = await readRuns(source, extent.attributeList.runs, extent.attributeList.size, boot.bytesPerCluster)
+    more = continuations(list)
+  }
+  // In VCN order, each located through the runs found so far (a continuation of the $MFT lies in a part of the $MFT already known).
+  for (const c of more) {
     const at = diskOffset(runs, c.record * boot.recordSize, boot.bytesPerCluster)
     if (at === null) throw new NtfsFormatError('A continuation of the $MFT is outside the part of it that was found.')
     const rec = await source.readAt(at, boot.recordSize)

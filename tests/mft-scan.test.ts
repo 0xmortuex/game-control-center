@@ -132,6 +132,15 @@ describe('finding the $MFT', () => {
     expect((await scanMft(v.source, located)).stats.files).toBe(370)
   })
 
+  it('reads an attribute list that is kept in clusters of its own, as on a drive used for years', async () => {
+    const files: Record<number, RecordSpec> = {}
+    for (let i = 30; i < 400; i++) files[i] = { names: [{ parent: 5, name: `f${i}.txt` }], size: 100 }
+    const v = buildVolume(files, { fragments: 3, continued: true, nonResidentList: true })
+    const located = await locateMft(v.source)
+    expect(located.runs.length).toBe(3)
+    expect((await scanMft(v.source, located)).stats.files).toBe(370)
+  })
+
   it('refuses what is not a sound NTFS volume, naming the problem', async () => {
     const v = buildVolume({})
     const bad = Buffer.from(v.image)

@@ -45,6 +45,8 @@ export interface VolumeOptions {
   fragments?: number
   /** Put the rest of the $MFT's run list in an extension record named by an $ATTRIBUTE_LIST. */
   continued?: boolean
+  /** With `continued`: keep the $MFT's attribute list in clusters of its own (a non-resident attribute list), as on a drive that has been used for years. */
+  nonResidentList?: boolean
   /** Give the $MFT record a name, like a real volume does (the folder walk never sees system files). */
   systemFiles?: boolean
 }
@@ -223,6 +225,8 @@ export function buildVolume(records: Record<number, RecordSpec>, opts: VolumeOpt
     lcn += n + 3
   }
   const volumeBytes = (lcn + 16) * cluster
+  const listLcn = lcn + 2 // where a non-resident attribute list is kept
+  let attributeListBytes: Buffer | null = null
   const image = Buffer.alloc(volumeBytes)
   // boot sector
   image.write('NTFS    ', 3, 'ascii')
@@ -246,7 +250,10 @@ export function buildVolume(records: Record<number, RecordSpec>, opts: VolumeOpt
     list.writeUInt8(0, 6)
     writeU64(list, 8, firstRuns.reduce((s, r) => s + r.clusters, 0))
     writeU64(list, 0x10, extRecord)
-    extra.push(residentAttr(0x20, list, '', 6))
+    if (opts.nonResidentList) {
+      attributeListBytes = list
+      extra.push(nonResidentAttr(0x20, encodeRuns([{ lcn: listLcn, clusters: 1 }]), list.length, 0, '', 6))
+    } else extra.push(residentAttr(0x20, list, '', 6))
   }
   const mftRecord = buildRecord({ names: opts.systemFiles ? [{ parent: 5, name: '$MFT' }] : [] }, recordSize, extra)
   const out: Buffer[] = []
@@ -272,6 +279,7 @@ export function buildVolume(records: Record<number, RecordSpec>, opts: VolumeOpt
     }
   }
   const mftImage = Buffer.concat(all2.map((r) => (applyWriteFixups(r), r)))
+  if (attributeListBytes) attributeListBytes.copy(image, listLcn * cluster)
   // The extension records of this fixture sit past `count` only for the $MFT's continuation.
   let at = 0
   for (const r of runs) {
