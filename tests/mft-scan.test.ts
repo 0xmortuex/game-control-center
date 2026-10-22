@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import path from 'node:path'
 import { SpaceTree } from '../src/main/tools/space'
 import type { WalkIo, DirEntry, StatInfo } from '../src/main/tools/walk'
-import { applyFixups, parseBoot, parseRecord, parseRuns, NtfsFormatError } from '../src/main/tools/mft/ntfs'
+import { applyFixups, describeRecord, parseBoot, parseRecord, parseRuns, NtfsFormatError } from '../src/main/tools/mft/ntfs'
 import { locateMft, scanMft, MftScanCancelledError } from '../src/main/tools/mft/scan'
 import { REPARSE_CLOUD, REPARSE_MOUNT_POINT, REPARSE_SYMLINK, applyWriteFixups, buildRecord, buildVolume, encodeRuns, type RecordSpec } from './mft-fixture'
 
@@ -98,6 +98,23 @@ describe('file records', () => {
     applyWriteFixups(r)
     applyFixups(r, 0, rs)
     expect(parseRecord(r, 0, rs)?.names).toEqual([])
+  })
+})
+
+describe('describing a record', () => {
+  it('lists every attribute, every name with the parent sequence, and the DOS names the scanner ignores', () => {
+    const rs = 1024
+    const r = buildRecord({ names: [{ parent: 40, name: 'Long name.txt' }, { parent: 40, name: 'LONGNA~1.TXT', namespace: 2 }], size: 300, reparse: REPARSE_CLOUD }, rs, [])
+    applyWriteFixups(r)
+    applyFixups(r, 0, rs)
+    const f = describeRecord(r, 0, rs)
+    expect(f).toMatchObject({ inUse: true, isDirectory: false, base: 0, dataSize: 300, reparseTag: REPARSE_CLOUD, hasAttributeList: false, sequence: 1 })
+    expect(f?.names).toEqual([
+      { parent: 40, parentSequence: 1, name: 'Long name.txt', namespace: 1 },
+      { parent: 40, parentSequence: 1, name: 'LONGNA~1.TXT', namespace: 2 }
+    ])
+    expect(f?.attributes.map((a) => [a.type, a.nonResident])).toEqual([[0x30, false], [0x30, false], [0x80, false], [0xc0, false]])
+    expect(describeRecord(Buffer.alloc(rs), 0, rs)).toBeNull()
   })
 })
 
@@ -222,6 +239,74 @@ describe('what a scan counts', () => {
     })
     expect(dirOf(r, 5)).toMatchObject({ files: 1, size: 9 * MIB })
     expect(r.bigFiles[0]).toMatchObject({ name: 'big.iso', size: 9 * MIB })
+  })
+
+  it('finds a file whose only name is in an extension record, whether its attribute list is resident or not', async () => {
+    for (const nonResidentList of [false, true]) {
+      const r = await scan({
+        30: { names: [], size: 500, namesInExtension: { record: 60, names: [{ parent: 5, name: 'hidden.dat' }] }, nonResidentList }
+      })
+      expect(dirOf(r, 5), `nonResidentList ${nonResidentList}`).toMatchObject({ files: 1, size: 500 })
+    }
+  })
+
+  it('counts a hard link whose second name is in an extension record in that other folder as well', async () => {
+    const r = await scan({
+      30: { names: [{ parent: 5, name: 'a' }], dir: true },
+      31: { names: [{ parent: 5, name: 'b' }], dir: true },
+      32: { names: [{ parent: 30, name: 'one.dat' }], size: 700, namesInExtension: { record: 61, names: [{ parent: 31, name: 'two.dat' }] } }
+    })
+    expect(dirOf(r, 30)).toMatchObject({ files: 1, size: 700 })
+    expect(dirOf(r, 31)).toMatchObject({ files: 1, size: 700 })
+    expect(r.stats.files).toBe(2)
+  })
+
+  it('keeps the whole subtree of a folder whose name is in an extension record', async () => {
+    const r = await scan({
+      30: { names: [], dir: true, namesInExtension: { record: 62, names: [{ parent: 5, name: 'Package' }] } },
+      31: { names: [{ parent: 30, name: 'Assets' }], dir: true },
+      32: { names: [{ parent: 31, name: 'icon.png' }], size: 40 }
+    })
+    expect(dirOf(r, 30)).toMatchObject({ name: 'Package', parent: 5 })
+    expect(dirOf(r, 31)).toMatchObject({ name: 'Assets', files: 1, size: 40 })
+    expect(r.stats.unplaced).toMatchObject({ lostDirs: 0, unnamedDirs: 0 })
+  })
+
+  it('takes both the names and the data size from one extension record', async () => {
+    const r = await scan({
+      30: { names: [], namesInExtension: { record: 63, names: [{ parent: 5, name: 'both.iso' }] }, sizeInExtension: { record: 63, size: 3 * MIB } }
+    })
+    expect(dirOf(r, 5)).toMatchObject({ files: 1, size: 3 * MIB })
+    expect(r.bigFiles[0]).toMatchObject({ name: 'both.iso', size: 3 * MIB })
+  })
+
+  it('says what it could not place: unnamed records, and folders cut off from the root', async () => {
+    const r = await scan({
+      30: { names: [{ parent: 90, name: 'Lost' }], dir: true },
+      31: { names: [{ parent: 30, name: 'deep' }], dir: true },
+      32: { names: [{ parent: 31, name: 'f.txt' }], size: 9 },
+      33: { names: [], dir: true },
+      34: { names: [], size: 4 }
+    })
+    expect(r.stats.unplaced).toMatchObject({ lostDirs: 2, filesInLostDirs: 1, unnamedDirs: 1, unnamedFiles: 1, badFixup: 0, badHeader: 0 })
+    expect(r.stats.unplaced?.lostRoots).toEqual([{ ref: 30, parent: 90, name: 'Lost' }])
+  })
+
+  it('counts records in use that fail the update-sequence check instead of dropping them silently', async () => {
+    const v = buildVolume({ 30: { names: [{ parent: 5, name: 'a.txt' }], size: 1 }, 31: { names: [{ parent: 5, name: 'b.txt' }], size: 1 } }, { sectorsPerCluster: 1 })
+    const boot = parseBoot(v.image.subarray(0, 4096))
+    v.image.writeUInt16LE(0x1234, boot.mftLcn * boot.bytesPerCluster + 31 * boot.recordSize + 510)
+    const r = await scanMft(v.source, await locateMft(v.source))
+    expect(r.stats.files).toBe(1)
+    expect(r.stats.unplaced?.badFixup).toBe(1)
+  })
+
+  it('refuses a run list that covers fewer records than the $MFT says it has', async () => {
+    const files: Record<number, RecordSpec> = {}
+    for (let i = 30; i < 100; i++) files[i] = { names: [{ parent: 5, name: `f${i}` }], size: 1 }
+    const v = buildVolume(files, { sectorsPerCluster: 1, fragments: 2 })
+    const located = await locateMft(v.source)
+    await expect(scanMft(v.source, { ...located, runs: located.runs.slice(0, 1) })).rejects.toThrow(/covers only/)
   })
 
   it('keeps only the biggest 200 files of a folder and counts the rest as small files', async () => {

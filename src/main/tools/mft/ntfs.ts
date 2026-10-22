@@ -184,7 +184,8 @@ interface AttrView {
   startVcn: number
   realSize: number
   runListOff: number
-  /** End of this attribute (absolute). */
+  /** Start and end of this attribute (absolute). */
+  start: number
   end: number
 }
 
@@ -199,7 +200,7 @@ function forEachAttribute(buf: Buffer, off: number, used: number, fn: (a: AttrVi
     if (len < 16 || len % 8 !== 0 || p + len > limit) return
     const nonResident = buf.readUInt8(p + 8) !== 0
     const nameLen = buf.readUInt8(p + 9)
-    const view: AttrView = { type, nonResident, nameLen, valueOff: 0, valueLen: 0, startVcn: 0, realSize: 0, runListOff: 0, end: p + len }
+    const view: AttrView = { type, nonResident, nameLen, valueOff: 0, valueLen: 0, startVcn: 0, realSize: 0, runListOff: 0, start: p, end: p + len }
     if (nonResident) {
       if (len >= 0x40) {
         view.startVcn = readU64(buf, p + 0x10)
@@ -317,14 +318,89 @@ export function mftExtent(buf: Buffer, off: number): MftExtent {
   return { runs, realSize, continuedIn, attributeList }
 }
 
-/** The run list of the unnamed $DATA continuing in an extension record of the $MFT (fixups applied). */
-export function moreRuns(buf: Buffer, off: number): Run[] {
+/**
+ * The run list of the unnamed $DATA extent that starts at `startVcn`, in an extension record of the $MFT (fixups applied). One
+ * extension record may hold several extents, so the one asked for is picked by its starting VCN.
+ */
+export function moreRuns(buf: Buffer, off: number, startVcn: number): Run[] {
   if (buf.readUInt32LE(off) !== RECORD_SIGNATURE) throw new NtfsFormatError('An $MFT extension record is not a file record.')
   const used = buf.readUInt32LE(off + 0x18)
   let runs: Run[] | null = null
   forEachAttribute(buf, off, used, (a) => {
-    if (a.type === ATTR_DATA && a.nameLen === 0 && a.nonResident && a.startVcn > 0) runs = parseRuns(buf, a.runListOff, a.end)
+    if (a.type === ATTR_DATA && a.nameLen === 0 && a.nonResident && a.startVcn === startVcn) runs = parseRuns(buf, a.runListOff, a.end)
   })
   if (!runs) throw new NtfsFormatError('An $MFT extension record has no run list.')
   return runs
+}
+
+export interface RecordFacts {
+  inUse: boolean
+  isDirectory: boolean
+  /** The raw flags word of the record header. */
+  flags: number
+  /** The record's own sequence number (how many times the slot was reused). */
+  sequence: number
+  /** Base record number (0 for a base record) and the sequence number carried in the reference. */
+  base: number
+  baseSequence: number
+  firstAttr: number
+  used: number
+  attributes: { type: number; nonResident: boolean; name: string; length: number; startVcn: number }[]
+  /** Every $FILE_NAME, DOS ones included, with the sequence number of the parent reference. */
+  names: { parent: number; parentSequence: number; name: string; namespace: number }[]
+  reparseTag: number | null
+  /** $DATA of the unnamed stream held in this record: its size, or null when this record holds none. */
+  dataSize: number | null
+  hasAttributeList: boolean
+}
+
+/**
+ * Everything the scanner looks at in one record (fixups applied), unfiltered, for diagnosing why a file is or is not counted.
+ * Unlike parseRecord it keeps the DOS names and the sequence numbers, and it lists every attribute. Returns null when the
+ * signature or header is not a file record.
+ */
+export function describeRecord(buf: Buffer, off: number, recordSize: number): RecordFacts | null {
+  if (off + recordSize > buf.length || buf.readUInt32LE(off) !== RECORD_SIGNATURE) return null
+  const firstAttr = buf.readUInt16LE(off + 0x14)
+  const flags = buf.readUInt16LE(off + 0x16)
+  const used = buf.readUInt32LE(off + 0x18)
+  if (firstAttr < 0x30 || firstAttr >= recordSize || used > recordSize) return null
+  const out: RecordFacts = {
+    inUse: (flags & FLAG_IN_USE) !== 0,
+    isDirectory: (flags & FLAG_DIRECTORY) !== 0,
+    flags,
+    sequence: buf.readUInt16LE(off + 0x10),
+    base: buf.readUInt32LE(off + 0x20) + buf.readUInt16LE(off + 0x24) * 4294967296,
+    baseSequence: buf.readUInt16LE(off + 0x26),
+    firstAttr,
+    used,
+    attributes: [],
+    names: [],
+    reparseTag: null,
+    dataSize: null,
+    hasAttributeList: false
+  }
+  forEachAttribute(buf, off, used, (a) => {
+    const nameOff = buf.readUInt16LE(a.start + 10)
+    const name = a.nameLen > 0 && a.start + nameOff + a.nameLen * 2 <= a.end ? buf.toString('utf16le', a.start + nameOff, a.start + nameOff + a.nameLen * 2) : ''
+    out.attributes.push({ type: a.type, nonResident: a.nonResident, name, length: a.end - a.start, startVcn: a.nonResident ? a.startVcn : 0 })
+    if (a.type === ATTR_FILE_NAME && !a.nonResident && a.valueLen >= 0x42 && a.valueOff + a.valueLen <= off + recordSize) {
+      const v = a.valueOff
+      const nameLen = buf.readUInt8(v + 0x40)
+      if (0x42 + nameLen * 2 <= a.valueLen) {
+        out.names.push({
+          parent: buf.readUInt32LE(v) + buf.readUInt16LE(v + 4) * 4294967296,
+          parentSequence: buf.readUInt16LE(v + 6),
+          name: buf.toString('utf16le', v + 0x42, v + 0x42 + nameLen * 2),
+          namespace: buf.readUInt8(v + 0x41)
+        })
+      }
+    } else if (a.type === ATTR_DATA && a.nameLen === 0) {
+      if (a.nonResident) {
+        if (a.startVcn === 0) out.dataSize = a.realSize
+      } else out.dataSize = a.valueLen
+    } else if (a.type === ATTR_ATTRIBUTE_LIST) out.hasAttributeList = true
+    else if (a.type === ATTR_REPARSE_POINT && !a.nonResident && a.valueLen >= 4) out.reparseTag = buf.readUInt32LE(a.valueOff)
+  })
+  return out
 }

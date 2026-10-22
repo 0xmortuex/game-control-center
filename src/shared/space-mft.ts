@@ -48,4 +48,25 @@ export interface MftScanStats {
   files: number
   dirs: number
   elapsedMs: number
+  /**
+   * What the reader could not place, for finding out why an index is short of a folder walk. Only things that matter: records in use
+   * that could not be read, and folders in use that are cut off from the root (their whole subtree is then missing).
+   */
+  unplaced?: MftUnplaced
+}
+
+export interface MftUnplaced {
+  /** Records in use whose update-sequence check failed (torn while the disk was being written, or damaged). */
+  badFixup: number
+  /** Records in use with a file-record signature but a header the reader does not accept. */
+  badHeader: number
+  /** Folders in use (beyond the system records) with no name anywhere. */
+  unnamedDirs: number
+  /** Files in use (beyond the system records) with no name anywhere. */
+  unnamedFiles: number
+  /** Folders in use whose chain of parents does not reach the volume root, and the files directly in them. */
+  lostDirs: number
+  filesInLostDirs: number
+  /** The first few lost folders whose own parent is missing, i.e. the roots of the lost subtrees. */
+  lostRoots: { ref: number; parent: number; name: string }[]
 }

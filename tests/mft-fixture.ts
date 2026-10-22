@@ -27,6 +27,10 @@ export interface RecordSpec {
   size?: number
   /** Keep the data stream's run list in an extension record, with this size there. */
   sizeInExtension?: { record: number; size: number }
+  /** Keep some of the record's names (a hard link that did not fit, or all of them) in an extension record. The base record gets an $ATTRIBUTE_LIST. May share the record with `sizeInExtension`. */
+  namesInExtension?: { record: number; names: NameSpec[] }
+  /** Give the base record an $ATTRIBUTE_LIST that is non-resident (kept in clusters elsewhere; the scanner never reads it). */
+  nonResidentList?: boolean
   /** A named stream (an alternate data stream) of this size. It must not count. */
   stream?: { name: string; size: number }
   reparse?: number
@@ -144,9 +148,7 @@ export function buildRecord(spec: RecordSpec | null, recordSize: number, extra: 
   const usaCount = recordSize / 512 + 1
   const firstAttr = align8(usaOff + usaCount * 2)
   const attrs: Buffer[] = []
-  if (spec.base === undefined) {
-    spec.names.forEach((n) => attrs.push(residentAttr(0x30, fileNameValue(n), '', 1)))
-  }
+  spec.names.forEach((n) => attrs.push(residentAttr(0x30, fileNameValue(n), '', 1)))
   if (spec.size !== undefined && !spec.dir) {
     // Small data lives in the record itself, big data is described by a run list (its real size is what the scanner reads).
     attrs.push(spec.size < 600 ? residentAttr(0x80, Buffer.alloc(spec.size), '', 2) : nonResidentAttr(0x80, Buffer.from([0]), spec.size, 0, '', 2))
@@ -208,7 +210,7 @@ export function buildVolume(records: Record<number, RecordSpec>, opts: VolumeOpt
   const cluster = bytesPerSector * spc
   const mftLcn = opts.mftLcn ?? Math.ceil(16384 / cluster)
   const all: Record<number, RecordSpec> = { 5: { names: [{ parent: 5, name: '.' }], dir: true }, ...records }
-  const extensionRecords = Object.values(all).flatMap((r) => (r.sizeInExtension ? [r.sizeInExtension.record] : []))
+  const extensionRecords = Object.values(all).flatMap((r) => [...(r.sizeInExtension ? [r.sizeInExtension.record] : []), ...(r.namesInExtension ? [r.namesInExtension.record] : [])])
   const count = Math.max(...Object.keys(all).map(Number), ...extensionRecords, 24) + 1
   const mftBytes = count * recordSize
   const mftClusters = Math.ceil(mftBytes / cluster)
@@ -259,7 +261,7 @@ export function buildVolume(records: Record<number, RecordSpec>, opts: VolumeOpt
   const out: Buffer[] = []
   for (let n = 0; n < count; n++) {
     const spec = n === 0 ? null : (all[n] ?? null)
-    out.push(n === 0 ? mftRecord : buildRecord(spec, recordSize, spec?.sizeInExtension ? [attributeListFor(spec)] : []))
+    out.push(n === 0 ? mftRecord : buildRecord(spec, recordSize, spec && (spec.sizeInExtension || spec.namesInExtension || spec.nonResidentList) ? [attributeListFor(spec)] : []))
   }
   // records that carry a data run list for a file in an extension record
   const all2 = out
@@ -269,13 +271,14 @@ export function buildVolume(records: Record<number, RecordSpec>, opts: VolumeOpt
     const ext = buildRecord({ names: [], base: 0 }, recordSize, [nonResidentAttr(0x80, encodeRuns(shiftRuns(rest, firstRuns)), 0, startVcn, '', 7)])
     all2[extRecord] = ext
   }
-  // file extension records (a file's size kept apart from its base record)
+  // file extension records (a file's size and/or names kept apart from its base record)
   for (const [k, spec] of Object.entries(all)) {
     const ref = Number(k)
-    if (spec.sizeInExtension) {
-      const e = spec.sizeInExtension
-      const rec = buildRecord({ names: [], base: ref }, recordSize, [nonResidentAttr(0x80, Buffer.from([0]), e.size, 0, '', 8)])
-      all2[e.record] = rec
+    const bySize = spec.sizeInExtension
+    const byNames = spec.namesInExtension
+    for (const record of new Set([bySize?.record, byNames?.record].filter((x): x is number => x !== undefined))) {
+      const extra = bySize?.record === record ? [nonResidentAttr(0x80, Buffer.from([0]), bySize.size, 0, '', 8)] : []
+      all2[record] = buildRecord({ names: byNames?.record === record ? byNames.names : [], base: ref }, recordSize, extra)
     }
   }
   const mftImage = Buffer.concat(all2.map((r) => (applyWriteFixups(r), r)))
@@ -308,10 +311,10 @@ function shiftRuns(rest: { lcn: number; clusters: number }[], _first: { lcn: num
 
 /** An $ATTRIBUTE_LIST naming the extension record that holds a file's data size (the base record then has no $DATA of its own). */
 function attributeListFor(spec: RecordSpec): Buffer {
-  const e = spec.sizeInExtension as { record: number; size: number }
+  const record = spec.sizeInExtension?.record ?? spec.namesInExtension?.record ?? 0
   const list = Buffer.alloc(0x28)
   list.writeUInt32LE(0x80, 0)
   list.writeUInt16LE(0x28, 4)
-  writeU64(list, 0x10, e.record)
-  return residentAttr(0x20, list, '', 6)
+  writeU64(list, 0x10, record)
+  return spec.nonResidentList ? nonResidentAttr(0x20, Buffer.from([0]), list.length, 0, '', 6) : residentAttr(0x20, list, '', 6)
 }

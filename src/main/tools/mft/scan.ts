@@ -17,6 +17,8 @@ import type { MftBigFile, MftData, MftDir, MftScanStats } from '../../../shared/
 import { KEEP_MAX_PER_DIR, KEEP_MIN_BYTES, fileType, typeIndexOf } from '../space'
 import {
   NtfsFormatError,
+  FLAG_IN_USE,
+  RECORD_SIGNATURE,
   REPARSE_MOUNT_POINT,
   REPARSE_SYMLINK,
   ROOT_RECORD,
@@ -111,7 +113,10 @@ export async function locateMft(source: MftSource): Promise<LocatedMft> {
     if (at === null) throw new NtfsFormatError('A continuation of the $MFT is outside the part of it that was found.')
     const rec = await source.readAt(at, boot.recordSize)
     if (rec.length < boot.recordSize || !applyFixups(rec, 0, boot.recordSize)) throw new NtfsFormatError('An $MFT extension record could not be read.')
-    runs = runs.concat(moreRuns(rec, 0))
+    // Each extent continues exactly where the previous one ended; anything else would make the scan read some records twice and miss others.
+    const have = runs.reduce((n, r) => n + r.clusters, 0)
+    if (have !== c.startVcn) throw new NtfsFormatError(`The $MFT run list is not continuous: an extent starts at cluster ${c.startVcn} of the file but the runs found so far cover ${have}.`)
+    runs = runs.concat(moreRuns(rec, 0, c.startVcn))
   }
   return { boot, runs, records: Math.floor(extent.realSize / boot.recordSize) }
 }
@@ -163,12 +168,24 @@ class DirAcc {
   }
 }
 
-/** A file whose size was not in its own record (its data run list is in an extension record). */
-interface Deferred {
+/**
+ * A base record that has an $ATTRIBUTE_LIST: some of its attributes (names, the data stream) may be in extension records, which can
+ * lie anywhere in the table. Settled after the pass, when every extension record has been seen. The list itself is never read:
+ * each extension record names its base record in its own header.
+ */
+interface Pending {
   ref: number
+  isDir: boolean
   names: { parent: number; name: string }[]
+  /** The size from the base record, or null when the data stream is not there. */
+  size: number | null
   link: boolean
 }
+
+/** Records below this are the NTFS system files and reserved slots; an unnamed one there is normal. */
+const FIRST_USER_RECORD = 24
+/** How many lost-subtree roots are reported. */
+const LOST_SAMPLES = 10
 
 export async function scanMft(source: MftSource, located: LocatedMft, opts: MftScanOptions = {}): Promise<MftData & { stats: MftScanStats }> {
   const started = Date.now()
@@ -187,7 +204,9 @@ export async function scanMft(source: MftSource, located: LocatedMft, opts: MftS
     return accs[s] as DirAcc
   }
   const extSizes = new Map<number, number>()
-  const deferred: Deferred[] = []
+  const extNames = new Map<number, { parent: number; name: string }[]>()
+  const pending: Pending[] = []
+  const unplaced = { badFixup: 0, badHeader: 0, unnamedDirs: 0, unnamedFiles: 0, lostDirs: 0, filesInLostDirs: 0, lostRoots: [] as { ref: number; parent: number; name: string }[] }
   let files = 0
   let recordNo = 0
   const chunk = Math.max(boot.bytesPerCluster, opts.chunkBytes ?? DEFAULT_CHUNK)
@@ -206,28 +225,53 @@ export async function scanMft(source: MftSource, located: LocatedMft, opts: MftS
     }
   }
 
+  const setDir = (no: number, first: { parent: number; name: string }, link: boolean): void => {
+    const d = slot(no)
+    if (!d) return
+    d.known = true
+    d.parent = first.parent
+    d.name = no === ROOT_RECORD ? '' : first.name
+    d.link = link
+  }
+
   const handle = (data: Buffer, off: number, no: number): void => {
-    if (!applyFixups(data, off, recordSize)) return
-    const rec = parseRecord(data, off, recordSize)
-    if (!rec || !rec.inUse) return
-    if (rec.base !== 0) {
-      // An extension record: if it carries the first extent of the unnamed data stream, that is the file's size.
-      if (rec.dataSize !== null) extSizes.set(rec.base, rec.dataSize)
+    // Whether the record is marked in use, read before the fixups (flags are not in a protected byte pair).
+    const looksInUse = data.readUInt32LE(off) === RECORD_SIGNATURE && (data.readUInt16LE(off + 0x16) & FLAG_IN_USE) !== 0
+    if (!applyFixups(data, off, recordSize)) {
+      if (looksInUse) unplaced.badFixup++
       return
     }
-    const first = rec.names[0]
-    if (!first) return
-    if (rec.isDirectory) {
-      const d = slot(no)
-      if (!d) return
-      d.known = true
-      d.parent = first.parent
-      d.name = no === ROOT_RECORD ? '' : first.name
-      d.link = isLink(rec.reparseTag)
+    const rec = parseRecord(data, off, recordSize)
+    if (!rec) {
+      if (looksInUse) unplaced.badHeader++
+      return
+    }
+    if (!rec.inUse) return
+    if (rec.base !== 0) {
+      // An extension record: the file's size if it carries the first extent of the unnamed data stream, and any names (a hard link
+      // whose name did not fit in the base record, or the only name of a record with many attributes).
+      if (rec.dataSize !== null) extSizes.set(rec.base, rec.dataSize)
+      if (rec.names.length > 0) {
+        const list = extNames.get(rec.base)
+        if (list) list.push(...rec.names)
+        else extNames.set(rec.base, [...rec.names])
+      }
       return
     }
     const link = isLink(rec.reparseTag)
-    if (rec.dataSize === null && rec.hasAttributeList && !link) deferred.push({ ref: no, names: rec.names, link })
+    if (rec.hasAttributeList) {
+      pending.push({ ref: no, isDir: rec.isDirectory, names: rec.names, size: rec.dataSize, link })
+      return
+    }
+    const first = rec.names[0]
+    if (!first) {
+      if (no >= FIRST_USER_RECORD) {
+        if (rec.isDirectory) unplaced.unnamedDirs++
+        else unplaced.unnamedFiles++
+      }
+      return
+    }
+    if (rec.isDirectory) setDir(no, first, link)
     else addFile(rec.names, rec.dataSize ?? 0, link)
   }
 
@@ -259,7 +303,20 @@ export async function scanMft(source: MftSource, located: LocatedMft, opts: MftS
     }
   }
 
-  for (const d of deferred) addFile(d.names, extSizes.get(d.ref) ?? 0, d.link)
+  // The whole table has been read, so every extension record has been seen: settle the records that had an attribute list.
+  if (recordNo < records) throw new NtfsFormatError(`The $MFT run list covers only ${recordNo} of the ${records} file records; the scan would be incomplete.`)
+  for (const p of pending) {
+    const names = [...p.names, ...(extNames.get(p.ref) ?? [])]
+    const first = names[0]
+    if (!first) {
+      if (p.ref >= FIRST_USER_RECORD) {
+        if (p.isDir) unplaced.unnamedDirs++
+        else unplaced.unnamedFiles++
+      }
+    } else if (p.isDir) setDir(p.ref, first, p.link)
+    else addFile(names, p.size ?? extSizes.get(p.ref) ?? 0, p.link)
+  }
+  pending.length = 0
 
   // Only folders whose chain of parents reaches the root are real (the rest are left behind by deleted folders).
   const state = new Uint8Array(accs.length) // 0 not looked at, 1 reaches the root, 2 does not, 3 being looked at (a cycle ends here)
@@ -289,7 +346,15 @@ export async function scanMft(source: MftSource, located: LocatedMft, opts: MftS
   const bigFiles: MftBigFile[] = []
   let counted = 0
   for (const a of accs) {
-    if (!a.known || !reaches(a)) continue
+    if (!a.known) continue
+    if (!reaches(a)) {
+      // A folder in use that is cut off from the root: its parent is missing, unnamed, or a cycle. Everything below it is left out.
+      unplaced.lostDirs++
+      unplaced.filesInLostDirs += a.files
+      const parentAcc = a.parent >= 0 && a.parent < records ? accs[slotOf[a.parent] as number] : undefined
+      if (unplaced.lostRoots.length < LOST_SAMPLES && !(parentAcc?.known ?? false)) unplaced.lostRoots.push({ ref: a.ref, parent: a.parent, name: a.name })
+      continue
+    }
     a.trim()
     dirs.push({
       ref: a.ref,
@@ -306,5 +371,5 @@ export async function scanMft(source: MftSource, located: LocatedMft, opts: MftS
     counted += a.files
     if (a.big) for (const f of a.big) bigFiles.push({ dir: a.ref, name: f.name, size: f.size, ty: f.ty })
   }
-  return { dirs, bigFiles, stats: { records: recordNo, files: counted, dirs: dirs.length, elapsedMs: Date.now() - started } }
+  return { dirs, bigFiles, stats: { records: recordNo, files: counted, dirs: dirs.length, elapsedMs: Date.now() - started, unplaced } }
 }
