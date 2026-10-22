@@ -1,0 +1,283 @@
+/**
+ * Reads an NTFS volume's file table ($MFT) straight from the disk and totals it per folder,
+ * the way WizTree does: no folder is opened and no file is asked for its size, so it runs at
+ * the speed of a sequential read instead of one system call per file.
+ *
+ * Read only. The raw volume needs administrator rights, which is why this runs in the
+ * elevated helper (helper/handlers.ts); the bytes come in through a `MftSource`, so tests feed
+ * it a volume built in memory.
+ *
+ * What it counts matches the folder walk (tools/space.ts): the unnamed data stream's size of
+ * every file, each hard link where it appears, symbolic links and junctions counted but not
+ * followed, alternate data streams ignored. What the walk cannot see (folders Windows refuses to
+ * open, the NTFS system files) is included, because the file table lists it.
+ */
+import { FILE_TYPE_IDS } from '../../../shared/tools'
+import type { MftBigFile, MftData, MftDir, MftScanStats } from '../../../shared/space-mft'
+import { KEEP_MAX_PER_DIR, KEEP_MIN_BYTES, fileType, typeIndexOf } from '../space'
+import {
+  NtfsFormatError,
+  REPARSE_MOUNT_POINT,
+  REPARSE_SYMLINK,
+  ROOT_RECORD,
+  applyFixups,
+  mftExtent,
+  moreRuns,
+  parseBoot,
+  parseRecord,
+  type BootInfo,
+  type Run
+} from './ntfs'
+
+export interface MftSource {
+  /** Exactly `length` bytes at `position` (both multiples of the sector size), or fewer at the end of the disk. */
+  readAt(position: number, length: number): Promise<Buffer>
+}
+
+export interface LocatedMft {
+  boot: BootInfo
+  runs: Run[]
+  /** How many file records the $MFT holds. */
+  records: number
+}
+
+export class MftScanCancelledError extends Error {
+  override name = 'MftScanCancelledError'
+  constructor() {
+    super('The scan was cancelled.')
+  }
+}
+
+export interface MftScanOptions {
+  signal?: AbortSignal
+  onProgress?: (p: { records: number; total: number; files: number }) => void
+  /** Bytes read at a time (default 4 MiB); tests use small values to cross record boundaries. */
+  chunkBytes?: number
+}
+
+const TYPE_COUNT = FILE_TYPE_IDS.length
+const DEFAULT_CHUNK = 4 * 1024 * 1024
+const PROGRESS_EVERY = 32768
+/** A folder's list of big files is cut back to the kept ones when it grows to this. */
+const TRIM_AT = KEEP_MAX_PER_DIR * 4
+
+/** Byte position on the disk of byte `logical` of the $MFT, or null when the runs do not reach it. */
+function diskOffset(runs: readonly Run[], logical: number, bytesPerCluster: number): number | null {
+  let rest = logical
+  for (const r of runs) {
+    const bytes = r.clusters * bytesPerCluster
+    if (rest < bytes) return r.lcn === null ? null : r.lcn * bytesPerCluster + rest
+    rest -= bytes
+  }
+  return null
+}
+
+/** Reads the boot sector and the $MFT's own record to find where the file table is. Throws NtfsFormatError for anything that is not a sound NTFS volume. */
+export async function locateMft(source: MftSource): Promise<LocatedMft> {
+  const boot = parseBoot(await source.readAt(0, 4096))
+  const first = await source.readAt(boot.mftLcn * boot.bytesPerCluster, boot.recordSize)
+  if (first.length < boot.recordSize || !applyFixups(first, 0, boot.recordSize)) throw new NtfsFormatError('The $MFT record could not be read.')
+  const extent = mftExtent(first, 0)
+  let runs = extent.runs
+  for (const c of extent.continuedIn) {
+    const at = diskOffset(runs, c.record * boot.recordSize, boot.bytesPerCluster)
+    if (at === null) throw new NtfsFormatError('A continuation of the $MFT is outside the part of it that was found.')
+    const rec = await source.readAt(at, boot.recordSize)
+    if (rec.length < boot.recordSize || !applyFixups(rec, 0, boot.recordSize)) throw new NtfsFormatError('An $MFT extension record could not be read.')
+    runs = runs.concat(moreRuns(rec, 0))
+  }
+  return { boot, runs, records: Math.floor(extent.realSize / boot.recordSize) }
+}
+
+interface BigRec {
+  name: string
+  size: number
+  ty: number
+}
+
+class DirAcc {
+  known = false
+  parent = -1
+  name = ''
+  link = false
+  size = 0
+  files = 0
+  smallFiles = 0
+  smallBytes = 0
+  links = 0
+  types: Float64Array | null = null
+  big: BigRec[] | null = null
+  constructor(readonly ref: number) {}
+
+  add(name: string, size: number): void {
+    this.files++
+    this.size += size
+    const ty = typeIndexOf(fileType(name))
+    ;(this.types ??= new Float64Array(TYPE_COUNT))[ty] = (this.types[ty] ?? 0) + size
+    if (size >= KEEP_MIN_BYTES) {
+      const big = (this.big ??= [])
+      big.push({ name, size, ty })
+      if (big.length >= TRIM_AT) this.trim()
+    } else {
+      this.smallFiles++
+      this.smallBytes += size
+    }
+  }
+
+  /** Keep the biggest KEEP_MAX_PER_DIR; the rest count as small files. */
+  trim(): void {
+    const big = this.big
+    if (!big || big.length <= KEEP_MAX_PER_DIR) return
+    big.sort((a, b) => b.size - a.size)
+    for (const f of big.splice(KEEP_MAX_PER_DIR)) {
+      this.smallFiles++
+      this.smallBytes += f.size
+    }
+  }
+}
+
+/** A file whose size was not in its own record (its data run list is in an extension record). */
+interface Deferred {
+  ref: number
+  names: { parent: number; name: string }[]
+  link: boolean
+}
+
+export async function scanMft(source: MftSource, located: LocatedMft, opts: MftScanOptions = {}): Promise<MftData & { stats: MftScanStats }> {
+  const started = Date.now()
+  const { boot, runs, records } = located
+  const recordSize = boot.recordSize
+  const slotOf = new Int32Array(records).fill(-1)
+  const accs: DirAcc[] = []
+  const slot = (ref: number): DirAcc | null => {
+    if (ref < 0 || ref >= records) return null
+    let s = slotOf[ref] as number
+    if (s < 0) {
+      s = accs.length
+      slotOf[ref] = s
+      accs.push(new DirAcc(ref))
+    }
+    return accs[s] as DirAcc
+  }
+  const extSizes = new Map<number, number>()
+  const deferred: Deferred[] = []
+  let files = 0
+  let recordNo = 0
+  const chunk = Math.max(boot.bytesPerCluster, opts.chunkBytes ?? DEFAULT_CHUNK)
+
+  const isLink = (tag: number | null): boolean => tag === REPARSE_SYMLINK || tag === REPARSE_MOUNT_POINT
+
+  const addFile = (names: readonly { parent: number; name: string }[], size: number, link: boolean): void => {
+    for (const n of names) {
+      const dir = slot(n.parent)
+      if (!dir) continue
+      if (link) dir.links++
+      else {
+        dir.add(n.name, size)
+        files++
+      }
+    }
+  }
+
+  const handle = (data: Buffer, off: number, no: number): void => {
+    if (!applyFixups(data, off, recordSize)) return
+    const rec = parseRecord(data, off, recordSize)
+    if (!rec || !rec.inUse) return
+    if (rec.base !== 0) {
+      // An extension record: if it carries the first extent of the unnamed data stream, that is the file's size.
+      if (rec.dataSize !== null) extSizes.set(rec.base, rec.dataSize)
+      return
+    }
+    const first = rec.names[0]
+    if (!first) return
+    if (rec.isDirectory) {
+      const d = slot(no)
+      if (!d) return
+      d.known = true
+      d.parent = first.parent
+      d.name = no === ROOT_RECORD ? '' : first.name
+      d.link = isLink(rec.reparseTag)
+      return
+    }
+    const link = isLink(rec.reparseTag)
+    if (rec.dataSize === null && rec.hasAttributeList && !link) deferred.push({ ref: no, names: rec.names, link })
+    else addFile(rec.names, rec.dataSize ?? 0, link)
+  }
+
+  let nextProgress = PROGRESS_EVERY
+  let carry: Buffer = Buffer.alloc(0)
+  for (const run of runs) {
+    if (recordNo >= records) break
+    if (run.lcn === null) {
+      recordNo += Math.floor((run.clusters * boot.bytesPerCluster) / recordSize)
+      continue
+    }
+    let remaining = run.clusters * boot.bytesPerCluster
+    let pos = run.lcn * boot.bytesPerCluster
+    while (remaining > 0 && recordNo < records) {
+      if (opts.signal?.aborted) throw new MftScanCancelledError()
+      const want = Math.min(chunk, remaining)
+      const got = await source.readAt(pos, want)
+      if (got.length < want) throw new NtfsFormatError('The disk ended before the end of the $MFT.')
+      pos += want
+      remaining -= want
+      const data = carry.length > 0 ? Buffer.concat([carry, got]) : got
+      const whole = Math.floor(data.length / recordSize) * recordSize
+      for (let off = 0; off < whole && recordNo < records; off += recordSize) handle(data, off, recordNo++)
+      carry = Buffer.from(data.subarray(whole))
+      if (opts.onProgress && recordNo >= nextProgress) {
+        nextProgress = recordNo + PROGRESS_EVERY
+        opts.onProgress({ records: recordNo, total: records, files })
+      }
+    }
+  }
+
+  for (const d of deferred) addFile(d.names, extSizes.get(d.ref) ?? 0, d.link)
+
+  // Only folders whose chain of parents reaches the root are real (the rest are left behind by deleted folders).
+  const state = new Uint8Array(accs.length) // 0 not looked at, 1 reaches the root, 2 does not, 3 being looked at (a cycle ends here)
+  const reaches = (start: DirAcc): boolean => {
+    const stack: number[] = []
+    let cur: DirAcc | null = start
+    let ok = false
+    for (;;) {
+      const idx = slotOf[cur.ref] as number
+      const st = state[idx] as number
+      if (st === 1) { ok = true; break }
+      if (st === 2 || st === 3) break
+      if (!cur.known) { state[idx] = 2; break }
+      if (cur.ref === ROOT_RECORD) { state[idx] = 1; ok = true; break }
+      state[idx] = 3
+      stack.push(idx)
+      const parentRef: number = cur.parent
+      const next: number = parentRef >= 0 && parentRef < records ? (slotOf[parentRef] as number) : -1
+      if (next < 0) break
+      cur = accs[next] as DirAcc
+    }
+    for (const idx of stack) state[idx] = ok ? 1 : 2
+    return ok
+  }
+
+  const dirs: MftDir[] = []
+  const bigFiles: MftBigFile[] = []
+  let counted = 0
+  for (const a of accs) {
+    if (!a.known || !reaches(a)) continue
+    a.trim()
+    dirs.push({
+      ref: a.ref,
+      parent: a.parent,
+      name: a.name,
+      size: a.size,
+      files: a.files,
+      smallFiles: a.smallFiles,
+      smallBytes: a.smallBytes,
+      links: a.links,
+      types: a.types ? Array.from(a.types) : null,
+      link: a.link
+    })
+    counted += a.files
+    if (a.big) for (const f of a.big) bigFiles.push({ dir: a.ref, name: f.name, size: f.size, ty: f.ty })
+  }
+  return { dirs, bigFiles, stats: { records: recordNo, files: counted, dirs: dirs.length, elapsedMs: Date.now() - started } }
+}

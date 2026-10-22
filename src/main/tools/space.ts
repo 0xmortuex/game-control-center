@@ -10,6 +10,7 @@
  */
 import path from 'node:path'
 import { FILE_TYPE_IDS, type FileTypeId, type LargestFile, type SpaceNode, type SpaceSummary, type SpaceView } from '../../shared/tools'
+import type { MftData, MftDir } from '../../shared/space-mft'
 import { PathRefusedError, foldAscii, strictNormalize, type RealPathFn } from './allowlist'
 import { isSkippable, mapLimit, realIo, throwIfAborted, type WalkIo } from './walk'
 
@@ -42,6 +43,7 @@ export function fileType(name: string): FileTypeId {
   return EXT_TO_TYPE.get(name.slice(dot + 1).toLowerCase()) ?? 'other'
 }
 const typeIndex = (t: FileTypeId): number => FILE_TYPE_IDS.indexOf(t)
+export const typeIndexOf = typeIndex
 
 interface Rec {
   kind: 'dir' | 'file'
@@ -79,6 +81,8 @@ export class SpaceTree {
   unreadableDirs = 0
   unreadableSample: string[] = []
   elapsedMs = 0
+  /** How it was scanned: by walking the folders, or from the disk's own file table (see tools/mft). */
+  method: 'walk' | 'disk-index' = 'walk'
 
   constructor(readonly rootPath: string) {}
 
@@ -90,6 +94,97 @@ export class SpaceTree {
     if ((tree.recs[0] as Rec).unreadable) throw new Error(`${root} could not be opened (access denied or not found).`)
     tree.finish()
     tree.elapsedMs = Date.now() - started
+    return tree
+  }
+
+  /**
+   * A tree built from the per-folder totals of the disk-index scan instead of a walk. `rootPath` is a folder on the volume the
+   * data came from (the drive itself, or a folder inside it): the tree is that folder and everything under it. The totals follow the
+   * walk's rules: the biggest 400 000 big files are kept individually (the rest join their folder's small files), links are counted
+   * and not entered. Throws when the folder is not in the data (the caller then walks instead).
+   */
+  static fromMft(rootPath: string, data: MftData, elapsedMs: number): SpaceTree {
+    const root = strictNormalize(rootPath)
+    const tree = new SpaceTree(root)
+    tree.method = 'disk-index'
+    const children = new Map<number, MftDir[]>()
+    const byRef = new Map<number, MftDir>()
+    for (const d of data.dirs) {
+      byRef.set(d.ref, d)
+      if (d.ref === d.parent) continue // the volume's root folder is its own parent
+      let list = children.get(d.parent)
+      if (!list) children.set(d.parent, (list = []))
+      list.push(d)
+    }
+    // Find the folder to start from: the volume root, then one name at a time (NTFS names are not case-sensitive here).
+    let startRef = 5
+    for (const seg of root.slice(3).split('\\').filter((s) => s !== '')) {
+      const next = (children.get(startRef) ?? []).find((d) => d.name.toLowerCase() === seg.toLowerCase() && !d.link)
+      if (!next) throw new Error(`${root} is not in the disk index.`)
+      startRef = next.ref
+    }
+    if (!byRef.has(startRef)) throw new Error(`${root} is not in the disk index.`)
+
+    const idOfRef = new Map<number, number>()
+    const apply = (d: MftDir, id: number): void => {
+      const rec = tree.recs[id] as Rec
+      rec.size = d.size
+      rec.files = d.files
+      rec.smallFiles = d.smallFiles
+      rec.smallBytes = d.smallBytes
+      if (d.types) for (let t = 0; t < TYPE_COUNT; t++) tree.typePool[rec.ty * TYPE_COUNT + t] = d.types[t] ?? 0
+      tree.scannedFiles += d.files
+      tree.skippedLinks += d.links
+    }
+    const rootId = tree.dirRec(root, -1)
+    idOfRef.set(startRef, rootId)
+    tree.scannedDirs = 1
+    apply(byRef.get(startRef) as MftDir, rootId)
+    // Breadth first, so a folder always comes after its parent (finish() relies on it).
+    const queue = [startRef]
+    for (let q = 0; q < queue.length; q++) {
+      const ref = queue[q] as number
+      const id = idOfRef.get(ref) as number
+      for (const c of children.get(ref) ?? []) {
+        if (c.link) {
+          tree.skippedLinks++
+          continue
+        }
+        const cid = tree.dirRec(c.name, id)
+        ;((tree.recs[id] as Rec).dirs ??= []).push(cid)
+        idOfRef.set(c.ref, cid)
+        tree.scannedDirs++
+        apply(c, cid)
+        queue.push(c.ref)
+      }
+    }
+    // The big files of the folders that are in the tree, the biggest KEEP_MAX_TOTAL of them kept individually.
+    const inTree = data.bigFiles.filter((f) => idOfRef.has(f.dir))
+    if (inTree.length > KEEP_MAX_TOTAL) inTree.sort((a, b) => b.size - a.size)
+    const byDir = new Map<number, typeof inTree>()
+    inTree.forEach((f, i) => {
+      const dirId = idOfRef.get(f.dir) as number
+      if (i >= KEEP_MAX_TOTAL) {
+        const r = tree.recs[dirId] as Rec
+        r.smallFiles++
+        r.smallBytes += f.size
+        return
+      }
+      let list = byDir.get(dirId)
+      if (!list) byDir.set(dirId, (list = []))
+      list.push(f)
+    })
+    for (const [dirId, list] of byDir) {
+      list.sort((a, b) => b.size - a.size)
+      for (const f of list) {
+        const fid = tree.newRec({ kind: 'file', name: f.name, parent: dirId, size: f.size, files: 1, dirs: null, keptFiles: null, smallFiles: 0, smallBytes: 0, unreadable: false, ty: f.ty })
+        ;((tree.recs[dirId] as Rec).keptFiles ??= []).push(fid)
+        tree.keptTotal++
+        tree.noteLargest(fid, f.size)
+      }
+    }
+    tree.finish()
+    tree.elapsedMs = elapsedMs
     return tree
   }
 
@@ -321,7 +416,8 @@ export class SpaceTree {
       skippedLinks: this.skippedLinks,
       unreadableDirs: this.unreadableDirs,
       unreadableSample: this.unreadableSample,
-      elapsedMs: this.elapsedMs
+      elapsedMs: this.elapsedMs,
+      method: this.method
     }
   }
 

@@ -170,6 +170,8 @@ export interface SpaceSummary {
   unreadableDirs: number
   unreadableSample: string[]
   elapsedMs: number
+  /** `disk-index`: read from the disk's own file table (the admin helper), which also counts what Windows hides from a folder walk. */
+  method: 'walk' | 'disk-index'
 }
 
 export interface SpaceView {
