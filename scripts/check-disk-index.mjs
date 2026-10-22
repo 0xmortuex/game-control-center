@@ -91,6 +91,34 @@ try {
   console.log(`Difference: files ${fileGap.toFixed(2)} %, size ${sizeGap.toFixed(2)} % (allowed ${allowed} %${b.unreadableDirs > 0 ? ', because the walk could not open some folders' : ''}).`)
   console.log(ok ? 'RESULT: PASS' : 'RESULT: FAIL - the two disagree more than a moving disk explains; please send this output.')
   process.exitCode = ok ? 0 : 1
+
+  // Which folders account for a difference: every folder of each tree by path, with its own files' count and bytes.
+  const folders = (tree) => {
+    const map = new Map()
+    const stack = [tree.rootId]
+    while (stack.length > 0) {
+      const id = stack.pop()
+      const v = tree.view(id)
+      const own = v.children.filter((c) => c.kind !== 'dir')
+      map.set(v.node.path.toLowerCase(), { files: own.reduce((n, c) => n + c.files, 0), size: own.reduce((n, c) => n + c.size, 0), path: v.node.path })
+      for (const c of v.children) if (c.kind === 'dir') stack.push(c.id)
+    }
+    return map
+  }
+  const idx = folders(viaIndex)
+  const walk = folders(viaWalk)
+  const onlyWalk = [...walk].filter(([k]) => !idx.has(k)).map(([, v]) => v)
+  const onlyIndex = [...idx].filter(([k]) => !walk.has(k)).map(([, v]) => v)
+  const differ = [...walk].filter(([k, v]) => idx.has(k) && idx.get(k).files !== v.files).map(([k, v]) => ({ path: v.path, walk: v.files, index: idx.get(k).files }))
+  console.log(`\nFolders only the walk found: ${onlyWalk.length}; only the index found: ${onlyIndex.length}; in both with a different number of files: ${differ.length}.`)
+  const show = (title, list) => {
+    if (list.length === 0) return
+    console.log(title)
+    for (const x of list.slice(0, 15)) console.log('   ' + x)
+  }
+  show('Only the walk found (path, files, size):', onlyWalk.sort((a, b) => b.files - a.files).map((f) => `${f.path}  ${f.files} files  ${fmtBytes(f.size)}`))
+  show('Only the index found:', onlyIndex.sort((a, b) => b.files - a.files).map((f) => `${f.path}  ${f.files} files  ${fmtBytes(f.size)}`))
+  show('Different file counts (walk vs index):', differ.sort((a, b) => Math.abs(b.walk - b.index) - Math.abs(a.walk - a.index)).map((d) => `${d.path}  walk ${d.walk}, index ${d.index}`))
 } finally {
   await handle.close()
   fs.rmSync(out, { recursive: true, force: true })
