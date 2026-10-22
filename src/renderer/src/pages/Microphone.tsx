@@ -3,6 +3,7 @@ import { AudioLines, FileInput, Mic, RefreshCw, SlidersHorizontal, Power } from 
 import {
   applyMicPatch,
   hasVirtualCable,
+  micEchoWarnings,
   MIC_PRESET_HINTS,
   MIC_PRESET_NAMES,
   MIC_RANGES,
@@ -207,6 +208,11 @@ export function MicPanel({ snap, run }: { snap: MicSnapshot; run: <T>(label: str
             {status.engineWarning}
           </Notice>
         )}
+        {micEchoWarnings(s, status.monitoring).map((w) => (
+          <Notice key={w.title} tone="warn" title={w.title}>
+            {w.text}
+          </Notice>
+        ))}
         {cableMissing && (
           <Notice tone="warn" title="VB-Audio Virtual Cable not found">
             No output called "CABLE Input" exists. Without it there is nothing to send your processed voice to. Install the VB-Audio Virtual Cable (it is a free driver; Windows asks for permission once), restart Windows if it asks, then press Refresh devices.

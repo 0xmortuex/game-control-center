@@ -393,6 +393,33 @@ export function hasVirtualCable(outputs: readonly string[]): boolean {
   return outputs.some((o) => /cable input/i.test(o))
 }
 
+export interface MicEchoWarning {
+  title: string
+  text: string
+}
+
+/**
+ * Settings that certainly make an echo, found from the saved device names alone. Only things that are loops by construction:
+ * a microphone that is the capture end of the cable the engine writes to, and "Hear yourself" pointed at the cable itself.
+ * Anything that depends on how Discord or a game is set up cannot be seen from here and is not reported.
+ */
+export function micEchoWarnings(s: Pick<MicSettings, 'input_name' | 'output_name' | 'monitor_name'>, monitoring: boolean): MicEchoWarning[] {
+  const out: MicEchoWarning[] = []
+  if (s.input_name !== null && s.output_name !== null && /cable output/i.test(s.input_name) && /cable input/i.test(s.output_name)) {
+    out.push({
+      title: 'The microphone is the cable itself',
+      text: 'The microphone is "CABLE Output" and the engine sends to "CABLE Input": that is the same cable, so the engine hears its own output and howls or echoes. Pick your real microphone under Microphone.'
+    })
+  }
+  if (monitoring && s.monitor_name !== null && /cable/i.test(s.monitor_name)) {
+    out.push({
+      title: 'Hear yourself plays into the cable',
+      text: `"Hear yourself" is sent to ${s.monitor_name}, which is the virtual cable, so everyone in the call hears your voice twice, a little late. Pick your headphones under Headphones for Hear yourself, or turn Hear yourself off.`
+    })
+  }
+  return out
+}
+
 /** Meter scale: dBFS -> 0..1 for a bar. Floor -60 dB. */
 export function dbToFraction(db: number, floorDb = -60, ceilDb = 0): number {
   if (!Number.isFinite(db)) return 0

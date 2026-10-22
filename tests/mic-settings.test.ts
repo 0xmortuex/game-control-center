@@ -10,6 +10,7 @@ import {
   dbToFraction,
   defaultMicFile,
   hasVirtualCable,
+  micEchoWarnings,
   MIC_DEFAULT_SETTINGS,
   MIC_PRESET_NAMES,
   MIC_PRESET_VALUES,
@@ -190,5 +191,26 @@ describe('small page helpers', () => {
     expect(micSettingsPatchSchema.safeParse({ input_name: '' }).success).toBe(false)
     expect(micSettingsPatchSchema.safeParse({ target: Number.POSITIVE_INFINITY }).success).toBe(false)
     expect(micSettingsPatchSchema.safeParse({ preset: 'Quiet' }).success).toBe(false)
+  })
+})
+
+describe('echo warnings from the saved devices', () => {
+  const cableIn = '[Windows WASAPI] CABLE Input (VB-Audio Virtual Cable)'
+  const cableOut = '[Windows WASAPI] CABLE Output (VB-Audio Virtual Cable)'
+  const mic = '[Windows WASAPI] Mikrofon (SteelSeries Arctis Nova 5)'
+  const phones = '[Windows WASAPI] Kulaklıklar (SteelSeries Arctis Nova 5)'
+  it('says nothing for a normal set-up', () => {
+    expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: phones }, true)).toEqual([])
+    expect(micEchoWarnings({ input_name: null, output_name: null, monitor_name: null }, true)).toEqual([])
+  })
+  it('warns when the microphone is the cable the engine writes to', () => {
+    const w = micEchoWarnings({ input_name: cableOut, output_name: cableIn, monitor_name: phones }, false)
+    expect(w.map((x) => x.title)).toEqual(['The microphone is the cable itself'])
+    // CABLE Output as the input alone is not a loop: the engine may be processing another app's sound.
+    expect(micEchoWarnings({ input_name: cableOut, output_name: phones, monitor_name: phones }, false)).toEqual([])
+  })
+  it('warns only while Hear yourself is on and points at the cable', () => {
+    expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: cableIn }, true).map((x) => x.title)).toEqual(['Hear yourself plays into the cable'])
+    expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: cableIn }, false)).toEqual([])
   })
 })
