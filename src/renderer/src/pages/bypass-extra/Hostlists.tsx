@@ -5,7 +5,7 @@ import { HOSTLIST_HISTORY_LIMIT } from '../../../../shared/zapret'
 import { invoke } from '../../api'
 import { useApp } from '../../state'
 import { AsyncButton, Badge, Button, Card, Field, Notice } from '../../components/ui'
-import { defaultProfileId, describeEdit, filterLines, isRobloxProfile, listsForProfile, restartTarget, splitPasted } from './logic'
+import { defaultProfileId, describeEdit, filterLines, hasDiscordHosts, isRobloxProfile, listsForProfile, nonRobloxHosts, restartTarget, splitPasted } from './logic'
 
 export function Hostlists(): ReactNode {
   const { status, run } = useApp()
@@ -160,6 +160,25 @@ export function Hostlists(): ReactNode {
                 ))}
               </div>
             </div>
+          )}
+
+          {roblox && view && nonRobloxHosts(view.hosts).length > 0 && (
+            <Notice tone="warn" title="This Roblox list holds other sites">
+              {hasDiscordHosts(view.hosts) ? 'Discord is in this list: it can break Discord screen sharing. ' : ''}
+              The Roblox preset only needs roblox.com and rbxcdn.com. Other sites in the list: {nonRobloxHosts(view.hosts).join(', ')}.
+              <div className="btn-row" style={{ marginTop: 8 }}>
+                <AsyncButton
+                  variant="primary"
+                  onRun={async () => {
+                    if (!file) return
+                    const r = await run('Roblox only', () => invoke('zapret:hostlistEdit', file, { kind: 'remove', hosts: nonRobloxHosts(view.hosts) }))
+                    if (r) applyResult(r)
+                  }}
+                >
+                  Keep Roblox only
+                </AsyncButton>
+              </div>
+            </Notice>
           )}
 
           <div className="divider" />

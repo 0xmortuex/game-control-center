@@ -11,7 +11,9 @@ import {
   groupPlanFiles,
   isRobloxProfile,
   legacyHeadline,
+  hasDiscordHosts,
   listsForProfile,
+  nonRobloxHosts,
   restartTarget,
   splitPasted,
   summarizePlan
@@ -180,5 +182,18 @@ describe('other starters panel', () => {
     expect(legacyHeadline([item({}), item({ name: 'B' }), item({ kind: 'startup-item', deleteCommand: null }), item({ kind: 'process', deleteCommand: null })])).toBe(
       'Found 2 scheduled tasks, 1 startup entry, 1 running winws.'
     )
+  })
+})
+
+describe('Roblox-only list check', () => {
+  it('finds hosts the Roblox preset does not need', () => {
+    const hosts = ['roblox.com', 'rbxcdn.com', 'www.roblox.com', 'discord.com', 'cdn.discordapp.com', 'notroblox.com']
+    expect(nonRobloxHosts(hosts)).toEqual(['discord.com', 'cdn.discordapp.com', 'notroblox.com'])
+    expect(nonRobloxHosts(['roblox.com', 'rbxcdn.com'])).toEqual([])
+  })
+  it('spots Discord hosts', () => {
+    expect(hasDiscordHosts(['gateway.discord.gg', 'roblox.com'])).toBe(true)
+    expect(hasDiscordHosts(['discord.media'])).toBe(true)
+    expect(hasDiscordHosts(['roblox.com', 'rbxcdn.com'])).toBe(false)
   })
 })
