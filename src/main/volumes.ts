@@ -31,9 +31,17 @@ ConvertTo-Json -Compress -InputObject @($paths | ForEach-Object { [DriveKitVolum
 `
 
 /** Returns the volume GUID path for each input path, in order. Paths must exist. */
-export function volumeGuids(paths: string[]): Promise<string[]> {
+type Run = (
+  file: string,
+  args: string[],
+  opts: { windowsHide: boolean; timeout: number; env: NodeJS.ProcessEnv },
+  cb: (err: Error | null, stdout: string, stderr: string) => void
+) => unknown
+
+/** `run` is replaceable so tests can feed back a bad answer through the real callback path. */
+export function volumeGuids(paths: string[], run: Run = execFile as unknown as Run): Promise<string[]> {
   return new Promise((resolve, reject) => {
-    execFile(
+    run(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT],
       // Paths go through the environment as JSON, so no path can change the script.

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { checkTarget, recoverFiles, sanitizeDir, sanitizeName } from '../../src/main/recover'
 import { queryResults } from '../../src/main/results'
 import { parseDiskJson } from '../../src/main/windisks'
-import { parseGuidAnswer } from '../../src/main/volumes'
+import { parseGuidAnswer, volumeGuids } from '../../src/main/volumes'
 import type { FoundFile } from '../../src/shared/types'
 
 const file = (over: Partial<FoundFile>): FoundFile => ({
@@ -160,6 +160,12 @@ describe('volume lookup answer', () => {
     expect(() => parseGuidAnswer('["\\\\\\\\?\\\\Volume{a}\\\\"]', 2)).toThrow(/unexpected answer/)
     expect(() => parseGuidAnswer('["C:\\\\"]', 1)).toThrow(/unexpected answer/)
     expect(parseGuidAnswer('["\\\\\\\\?\\\\Volume{AB-1}\\\\"]', 1)).toEqual(['\\\\?\\volume{ab-1}\\'])
+  })
+
+  it('rejects the promise when PowerShell answers with garbage asynchronously', async () => {
+    const fake = (_f: string, _a: string[], _o: unknown, cb: (e: Error | null, out: string, err: string) => void) =>
+      setImmediate(() => cb(null, 'not json', ''))
+    await expect(volumeGuids(['C:\\'], fake)).rejects.toThrow(/unreadable answer/)
   })
 })
 
