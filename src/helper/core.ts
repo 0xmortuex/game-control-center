@@ -1,0 +1,201 @@
+// The scan helper. It is the only part of DriveKit that touches disks, and it can only read:
+// it has no method that writes files or devices. Recovered data goes back to the app over the
+// pipe, and the app (running as the normal user) writes it. So when the helper runs elevated
+// to read a raw disk, admin rights are never used for writing.
+
+import type { Duplex } from 'node:stream'
+import { carve } from '../engine/carve/carver'
+import { isRawDevicePath, openDevice, SliceDevice, type BlockDevice } from '../engine/device'
+import { readLogical, shiftExtents, extentsLength } from '../engine/extents'
+import { quickScan } from '../engine/fs/detect'
+import { readLayout } from '../engine/partitions'
+import { categoryOf, type Extent, type FileEntry } from '../shared/types'
+import { encodeFrame, FrameDecoder, type Frame } from '../shared/frames'
+
+export const MAX_READ = 16 * 1024 * 1024
+
+class RequestError extends Error {}
+
+function num(v: unknown, name: string): number {
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) throw new RequestError(`${name} must be a non-negative integer`)
+  return v
+}
+
+function str(v: unknown, name: string): string {
+  if (typeof v !== 'string' || !v) throw new RequestError(`${name} must be a non-empty string`)
+  return v
+}
+
+function extentsParam(v: unknown, dev: BlockDevice): Extent[] {
+  if (!Array.isArray(v) || v.length > 1_000_000) throw new RequestError('extents must be an array')
+  return v.map((e, i) => {
+    const offset = (e as Extent)?.offset
+    const length = num((e as Extent)?.length, `extents[${i}].length`)
+    if (offset === -1) return { offset, length }
+    num(offset, `extents[${i}].offset`)
+    if (offset + length > dev.size) throw new RequestError(`extents[${i}] is outside the device`)
+    return { offset, length }
+  })
+}
+
+export interface HelperOptions {
+  /** Called for every device path before opening it. Throw to refuse. */
+  allowPath?(path: string): void
+}
+
+/** Serves helper requests on `stream` until it closes. */
+export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<void> {
+  const devices = new Map<number, BlockDevice>()
+  const scans = new Map<number, AbortController>()
+  let nextDevice = 1
+  let nextScan = 1
+  const decoder = new FrameDecoder()
+
+  const send = (msg: object, bin?: Buffer) => {
+    if (!stream.destroyed) stream.write(encodeFrame(msg, bin))
+  }
+
+  const device = (id: unknown): BlockDevice => {
+    const d = devices.get(num(id, 'deviceId'))
+    if (!d) throw new RequestError('Unknown device')
+    return d
+  }
+
+  const runScan = async (scanId: number, dev: BlockDevice, p: Record<string, unknown>, signal: AbortSignal) => {
+    const offset = num(p.offset, 'offset')
+    const size = num(p.size, 'size')
+    const mode = p.mode
+    const slice = new SliceDevice(dev, offset, size)
+    let batch: FileEntry[] = []
+    let lastFlush = Date.now()
+    const flush = () => {
+      if (batch.length) send({ event: 'scan-found', scanId, files: batch })
+      batch = []
+      lastFlush = Date.now()
+    }
+    const found = (f: FileEntry) => {
+      batch.push({ ...f, extents: shiftExtents(f.extents, offset) })
+      if (batch.length >= 500 || Date.now() - lastFlush > 250) flush()
+    }
+    let lastProgress = 0
+    const progress = (done: number, total: number) => {
+      const now = Date.now()
+      if (now - lastProgress < 200 && done < total) return
+      lastProgress = now
+      send({ event: 'scan-progress', scanId, done, total })
+    }
+    let cancelled = false
+    if (mode === 'quick') {
+      const res = await quickScan(slice, { includeExisting: p.includeExisting === true, signal, onFound: found, onProgress: progress })
+      cancelled = res.cancelled
+    } else if (mode === 'deep') {
+      const res = await carve(slice, {
+        signal,
+        onProgress: progress,
+        onFound: (h) =>
+          found({
+            origin: 'carved',
+            status: 'carved',
+            name: `file_${h.offset.toString(16).padStart(10, '0')}.${h.ext}`,
+            dir: h.ext,
+            ext: h.ext,
+            category: categoryOf(h.ext),
+            size: h.length,
+            quality: h.truncated ? 'partial' : 'unknown',
+            extents: [{ offset: h.offset, length: h.length }],
+            note: h.truncated ? 'Cut off at the end of the scanned area' : undefined
+          })
+      })
+      cancelled = res.cancelled
+    } else {
+      throw new RequestError('mode must be "quick" or "deep"')
+    }
+    flush()
+    return cancelled
+  }
+
+  const handle = async (f: Frame): Promise<void> => {
+    const { id, method } = f.msg
+    const p = (f.msg.params ?? {}) as Record<string, unknown>
+    try {
+      switch (method) {
+        case 'hello':
+          return send({ id, ok: true, result: { pid: process.pid } })
+        case 'open': {
+          const path = str(p.path, 'path')
+          opts.allowPath?.(path)
+          const raw = isRawDevicePath(path)
+          const dev = await openDevice(path, raw ? { size: num(p.size, 'size'), sectorSize: p.sectorSize === undefined ? 512 : num(p.sectorSize, 'sectorSize') } : {})
+          const deviceId = nextDevice++
+          devices.set(deviceId, dev)
+          const layout = await readLayout(dev)
+          return send({ id, ok: true, result: { deviceId, size: dev.size, layout } })
+        }
+        case 'scan': {
+          const dev = device(p.deviceId)
+          const scanId = nextScan++
+          const ctrl = new AbortController()
+          scans.set(scanId, ctrl)
+          // Validate before replying so bad ranges fail the request rather than the scan.
+          new SliceDevice(dev, num(p.offset, 'offset'), num(p.size, 'size'))
+          send({ id, ok: true, result: { scanId } })
+          runScan(scanId, dev, p, ctrl.signal)
+            .then((cancelled) => send({ event: 'scan-done', scanId, cancelled }))
+            .catch((e: unknown) => send({ event: 'scan-done', scanId, cancelled: false, error: (e as Error).message }))
+            .finally(() => scans.delete(scanId))
+          return
+        }
+        case 'cancel': {
+          scans.get(num(p.scanId, 'scanId'))?.abort()
+          return send({ id, ok: true, result: null })
+        }
+        case 'read': {
+          const dev = device(p.deviceId)
+          const extents = extentsParam(p.extents, dev)
+          const offset = num(p.offset, 'offset')
+          const length = num(p.length, 'length')
+          if (length > MAX_READ) throw new RequestError(`length must be at most ${MAX_READ}`)
+          if (offset > extentsLength(extents)) throw new RequestError('offset is past the end of the file')
+          const data = await readLogical(dev, extents, offset, length)
+          return send({ id, ok: true, result: { length: data.length } }, data)
+        }
+        case 'close': {
+          const dev = device(p.deviceId)
+          devices.delete(num(p.deviceId, 'deviceId'))
+          await dev.close()
+          return send({ id, ok: true, result: null })
+        }
+        default:
+          throw new RequestError(`Unknown method ${String(method)}`)
+      }
+    } catch (e) {
+      send({ id, ok: false, error: (e as Error).message })
+    }
+  }
+
+  return new Promise((resolve, reject) => {
+    stream.on('data', (chunk: Buffer) => {
+      let frames: Frame[]
+      try {
+        frames = decoder.push(chunk)
+      } catch (e) {
+        stream.destroy(e as Error)
+        return
+      }
+      for (const f of frames) void handle(f)
+    })
+    let streamError: Error | null = null
+    stream.on('error', (e) => (streamError = e))
+    // The app hung up: stop scans and release every device.
+    stream.on('end', () => stream.destroy())
+    stream.on('close', () => {
+      for (const c of scans.values()) c.abort()
+      const closing = [...devices.values()].map((d) => d.close())
+      devices.clear()
+      Promise.all(closing).then(
+        () => (streamError ? reject(streamError) : resolve()),
+        (e: unknown) => reject(e)
+      )
+    })
+  })
+}
