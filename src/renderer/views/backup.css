@@ -1,0 +1,164 @@
+/* Backup & Restore. Builds on the shared .module-page styles. */
+
+.backup {
+  max-width: 980px;
+  overflow-y: auto;
+  height: 100%;
+}
+
+.backup .page-head .btn {
+  margin-bottom: 10px;
+}
+
+.backup textarea,
+.backup input[type='time'] {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 5px;
+  padding: 6px 8px;
+  font: inherit;
+  resize: vertical;
+}
+
+.backup .row > input[type='text'],
+.backup .bk-search > input {
+  flex: 1;
+}
+
+.bk-set-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.bk-set .badge.warn {
+  color: var(--warn);
+}
+
+.bk-meta {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+.bk-actions {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.bk-set .warn-box,
+.backup .ok-box,
+.backup .warn-box,
+.backup .error-box,
+.backup .info-box {
+  margin-top: 10px;
+}
+
+.bk-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text);
+}
+
+.bk-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 4px 4px 4px 10px;
+  word-break: break-all;
+}
+
+.backup .option-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  cursor: pointer;
+}
+
+.bk-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--text);
+}
+
+.bk-day {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bk-current {
+  margin-top: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.backup .card .bar {
+  margin-bottom: 8px;
+}
+
+.bk-row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.bk-problems summary {
+  cursor: pointer;
+}
+
+.bk-problems ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.bk-search {
+  margin-top: 8px;
+}
+
+.bk-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.bk-file {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  padding: 4px 2px;
+  cursor: pointer;
+  word-break: break-all;
+}
+
+.bk-file:hover {
+  background: var(--panel-2);
+}
+
+.backup textarea {
+  width: 100%;
+  box-sizing: border-box;
+}

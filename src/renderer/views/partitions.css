@@ -1,0 +1,228 @@
+/* Partition Manager */
+
+.partitions .pm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.partitions .pm-note {
+  margin-top: 8px;
+}
+
+.pm-dhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.pm-dhead .badge {
+  margin-left: 8px;
+}
+
+.pm-diskbtns,
+.pm-btns,
+.pm-qbtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pm-qbtns {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.pm-bar {
+  display: flex;
+  gap: 3px;
+  height: 64px;
+}
+
+.pm-block {
+  position: relative;
+  flex-basis: 0;
+  min-width: 56px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 8px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent-2);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.pm-block:hover {
+  border-color: #3a4352;
+}
+
+.pm-block.free {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, 0.03) 6px 12px);
+  border-top-color: var(--line);
+  color: var(--muted);
+}
+
+.pm-block.prot {
+  border-top-color: var(--warn);
+}
+
+.pm-block.pending {
+  border-style: dashed;
+  border-top-style: solid;
+  border-top-color: var(--good);
+}
+
+.pm-block.sel {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pm-block span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pm-l {
+  font-weight: 600;
+}
+
+.pm-n,
+.pm-s {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.pm-used {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+  opacity: 0.6;
+}
+
+.pm-empty {
+  color: var(--muted);
+  align-self: center;
+}
+
+.pm-actions {
+  margin-top: 12px;
+}
+
+.pm-actions h2 {
+  margin-top: 0;
+}
+
+.pm-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0 12px;
+  margin-top: 6px;
+}
+
+.pm-form > .hint,
+.pm-form > .warn-box,
+.pm-form > .pm-check,
+.pm-form > .pm-submit,
+.pm-form > .pm-err {
+  grid-column: 1 / -1;
+}
+
+.pm-submit {
+  margin-top: 10px;
+}
+
+.pm-err .error-box {
+  margin-top: 8px;
+}
+
+.pm-move {
+  margin: 10px 0 0;
+}
+
+.pm-ops {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+
+.pm-ops li {
+  padding: 3px 0;
+}
+
+.pm-ops li span {
+  margin-right: 8px;
+}
+
+.btn.pm-danger {
+  background: #8a3030;
+  border-color: #8a3030;
+}
+
+.btn.pm-danger:hover:not([disabled]) {
+  background: var(--bad);
+}
+
+.pm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.pm-dialog {
+  width: min(760px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+
+.pm-dialog h2 {
+  margin-top: 0;
+}
+
+.pm-steps {
+  padding-left: 20px;
+}
+
+.pm-steps li {
+  margin: 6px 0;
+}
+
+.pm-code {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: 11px Consolas, monospace;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.pm-dialog details {
+  margin: 10px 0;
+}
+
+.pm-status {
+  margin-top: 10px;
+  color: var(--muted);
+}

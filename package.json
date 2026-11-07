@@ -1,22 +1,26 @@
 {
   "name": "drivekit",
-  "version": "0.1.0",
-  "description": "DriveKit: a privacy-first disk toolkit for Windows. Phase 1: data recovery (Quick Scan + Deep Scan, preview, safe restore). No telemetry, no kernel drivers, read-only scanning.",
+  "version": "1.0.0",
+  "description": "DriveKit: a privacy-first disk toolkit for Windows. Data recovery, file repair, backup, partitions, cloning, rescue media, PC transfer and NAS/RAID recovery. No telemetry, no drivers.",
   "private": true,
   "main": "out/main/index.js",
   "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "electron-vite build && node scripts/build-cli.mjs",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "smoke": "electron-vite build && vitest run --config vitest.smoke.config.ts"
+    "smoke": "pnpm build && vitest run --config vitest.smoke.config.ts",
+    "dist": "pnpm build && electron-builder --win nsis",
+    "dist:dir": "pnpm build && electron-builder --win --dir"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "electron": "^33.2.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^2.3.0",
+    "esbuild": "^0.21.5",
     "typescript": "^5.9.3",
     "vite": "^5.4.11",
     "vitest": "^2.1.9"
@@ -24,8 +28,39 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "electron",
-      "esbuild"
+      "esbuild",
+      "electron-winstaller"
     ]
   },
-  "packageManager": "pnpm@10.30.3"
+  "packageManager": "pnpm@10.30.3",
+  "author": "0xmortuex",
+  "build": {
+    "appId": "com.0xmortuex.drivekit",
+    "productName": "DriveKit",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "out/cli/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
 }

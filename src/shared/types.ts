@@ -26,7 +26,7 @@ export interface Extent {
 
 /** A file found by a scan, before the main process assigns it an id. */
 export interface FileEntry {
-  origin: 'ntfs' | 'fat' | 'exfat' | 'carved'
+  origin: 'ntfs' | 'fat' | 'exfat' | 'ext' | 'carved'
   status: FileStatus
   name: string
   /** Folder path inside the volume, '/'-separated, '' for the root. */

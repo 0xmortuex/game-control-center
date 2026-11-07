@@ -1,17 +1,37 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, session as electronSession, type IpcMainInvokeEvent } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { BACKUP_FLAG, runBackupHeadless, SET_ID_RE } from '../engine/backup'
 import { runHelperProcess } from './helper-entry'
 import { launchHelper } from './launcher'
+import { runCloneWorker } from './modules/clone/worker'
 import { registerModules } from './modules/registry'
 import type { ResultFilter } from './results'
 import { Session, type ScanDone, type ScanRequest } from './session'
 import { isElevated, listDisks } from './windisks'
 
+const backupAt = process.argv.indexOf(BACKUP_FLAG)
+
 if (process.argv.includes('--drivekit-helper')) {
   // Scan helper mode: no window, no IPC, just the pipe.
   app.disableHardwareAcceleration()
   runHelperProcess(process.argv, (code) => app.exit(code))
+} else if (process.argv.includes('--drivekit-clone-worker')) {
+  // Elevated disk writer for Clone & Migrate: one job over an authenticated pipe, then exit.
+  app.disableHardwareAcceleration()
+  runCloneWorker(process.argv, (code) => app.exit(code))
+} else if (backupAt !== -1) {
+  // Scheduled backup (started by Windows Task Scheduler): run one set, log, exit. No window.
+  app.disableHardwareAcceleration()
+  const setId = process.argv[backupAt + 1] ?? ''
+  void app.whenReady().then(async () => {
+    if (!SET_ID_RE.test(setId)) {
+      process.stderr.write(`Invalid backup set id: ${setId}\n`)
+      app.exit(1)
+      return
+    }
+    app.exit(await runBackupHeadless(setId, join(app.getPath('userData'), 'backup')))
+  })
 } else {
   startApp()
 }
@@ -139,11 +159,27 @@ async function runSmoke(s: Session, args: string[]): Promise<void> {
     const page = s.query(id, {}, 0, 1000)
     const recovered = await s.recover(id, {}, outDir!)
     const win = createWindow(false)
+    const consoleErrors: string[] = []
+    win.webContents.on('console-message', (_e, level, message) => {
+      if (level >= 3) consoleErrors.push(message)
+    })
     await new Promise<void>((res) => win.webContents.once('did-finish-load', () => res()))
     const ui = await win.webContents.executeJavaScript(
       `new Promise(r => { const t = Date.now(); (function poll() { const ok = !!document.querySelector('[data-module="recovery"].active') && !!window.drivekit; if (ok || Date.now() - t > 10000) r(ok); else setTimeout(poll, 100) })() })`
     )
-    report = { layout: src.layout, done, files: page.rows.map((r) => ({ name: r.name, status: r.status, ext: r.ext, dir: r.dir })), recovered, ui }
+    // Open every module page and record what it rendered.
+    const modules = await win.webContents.executeJavaScript(`(async () => {
+      const out = {}
+      for (const b of document.querySelectorAll('#modules [data-module]')) {
+        b.click()
+        await new Promise(r => setTimeout(r, 400))
+        const c = document.getElementById('content')
+        out[b.dataset.module] = { text: c.innerText.slice(0, 120), buttons: c.querySelectorAll('button').length, planned: !!c.querySelector('.planned') }
+      }
+      return out
+    })()`)
+    await new Promise((r) => setTimeout(r, 1500))
+    report = { layout: src.layout, done, files: page.rows.map((r) => ({ name: r.name, status: r.status, ext: r.ext, dir: r.dir })), recovered, ui, modules, consoleErrors }
   } catch (e) {
     report = { error: (e as Error).message }
   }

@@ -16,6 +16,16 @@ export interface ElevatedResult {
   stderr: string
 }
 
+/**
+ * Windows PowerShell's `*>` redirection writes UTF-16LE with a BOM, while Set-Content -Encoding UTF8
+ * writes UTF-8 with a BOM. Decode by BOM so both read correctly.
+ */
+export function decodeText(b: Buffer): string {
+  if (b.length >= 2 && b[0] === 0xff && b[1] === 0xfe) return b.toString('utf16le', 2)
+  if (b.length >= 3 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return b.toString('utf8', 3)
+  return b.toString('utf8')
+}
+
 function psQuote(s: string): string {
   return `'${s.replace(/'/g, "''")}'`
 }
@@ -52,7 +62,7 @@ export async function runElevatedPowerShell(script: string, timeoutMs = 30 * 60 
     })
     const read = async (p: string) => {
       try {
-        return await readFile(p, 'utf8')
+        return decodeText(await readFile(p))
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === 'ENOENT') return ''
         throw e

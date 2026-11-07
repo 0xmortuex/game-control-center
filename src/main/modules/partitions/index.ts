@@ -1,4 +1,105 @@
+// Partition Manager: reads the disk layout (read-only), plans queued operations with the pure
+// planner and applies a plan through one elevated PowerShell run of Windows' own tools.
+//
+// The renderer only ever sends operations (validated data), never scripts. Apply re-reads the
+// live layout and re-plans before running anything, and refuses unless every disk with a
+// destructive step was confirmed by number.
+
+import { execFile } from 'node:child_process'
+import { buildScript, buildState, EXTRA_SCRIPT, layoutOf, parseExtra, parseRun, planQueue, type DiskLayout, type LayoutState, type Plan, type RunReport } from '../../../engine/partitions-ops'
+import { runElevatedPowerShell } from '../../elevated'
+import { listDisks } from '../../windisks'
 import type { ModuleContext } from '../types'
 
-/** Placeholder: the partitions module registers no handlers yet. */
-export function register(_ctx: ModuleContext): void {}
+export interface StateResult {
+  state: LayoutState
+  layout: DiskLayout[]
+  notes: string[]
+}
+
+export interface PlanResult extends Plan {
+  layout: DiskLayout[]
+  script: string
+}
+
+export interface ApplyResult {
+  report: RunReport
+  steps: string[]
+  after: StateResult
+}
+
+function runReadOnlyPowerShell(script: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      { windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: 120000 },
+      (err, stdout, stderr) => {
+        if (err) reject(new Error(`Reading the partition layout failed: ${stderr.trim() || err.message}`))
+        else resolve(stdout)
+      }
+    )
+  })
+}
+
+async function readState(): Promise<StateResult> {
+  const [base, extraJson] = await Promise.all([listDisks(), runReadOnlyPowerShell(EXTRA_SCRIPT)])
+  const systemDrive = process.env.SystemDrive
+  if (!systemDrive) throw new Error('The SystemDrive environment variable is not set.')
+  const { state, notes } = buildState(base, parseExtra(extraJson), systemDrive)
+  return { state, layout: layoutOf(state), notes }
+}
+
+function toPlanResult(plan: Plan): PlanResult {
+  return { ...plan, layout: layoutOf(plan.state), script: plan.steps.length ? buildScript(plan.steps) : '' }
+}
+
+export function register(ctx: ModuleContext): void {
+  let last: StateResult | null = null
+  let applying = false
+
+  ctx.handle('partitions:state', async () => {
+    last = await readState()
+    return last
+  })
+
+  // Plans against the last state the UI saw, so the preview matches the map on screen.
+  ctx.handle('partitions:plan', async (ops: unknown) => {
+    if (!last) last = await readState()
+    return toPlanResult(planQueue(ops, last.state))
+  })
+
+  ctx.handle('partitions:apply', async (ops: unknown, confirmedDisks: unknown) => {
+    if (applying) throw new Error('Changes are already being applied.')
+    if (!Array.isArray(confirmedDisks) || !confirmedDisks.every((n) => Number.isSafeInteger(n))) throw new Error('Confirmation must list disk numbers.')
+    applying = true
+    try {
+      ctx.send('partitions-progress', { stage: 'checking', message: 'Reading the current layout again…' })
+      // Never trust an older plan: re-plan against the live layout.
+      const fresh = await readState()
+      const plan = planQueue(ops, fresh.state)
+      if (plan.steps.length === 0) throw new Error('There is nothing to apply.')
+      const missing = plan.destructiveDisks.filter((d) => !confirmedDisks.includes(d))
+      if (missing.length) throw new Error(`Type the disk number to confirm the destructive changes on disk ${missing.join(', ')}.`)
+      const script = buildScript(plan.steps)
+      ctx.send('partitions-progress', { stage: 'running', message: `Running ${plan.steps.length} steps as administrator…` })
+      const res = await runElevatedPowerShell(script)
+      const report = parseRun(res.code, res.stdout, res.stderr, plan.steps.length)
+      ctx.send('partitions-progress', { stage: 'refreshing', message: 'Reading the new layout…' })
+      try {
+        last = await readState()
+      } catch (e) {
+        // Keep the run result visible: it matters more than the refresh.
+        const ran = `${report.completed} of ${plan.steps.length} steps finished${report.ok ? '' : ` (step ${report.failedStep ?? '?'} failed: ${report.error})`}`
+        throw new Error(`${ran}, but reading the new layout failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+      ctx.send('partitions-progress', { stage: 'done', message: report.ok ? 'All steps finished.' : `Stopped at step ${report.failedStep ?? '?'}.` })
+      return { report, steps: plan.steps.map((s) => s.description), after: last } satisfies ApplyResult
+    } catch (e) {
+      ctx.send('partitions-progress', { stage: 'error', message: e instanceof Error ? e.message : String(e) })
+      throw e
+    } finally {
+      applying = false
+    }
+  })
+}

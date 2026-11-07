@@ -39,5 +39,13 @@ describe('built app (electron-vite output run by Electron), end to end', () => {
     expect(report.files.some((x: { status: string; ext: string }) => x.status === 'carved' && x.ext === 'png')).toBe(true)
     expect(report.recovered.failed).toEqual([])
     expect((await readFile(join(out, 'Quarterly report.doc'))).equals(doc)).toBe(true)
+    // Every module page renders its real view (not a placeholder), with controls, and nothing logs errors.
+    const ids = ['recovery', 'repair', 'backup', 'partitions', 'clone', 'bootable', 'transfer', 'raid']
+    expect(Object.keys(report.modules).sort()).toEqual([...ids].sort())
+    for (const id of ids) {
+      expect(report.modules[id].planned, `${id} still shows a placeholder`).toBe(false)
+      expect(report.modules[id].buttons, `${id} has no controls`).toBeGreaterThan(0)
+    }
+    expect(report.consoleErrors).toEqual([])
   })
 })

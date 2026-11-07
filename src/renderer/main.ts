@@ -39,6 +39,6 @@ api.info().then(
   (i) =>
     document
       .getElementById('foot')!
-      .replaceChildren(el('div', { text: `Version ${i.version}` }), el('div', { class: 'privacy', text: 'Offline: no telemetry, no network access' })),
+      .replaceChildren(el('div', { text: `Version ${i.version}` }), el('div', { class: 'privacy', text: 'No telemetry. Network is used only by PC Transfer, on your local network, while you use it.' })),
   (e) => document.getElementById('foot')!.replaceChildren(el('div', { class: 'error-text', text: errorText(e) }))
 )
