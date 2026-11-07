@@ -1,41 +1,47 @@
 # DriveKit
 
-A privacy-first disk toolkit for Windows, built with Electron and TypeScript.
+A privacy-first disk toolkit for Windows, built with Electron and TypeScript: data recovery, file repair, backup, partitions, cloning, rescue media, PC transfer and NAS/RAID recovery in one app.
 
 The design follows lessons from an audit of a commercial recovery suite. That suite sent telemetry in plain HTTP, left kernel drivers running, ran its whole UI as administrator and loaded DLLs from user-writable folders. DriveKit does none of that:
 
-- **No network.** Every network request is blocked inside the app. There is no telemetry, update check or analytics.
-- **No drivers.** Disks are read through the standard Windows raw-device interface.
-- **Least privilege.** The app runs as you. Only a small scan helper is started as administrator, after a normal UAC prompt, and only to read a physical disk. The helper has no way to write anything. Recovered files are written by the non-admin app.
-- **Read-only scanning.** The engine opens every source read-only.
-- **Safe saving.** Recovered files can't be saved onto the drive being recovered. Names from the disk are sanitised, so a crafted file name can't escape the output folder.
+- **No telemetry.** The app window cannot make network requests at all. The only network use is PC Transfer, on your local network, while you have it open.
+- **No drivers.** Disks are read and written through standard Windows interfaces and Windows' own tools.
+- **Least privilege.** The app runs as you. Administrator rights are requested through a normal UAC prompt only for the step that needs them: a read-only scan helper, a disk writer for cloning, or Windows' partition tools.
+- **Nothing changes without a preview.** Every operation that writes to a disk shows the exact steps first and asks you to type the disk number to confirm. The Windows disk is protected from destructive operations.
+- **Originals are never modified.** Recovery and repair always write new files, never onto the drive being recovered.
 
-## Status
+## Modules
 
-| Module | Status |
+| Module | What it does |
 |---|---|
-| Data Recovery | **Working (phase 1)** |
-| File Repair | Planned, phase 2 |
-| Backup & Restore | Planned, phase 3 |
-| Partition Manager, Clone & Migrate | Planned, phase 4 |
-| Bootable Media, PC Transfer, NAS & RAID | Planned, phase 5 |
+| **Data Recovery** | Quick Scan finds deleted files with names and folders on FAT12/16/32 and exFAT. Deep Scan finds ~60 file types by content on any drive. Results come with previews, filters and a condition rating. |
+| **File Repair** | Repairs JPEG (cut-off files, and broken headers using a reference photo), PNG, ZIP-based documents (DOCX, XLSX, PPTX, ODT, EPUB), PDF (rebuilds the cross-reference table) and MP4/MOV box structure. |
+| **Backup & Restore** | Full, incremental and differential file backups with versions, gzip compression, optional AES-256 encryption, retention, verification, and schedules through Windows Task Scheduler. |
+| **Partition Manager** | Disk map, then create, delete, format, resize, split, merge, change letter or label, MBR↔GPT, FAT32→NTFS. Changes are queued, previewed and applied by Windows' own tools. |
+| **Clone & Migrate** | Disk and partition cloning (every sector, or used areas only), disk images with checksums, restore, Windows migration to an SSD from a snapshot, GPT fix-up for larger disks, verification. |
+| **Bootable Media** | Builds a Windows PE rescue ISO or USB with a command-line recovery tool. Needs the free Windows ADK and WinPE add-on; the app checks for them and explains what to install. |
+| **PC Transfer** | Sends folders, browser bookmark files and an installed-apps list from an old PC to a new one over the local network, encrypted, paired with a one-time code. |
+| **NAS & RAID** | Rebuilds RAID 0, 1, 5 (one missing drive allowed) and JBOD from drive images, auto-detects the layout, and browses and recovers files from ext2/3/4 volumes. |
 
-### Data Recovery (phase 1)
+## Known limits
 
-- **Quick Scan** finds deleted files with their original names and folders on FAT12, FAT16, FAT32 and exFAT. That covers most USB sticks, SD cards and camera cards. NTFS Quick Scan is **not supported yet**. NTFS drives are covered by Deep Scan, but without original names.
-- **Deep Scan** finds files by their content on any drive. It recognises about 60 file types, including photos, video, audio, Office documents, PDF, archives, executables, SQLite and Outlook PST. Most types get an exact length from their internal structure.
-- **Results** come with filters by type, state, size and name, plus previews of images, video, audio and text, and a hex view for everything else.
-- **Condition labels** tell you whether a deleted file's space has been reused since deletion.
-- **Disk images** (`.img`, `.dd`) can be scanned without administrator rights.
+- NTFS Quick Scan is not supported. NTFS drives are covered by Deep Scan, without original names.
+- Partition, clone and boot-media operations were tested on disk images and generated scripts, not on real disks. Try them on a spare disk first.
+- File Repair was tested on generated damaged files, not on real camera or Office files.
+- PC Transfer was tested over loopback on one PC, not between two real PCs.
+- RAID 6/10, LVM (Synology SHR) and Btrfs are detected but not assembled or browsed.
+- Moving partitions is not supported, because Windows' tools can't do it.
+- The installer is not code-signed, so Windows SmartScreen warns on first run.
 
 ## Develop
 
 ```
 pnpm install
 pnpm dev          # run the app
-pnpm test         # unit + integration tests
+pnpm test         # unit and integration tests
 pnpm typecheck
-pnpm smoke        # build, then launch the real app against a test image
+pnpm smoke        # build, then run the real app end to end against a test image
+pnpm dist         # build the Windows installer into release/
 ```
 
 If `pnpm install` skips Electron's download, run `node install.js` inside `node_modules/.pnpm/electron@*/node_modules/electron`.

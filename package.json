@@ -61,6 +61,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
-    }
+    },
+    "electronDist": "node_modules/electron/dist",
+    "publish": null
   }
 }

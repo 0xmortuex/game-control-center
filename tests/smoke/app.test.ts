@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -11,8 +12,8 @@ afterAll(async () => {
   for (const d of dirs) await rm(d, { recursive: true, force: true })
 })
 
-describe('built app (electron-vite output run by Electron), end to end', () => {
-  it('scans and recovers an image through a real helper process, and the UI loads', async () => {
+async function endToEnd(exe: string, args: string[]): Promise<void> {
+  {
     const dir = await mkdtemp(join(tmpdir(), 'drivekit-smoke-'))
     dirs.push(dir)
     const f = makeFat(32)
@@ -26,7 +27,7 @@ describe('built app (electron-vite output run by Electron), end to end', () => {
     const reportPath = join(dir, 'report.json')
 
     const code = await new Promise<number | null>((res, rej) => {
-      const child = spawn(electronPath as unknown as string, [resolve('.'), '--drivekit-smoke', image, out, reportPath], { stdio: 'inherit' })
+      const child = spawn(exe, [...args, '--drivekit-smoke', image, out, reportPath], { stdio: 'inherit' })
       child.once('error', rej)
       child.once('exit', res)
     })
@@ -47,5 +48,13 @@ describe('built app (electron-vite output run by Electron), end to end', () => {
       expect(report.modules[id].buttons, `${id} has no controls`).toBeGreaterThan(0)
     }
     expect(report.consoleErrors).toEqual([])
-  })
+  }
+}
+
+const PACKAGED = resolve('release/win-unpacked/DriveKit.exe')
+
+describe('end to end: scan, recover and open every module', () => {
+  it('works in the built app run by Electron', () => endToEnd(electronPath as unknown as string, [resolve('.')]))
+  // Packaged apps start helpers without an app path argument and load code from app.asar.
+  it.runIf(existsSync(PACKAGED))('works in the packaged app (release/win-unpacked)', () => endToEnd(PACKAGED, []))
 })
