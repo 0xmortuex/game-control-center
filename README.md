@@ -31,6 +31,8 @@ The design follows lessons from an audit of a commercial recovery suite. That su
 - PC Transfer was tested over loopback on one PC, not between two real PCs.
 - RAID 6/10, LVM (Synology SHR) and Btrfs are detected but not assembled or browsed.
 - Moving partitions is not supported, because Windows' tools can't do it.
+- Partition, clone and boot-USB operations refuse disks that don't report a Windows unique ID, because DriveKit can't otherwise be sure it's writing to the disk you confirmed.
+- Encrypted backup sets made by builds before the security review can't be opened. Create a new set.
 - The installer is not code-signed, so Windows SmartScreen warns on first run.
 
 ## Develop
