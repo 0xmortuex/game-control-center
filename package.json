@@ -1,0 +1,31 @@
+{
+  "name": "drivekit",
+  "version": "0.1.0",
+  "description": "DriveKit: a privacy-first disk toolkit for Windows. Phase 1: data recovery (Quick Scan + Deep Scan, preview, safe restore). No telemetry, no kernel drivers, read-only scanning.",
+  "private": true,
+  "main": "out/main/index.js",
+  "license": "MIT",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "electron-vite build && vitest run --config vitest.smoke.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "electron": "^33.2.0",
+    "electron-vite": "^2.3.0",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.9"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
+  },
+  "packageManager": "pnpm@10.30.3"
+}

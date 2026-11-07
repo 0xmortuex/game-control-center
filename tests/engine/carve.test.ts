@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import { carve, type CarvedHit } from '../../src/engine/carve/carver'
+import { mpegFrameLength } from '../../src/engine/carve/signatures'
+import { BufferDevice } from '../../src/engine/device'
+import { layout, sampleDocx, sampleGif, sampleJpeg, samplePdf, samplePng, sampleSqlite } from '../util/images'
+
+async function run(img: Buffer): Promise<CarvedHit[]> {
+  const hits: CarvedHit[] = []
+  const res = await carve(new BufferDevice(img), { onFound: (h) => hits.push(h) })
+  expect(res.cancelled).toBe(false)
+  return hits
+}
+
+describe('Deep Scan carver', () => {
+  it('finds each sample file at its offset with its exact length and type', async () => {
+    const files: [number, Buffer][] = [
+      [0x1000, samplePng()],
+      [0x3000, sampleJpeg()],
+      [0x5000, sampleDocx()],
+      [0x8000, samplePdf()],
+      [0xa000, sampleGif()],
+      [0xc000, sampleSqlite()]
+    ]
+    const hits = await run(layout(0x10000, files))
+    expect(hits.map((h) => [h.offset, h.length, h.ext])).toEqual([
+      [0x1000, files[0]![1].length, 'png'],
+      [0x3000, files[1]![1].length, 'jpg'],
+      [0x5000, files[2]![1].length, 'docx'],
+      [0x8000, files[3]![1].length, 'pdf'],
+      [0xa000, files[4]![1].length, 'gif'],
+      [0xc000, files[5]![1].length, 'sqlite']
+    ])
+    expect(hits.every((h) => !h.truncated)).toBe(true)
+  })
+
+  it('ignores headers that are not on a sector boundary', async () => {
+    const hits = await run(layout(0x4000, [[0x1010, samplePng()]]))
+    expect(hits).toEqual([])
+  })
+
+  it('does not report a picture stored inside a file it already measured', async () => {
+    // A PNG whose IDAT happens to contain a sector-aligned JPEG header.
+    const png = samplePng()
+    const inner = sampleJpeg()
+    const big = Buffer.alloc(0x2000)
+    png.copy(big, 0, 0, 33) // signature + IHDR
+    const idatLen = 0x2000 - 33 - 12 - 12
+    big.writeUInt32BE(idatLen, 33)
+    big.write('IDAT', 37, 'latin1')
+    inner.copy(big, 0x200) // sector-aligned inside the IDAT data
+    const iend = 33 + 12 + idatLen
+    big.writeUInt32BE(0, iend)
+    big.write('IEND', iend + 4, 'latin1')
+    const hits = await run(layout(0x4000, [[0, big]]))
+    expect(hits.map((h) => h.ext)).toEqual(['png'])
+    expect(hits[0]!.length).toBe(0x2000)
+  })
+
+  it('rejects a lookalike header that fails validation', async () => {
+    const fake = Buffer.from('89504e470d0a1a0a00000000XXXX', 'hex')
+    const hits = await run(layout(0x2000, [[0x200, fake]]))
+    expect(hits).toEqual([])
+  })
+
+  it('marks a file cut off by the end of the scanned area as truncated', async () => {
+    const png = samplePng()
+    const img = layout(0x1000 + 600, [[0x1000, png]])
+    const hits = await run(img)
+    // PNG chunk walk can't finish, so it is open-ended and ends at the device end.
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.offset).toBe(0x1000)
+    expect(hits[0]!.length).toBe(600)
+  })
+
+  it('stops when cancelled', async () => {
+    const ctrl = new AbortController()
+    ctrl.abort()
+    const res = await carve(new BufferDevice(layout(0x10000, [[0, samplePng()]])), { onFound: () => {}, signal: ctrl.signal })
+    expect(res).toEqual({ cancelled: true, count: 0 })
+  })
+
+  it('computes MPEG audio frame lengths', () => {
+    // MPEG-1 Layer III, 128 kbps, 44.1 kHz, no padding: 417 bytes.
+    expect(mpegFrameLength(Buffer.from([0xff, 0xfb, 0x90, 0x00]))).toBe(417)
+    expect(mpegFrameLength(Buffer.from([0xff, 0xfb, 0x92, 0x00]))).toBe(418)
+    expect(mpegFrameLength(Buffer.from([0x00, 0x00, 0x00, 0x00]))).toBe(-1)
+  })
+})
