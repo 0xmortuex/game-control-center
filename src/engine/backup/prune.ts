@@ -7,7 +7,7 @@
 import { readdir, rm, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeJsonAtomic } from './config'
-import { listRunFolders, readManifest, withLock } from './store'
+import { listRunFolders, readHeader, readRunIndex, withLock } from './store'
 import type { ProgressFn, PruneResult } from './types'
 
 export async function pruneSet(setDir: string, keepFull: number, onProgress?: ProgressFn): Promise<PruneResult> {
@@ -27,8 +27,11 @@ export async function pruneSet(setDir: string, keepFull: number, onProgress?: Pr
     const drop = complete.filter((id) => id < oldestKept)
 
     // Blobs referenced by any kept run, keyed "run/blob". Earlier pruned holders may also be needed.
+    // Uses the clear blob list, so pruning an encrypted set needs no password. A kept run whose
+    // manifest can't be read stops the prune: deleting blobs it might need would lose data.
+    const header = await readHeader(setDir)
     const referenced = new Set<string>()
-    for (const id of kept) for (const e of (await readManifest(setDir, id)).files) referenced.add(`${e.run}/${e.blob}`)
+    for (const id of kept) for (const b of (await readRunIndex(setDir, id, header, null)).blobs) referenced.add(`${b.run}/${b.blob}`)
 
     let done = 0
     const holders = [...drop, ...folders.filter((x) => x.state === 'pruned').map((x) => x.id)]

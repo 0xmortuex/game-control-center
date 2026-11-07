@@ -4,11 +4,15 @@
 // Safety rules:
 // - Every value that reaches a script is validated first (integers, /^[D-Z]$/ letters,
 //   restricted labels, allowlisted file systems). No free text is ever pasted into a script.
-// - Runtime steps find partitions by disk + offset + expected size (Get-DkPart), so a layout
-//   that changed since planning makes the step fail instead of touching the wrong partition.
+// - Runtime steps find the disk by its UniqueId and check its number, size and GPT GUID / MBR
+//   signature (Get-DkDisk); partitions by GPT partition GUID (or offset on MBR) plus expected offset
+//   and size (Get-DkPart). A disk that was swapped or a layout that changed since planning makes the
+//   step fail instead of touching the wrong disk or partition.
+// - Native tools (diskpart, convert.exe, mbr2gpt) run through Invoke-DkNative, which throws on a
+//   non-zero exit code.
 // - Destructive ops refuse the Windows, EFI/system, MSR and recovery partitions.
 
-import { FILE_SYSTEMS, PlanError, type DiskLayout, type DiskState, type FileSystemName, type LayoutState, type Op, type PartState, type Plan, type Segment, type Step } from './types'
+import { FILE_SYSTEMS, PlanError, type DiskIdentity, type DiskLayout, type DiskState, type FileSystemName, type LayoutState, type Op, type PartIdentity, type PartState, type Plan, type Segment, type Step } from './types'
 
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
@@ -184,7 +188,39 @@ function primaryCount(disk: DiskState): number {
 // ------------------------------------------------------------------ script fragments
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`
-const partRef = (disk: DiskState, p: PartState) => `Get-DkPart -Disk ${disk.number} -Offset ${p.offset} -Size ${p.size}`
+
+// Identity strings come from Windows, not the user, but still only reach a script when they are
+// printable ASCII (PowerShell also treats typographic quotes as quotes) or exact GUIDs.
+const UNIQUE_ID_RE = /^[\x20-\x7e]{1,512}$/
+const GUID_RE = /^\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}$/
+
+export function diskIdentity(disk: DiskState): DiskIdentity {
+  if (!disk.uniqueId || !UNIQUE_ID_RE.test(disk.uniqueId))
+    fail(`Disk ${disk.number} has no usable unique id from Windows, so DriveKit cannot make sure it changes the right disk.`)
+  if (disk.guid !== null && !GUID_RE.test(disk.guid)) fail(`Disk ${disk.number} reports an unexpected GUID ${JSON.stringify(disk.guid)}.`)
+  if (disk.signature !== null && (!Number.isSafeInteger(disk.signature) || disk.signature < 0)) fail(`Disk ${disk.number} reports an unexpected signature.`)
+  return { number: disk.number, size: disk.size, uniqueId: disk.uniqueId, guid: disk.guid, signature: disk.signature, serialNumber: disk.serialNumber }
+}
+
+export function partIdentity(disk: DiskState, p: PartState): PartIdentity {
+  const id = diskIdentity(disk)
+  if (p.guid !== null && !GUID_RE.test(p.guid)) fail(`Partition ${p.number} on disk ${disk.number} reports an unexpected GUID ${JSON.stringify(p.guid)}.`)
+  // Partitions created earlier in the same queue get their GUID only when the queue runs.
+  if (disk.partitionStyle === 'GPT' && p.guid === null && !p.pending)
+    fail(`Partition ${p.number} on disk ${disk.number} has no GPT partition GUID from Windows, so DriveKit cannot make sure it changes the right partition.`)
+  return { disk: id.uniqueId, guid: p.guid, offset: p.offset, size: p.size }
+}
+
+const sigText = (id: DiskIdentity) => (id.signature === null ? '' : String(id.signature))
+const diskRef = (disk: DiskState) => {
+  const d = diskIdentity(disk)
+  return `$d = Get-DkDisk -UniqueId ${q(d.uniqueId)} -Number ${d.number} -Size ${d.size} -Guid ${q(d.guid ?? '')} -Signature ${q(sigText(d))}`
+}
+const partRef = (disk: DiskState, p: PartState) => {
+  const d = diskIdentity(disk)
+  const id = partIdentity(disk, p)
+  return `Get-DkPart -DiskId ${q(d.uniqueId)} -Disk ${d.number} -DiskSize ${d.size} -DiskGuid ${q(d.guid ?? '')} -DiskSignature ${q(sigText(d))} -Guid ${q(id.guid ?? '')} -Offset ${id.offset} -Size ${id.size}`
+}
 const partName = (disk: DiskState, p: PartState) => `partition ${p.number}${p.letter ? ` (${p.letter}:)` : ''} on disk ${disk.number}`
 
 interface Ctx {
@@ -193,8 +229,9 @@ interface Ctx {
   warnings: string[]
 }
 
-function step(ctx: Ctx, disk: DiskState, description: string, lines: string[], destructive = false): void {
-  ctx.steps.push({ description, script: lines.join('\n'), destructive, disk: disk.number })
+/** `part` is the existing partition the step selects (as it was before the step changes it), if any. */
+function step(ctx: Ctx, disk: DiskState, description: string, lines: string[], destructive = false, part: PartState | null = null): void {
+  ctx.steps.push({ description, script: lines.join('\n'), destructive, disk: disk.number, target: { disk: diskIdentity(disk), partition: part ? partIdentity(disk, part) : null } })
 }
 
 // ------------------------------------------------------------------ operations
@@ -210,6 +247,7 @@ function createAt(ctx: Ctx, disk: DiskState, offset: number, size: number, fs: F
     number: nextNumber(disk),
     offset,
     size,
+    guid: null,
     letter,
     label: label || null,
     fileSystem: fs,
@@ -230,7 +268,8 @@ function createAt(ctx: Ctx, disk: DiskState, offset: number, size: number, fs: F
     disk,
     `Create a ${formatSize(size)} ${fs} partition${letter ? ` as ${letter}:` : ''}${label ? ` labelled "${label}"` : ''} on disk ${disk.number}`,
     [
-      `$n = New-Partition -DiskNumber ${disk.number} -Offset ${offset} -Size ${size} ${typeArg}${letter ? ` -DriveLetter ${letter}` : ''}`,
+      diskRef(disk),
+      `$n = $d | New-Partition -Offset ${offset} -Size ${size} ${typeArg}${letter ? ` -DriveLetter ${letter}` : ''}`,
       `$n | Format-Volume -FileSystem ${fs} -NewFileSystemLabel ${q(label)} -Confirm:$false | Out-Null`
     ]
   )
@@ -266,7 +305,7 @@ function resizeStep(ctx: Ctx, disk: DiskState, p: PartState, size: number): void
     `$p = ${partRef(disk, p)}`,
     `Assert-DkSize -Part $p -Size ${size}`,
     `$p | Resize-Partition -Size ${size}`
-  ])
+  ], false, p)
   p.size = size
   layoutChanged(disk)
 }
@@ -277,7 +316,8 @@ function deleteStep(ctx: Ctx, disk: DiskState, p: PartState): void {
     disk,
     `Delete ${partName(disk, p)}${p.label ? ` "${p.label}"` : ''} (${formatSize(p.size)}); its files are lost`,
     [`${partRef(disk, p)} | Remove-Partition -Confirm:$false`],
-    true
+    true,
+    p
   )
   disk.partitions = disk.partitions.filter((x) => x !== p)
   layoutChanged(disk)
@@ -322,7 +362,8 @@ function apply(ctx: Ctx, op: Record<string, unknown>): void {
         disk,
         `Format ${partName(disk, p)} as ${fs}${label ? ` labelled "${label}"` : ''}; its files are lost`,
         [`${partRef(disk, p)} | Format-Volume -FileSystem ${fs} -NewFileSystemLabel ${q(label)} -Confirm:$false | Out-Null`],
-        true
+        true,
+        p
       )
       p.fileSystem = fs
       p.label = label || null
@@ -386,10 +427,10 @@ function apply(ctx: Ctx, op: Record<string, unknown>): void {
         if (!/^[A-Z]$/.test(p.letter)) fail(`Unexpected drive letter ${JSON.stringify(p.letter)}.`)
         step(ctx, disk, `Remove drive letter ${p.letter}: from partition ${p.number} on disk ${disk.number}`, [
           `${partRef(disk, p)} | Remove-PartitionAccessPath -AccessPath ${q(`${p.letter}:\\`)}`
-        ])
+        ], false, p)
         warnings.push(`Programs and shortcuts that use ${p.letter}: will stop finding their files.`)
       } else {
-        step(ctx, disk, `Change ${partName(disk, p)} to ${letter}:`, [`${partRef(disk, p)} | Set-Partition -NewDriveLetter ${letter}`])
+        step(ctx, disk, `Change ${partName(disk, p)} to ${letter}:`, [`${partRef(disk, p)} | Set-Partition -NewDriveLetter ${letter}`], false, p)
         if (p.letter) warnings.push(`Programs and shortcuts that use ${p.letter}: will stop finding their files.`)
       }
       p.letter = letter
@@ -402,7 +443,7 @@ function apply(ctx: Ctx, op: Record<string, unknown>): void {
       if (!p.fileSystem) fail(`${partName(disk, p)} has no file system to label.`)
       const fs = (FILE_SYSTEMS as readonly string[]).find((f) => f.toUpperCase() === (p.fileSystem ?? '').toUpperCase()) as FileSystemName | undefined
       const label = labelArg(op.label, fs ?? null)
-      step(ctx, disk, `Set the label of ${partName(disk, p)} to "${label}"`, [`${partRef(disk, p)} | Get-Volume | Set-Volume -NewFileSystemLabel ${q(label)}`])
+      step(ctx, disk, `Set the label of ${partName(disk, p)} to "${label}"`, [`${partRef(disk, p)} | Get-Volume | Set-Volume -NewFileSystemLabel ${q(label)}`], false, p)
       p.label = label || null
       return
     }
@@ -417,9 +458,9 @@ function apply(ctx: Ctx, op: Record<string, unknown>): void {
         `$v = ${partRef(disk, p)} | Get-Volume`,
         `if ([string]$v.DriveLetter -ne ${q(p.letter)}) { throw 'The partition is no longer ${p.letter}:; refresh and plan again.' }`,
         // convert.exe asks for the current volume label on stdin before converting.
-        `$v.FileSystemLabel | & convert.exe ${p.letter}: /FS:NTFS /X /NoSecurity`,
-        `if ($LASTEXITCODE -ne 0) { throw "convert.exe failed with exit code $LASTEXITCODE" }`
-      ])
+        `Invoke-DkNative -File 'convert.exe' -ArgList @('${p.letter}:', '/FS:NTFS', '/X', '/NoSecurity') -InputText ([string]$v.FileSystemLabel)`,
+        `if ([string](Get-Volume -DriveLetter ${p.letter}).FileSystem -ne 'NTFS') { throw 'convert.exe finished, but ${p.letter}: is not NTFS.' }`
+      ], false, p)
       warnings.push(`Converting ${p.letter}: to NTFS cannot be undone without reformatting. Files get open permissions (/NoSecurity), like on FAT32.`)
       p.fileSystem = 'NTFS'
       p.sizeMin = null
@@ -439,20 +480,20 @@ function apply(ctx: Ctx, op: Record<string, unknown>): void {
           ctx,
           disk,
           `Check that Windows can convert disk ${disk.number} to GPT (mbr2gpt /validate)`,
-          [`& mbr2gpt.exe /validate /disk:${disk.number} /allowFullOS`, `if ($LASTEXITCODE -ne 0) { throw "mbr2gpt validation failed with exit code $LASTEXITCODE" }`],
+          [diskRef(disk), `Invoke-DkNative -File 'mbr2gpt.exe' -ArgList @('/validate', '/disk:${disk.number}', '/allowFullOS')`],
           true
         )
         step(
           ctx,
           disk,
           `Convert the Windows disk ${disk.number} from MBR to GPT in place (mbr2gpt /convert)`,
-          [`& mbr2gpt.exe /convert /disk:${disk.number} /allowFullOS`, `if ($LASTEXITCODE -ne 0) { throw "mbr2gpt conversion failed with exit code $LASTEXITCODE" }`],
+          [diskRef(disk), `Invoke-DkNative -File 'mbr2gpt.exe' -ArgList @('/convert', '/disk:${disk.number}', '/allowFullOS')`, `Assert-DkStyle -Number ${disk.number} -Style GPT`],
           true
         )
         warnings.push('After converting the Windows disk to GPT you must switch the PC firmware from Legacy/CSM to UEFI boot, or Windows will not start.')
         warnings.push('Suspend BitLocker on the Windows disk before converting, and keep a backup.')
       } else if (disk.partitionStyle !== 'MBR' && disk.partitionStyle !== 'GPT') {
-        step(ctx, disk, `Initialize disk ${disk.number} as ${to}`, [`Initialize-Disk -Number ${disk.number} -PartitionStyle ${to}`], true)
+        step(ctx, disk, `Initialize disk ${disk.number} as ${to}`, [diskRef(disk), `$d | Initialize-Disk -PartitionStyle ${to}`], true)
         warnings.push(`Initializing disk ${disk.number} writes a new partition table; anything on it that Windows did not recognize is lost.`)
       } else {
         if (disk.partitions.length > 0)
@@ -463,8 +504,10 @@ function apply(ctx: Ctx, op: Record<string, unknown>): void {
           disk,
           `Convert empty disk ${disk.number} to ${to} (diskpart)`,
           [
-            `if (@(Get-Partition | Where-Object { $_.DiskNumber -eq ${disk.number} }).Count -ne 0) { throw 'Disk ${disk.number} is not empty; refusing to convert it.' }`,
-            `Invoke-DkDiskpart -Lines @('select disk ${disk.number}', 'convert ${to.toLowerCase()}')`
+            diskRef(disk),
+            `if (@(Get-Partition | Where-Object { $_.DiskNumber -eq $d.Number }).Count -ne 0) { throw 'Disk ${disk.number} is not empty; refusing to convert it.' }`,
+            `Invoke-DkDiskpart -Lines @('select disk ${disk.number}', 'convert ${to.toLowerCase()}')`,
+            `Assert-DkStyle -Number ${disk.number} -Style ${to}`
           ],
           true
         )
@@ -481,7 +524,7 @@ function apply(ctx: Ctx, op: Record<string, unknown>): void {
       if (isSystemDisk(disk, state)) fail(`Refusing to change the active partition of disk ${disk.number}: it is the Windows disk and might stop booting.`)
       if (p.type === 'Extended' || p.type === 'Logical') fail('Only primary partitions can be marked active.')
       if (p.isActive) fail(`${partName(disk, p)} is already active.`)
-      step(ctx, disk, `Mark ${partName(disk, p)} as active (BIOS boots from it)`, [`${partRef(disk, p)} | Set-Partition -IsActive $true`])
+      step(ctx, disk, `Mark ${partName(disk, p)} as active (BIOS boots from it)`, [`${partRef(disk, p)} | Set-Partition -IsActive $true`], false, p)
       for (const x of disk.partitions) x.isActive = x === p
       warnings.push(`A BIOS PC booting from disk ${disk.number} will try to start from ${partName(disk, p)}.`)
       return
@@ -491,7 +534,7 @@ function apply(ctx: Ctx, op: Record<string, unknown>): void {
       if (disk.locked) fail(`Disk ${disk.number} cannot take more queued changes: ${disk.locked}`)
       if (online === !disk.isOffline) fail(`Disk ${disk.number} is already ${online ? 'online' : 'offline'}.`)
       if (!online && isSystemDisk(disk, state)) fail(`Refusing to take disk ${disk.number} offline: it is the Windows disk.`)
-      step(ctx, disk, `Take disk ${disk.number} ${online ? 'online' : 'offline'}`, [`Set-Disk -Number ${disk.number} -IsOffline $${!online}`])
+      step(ctx, disk, `Take disk ${disk.number} ${online ? 'online' : 'offline'}`, [diskRef(disk), `$d | Set-Disk -IsOffline $${!online}`])
       if (!online) warnings.push(`Drives on disk ${disk.number} disappear from Windows while it is offline.`)
       disk.isOffline = !online
       return

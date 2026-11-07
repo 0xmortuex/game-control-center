@@ -354,3 +354,112 @@ describe('size discovery and parsing helpers', () => {
     expect(() => parseIds('1;2', known)).toThrow('Invalid file numbers')
   })
 })
+
+describe('results file source paths', () => {
+  const results = (source: Record<string, unknown>) =>
+    JSON.stringify({ format: 'drivekit-scan-results', version: 1, createdAt: '', source: { size: 1024 * 1024, sectorSize: 512, letters: [], ...source }, range: { offset: 0, size: 1024 * 1024 }, files: [] })
+
+  it('accepts paths that match their kind', () => {
+    expect(parseResults(results({ kind: 'disk', path: '\\\\.\\PhysicalDrive1' })).source.path).toBe('\\\\.\\PhysicalDrive1')
+    expect(parseResults(results({ kind: 'volume', path: '\\\\.\\e:' })).source.kind).toBe('volume')
+    expect(parseResults(results({ kind: 'image', path: 'D:\\images\\disk.img' })).source.kind).toBe('image')
+  })
+
+  it('refuses a raw device disguised as an image, and paths of the wrong kind', () => {
+    for (const [kind, path] of [
+      ['image', '\\\\.\\C:'],
+      ['image', '\\\\.\\PhysicalDrive0'],
+      ['image', '\\\\?\\GLOBALROOT\\Device\\Harddisk0\\Partition1'],
+      ['image', '//./C:'],
+      ['image', '\\\\.\\HarddiskVolume3'],
+      ['image', ''],
+      ['disk', '\\\\.\\C:'],
+      ['disk', 'D:\\disk.img'],
+      ['disk', '\\\\.\\PhysicalDrive0\\x'],
+      ['volume', '\\\\.\\PhysicalDrive0'],
+      ['volume', 'C:'],
+      ['volume', '\\\\.\\CD:']
+    ] as const) {
+      expect(() => parseResults(results({ kind, path })), `${kind} ${path}`).toThrow(/Not a valid DriveKit results file: source\.path/)
+    }
+    expect(() => parseResults(results({ kind: 'file', path: 'D:\\x.img' }))).toThrow('source.kind')
+  })
+
+  it('recover gives a clear error (not a crash) for a volume source with a disk path', async () => {
+    const res = join(dir, 'vol-disk.json')
+    await writeFile(res, results({ kind: 'volume', path: '\\\\.\\PhysicalDrive0' }))
+    const c = capture()
+    expect(await runCli(['recover', res, 'all', join(dir, 'x')], c.io)).toBe(1)
+    expect(c.err()).toContain('is not a volume path')
+    expect(c.err()).not.toContain('Cannot read properties')
+  })
+
+  it('recover refuses an edited file that points an "image" at the Windows drive', async () => {
+    const res = join(dir, 'img-raw.json')
+    await writeFile(res, results({ kind: 'image', path: '\\\\.\\C:' }))
+    const c = capture()
+    expect(await runCli(['recover', res, 'all', join(dir, 'x')], c.io)).toBe(1)
+    expect(c.err()).toContain('is a device path, not an image file')
+  })
+})
+
+describe('drive letters of partitions DriveKit cannot read', () => {
+  const SECTORS = 20000
+
+  /** MBR disk with one partition at PART_LBA whose raw first sector is `head`. */
+  function diskWith(head: Buffer, type = 0x07) {
+    const disk = Buffer.alloc((PART_LBA + SECTORS + 64) * 512)
+    head.copy(disk, PART_LBA * 512)
+    disk[446 + 4] = type
+    disk.writeUInt32LE(PART_LBA, 446 + 8)
+    disk.writeUInt32LE(SECTORS, 446 + 12)
+    disk[510] = 0x55
+    disk[511] = 0xaa
+    return disk
+  }
+
+  function sector(oem: string) {
+    const b = Buffer.alloc(512, 0x5a)
+    b.write(oem, 3, 'latin1')
+    b[510] = 0x55
+    b[511] = 0xaa
+    return b
+  }
+
+  /** What \\.\E: shows for an unlocked BitLocker volume: the decrypted file system, placed at `lba`. */
+  function decryptedVolume(lba: number, sectors = SECTORS) {
+    const v = makeFat(16).img
+    v.writeUInt32LE(lba, 0x1c)
+    v.writeUInt16LE(sectors, 0x13)
+    return v
+  }
+
+  it('ties an unlocked BitLocker volume to its partition by offset and length', async () => {
+    const disk = diskWith(sector('-FVE-FS-'))
+    const c = capture({ open: fakeOpen({ '\\\\.\\PhysicalDrive0': disk, '\\\\.\\E:': decryptedVolume(PART_LBA), '\\\\.\\F:': decryptedVolume(PART_LBA, 1000) }), probeLetters: ['E', 'F'] })
+    expect(await runCli(['layout', '0'], c.io)).toBe(0)
+    // F: starts at the same offset on some other disk but is a different size: not this partition.
+    expect(c.out()).toContain('Drive letters on this source: E:\n')
+    expect(c.err()).not.toContain("file system DriveKit can't read")
+  })
+
+  it('matches a ReFS (or any unknown) volume by its first sector', async () => {
+    const head = sector('ReFS\0\0\0\0')
+    const c = capture({ open: fakeOpen({ '\\\\.\\PhysicalDrive0': diskWith(head), '\\\\.\\G:': head }), probeLetters: ['E', 'G'] })
+    expect(await runCli(['layout', '0'], c.io)).toBe(0)
+    expect(c.out()).toContain('Drive letters on this source: G:\n')
+  })
+
+  it('warns when an unknown partition cannot be tied to any letter, and recover refuses its letter once found', async () => {
+    const disk = diskWith(sector('-FVE-FS-'))
+    const c = capture({ open: fakeOpen({ '\\\\.\\PhysicalDrive0': disk }), probeLetters: ['E'] })
+    expect(await runCli(['layout', '0'], c.io)).toBe(0)
+    expect(c.err()).toContain("partition 1 on this disk has a file system DriveKit can't read")
+
+    const res = join(dir, 'bitlocker.json')
+    await writeFile(res, JSON.stringify({ format: 'drivekit-scan-results', version: 1, createdAt: '', source: { path: '\\\\.\\PhysicalDrive0', kind: 'disk', size: disk.length, sectorSize: 512, letters: [] }, range: { offset: 0, size: disk.length }, files: [{ id: 1, origin: 'carved', status: 'carved', name: 'a.bin', dir: '', ext: 'bin', category: 'other', size: 1, quality: 'unknown', extents: [{ offset: 0, length: 1 }] }] }))
+    const r = capture({ open: fakeOpen({ '\\\\.\\PhysicalDrive0': disk, '\\\\.\\E:': decryptedVolume(PART_LBA) }), probeLetters: ['E'] })
+    expect(await runCli(['recover', res, 'all', 'E:\\Recovered'], r.io)).toBe(1)
+    expect(r.err()).toContain("Can't save to E:")
+  })
+})

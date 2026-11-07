@@ -1,11 +1,15 @@
 // Linux md (mdadm) superblock reader, read-only.
 //   v0.90: 4 KiB block at the last 64 KiB-aligned 64 KiB of the device, data starts at 0.
-//   v1.0: at the end ((sectors - 16) & ~7), v1.1: at 0, v1.2: at 4 KiB. Data offset is in the superblock.
+//   v1.0: at the end (sectors - 16, rounded down to a multiple of 8), v1.1: at 0, v1.2: at 4 KiB. Data offset is in the superblock.
 // Field offsets follow include/uapi/linux/raid/md_p.h.
 
 import type { BlockDevice } from '../device'
 
 export const MD_MAGIC = 0xa92b4efc
+/** Most member slots an md superblock may claim. Real arrays are far smaller; anything above is damage or hostile. */
+export const MAX_MEMBERS = 32
+/** Largest dev_roles table a v1 superblock may have (the kernel's own limit for a 4 KiB superblock). */
+const MAX_DEV = 1920
 
 export interface MdInfo {
   version: '0.90' | '1.0' | '1.1' | '1.2'
@@ -55,11 +59,15 @@ export function md1Checksum(sb: Buffer): number {
 function parseV1(sb: Buffer, at: number, version: '1.0' | '1.1' | '1.2'): MdInfo | null {
   if (sb.length < 256 || sb.readUInt32LE(0) !== MD_MAGIC || sb.readUInt32LE(4) !== 1) return null
   const maxDev = sb.readUInt32LE(220)
-  if (maxDev > 1920) return null
+  if (maxDev > MAX_DEV) return null
+  const raidDisks = sb.readUInt32LE(92)
+  if (raidDisks === 0 || raidDisks > MAX_MEMBERS) return null
   const devNumber = sb.readUInt32LE(160)
   let role: number | null = null
   if (devNumber < maxDev && 256 + maxDev * 2 <= sb.length) {
     const r = sb.readUInt16LE(256 + devNumber * 2)
+    // 0xfffe faulty, 0xffff spare. Any other role must be a slot of the array.
+    if (r < 0xfffe && r >= raidDisks) return null
     role = r >= 0xfffe ? null : r
   }
   const usedSize = u64(sb, 80)
@@ -72,7 +80,7 @@ function parseV1(sb: Buffer, at: number, version: '1.0' | '1.1' | '1.2'): MdInfo
     level: sb.readInt32LE(72),
     layout: sb.readUInt32LE(76),
     chunk: sb.readUInt32LE(88) * 512,
-    raidDisks: sb.readUInt32LE(92),
+    raidDisks,
     role,
     dataOffset: u64(sb, 128) * 512,
     // `size` is what the array uses of each member; data_size is the whole data area.
@@ -95,6 +103,10 @@ function parseV090(sb: Buffer, at: number): MdInfo | null {
   const state = w(996)
   const faulty = (state & 1) !== 0
   const raidDisks = w(10)
+  if (raidDisks === 0 || raidDisks > MAX_MEMBERS) return null
+  // In v0.90 a spare's descriptor holds a slot number at or past raid_disks, so such a role means spare, but
+  // a number past the 27 descriptors a v0.90 superblock can hold is damage.
+  if (raidDisk >= 27) return null
   return {
     version: '0.90',
     at,
@@ -124,7 +136,8 @@ export async function readMdSuperblocks(dev: BlockDevice): Promise<MdInfo[]> {
   }
   await tryV1(4096, '1.2')
   await tryV1(0, '1.1')
-  if (sectors >= 24) await tryV1(((sectors - 16) & ~7) * 512, '1.0')
+  // Plain arithmetic, not `& ~7`: bitwise operators truncate to 32 bits, which breaks members of 1 TiB and more.
+  if (sectors >= 24) await tryV1(Math.floor((sectors - 16) / 8) * 8 * 512, '1.0')
   if (dev.size >= 128 * 1024) {
     const at = (Math.floor(dev.size / 65536) - 1) * 65536
     const info = parseV090(await dev.read(at, 4096), at)

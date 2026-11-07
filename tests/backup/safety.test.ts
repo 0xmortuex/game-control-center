@@ -4,8 +4,8 @@
 import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { findSetDir, readManifest, restoreRun, runBackup, sanitizeParts } from '../../src/engine/backup'
-import { cleanup, makeSet, put, readTree, tempDir } from './helpers'
+import { findSetDir, restoreRun, runBackup, sanitizeParts } from '../../src/engine/backup'
+import { cleanup, makeSet, manifestOf, put, readTree, tempDir } from './helpers'
 
 const dirs: string[] = []
 afterEach(() => cleanup(dirs))
@@ -41,7 +41,7 @@ describe('restore path safety', () => {
     const zone = join(base, 'zone')
     const target = join(zone, 'target')
     await mkdir(target, { recursive: true })
-    const res = await restoreRun(setDir, runId, { target: { kind: 'folder', path: target }, conflict: 'rename' })
+    const res = await restoreRun(setDir, runId, { expectEncrypted: false, target: { kind: 'folder', path: target }, conflict: 'rename' })
     expect(res.failed).toEqual([])
     expect(res.restored + res.renamed).toBe(evil.length)
     // Nothing next to the target, nothing in the test root besides what we made.
@@ -61,12 +61,12 @@ describe('restore path safety', () => {
     await rewrite(setDir, runId, (m) => {
       m.files[0].run = '..\\..\\docs'
     })
-    await expect(readManifest(setDir, runId)).rejects.toThrow(/invalid file entries/)
+    await expect(manifestOf(setDir, runId)).rejects.toThrow(/invalid file entries/)
     await rewrite(setDir, runId, (m) => {
       m.files[0].run = runId
       m.files[0].blob = '..\\..\\set.json'
     })
-    await expect(restoreRun(setDir, runId, { target: { kind: 'folder', path: join(base, 't') }, conflict: 'skip' })).rejects.toThrow(/invalid file entries/)
+    await expect(restoreRun(setDir, runId, { expectEncrypted: false, target: { kind: 'folder', path: join(base, 't') }, conflict: 'skip' })).rejects.toThrow(/invalid file entries/)
   })
 
   it('does not follow a junction inside the restore folder', async () => {
@@ -77,7 +77,7 @@ describe('restore path safety', () => {
     await mkdir(outside)
     // Junctions need no admin rights on Windows; elsewhere this is a directory symlink.
     await symlink(outside, join(target, 'docs'), 'junction')
-    const res = await restoreRun(setDir, runId, { target: { kind: 'folder', path: target }, conflict: 'overwrite' })
+    const res = await restoreRun(setDir, runId, { expectEncrypted: false, target: { kind: 'folder', path: target }, conflict: 'overwrite' })
     expect(res.restored).toBe(0)
     expect(res.failed[0]!.error).toMatch(/redirects outside/)
     expect(await readdir(outside)).toEqual([])

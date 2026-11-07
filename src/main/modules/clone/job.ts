@@ -6,9 +6,10 @@ import { openDevice, SliceDevice, type BlockDevice } from '../../../engine/devic
 import { cloneDevice, type CloneProgress, type CloneResult } from '../../../engine/clone/clone'
 import { finishImage, readSidecar, restoreFrom } from '../../../engine/clone/image'
 import { OverlayDevice, type Overlay } from '../../../engine/clone/overlay'
+import { assertPartitionAt } from '../../../engine/clone/partcheck'
 import { openWritable, WritableSlice, type WritableDevice } from '../../../engine/clone/writable'
-import { JobError, validateJob, type CloneJob, type CloneTask } from './protocol'
-import type { JobDeps, Snapshot } from './winops'
+import { JobError, sameIdentity, validateJob, type CloneJob, type CloneTask } from './protocol'
+import type { DiskInfo, JobDeps, Snapshot, TargetState } from './winops'
 
 export interface JobControl {
   signal: AbortSignal
@@ -51,19 +52,26 @@ async function cleanup(steps: [string, () => Promise<void>][], primary: unknown)
   if (errors.length) throw new Error(`Cleaning up failed: ${errors.join('; ')}`)
 }
 
-/** Checks that need Windows: disk identity, system/boot disk, images stored on the disk being overwritten. */
-export async function checkJobDisks(job: CloneJob, deps: JobDeps): Promise<void> {
+/**
+ * Checks that need Windows: disk identity (unique ID, GUID/signature, serial, size, sector size),
+ * system/boot disk, images stored on the disk being overwritten. Resolves with the target disk as
+ * it is now (null for a file target).
+ */
+export async function checkJobDisks(job: CloneJob, deps: JobDeps): Promise<DiskInfo | null> {
   const { source, target } = job
+  let ti: DiskInfo | null = null
   if (target.type === 'disk') {
-    const ti = await deps.diskInfo(target.disk)
+    ti = await deps.diskInfo(target.disk)
     if (ti.isSystem || ti.isBoot) throw new JobError(`Disk ${target.disk} is the system or boot disk; DriveKit never writes to it`)
-    if (ti.size !== target.size || ti.sectorSize !== target.sectorSize) {
-      throw new JobError(`Disk ${target.disk} is not the disk that was planned (size or sector size changed); plan the job again`)
+    if (ti.size !== target.size || ti.sectorSize !== target.sectorSize || !sameIdentity(ti.identity, target.id)) {
+      throw new JobError(`Disk ${target.disk} is not the disk that was planned (its ID, size or sector size changed); plan the job again`)
     }
   }
   if (source.type === 'disk') {
     const si = await deps.diskInfo(source.disk)
-    if (si.size !== source.size || si.sectorSize !== source.sectorSize) throw new JobError(`Disk ${source.disk} is not the disk that was planned; plan the job again`)
+    if (si.size !== source.size || si.sectorSize !== source.sectorSize || !sameIdentity(si.identity, source.id)) {
+      throw new JobError(`Disk ${source.disk} is not the disk that was planned; plan the job again`)
+    }
   }
   if (source.type === 'disk' && target.type === 'disk' && !source.range && !target.range && source.sectorSize !== target.sectorSize) {
     // Partition tables count in sectors; a copy between 512- and 4096-byte-sector disks would not boot or mount.
@@ -75,7 +83,39 @@ export async function checkJobDisks(job: CloneJob, deps: JobDeps): Promise<void>
   if (target.type === 'file' && source.type === 'disk' && (await deps.diskOfPath(target.path)) === source.disk) {
     throw new JobError(`Save the image on a different disk than disk ${source.disk}, the one being copied`)
   }
+  return ti
 }
+
+/** The result of a job stopped before anything was copied. */
+export function cancelledResult(job: CloneJob): JobResult {
+  return {
+    task: job.task,
+    cancelled: true,
+    mode: job.mode,
+    scheme: '',
+    sourceSize: 0,
+    targetSize: 0,
+    bytesCopied: 0,
+    bytesSkipped: 0,
+    verify: null,
+    gpt: null,
+    sha256: null,
+    sidecarPath: null,
+    imageCheck: null,
+    targetOffline: false
+  }
+}
+
+/** How a finished job counts: a copy that does not verify, or an image that fails its hash, is a failure. */
+export function judgeResult(r: JobResult): { state: 'done' | 'cancelled' | 'failed'; error: string | null } {
+  if (r.cancelled) return { state: 'cancelled', error: null }
+  const bad = r.verify?.mismatches.length ?? 0
+  if (bad) return { state: 'failed', error: `Verification failed: ${bad} chunk(s) on the target differ from what was written. Do not rely on this copy.` }
+  if (r.imageCheck === 'mismatch') return { state: 'failed', error: 'The image did not match its recorded SHA-256: it changed or was damaged after it was made. Do not rely on the restored disk.' }
+  return { state: 'done', error: null }
+}
+
+class Stopped extends Error {}
 
 async function openSnapshots(job: CloneJob, base: BlockDevice, deps: JobDeps, ctl: JobControl, taken: Snapshot[]): Promise<BlockDevice> {
   const ss = job.source.type === 'disk' ? job.source.sectorSize : 512
@@ -101,11 +141,19 @@ async function openSnapshots(job: CloneJob, base: BlockDevice, deps: JobDeps, ct
   return new OverlayDevice(base, overlays)
 }
 
-/** Validates and runs one job. Throws on failure; a cancelled job resolves with cancelled: true. */
-export async function runJob(input: unknown, deps: JobDeps, ctl: JobControl): Promise<JobResult> {
-  const job = validateJob(input)
-  await checkJobDisks(job, deps)
+/**
+ * Validates and runs one job. Throws on failure; a cancelled job resolves with cancelled: true.
+ * `worker: true` when running in the elevated writer worker (disk targets only).
+ */
+export async function runJob(input: unknown, deps: JobDeps, ctl: JobControl, opts: { worker?: boolean } = {}): Promise<JobResult> {
+  const job = validateJob(input, { worker: opts.worker })
+  const before = await checkJobDisks(job, deps)
+  // A cancel that arrived with (or right after) the job: stop before anything is opened or changed.
+  if (ctl.signal.aborted) return cancelledResult(job)
   const { source, target } = job
+  const stopIfCancelled = () => {
+    if (ctl.signal.aborted) throw new Stopped()
+  }
 
   const steps: [string, () => Promise<void>][] = []
   const snapshots: Snapshot[] = []
@@ -126,12 +174,29 @@ export async function runJob(input: unknown, deps: JobDeps, ctl: JobControl): Pr
 
     let tgt: WritableDevice
     if (target.type === 'disk') {
+      stopIfCancelled()
       ctl.log(target.range ? `Taking disk ${target.disk} offline` : `Clearing disk ${target.disk} and taking it offline`)
-      // Mark first: a half-done prepare (cleared but still online) must still be released.
+      // Mark first: a half-done prepare (cleared but still online) must still be released. Until
+      // prepare reports the disk's original state, use the state read just before.
       prepared = true
-      steps.push([`bringing disk ${target.disk} back`, () => deps.releaseTarget(target.disk, { online: !job.keepOffline })])
-      await deps.prepareTarget(target.disk, { clear: !target.range })
+      let original: TargetState = { readOnly: before!.isReadOnly, offline: before!.isOffline }
+      steps.push([
+        `bringing disk ${target.disk} back`,
+        () => deps.releaseTarget(target.disk, { online: !job.keepOffline && !original.offline, readOnly: original.readOnly, uniqueId: target.id.uniqueId })
+      ])
+      original = await deps.prepareTarget(target.disk, {
+        clear: !target.range,
+        expect: { identity: target.id, size: target.size, sectorSize: target.sectorSize, ...(target.range ? { range: target.range } : {}), ...(target.partGuid ? { partGuid: target.partGuid } : {}) }
+      })
       tgt = await deps.openDiskWritable(target.disk, target.size, target.sectorSize)
+      if (target.range) {
+        const w = tgt
+        // The disk is offline now: its table cannot change under us. Check it before writing.
+        await assertPartitionAt(w, target.range, target.sectorSize, target.partGuid).catch(async (e: unknown) => {
+          await w.close()
+          throw e
+        })
+      }
     } else if ('create' in target && target.create) {
       tgt = await openWritable(target.path, { create: { size: src.size, overwrite: target.create.overwrite } })
     } else {
@@ -141,7 +206,8 @@ export async function runJob(input: unknown, deps: JobDeps, ctl: JobControl): Pr
     steps.unshift(['closing the target', () => whole.close()])
     if (target.range) tgt = new WritableSlice(tgt, target.range.offset, target.range.length)
 
-    const opts = { verify: job.verify, fixGpt: job.fixGpt, signal: ctl.signal, onProgress: ctl.progress }
+    stopIfCancelled()
+    const opts = { verify: job.verify, fixGpt: job.fixGpt, signal: ctl.signal, onProgress: ctl.progress, sourceSectorSize: source.type === 'disk' ? source.sectorSize : undefined }
     let res: CloneResult
     let imageCheck: JobResult['imageCheck'] = null
     const sidecar = source.type === 'file' && !source.range && job.mode === 'sector' ? await readSidecar(source.path) : null
@@ -171,9 +237,10 @@ export async function runJob(input: unknown, deps: JobDeps, ctl: JobControl): Pr
       targetOffline: target.type === 'disk' && job.keepOffline === true
     }
   } catch (e) {
-    failure = e
+    if (e instanceof Stopped) result = cancelledResult(job)
+    else failure = e
   }
-  if (prepared) ctl.log(job.keepOffline ? `Leaving disk ${target.type === 'disk' ? target.disk : ''} offline` : 'Bringing the target disk back online')
+  if (prepared) ctl.log(job.keepOffline ? `Leaving disk ${target.type === 'disk' ? target.disk : ''} offline` : 'Putting the target disk back as it was (online unless it was offline before)')
   await cleanup(steps, failure)
   return result!
 }

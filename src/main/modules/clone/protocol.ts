@@ -1,6 +1,7 @@
 // The clone job: what the app hands the writer worker (or runs itself for file-only jobs).
 // Both sides validate it with validateJob, so a malformed or unconfirmed job never runs.
 
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { isAbsolute, resolve } from 'node:path'
 import { isRawDevicePath } from '../../../engine/device'
 import type { CloneMode } from '../../../engine/clone/plan'
@@ -13,14 +14,40 @@ export interface ByteRange {
   length: number
 }
 
+/**
+ * What makes a disk *that* disk, as Get-Disk reported it when the job was planned. A disk number
+ * alone is not enough: a swapped disk of the same model can take the same number.
+ */
+export interface DiskIdentity {
+  /** Get-Disk UniqueId (from the device's own ID page). Required and compared exactly. */
+  uniqueId: string
+  /** Get-Disk Guid of a GPT disk, lower case with braces; null for MBR/RAW. */
+  guid: string | null
+  /** Get-Disk Signature of an MBR disk; null for GPT/RAW. */
+  signature: number | null
+  /** Get-Disk SerialNumber (trimmed), when the device reports one. */
+  serial: string | null
+}
+
 export interface DiskEndpoint {
   type: 'disk'
   disk: number
   /** Size and sector size as Windows reported them when the job was planned; the worker re-checks them. */
   size: number
   sectorSize: number
+  id: DiskIdentity
   /** A partition on the disk; absent for the whole disk. */
   range?: ByteRange
+  /** Unique GUID of the GPT partition at `range`, lower case with braces, when Windows reported one. */
+  partGuid?: string
+}
+
+/** Facts about one disk from the identity query (winops.identitiesScript), used when planning. */
+export interface DiskFacts {
+  identity: DiskIdentity
+  size: number
+  sectorSize: number
+  partitions: { number: number; offset: number; size: number; guid: string | null }[]
 }
 
 export interface FileEndpoint {
@@ -98,12 +125,17 @@ function endpoint(v: unknown, name: string): Endpoint {
     if (sectorSize < 512 || (sectorSize & (sectorSize - 1)) !== 0) throw new JobError(`${name}.sectorSize must be a power of two of at least 512`)
     const size = int(e.size, `${name}.size`)
     if (size === 0) throw new JobError(`${name}.size must be positive`)
-    const out: DiskEndpoint = { type: 'disk', disk: int(e.disk, `${name}.disk`, 999), size, sectorSize }
+    const out: DiskEndpoint = { type: 'disk', disk: int(e.disk, `${name}.disk`, 999), size, sectorSize, id: parseIdentity(e.id, `${name}.id`) }
     const r = range(e.range, `${name}.range`)
     if (r) {
       if (r.offset + r.length > size) throw new JobError(`${name}.range is outside the disk`)
       if (r.offset % sectorSize || r.length % sectorSize) throw new JobError(`${name}.range must be sector-aligned`)
       out.range = r
+    }
+    const pg = normGuid(e.partGuid, `${name}.partGuid`)
+    if (pg) {
+      if (!out.range) throw new JobError(`${name}.partGuid needs a range`)
+      out.partGuid = pg
     }
     return out
   }
@@ -116,13 +148,49 @@ function endpoint(v: unknown, name: string): Endpoint {
   throw new JobError(`${name}.type must be "disk" or "file"`)
 }
 
+export const GUID_RE = /^\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}$/
+
+/** Normalises a Windows GUID string ("{ABC...}") to lower case with braces, or null when absent. Throws on anything else. */
+export function normGuid(v: unknown, name: string): string | null {
+  if (v === null || v === undefined || v === '') return null
+  if (typeof v !== 'string') throw new JobError(`${name} must be a GUID`)
+  const g = (v.startsWith('{') ? v : `{${v}}`).toLowerCase()
+  if (!GUID_RE.test(g)) throw new JobError(`${name} must be a GUID`)
+  return g
+}
+
+export function parseIdentity(v: unknown, name: string): DiskIdentity {
+  const o = obj(v, name)
+  if (typeof o.uniqueId !== 'string' || !o.uniqueId || o.uniqueId.length > 512 || /[\x00-\x1f]/.test(o.uniqueId)) {
+    throw new JobError(`${name}.uniqueId must be the disk's unique ID`)
+  }
+  let signature: number | null = null
+  if (o.signature !== null && o.signature !== undefined) signature = int(o.signature, `${name}.signature`, 0xffffffff)
+  let serial: string | null = null
+  if (o.serial !== null && o.serial !== undefined) {
+    if (typeof o.serial !== 'string' || o.serial.length > 256) throw new JobError(`${name}.serial must be a short string`)
+    serial = o.serial
+  }
+  return { uniqueId: o.uniqueId, guid: normGuid(o.guid, `${name}.guid`), signature, serial }
+}
+
+/** True when both describe the same physical disk (every recorded field equal). */
+export function sameIdentity(a: DiskIdentity, b: DiskIdentity): boolean {
+  return a.uniqueId === b.uniqueId && a.guid === b.guid && a.signature === b.signature && a.serial === b.serial
+}
+
 function samePath(a: string, b: string): boolean {
   // Windows paths are case-insensitive.
   return resolve(a).toLowerCase() === resolve(b).toLowerCase()
 }
 
-/** Validates a job and checks the rules that need no disk access. Throws JobError with a user-readable reason. */
-export function validateJob(v: unknown): CloneJob {
+/**
+ * Validates a job and checks the rules that need no disk access. Throws JobError with a user-readable reason.
+ * `worker: true` is the elevated writer worker: it runs only jobs that write a raw disk. Jobs that
+ * write files (create-image, possibly replacing a file) run only in the non-elevated app, so a
+ * forged job can never make the administrator process create or overwrite a file.
+ */
+export function validateJob(v: unknown, opts: { worker?: boolean } = {}): CloneJob {
   const j = obj(v, 'job')
   if (typeof j.task !== 'string' || !TASKS.includes(j.task as CloneTask)) throw new JobError('job.task is not a known clone task')
   if (j.mode !== 'sector' && j.mode !== 'used') throw new JobError('job.mode must be "sector" or "used"')
@@ -173,6 +241,7 @@ export function validateJob(v: unknown): CloneJob {
   if (source.type === 'disk' && target.type === 'disk' && source.disk === target.disk) throw new JobError('The source and the target are the same disk')
   if (source.type === 'file' && target.type === 'file' && samePath(source.path, target.path)) throw new JobError('The source and the target are the same file')
   if (job.keepOffline && target.type !== 'disk') throw new JobError('keepOffline only applies to a disk target')
+  if (opts.worker && target.type !== 'disk') throw new JobError('The clone writer worker only writes to disks; jobs that write files run in DriveKit itself')
   return job
 }
 
@@ -182,7 +251,8 @@ export function needsWriter(job: CloneJob): boolean {
 }
 
 // Messages on the worker pipe (frames from src/shared/frames.ts):
-//   worker -> app  { auth: token }                                    first frame, always
+//   worker -> app  { auth: token, nonce }                              first frame, always (nonce: 64 hex, fresh per run)
+//   app -> worker  { authOk: HMAC-SHA256(key = token, nonce) }         first frame; the worker refuses everything before it
 //   app -> worker  { job: CloneJob }                                   exactly once
 //   app -> worker  { cancel: true }                                    any time after the job
 //   worker -> app  { event: 'progress', phase, done, total }
@@ -193,4 +263,26 @@ export interface ProgressMsg {
   phase: string
   done: number
   total: number
+}
+
+export const HEX64_RE = /^[0-9a-f]{64}$/
+
+/**
+ * The app's answer to the worker's auth frame: proves the app (the pipe server) knows the token too.
+ *
+ * Residual risk, stated honestly: the token travels on the worker's command line, so any process of
+ * the same user that can read it (and win the race for the pipe name) can still answer correctly
+ * and impersonate the app. This proof only stops a pipe server that does not know the token; what a
+ * successful impersonator can make the worker do is narrowed by validateJob(..., { worker: true }):
+ * raw disk targets only, each with an exact disk identity and a matching confirmation.
+ */
+export function authProof(tokenHex: string, nonceHex: string): string {
+  if (!HEX64_RE.test(tokenHex) || !HEX64_RE.test(nonceHex)) throw new Error('Invalid token or nonce')
+  return createHmac('sha256', Buffer.from(tokenHex, 'hex')).update(Buffer.from(nonceHex, 'hex')).digest('hex')
+}
+
+/** Constant-time check of the app's authOk answer. */
+export function checkAuthProof(given: unknown, tokenHex: string, nonceHex: string): boolean {
+  if (typeof given !== 'string' || !HEX64_RE.test(given)) return false
+  return timingSafeEqual(Buffer.from(given, 'hex'), Buffer.from(authProof(tokenHex, nonceHex), 'hex'))
 }

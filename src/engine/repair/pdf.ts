@@ -15,6 +15,40 @@ import type { Analysis, RepairResult } from './types'
 const MAX_PDF = 500 * 1024 * 1024
 const WS = '[\\x00\\t\\n\\f\\r ]'
 const OBJ_RE = new RegExp(`(?<![0-9])(\\d{1,10})${WS}+(\\d{1,5})${WS}+obj(?![A-Za-z0-9_])`, 'g')
+/** Largest object number DriveKit writes into a rebuilt table (the classic limit, 2^23 - 1). */
+const MAX_OBJ_NUM = 8_388_607
+/** One stream may not inflate to more than this. */
+const MAX_STREAM = 64 * 1024 * 1024
+/** All object streams of one file may not inflate to more than this together. */
+const MAX_DECODED = 512 * 1024 * 1024
+/** At most this many cross-reference sections are followed. */
+const MAX_SECTIONS = 10_000
+/** A trailer dictionary is read from at most this many characters. */
+const TRAILER_SPAN = 4096
+
+/**
+ * `indexOf` for one word, remembering its last answer: scans that ask for the next occurrence from
+ * ever later positions then cost O(file) in total instead of O(file) per question.
+ */
+function finder(text: string, word: string): (from: number) => number {
+  let askedFrom = Infinity
+  let found = -1
+  return (from) => {
+    // The cached answer is the first occurrence at or after askedFrom; it is still right for any
+    // later `from` as long as it does not lie before `from` (or there is no occurrence at all).
+    if (from >= askedFrom && (found === -1 || found >= from)) return found
+    askedFrom = from
+    found = text.indexOf(word, from)
+    return found
+  }
+}
+
+/** Highest number in a list, without spreading it into arguments (which overflows the stack on big files). */
+function maxOf(values: Iterable<number>): number {
+  let max = -Infinity
+  for (const v of values) if (v > max) max = v
+  return max
+}
 
 export interface PdfObject {
   num: number
@@ -43,21 +77,25 @@ function nextHeader(text: string, from: number): RegExpExecArray | null {
 export function scanObjects(text: string): Scan {
   const objects: PdfObject[] = []
   const incomplete: number[] = []
+  const endobjAt = finder(text, 'endobj')
+  const streamAt = finder(text, 'stream')
+  const endstreamAt = finder(text, 'endstream')
   let m = nextHeader(text, 0)
   while (m) {
     const num = Number(m[1])
     const bodyStart = m.index + m[0].length
     const next = nextHeader(text, bodyStart)
     const nextAt = next ? next.index : text.length
-    let endobj = text.indexOf('endobj', bodyStart)
-    const streamKw = text.indexOf('stream', bodyStart)
-    if (streamKw !== -1 && (endobj === -1 || streamKw < endobj)) {
+    let endobj = endobjAt(bodyStart)
+    const streamKw = streamAt(bodyStart)
+    // An object's own "stream" keyword comes before the next object header.
+    if (streamKw !== -1 && streamKw < nextAt && (endobj === -1 || streamKw < endobj)) {
       // Binary stream data may contain anything, including text that looks like an object header.
       let at = streamKw + 6
       if (text[at] === '\r') at++
       if (text[at] === '\n') at++
-      const es = text.indexOf('endstream', at)
-      endobj = es === -1 ? -1 : text.indexOf('endobj', es)
+      const es = endstreamAt(at)
+      endobj = es === -1 ? -1 : endobjAt(es)
       if (endobj === -1) {
         incomplete.push(num)
         break
@@ -102,15 +140,29 @@ function streamBytes(buf: Buffer, o: PdfObject): Buffer {
   return buf.subarray(o.streamAt, end)
 }
 
+/** Bytes left to inflate for one file. */
+interface Budget {
+  decoded: number
+}
+
 /** Decodes a stream that is either unfiltered or FlateDecode with an optional PNG predictor. */
-function decodeStream(buf: Buffer, o: PdfObject, columns?: number): Buffer {
+function decodeStream(buf: Buffer, o: PdfObject, budget: Budget, columns?: number): Buffer {
   // Either one name (/Filter /FlateDecode) or an array (/Filter [/A /B]).
   const f = /\/Filter\s*(?:\[([^\]]*)\]|(\/[A-Za-z0-9]+))/.exec(o.dict)
   let data = streamBytes(buf, o)
   if (f) {
     const names = (f[1] ?? f[2] ?? '').match(/\/[A-Za-z0-9]+/g) ?? []
     if (names.length !== 1 || names[0] !== '/FlateDecode') throw new Error(`unsupported filter ${names.join(' ')}`)
-    data = inflateSync(data)
+    const cap = Math.min(MAX_STREAM, budget.decoded)
+    if (cap <= 0) throw new Error("DriveKit's limit for decompressing one file was reached")
+    try {
+      data = inflateSync(data, { maxOutputLength: cap })
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE')
+        throw new Error(cap === MAX_STREAM ? 'the stream decompresses to more than 64 MB (too large or corrupt)' : "DriveKit's limit for decompressing one file was reached")
+      throw e
+    }
+    budget.decoded -= data.length
   }
   const pred = intKey(o.dict, 'Predictor')
   if (pred !== null && pred >= 10) {
@@ -149,6 +201,25 @@ function unpredictPng(data: Buffer, cols: number): Buffer {
   return out
 }
 
+/** Every position of `word` in `text`, in order (one pass). */
+function positions(text: string, word: string): number[] {
+  const out: number[] = []
+  for (let i = text.indexOf(word); i !== -1; i = text.indexOf(word, i + word.length)) out.push(i)
+  return out
+}
+
+/** First value >= x in a sorted list, or -1. */
+function firstAtOrAfter(sorted: number[], x: number): number {
+  let lo = 0
+  let hi = sorted.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (sorted[mid]! < x) lo = mid + 1
+    else hi = mid
+  }
+  return lo < sorted.length ? sorted[lo]! : -1
+}
+
 /** True when an "N G obj" header for object `num` starts exactly at `off`. */
 function objectAt(text: string, off: number, num: number): boolean {
   const r = new RegExp(`(\\d{1,10})${WS}+(\\d{1,5})${WS}+obj`, 'y')
@@ -164,12 +235,19 @@ interface XrefCheck {
 }
 
 /** Follows startxref and every /Prev section, checking each in-use entry points at its object. */
-function checkXref(buf: Buffer, text: string, start: number): XrefCheck {
+function checkXref(buf: Buffer, text: string, start: number, budget: Budget): XrefCheck {
   const trailers: string[] = []
   const seen = new Set<number>()
+  // Characters looked at; overlapping sections (crafted /Prev chains) could otherwise rescan the file many times.
+  let work = 0
+  const workLimit = 2 * text.length + 1024 * 1024
+  let endstreams: number[] | null = null
+  let endobjs: number[] | null = null
   let off: number | null = start
   while (off !== null) {
     if (seen.has(off)) return { error: 'The cross-reference sections form a loop', trailers }
+    if (seen.size >= MAX_SECTIONS) return { error: `There are more than ${MAX_SECTIONS} cross-reference sections`, trailers }
+    if (work > workLimit) return { error: 'The cross-reference sections are too tangled to check', trailers }
     seen.add(off)
     if (off >= text.length) return { error: 'startxref points past the end of the file', trailers }
     if (text.startsWith('xref', off)) {
@@ -194,7 +272,10 @@ function checkXref(buf: Buffer, text: string, start: number): XrefCheck {
       const t = new RegExp(`${WS}*trailer${WS}*<<`, 'y')
       t.lastIndex = p
       if (!t.exec(text)) return { error: 'The trailer after the cross-reference table is missing', trailers }
-      const dict = text.slice(p, text.indexOf('startxref', p) === -1 ? p + 4096 : text.indexOf('startxref', p))
+      const span = text.slice(p, p + TRAILER_SPAN)
+      const sx = span.indexOf('startxref')
+      const dict = sx === -1 ? span : span.slice(0, sx)
+      work += p - off + dict.length
       trailers.push(dict)
       off = intKey(dict, 'Prev')
       continue
@@ -203,9 +284,13 @@ function checkXref(buf: Buffer, text: string, start: number): XrefCheck {
     m.lastIndex = off
     const h = m.exec(text)
     if (!h) return { error: 'startxref does not point to a cross-reference table', trailers }
-    const es = text.indexOf('endstream', off)
-    const eo = es === -1 ? -1 : text.indexOf('endobj', es)
+    endstreams ??= positions(text, 'endstream')
+    endobjs ??= positions(text, 'endobj')
+    const es = firstAtOrAfter(endstreams, off)
+    const eo = es === -1 ? -1 : firstAtOrAfter(endobjs, es)
     if (eo === -1) return { error: 'The cross-reference stream is cut off', trailers }
+    work += eo + 6 - off
+    if (work > workLimit) return { error: 'The cross-reference sections are too tangled to check', trailers }
     const o = scanObjects(text.slice(off, eo + 6)).objects[0]
     if (!o || !isType(o.dict, 'XRef') || o.streamAt < 0) return { error: 'startxref does not point to a cross-reference table', trailers }
     const obj: PdfObject = { ...o, offset: o.offset + off, end: o.end + off, streamAt: o.streamAt + off, streamEnd: o.streamEnd + off }
@@ -215,9 +300,10 @@ function checkXref(buf: Buffer, text: string, start: number): XrefCheck {
     if (!w || size === null) return { error: 'The cross-reference stream is missing /W or /Size', trailers }
     const ws = [Number(w[1]), Number(w[2]), Number(w[3])]
     const rowLen = ws[0]! + ws[1]! + ws[2]!
+    if (!rowLen) return { error: 'The cross-reference stream has empty rows (/W)', trailers }
     let data: Buffer
     try {
-      data = decodeStream(buf, obj, rowLen)
+      data = decodeStream(buf, obj, budget, rowLen)
     } catch (e) {
       return { error: `The cross-reference stream cannot be read (${(e as Error).message})`, trailers }
     }
@@ -241,6 +327,27 @@ function checkXref(buf: Buffer, text: string, start: number): XrefCheck {
   return { error: null, trailers }
 }
 
+/**
+ * Every "trailer" keyword with the text after it, up to the next "trailer" or "startxref" (and at
+ * most TRAILER_SPAN characters), so the dictionaries never overlap: their total size stays below
+ * the file size however many there are.
+ */
+function trailerTexts(text: string): [number, string][] {
+  const out: [number, string][] = []
+  const startxrefAt = finder(text, 'startxref')
+  let i = text.indexOf('trailer')
+  while (i !== -1) {
+    const next = text.indexOf('trailer', i + 7)
+    const sx = startxrefAt(i + 7)
+    let end = i + TRAILER_SPAN
+    if (next !== -1) end = Math.min(end, next)
+    if (sx !== -1) end = Math.min(end, sx)
+    out.push([i, text.slice(i, end)])
+    i = next
+  }
+  return out
+}
+
 interface Located {
   kind: 'direct' | 'packed'
   /** File position of the definition (later definitions replace earlier ones, as in incremental updates). */
@@ -262,6 +369,7 @@ interface Index {
 /** Locates every object, including those inside object streams, and the document catalog. */
 function buildIndex(buf: Buffer, text: string): Index {
   const { objects, incomplete } = scanObjects(text)
+  const budget: Budget = { decoded: MAX_DECODED }
   const table = new Map<number, Located>()
   const notes: string[] = []
   const trailerDicts: string[] = []
@@ -277,7 +385,7 @@ function buildIndex(buf: Buffer, text: string): Index {
     if (!isType(o.dict, 'ObjStm') || o.streamAt < 0) continue
     let data: Buffer
     try {
-      data = decodeStream(buf, o)
+      data = decodeStream(buf, o, budget)
     } catch (e) {
       notes.push(`Object stream ${o.num} could not be read (${(e as Error).message}); objects inside it are not indexed`)
       continue
@@ -290,10 +398,11 @@ function buildIndex(buf: Buffer, text: string): Index {
       put(num, { kind: 'packed', pos: o.offset, offset: 0, gen: 0, stream: o.num, index: i })
       const from = first + head[2 * i + 1]!
       const to = 2 * i + 3 < head.length ? first + head[2 * i + 3]! : data.length
-      if (isType(data.toString('latin1', from, to), 'Catalog') && (!root || root.pos <= o.offset)) root = { num, pos: o.offset }
+      // The /Type entry is near the start; a bounded look keeps crafted offsets from making this quadratic.
+      if (isType(data.toString('latin1', from, Math.min(to, from + TRAILER_SPAN)), 'Catalog') && (!root || root.pos <= o.offset)) root = { num, pos: o.offset }
     }
   }
-  for (let i = text.indexOf('trailer'); i !== -1; i = text.indexOf('trailer', i + 7)) trailerDicts.push(text.slice(i, i + 4096))
+  for (const [, dict] of trailerTexts(text)) trailerDicts.push(dict)
   // A trailer's /Root is the fallback when no object says /Type /Catalog.
   if (!root) {
     for (const d of trailerDicts.slice().reverse()) {
@@ -341,7 +450,7 @@ function diagnose(buf: Buffer): Diagnosis {
     const m = sxm.exec(text)
     if (!m) problems.push('The startxref value is unreadable')
     else {
-      xref = checkXref(buf, text, Number(m[1]) + Math.max(0, headerAt))
+      xref = checkXref(buf, text, Number(m[1]) + Math.max(0, headerAt), { decoded: MAX_DECODED })
       if (xref.error) problems.push(xref.error)
       else {
         const root = refKey(xref.trailers[0] ?? '', 'Root')
@@ -362,10 +471,23 @@ export function analyze(buf: Buffer): Analysis {
   if (idx.incomplete.length) problems.push(`${idx.incomplete.length} object(s) are cut off or incomplete and cannot be kept`)
   if (!idx.table.size) problems.push('No PDF objects were found')
   else if (idx.root === null) problems.push('The document catalog (/Root) was not found, so the page tree cannot be located')
-  return { ok: false, problems, repairable: idx.table.size > 0 && idx.root !== null }
+  const numbers = numberProblem(idx)
+  if (numbers) problems.push(numbers)
+  return { ok: false, problems, repairable: idx.table.size > 0 && idx.root !== null && !numbers }
 }
 
 const pad = (n: number, w: number) => String(n).padStart(w, '0')
+
+/**
+ * Object numbers decide the size of the rebuilt table (one row per number up to the highest), so
+ * a few objects with huge numbers would make a giant table. Returns why the numbers are unusable, or null.
+ */
+function numberProblem(idx: Index): string | null {
+  const maxNum = maxOf(idx.table.keys())
+  const limit = Math.min(MAX_OBJ_NUM, 16 * idx.table.size + 100_000)
+  if (maxNum <= limit) return null
+  return `Object number ${maxNum} is implausibly large for ${idx.table.size} object(s), so the cross-reference table cannot be rebuilt`
+}
 
 export function repair(buf: Buffer): RepairResult {
   const d = diagnose(buf)
@@ -380,7 +502,7 @@ export function repair(buf: Buffer): RepairResult {
   // Body: from the header to the end of the last complete object; old tables and junk after it go.
   const first = scanObjects(d.text)
   if (!first.objects.length) throw new Error('Cannot repair: no PDF objects were found')
-  const lastEnd = Math.max(...first.objects.map((o) => o.end))
+  const lastEnd = maxOf(first.objects.map((o) => o.end))
   const start = d.headerAt >= 0 && d.headerAt <= 1024 ? d.headerAt : 0
   const prefix = d.headerAt === -1 || d.headerAt > 1024 ? Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'latin1') : Buffer.alloc(0)
   if (prefix.length) actions.push('Added a %PDF header')
@@ -389,9 +511,11 @@ export function repair(buf: Buffer): RepairResult {
   const text = body.toString('latin1')
   const idx = buildIndex(body, text)
   if (idx.root === null) throw new Error('Cannot repair: the document catalog (/Root) was not found')
+  const numbers = numberProblem(idx)
+  if (numbers) throw new Error(`Cannot repair: ${numbers}`)
   // Old trailers lie after the last object and were cut from the body: read them from the original.
   const found: [number, string][] = first.objects.filter((o) => isType(o.dict, 'XRef')).map((o) => [o.offset, o.dict])
-  for (let i = d.text.indexOf('trailer'); i !== -1; i = d.text.indexOf('trailer', i + 7)) found.push([i, d.text.slice(i, i + 4096)])
+  for (const t of trailerTexts(d.text)) found.push(t)
   const trailers = found.sort((a, b) => a[0] - b[0]).map((f) => f[1])
   for (const n of idx.notes) actions.push(`Warning: ${n}`)
   // Cut-off objects lie after the last complete one, so they are only seen in the original scan.
@@ -412,7 +536,7 @@ export function repair(buf: Buffer): RepairResult {
   const id = newest(idKey)
   const has = (ref: string | null) => ref !== null && idx.table.has(Number(ref.split(' ')[0]))
   const extra = `/Root ${idx.root} 0 R${has(info) ? ` /Info ${info}` : ''}${has(encrypt) ? ` /Encrypt ${encrypt}` : ''}${id ? ` /ID ${id}` : ''}`
-  const maxNum = Math.max(...idx.table.keys())
+  const maxNum = maxOf(idx.table.keys())
   const packed = [...idx.table.values()].some((l) => l.kind === 'packed')
   const xrefAt = body.length
   let tail: string

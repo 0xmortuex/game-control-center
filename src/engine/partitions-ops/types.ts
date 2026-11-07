@@ -7,6 +7,8 @@ export interface PartState {
   number: number
   offset: number
   size: number
+  /** GPT partition GUID ("{...}"); null on MBR and for partitions only planned so far. */
+  guid: string | null
   letter: string | null
   label: string | null
   fileSystem: string | null
@@ -30,6 +32,13 @@ export interface DiskState {
   number: number
   name: string
   size: number
+  /** Get-Disk UniqueId: stable across reboots and re-plugging, unlike the disk number. Null if Windows reports none. */
+  uniqueId: string | null
+  /** GPT disk GUID ("{...}"), null on MBR/RAW. */
+  guid: string | null
+  /** MBR disk signature, null on GPT/RAW. */
+  signature: number | null
+  serialNumber: string | null
   partitionStyle: string
   sectorSize: number
   isSystem: boolean
@@ -66,12 +75,32 @@ export type Op =
 
 export type OpKind = Op['kind']
 
+/** Which disk a step targets, as checked again inside the elevated script. */
+export interface DiskIdentity {
+  number: number
+  size: number
+  uniqueId: string
+  guid: string | null
+  signature: number | null
+  serialNumber: string | null
+}
+
+/** Which partition a step targets: GPT GUID (null on MBR or for partitions planned in the same queue) plus offset and size. */
+export interface PartIdentity {
+  disk: string
+  guid: string | null
+  offset: number
+  size: number
+}
+
 export interface Step {
   description: string
   /** Exact PowerShell lines for this step (uses the helper functions from buildScript). */
   script: string
   destructive: boolean
   disk: number
+  /** Identity of the disk and partition (if any) this step touches. */
+  target: { disk: DiskIdentity; partition: PartIdentity | null }
 }
 
 export type Segment = { kind: 'partition'; part: PartState } | { kind: 'free'; offset: number; size: number }

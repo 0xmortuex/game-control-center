@@ -21,6 +21,7 @@ interface RunInfo {
   stored: number
   storedBytes: number
   errors: number
+  problem: string | null
 }
 
 interface BackupSet {
@@ -209,7 +210,7 @@ class BackupView {
     this.progress = null
     const sources = [...(existing?.sources ?? [])]
     const name = el('input', { type: 'text', value: existing?.name ?? '', placeholder: 'Documents and photos' })
-    const dest = el('input', { type: 'text', value: existing?.destination ?? '', placeholder: 'E:\\Backups' })
+    const dest = el('input', { type: 'text', value: existing?.destination ?? '', placeholder: 'Click Browse… to choose', readonly: true })
     const mode = modeSelect(existing?.mode ?? 'incremental')
     const modeHint = el('small', { class: 'hint', text: MODE_HINT[mode.value as Mode] })
     mode.addEventListener('change', () => (modeHint.textContent = MODE_HINT[mode.value as Mode]))
@@ -264,7 +265,7 @@ class BackupView {
 
     const pwHint = existing?.encryption
       ? 'Needed only to save a schedule: DriveKit then keeps an encrypted key (Windows DPAPI, your account only) so scheduled runs work. The password itself is never stored.'
-      : 'Encrypts every file with AES-256. There is no way to recover backups if you forget the password. The password is never stored.'
+      : 'Encrypts the contents of every file and the list of file and folder names, sizes and dates (AES-256-GCM). Not hidden: the set name, when each run happened, file counts, total size and the size of each stored file. There is no way to recover backups if you forget the password. The password is never stored.'
     const pwBlock = el(
       'div',
       { class: 'bk-pw' },
@@ -450,7 +451,7 @@ class BackupView {
         el('td', { text: r.complete ? String(r.files) : '' }),
         el('td', { text: r.complete ? formatBytes(r.totalBytes) : '' }),
         el('td', { text: r.complete ? `${r.stored} (${formatBytes(r.storedBytes)})` : '' }),
-        el('td', { class: r.errors ? 'warn' : '', text: r.complete ? String(r.errors) : 'Unfinished' }),
+        el('td', { class: r.errors || r.problem ? 'warn' : '', text: r.complete ? String(r.errors) : r.problem ? `Damaged: ${r.problem}` : 'Unfinished' }),
         el(
           'td',
           { class: 'bk-row-actions' },
@@ -466,7 +467,8 @@ class BackupView {
         el('thead', {}, el('tr', {}, ...['Started', 'Mode', 'Files', 'Size', 'Stored in this run', 'Errors', ''].map((h) => el('th', { text: h })))),
         el('tbody', {}, ...rows)
       ),
-      runs.some((r) => !r.complete) ? el('p', { class: 'hint', text: 'Unfinished runs were interrupted. They are ignored and removed by the next prune.' }) : null
+      runs.some((r) => !r.complete && !r.problem) ? el('p', { class: 'hint', text: 'Unfinished runs were interrupted. They are ignored and removed by the next prune.' }) : null,
+      runs.some((r) => r.problem) ? el('p', { class: 'hint', text: 'Damaged runs have a backup record that cannot be read. They cannot be restored; new backups use the newest readable run instead.' }) : null
     )
   }
 
@@ -489,7 +491,7 @@ class BackupView {
     }
     try {
       const v = await invoke<VerifyResult>('backup:verify', s.id, r.id, password)
-      const depth = v.deep ? 'Content checked against the original checksums.' : 'Only stored bytes were checked (no password given).'
+      const depth = v.deep ? 'Content checked against the original checksums.' : 'Only stored bytes were checked (no password given), so problems are listed by stored file, not by name.'
       fill(out, 
         v.damaged.length
           ? el('div', { class: 'error-box', text: `${v.damaged.length} damaged files in the run from ${formatDate(r.startedAt)}. ${depth}` })
@@ -509,7 +511,7 @@ class BackupView {
     this.progress = null
     const toFolder = el('input', { type: 'radio', name: 'bk-target', checked: true })
     const toOriginal = el('input', { type: 'radio', name: 'bk-target' })
-    const folder = el('input', { type: 'text', placeholder: 'Choose an empty folder' })
+    const folder = el('input', { type: 'text', placeholder: 'Click Browse… to choose an empty folder', readonly: true })
     const conflict = el('select', {})
     for (const [v, t] of [['rename', 'Keep both (restored copy gets a new name)'], ['skip', 'Skip the file'], ['overwrite', 'Replace the existing file']] as const)
       conflict.append(el('option', { value: v, text: t }))
@@ -520,7 +522,8 @@ class BackupView {
     const area = el('div', {})
 
     const doSearch = async () => {
-      const res = await invoke<{ total: number; files: { path: string; size: number; mtime: number }[] }>('backup:list-files', s.id, r.id, search.value, 200)
+      // File names of an encrypted set are encrypted too, so searching needs the password.
+      const res = await invoke<{ total: number; files: { path: string; size: number; mtime: number }[] }>('backup:list-files', s.id, r.id, search.value, 200, s.encryption ? pw.value : undefined)
       fill(found, 
         el('div', { class: 'hint', text: `${res.total} files${res.total > res.files.length ? ` (showing ${res.files.length})` : ''}. Click one to add it.` }),
         ...res.files.map((f) => {

@@ -2,7 +2,7 @@
 // or receive (code + addresses, offer review, progress, result). All work runs in the main
 // process through "transfer:" channels; this file only renders.
 
-import { api, invoke, onEvent } from '../api'
+import { invoke, onEvent } from '../api'
 import { el, errorText, formatBytes, toast } from '../util'
 import type { FileProblem, Offer, Progress, ReceiveResult, SendResult } from '../../engine/transfer/protocol'
 import './transfer.css'
@@ -293,8 +293,11 @@ export function createView(): HTMLElement {
       const again = el('button', { class: 'btn', text: 'Receive again' })
       again.addEventListener('click', showReceive)
       const open = r.folder && r.received ? el('button', { class: 'btn primary', text: 'Open folder' }) : null
-      const folder = r.folder
-      open?.addEventListener('click', () => folder && api.openFolder(folder).catch((e: unknown) => toast(errorText(e), 'error')))
+      // Main only opens the folder of the last completed receive.
+      open?.addEventListener('click', () => invoke('transfer:open-folder').catch((e: unknown) => toast(errorText(e), 'error')))
+      const notes = r.notes?.length
+        ? el('details', { class: 'tx-problems' }, el('summary', { text: `Saved with a note (${r.notes.length})` }), el('ul', {}, ...r.notes.slice(0, 500).map((n) => el('li', { class: 'muted', text: n }))))
+        : null
       const head =
         r.outcome === 'done'
           ? el('div', { class: r.failed.length ? 'warn-box' : 'ok-box', text: `Received ${r.received} files (${formatBytes(r.bytes)}) into ${r.folder}.${r.renamed ? ` ${r.renamed} were renamed because a file with that name already existed.` : ''}${r.failed.length ? ` ${r.failed.length} could not be saved.` : ''}` })
@@ -303,7 +306,7 @@ export function createView(): HTMLElement {
             : r.outcome === 'cancelled'
               ? el('div', { class: 'warn-box', text: `Transfer stopped: ${r.error ?? ''}. ${r.received} files were saved before that; the file in progress was removed.` })
               : el('div', { class: 'error-box', text: `Transfer failed: ${r.error ?? 'unknown error'}. ${r.received} files were saved before that; the file in progress was removed.` })
-      result.replaceChildren(el('div', { class: 'card' }, head, problemList('Not saved', r.failed), el('div', { class: 'row tx-actions' }, open, again)))
+      result.replaceChildren(el('div', { class: 'card' }, head, problemList('Not saved', r.failed), notes, el('div', { class: 'row tx-actions' }, open, again)))
     }
 
     invoke<ReceiveInfo>('transfer:receive-start').then(render, (e: unknown) => {

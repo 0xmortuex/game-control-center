@@ -20,13 +20,22 @@
 //   private key it cannot derive the session keys, even if it later learns the code.
 // - Active attacker posing as the SENDER (anyone on the LAN can connect to the receiver): one guess
 //   per connection. A wrong guess fails the sender MAC check, the receiver reveals nothing that
-//   depends on the code, and after 5 failures the code is dead. Only one handshake runs at a time,
-//   so parallel connections can't race past the counter. Chance of success: 5 in 2^60.
+//   depends on the code, and after 5 failed attempts the code is dead. Only one handshake runs at a
+//   time, so parallel connections can't race past the counter. Chance of success: 5 in 2^60.
+//   Holding the single handshake slot is bounded too: each handshake has one overall deadline
+//   (20 s from connect, not per message), and any handshake that does not pair - wrong code,
+//   timeout, garbage, or a connection that just drops - counts as one of the 5 failures. So a
+//   connection that stalls ("slowloris") can block pairing for at most 5 x 20 s before the code is
+//   dead and the user has to get a new one. Connections that arrive while the slot is taken get a
+//   "busy" error and are closed without their data ever being read.
 // - Active attacker posing as the RECEIVER (the user typed its address, or it hijacked the
 //   connection): it gets the sender's MAC, which lets it test code guesses OFFLINE. A real PAKE
 //   would prevent that. Here each guess costs one scrypt (32 MiB, ~0.1 s) over a 60-bit space
-//   (~5.8 * 10^17 guesses on average), and the code dies as soon as the real pairing happens or
-//   the receiver stops listening. We judge that out of reach, but it is this design's weak point.
+//   (~5.8 * 10^17 guesses on average). A guessed code is only useful against the real receiver
+//   while it still waits for a sender with that code: the code dies when a pairing happens, after
+//   5 failed attempts, when the user asks for a new code, or when the receiver stops (stop() also
+//   aborts a handshake already in flight, so it can no longer pair). Each Receive screen gets a
+//   fresh code. We judge that out of reach, but it is this design's weak point.
 // - After pairing: per-direction keys, record counters as GCM nonces (never sent, so a replayed,
 //   dropped or reordered record fails authentication), and any failure ends the session.
 // - Not hidden: that two PCs are talking, and roughly how much data moves (record sizes).
@@ -59,22 +68,56 @@ const SCRYPT = { N: 1 << 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }
 
 export class IntegrityError extends Error {}
 
-/** Buffers socket data into length-prefixed records and hands them out in order. */
+/** Upper bound on records parsed but not yet consumed; reading pauses long before this. */
+export const MAX_QUEUED_BYTES = 4 * RECORD_MAX
+
+/** Encodes one length-prefixed record. */
+export function encodeRecord(body: Buffer): Buffer {
+  const head = Buffer.alloc(4)
+  head.writeUInt32BE(body.length)
+  return Buffer.concat([head, body])
+}
+
+/**
+ * Turns a connection away without reading anything it sends: writes one JSON error record,
+ * half-closes, and destroys the socket after `graceMs` whether or not the peer has hung up.
+ */
+export function refuse(socket: Socket, msg: object, graceMs = 1000): void {
+  socket.on('error', () => undefined) // a reset from a peer we are turning away is expected
+  const timer = setTimeout(() => socket.destroy(), graceMs)
+  timer.unref()
+  socket.once('close', () => clearTimeout(timer))
+  socket.end(encodeRecord(Buffer.from(JSON.stringify(msg), 'utf8')))
+}
+
+/**
+ * Buffers socket data into length-prefixed records and hands them out in order.
+ * Backpressure: while parsed records wait to be consumed the socket is paused, so a peer that
+ * sends faster than we consume (a fast sender meeting a slow disk, or an unpaired peer streaming
+ * junk) is held back by TCP instead of filling memory.
+ */
 export class RecordSocket {
   maxRecord = HANDSHAKE_RECORD_MAX
   private buf: Buffer = Buffer.alloc(0)
   private queue: Buffer[] = []
+  private queueBytes = 0
   private waiters: { resolve: (b: Buffer) => void; reject: (e: Error) => void }[] = []
   private failure: Error | null = null
+  private readonly onDataBound = (d: Buffer) => this.onData(d)
 
   constructor(readonly socket: Socket) {
-    socket.on('data', (d: Buffer) => this.onData(d))
+    socket.on('data', this.onDataBound)
     socket.on('error', (e) => this.fail(e))
     socket.on('close', () => this.fail(new Error('The other PC closed the connection')))
   }
 
   get closed(): boolean {
     return this.failure !== null
+  }
+
+  /** Records and bytes parsed but not yet consumed (for tests and diagnostics). */
+  get queued(): { records: number; bytes: number } {
+    return { records: this.queue.length, bytes: this.queueBytes + this.buf.length }
   }
 
   private onData(d: Buffer): void {
@@ -91,8 +134,18 @@ export class RecordSocket {
       const rec = Buffer.from(this.buf.subarray(4, 4 + len))
       this.buf = this.buf.subarray(4 + len)
       const w = this.waiters.shift()
-      if (w) w.resolve(rec)
-      else this.queue.push(rec)
+      if (w) {
+        w.resolve(rec)
+      } else {
+        this.queue.push(rec)
+        this.queueBytes += rec.length
+      }
+    }
+    if (this.queue.length) this.socket.pause()
+    if (this.queueBytes + this.buf.length > MAX_QUEUED_BYTES) {
+      // Only reachable if pausing didn't hold the peer back; never grow without bound.
+      this.fail(new Error('The other PC sent more data than DriveKit can hold'))
+      this.socket.destroy()
     }
   }
 
@@ -102,10 +155,31 @@ export class RecordSocket {
     for (const w of this.waiters.splice(0)) w.reject(e)
   }
 
+  /**
+   * Stops reading for good (anything still unread is dropped), half-closes so an error already
+   * written can reach the peer, and destroys the socket after `graceMs`.
+   */
+  close(graceMs = 1000): void {
+    this.fail(new Error('The connection was closed'))
+    this.socket.off('data', this.onDataBound)
+    this.socket.pause()
+    this.queue = []
+    this.queueBytes = 0
+    this.buf = Buffer.alloc(0)
+    const timer = setTimeout(() => this.socket.destroy(), graceMs)
+    timer.unref()
+    this.socket.once('close', () => clearTimeout(timer))
+    this.socket.end()
+  }
+
   /** Next record; rejects once the connection fails, or after `timeoutMs` (and then closes it). */
   next(timeoutMs?: number): Promise<Buffer> {
     const q = this.queue.shift()
-    if (q) return Promise.resolve(q)
+    if (q) {
+      this.queueBytes -= q.length
+      if (!this.queue.length && !this.failure) this.socket.resume()
+      return Promise.resolve(q)
+    }
     if (this.failure) return Promise.reject(this.failure)
     return new Promise((resolve, reject) => {
       let timer: NodeJS.Timeout | undefined
@@ -133,9 +207,7 @@ export class RecordSocket {
   /** Writes one record, waiting for the socket to drain so a large transfer doesn't pile up in memory. */
   async write(body: Buffer): Promise<void> {
     if (this.failure) throw this.failure
-    const head = Buffer.alloc(4)
-    head.writeUInt32BE(body.length)
-    if (this.socket.write(Buffer.concat([head, body]))) return
+    if (this.socket.write(encodeRecord(body))) return
     await new Promise<void>((resolve, reject) => {
       const done = () => {
         this.socket.off('close', closed)

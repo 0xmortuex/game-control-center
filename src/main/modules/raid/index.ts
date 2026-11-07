@@ -11,6 +11,7 @@ import { collectFiles, ExtVolume } from '../../../engine/raid/ext'
 import { exportImage } from '../../../engine/raid/export'
 import { summarizeArray, type ArraySummary } from '../../../engine/raid/probe'
 import { categoryOf, extOf, type FoundFile } from '../../../shared/types'
+import { PickedPaths } from '../../picked'
 import { recoverFiles } from '../../recover'
 import type { ModuleContext } from '../types'
 
@@ -44,6 +45,9 @@ export function register(ctx: ModuleContext): void {
   let assembled: Assembled | null = null
   let job: AbortController | null = null
   const savedFolders = new Set<string>()
+  // Output folders and export files must come from this module's own dialogs, never from window strings.
+  const pickedFolders = new PickedPaths()
+  const pickedExports = new PickedPaths()
 
   const memberView = () =>
     members.map((m, index) => ({
@@ -179,12 +183,14 @@ export function register(ctx: ModuleContext): void {
     const win = ctx.window()
     const opts = { title: 'Choose where to save the files', properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
-    return r.canceled ? null : (r.filePaths[0] ?? null)
+    const dir = r.canceled ? null : (r.filePaths[0] ?? null)
+    if (dir) pickedFolders.add(dir)
+    return dir
   })
 
   ctx.handle('raid:recover', (index, rawPaths, rawDir) =>
     runJob(async (signal) => {
-      const dir = str(rawDir, 'output folder', 1024)
+      const dir = pickedFolders.assert(rawDir, 'output folder')
       if (!Array.isArray(rawPaths) || rawPaths.length === 0 || rawPaths.length > 100000) throw new Error('Select files or folders to recover')
       const paths = rawPaths.map((p) => str(p, 'file path'))
       const { slice, vol } = await extVolume(index)
@@ -218,13 +224,16 @@ export function register(ctx: ModuleContext): void {
     const win = ctx.window()
     const opts = { title: 'Save the assembled array as an image', defaultPath: 'raid-array.img', filters: [{ name: 'Disk image', extensions: ['img'] }] }
     const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
-    return r.canceled ? null : (r.filePath ?? null)
+    const out = r.canceled ? null : (r.filePath ?? null)
+    if (out) pickedExports.add(out)
+    return out
   })
 
   ctx.handle('raid:export', (rawPath) =>
     runJob(async (signal) => {
       const a = needArray()
-      const out = str(rawPath, 'image path', 1024)
+      // Exact match only: PickedPaths.add records files, not folders.
+      const out = pickedExports.assert(rawPath, 'image file')
       const report = progress('export')
       const res = await exportImage(
         a.dev,

@@ -7,7 +7,22 @@ import type { FileReport, RunResult } from '../../src/main/modules/repair/protoc
 import { makeJpeg, makeMp4, makePdf, makePng, makeZip, PDF_OBJECTS } from './samples'
 
 const openDialog = vi.fn()
-vi.mock('electron', () => ({ dialog: { showOpenDialog: (...a: unknown[]) => openDialog(...a) }, shell: { openPath: async () => '' } }))
+const appEvents = vi.hoisted(() => new Map<string, () => void>())
+vi.mock('electron', () => ({
+  app: { on: (ev: string, fn: () => void) => appEvents.set(ev, fn) },
+  dialog: { showOpenDialog: (...a: unknown[]) => openDialog(...a) },
+  shell: { openPath: async () => '' }
+}))
+// electron-vite resolves `worker?modulePath` at build time; here the same worker.ts is bundled with esbuild.
+vi.mock('../../src/main/modules/repair/worker-path', async () => {
+  const { build } = await import('esbuild')
+  const { mkdtemp } = await import('node:fs/promises')
+  const { fileURLToPath } = await import('node:url')
+  const out = join(await mkdtemp(join(tmpdir(), 'drivekit-repair-worker-')), 'worker.cjs')
+  const entry = fileURLToPath(new URL('../../src/main/modules/repair/worker.ts', import.meta.url))
+  await build({ entryPoints: [entry], outfile: out, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent' })
+  return { default: out }
+})
 
 const { register } = await import('../../src/main/modules/repair')
 
@@ -49,16 +64,65 @@ describe('repair module (main side)', () => {
   })
 
   const call = <T>(ch: string, ...a: unknown[]) => handlers.get(ch)!(...a) as Promise<T>
+  /** Simulates the user choosing `paths` in the next open dialog the handler shows. */
+  const picks = async <T>(ch: string, paths: string[]) => {
+    openDialog.mockResolvedValueOnce({ canceled: false, filePaths: paths })
+    return call<T>(ch)
+  }
+  const pickFiles = (...paths: string[]) => picks<string[]>('repair:pick-files', paths)
+  const pickReference = (path: string) => picks<string | null>('repair:pick-reference', [path])
+  const pickFolder = (path: string) => picks<string | null>('repair:pick-folder', [path])
 
   it('validates inputs', async () => {
     await expect(call('repair:analyze', 'not a list')).rejects.toThrow(/list of files/)
     await expect(call('repair:analyze', [42])).rejects.toThrow(/file paths/)
-    const [r] = await call<FileReport[]>('repair:analyze', [join(dir, 'missing.png')])
+    await pickFiles(join(dir, 'missing.png'), dir)
+    const [r, d] = await call<FileReport[]>('repair:analyze', [join(dir, 'missing.png'), dir])
     expect(r!.error).toMatch(/Cannot open/)
-    const [d] = await call<FileReport[]>('repair:analyze', [dir])
     expect(d!.error).toMatch(/not a regular file/)
-    await expect(call('repair:run', { files: [join(dir, 'x')], outDir: join(dir, 'nope') })).rejects.toThrow(/output folder/)
+    await expect(call('repair:run', { files: [dir], outDir: join(dir, 'nope') })).rejects.toThrow(/output folder/)
     await expect(call('repair:read-file', join(dir, 'anything'))).rejects.toThrow(/Only picked or repaired/)
+  })
+
+  it('only accepts files, reference photos and output folders chosen in its dialogs', async () => {
+    const secret = join(dir, 'secret.pdf')
+    const picked = join(dir, 'picked.pdf')
+    const outA = join(dir, 'allow-out')
+    await writeFile(secret, makePdf(PDF_OBJECTS))
+    await writeFile(picked, makePdf(PDF_OBJECTS).subarray(0, 300))
+    await mkdir(outA)
+    // Nothing picked yet: every path from the window is refused before any file is opened.
+    await expect(call('repair:analyze', [secret])).rejects.toThrow(/must be chosen with DriveKit's file dialog/)
+    await pickFiles(picked)
+    await expect(call('repair:analyze', [picked, secret])).rejects.toThrow(/file must be chosen/)
+    await expect(call('repair:analyze', [picked], secret)).rejects.toThrow(/reference photo must be chosen/)
+    await expect(call('repair:run', { files: [picked], outDir: outA })).rejects.toThrow(/output folder must be chosen/)
+    await expect(call('repair:run', { files: [secret], outDir: outA })).rejects.toThrow(/file must be chosen/)
+    await expect(call('repair:read-file', secret)).rejects.toThrow(/Only picked or repaired/)
+    // A cancelled dialog adds nothing.
+    openDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] })
+    expect(await call('repair:pick-folder')).toBeNull()
+    await expect(call('repair:run', { files: [picked], outDir: outA })).rejects.toThrow(/output folder must be chosen/)
+    // Once chosen, the same paths work.
+    await pickFolder(outA)
+    const [res] = await call<RunResult[]>('repair:run', { files: [picked], outDir: outA })
+    expect(res!.status).toBe('repaired')
+    expect(await readdir(outA)).toEqual(['picked.pdf'])
+  })
+
+  it('stops a running job on cancel and when the window closes', async () => {
+    const p = join(dir, 'cancel.png')
+    await writeFile(p, makePng().png)
+    await pickFiles(p)
+    const running = call('repair:analyze', [p])
+    await call('repair:cancel')
+    await expect(running).rejects.toThrow(/Cancelled/)
+    const again = call('repair:analyze', [p])
+    appEvents.get('window-all-closed')!()
+    await expect(again).rejects.toThrow(/Cancelled/)
+    // Nothing left over: a fresh job still runs normally.
+    const [r] = await call<FileReport[]>('repair:analyze', [p])
+    expect(r!.ok).toBe(true)
   })
 
   it('analyzes, repairs into the output folder, never touches originals, never overwrites', async () => {
@@ -72,6 +136,8 @@ describe('repair module (main side)', () => {
     const files = { 'a.png': pngBad, 'b.jpg': jpgGood, 'c.pdf': makePdf(PDF_OBJECTS).subarray(0, 300) }
     for (const [n, b] of Object.entries(files)) await writeFile(join(src, n), b)
     const paths = Object.keys(files).map((n) => join(src, n))
+    await pickFiles(...paths)
+    await pickFolder(out)
 
     const reports = await call<FileReport[]>('repair:analyze', paths)
     expect(reports.map((r) => [r.label, r.ok, r.repairable])).toEqual([
@@ -105,6 +171,8 @@ describe('repair module (main side)', () => {
     const ref = join(dir, 'ref.jpg')
     await writeFile(p, bad)
     await writeFile(ref, makeJpeg())
+    await pickFiles(p)
+    await pickReference(ref)
     const [noRef] = await call<FileReport[]>('repair:analyze', [p])
     expect(noRef!.needsReference).toBe(true)
     expect(noRef!.repairable).toBe(false)
@@ -112,6 +180,7 @@ describe('repair module (main side)', () => {
     expect(withRef!.repairable).toBe(true)
     const out = join(dir, 'refout')
     await mkdir(out)
+    await pickFolder(out)
     const [r] = await call<RunResult[]>('repair:run', { files: [p], reference: ref, outDir: out })
     expect(r!.status).toBe('repaired')
     expect((await readFile(r!.output!)).equals(makeJpeg())).toBe(true)

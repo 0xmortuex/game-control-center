@@ -29,6 +29,8 @@ export interface CloneOptions {
   hashWhole?: boolean
   signal?: AbortSignal
   onProgress?(p: CloneProgress): void
+  /** Logical sector size of the source (for MBR math); default 512. */
+  sourceSectorSize?: number
 }
 
 export interface ChunkHash {
@@ -87,7 +89,7 @@ export function assertFits(requiredSize: number, target: { size: number; path: s
 
 /** Copies `source` onto `target`. Never writes past what the plan names; refuses a too-small target before writing. */
 export async function cloneDevice(source: BlockDevice, target: WritableDevice, opts: CloneOptions): Promise<CloneResult> {
-  const plan = await planClone(source, opts.mode, target.size)
+  const plan = await planClone(source, opts.mode, target.size, { sectorSize: opts.sourceSectorSize })
   assertFits(plan.requiredSize, target)
   const chunk = chunkOf(opts.chunkSize, target.sectorSize)
   const whole = opts.hashWhole ? createHash('sha256') : null

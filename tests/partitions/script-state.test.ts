@@ -27,7 +27,6 @@ describe('buildScript', () => {
     expect(HELPERS).toMatch(/\$found\.Count -ne 1/)
     expect(HELPERS).toMatch(/\$found\[0\]\.Size -ne \$Size/)
     expect(HELPERS).toMatch(/Get-PartitionSupportedSize/)
-    expect(HELPERS).toMatch(/\$LASTEXITCODE -ne 0/)
   })
 })
 

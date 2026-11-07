@@ -49,7 +49,7 @@ export function mergeRanges(list: CopyRange[], size: number): CopyRange[] {
 }
 
 /** Sectors holding extended boot records of an MBR disk (they are not inside any logical partition). */
-async function ebrSectors(dev: BlockDevice): Promise<number[]> {
+async function ebrSectors(dev: BlockDevice, ss: number): Promise<number[]> {
   const mbr = await dev.read(0, 512)
   const isExt = (t: number) => t === 0x05 || t === 0x0f || t === 0x85
   const out: number[] = []
@@ -59,7 +59,7 @@ async function ebrSectors(dev: BlockDevice): Promise<number[]> {
     const extStart = mbr.readUInt32LE(o + 8)
     let lba = extStart
     for (let guard = 0; guard < 128; guard++) {
-      const ebr = await dev.read(lba * 512, 512)
+      const ebr = await dev.read(lba * ss, 512)
       if (ebr.length < 512 || ebr[510] !== 0x55 || ebr[511] !== 0xaa) break
       out.push(lba)
       let next = -1
@@ -83,8 +83,10 @@ async function gptPartitionEnd(dev: BlockDevice, h: GptHeader): Promise<number> 
  * Plans a copy of `source` onto a target of `targetSize` bytes.
  * 'sector' copies every byte. 'used' copies partition tables, boot areas and partitions, and
  * skips unallocated gaps. Partitions are copied whole (no file-system-level cluster skipping).
+ * `opts.sectorSize` is the source's logical sector size (default 512, which is all an image file
+ * can tell us). MBR tables count in those sectors.
  */
-export async function planClone(source: BlockDevice, mode: CloneMode, targetSize: number): Promise<ClonePlan> {
+export async function planClone(source: BlockDevice, mode: CloneMode, targetSize: number, opts: { sectorSize?: number } = {}): Promise<ClonePlan> {
   const layout = await readLayout(source)
   const gpt = layout.scheme === 'gpt' ? await findPrimaryGpt(source) : null
   const sectorSize = gpt?.sectorSize ?? 512
@@ -115,12 +117,18 @@ export async function planClone(source: BlockDevice, mode: CloneMode, targetSize
     return finish(mode, layout, ss, source.size, Math.min(required, source.size), merged, targetSize !== source.size)
   }
   // MBR: sector 0 plus the gap before the first partition (boot loaders live there), and every EBR.
+  const ss = opts.sectorSize ?? 512
+  if (ss !== 512) {
+    // The partition table reader (engine/partitions.ts) still counts MBR sectors as 512 bytes, so
+    // the partition list above would be wrong. Refuse rather than skip data that is really in use.
+    throw new Error(`Used-space copies of MBR disks with ${ss}-byte sectors are not supported yet; use sector-by-sector mode`)
+  }
   const first = layout.partitions.reduce((m, p) => Math.min(m, p.offset), Math.min(source.size, MIB))
-  ranges.push({ offset: 0, length: Math.max(512, first), what: 'MBR + boot area' })
-  for (const lba of await ebrSectors(source)) ranges.push({ offset: lba * 512, length: 512, what: 'Extended boot record' })
+  ranges.push({ offset: 0, length: Math.max(ss, first), what: 'MBR + boot area' })
+  for (const lba of await ebrSectors(source, ss)) ranges.push({ offset: lba * ss, length: ss, what: 'Extended boot record' })
   const merged = mergeRanges(ranges, source.size)
   const required = merged.reduce((m, r) => Math.max(m, r.offset + r.length), 0)
-  return finish(mode, layout, 512, source.size, required, merged, false)
+  return finish(mode, layout, ss, source.size, required, merged, false)
 }
 
 function finish(

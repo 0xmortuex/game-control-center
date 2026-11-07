@@ -141,17 +141,57 @@ function errCode(e: unknown): string | undefined {
 }
 
 /**
- * Finds the drive letters whose volume is a partition of this disk, by comparing each mounted
- * volume's first sector with each partition's. Needs no PowerShell or WMI. A clone of the same
- * volume on another disk also matches, which only makes the save-location check stricter.
+ * Where a mounted volume says it starts on its disk, and how long it is (bytes), from the
+ * FAT/NTFS BPB (hidden sectors, total sectors) or the exFAT header (PartitionOffset,
+ * VolumeLength). Null when the boot sector doesn't say (unknown layout, or a superfloppy with
+ * offset 0). This also works for an unlocked BitLocker volume: reading \\.\E: returns the
+ * decrypted boot sector, while the partition's own first sector holds the BitLocker header.
  */
-async function findLetters(io: CliIo, dev: BlockDevice, layout: DeviceLayout): Promise<{ letters: string[]; unchecked: string[] }> {
+export function volumePlacement(b: Buffer): { offset: number; length: number } | null {
+  if (b.length < 512 || b[510] !== 0x55 || b[511] !== 0xaa) return null
+  let offset: number
+  let length: number
+  if (b.toString('latin1', 3, 11) === 'EXFAT   ') {
+    const shift = b[0x6c]!
+    if (shift < 9 || shift > 12) return null
+    offset = Number(b.readBigUInt64LE(0x40)) * 2 ** shift
+    length = Number(b.readBigUInt64LE(0x48)) * 2 ** shift
+  } else {
+    const bps = b.readUInt16LE(11)
+    const spc = b[13]!
+    if (![512, 1024, 2048, 4096].includes(bps) || spc === 0 || (spc & (spc - 1)) !== 0) return null
+    const total = b.toString('latin1', 3, 11) === 'NTFS    ' ? Number(b.readBigUInt64LE(0x28)) : b.readUInt16LE(0x13) || b.readUInt32LE(0x20)
+    offset = b.readUInt32LE(0x1c) * bps
+    length = total * bps
+  }
+  if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset <= 0 || length <= 0) return null
+  return { offset, length }
+}
+
+/** NTFS leaves the partition's last sector for its backup boot sector; allow a little slack. */
+const PLACEMENT_SLACK = 8 * 1024 * 1024
+
+/**
+ * Finds the drive letters whose volume is a partition of this disk, whatever its file system.
+ * A letter matches a partition when the volume's first sector equals the partition's (any file
+ * system DriveKit can't read, such as ReFS, included), or when the volume's boot sector places it
+ * at the partition's offset with a matching length (an unlocked BitLocker volume). Needs no
+ * PowerShell or WMI. A clone of the same volume on another disk also matches, which only makes
+ * the save-location check stricter. `unmatched` lists partitions with an unknown file system that
+ * no letter could be tied to: one of them may still have a letter, so the caller warns.
+ */
+export async function findLetters(io: CliIo, dev: BlockDevice, layout: DeviceLayout): Promise<{ letters: string[]; unchecked: string[]; unmatched: number[] }> {
   const open = io.open ?? openDevice
-  const heads: Buffer[] = []
-  for (const p of layout.partitions) if (p.fs) heads.push(Buffer.from(await dev.read(p.offset, 512)))
+  const parts: { p: PartitionInfo; head: Buffer }[] = []
+  for (const p of layout.partitions) {
+    const head = Buffer.from(await dev.read(p.offset, 512))
+    // An all-zero first sector (e.g. Microsoft Reserved) identifies nothing and holds no volume.
+    if (head.length === 512 && head.some((x) => x !== 0)) parts.push({ p, head })
+  }
   const letters: string[] = []
   const unchecked: string[] = []
-  if (!heads.length) return { letters, unchecked }
+  const matched = new Set<PartitionInfo>()
+  if (!parts.length) return { letters, unchecked, unmatched: [] }
   for (const l of io.probeLetters ?? 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('')) {
     let vol: BlockDevice
     try {
@@ -163,7 +203,13 @@ async function findLetters(io: CliIo, dev: BlockDevice, layout: DeviceLayout): P
     }
     try {
       const b = await vol.read(0, 512)
-      if (b.length === 512 && heads.some((h) => h.equals(b))) letters.push(l)
+      if (b.length !== 512) continue
+      const at = volumePlacement(b)
+      const hits = parts.filter(({ p, head }) => head.equals(b) || (at !== null && at.offset === p.offset && at.length <= p.size && p.size - at.length <= PLACEMENT_SLACK))
+      if (hits.length) {
+        letters.push(l)
+        for (const h of hits) matched.add(h.p)
+      }
     } catch {
       // Opened but unreadable: can't rule it out, so the caller warns about it.
       unchecked.push(l)
@@ -171,14 +217,20 @@ async function findLetters(io: CliIo, dev: BlockDevice, layout: DeviceLayout): P
       await vol.close()
     }
   }
-  return { letters, unchecked }
+  const unmatched = parts.filter(({ p }) => p.fs === null && !matched.has(p)).map(({ p }) => p.index)
+  return { letters, unchecked, unmatched }
+}
+
+function warnLetters(io: CliIo, r: { unchecked: string[]; unmatched: number[] }): void {
+  if (r.unchecked.length) io.stderr(`Warning: could not read ${r.unchecked.map((l) => `${l}:`).join(' ')} to check whether they are on this disk. Do not save recovered files there.\n`)
+  if (r.unmatched.length) io.stderr(`Warning: partition ${r.unmatched.join(', ')} on this disk has a file system DriveKit can't read (for example BitLocker or ReFS) and could not be tied to a drive letter. Do not save recovered files to a drive that may be on this disk.\n`)
 }
 
 async function sourceLetters(io: CliIo, o: Opened, layout: DeviceLayout): Promise<string[]> {
   if (o.spec.kind === 'volume') return [o.spec.letter!]
   if (o.spec.kind !== 'disk') return []
   const r = await findLetters(io, o.dev, layout)
-  if (r.unchecked.length) io.stderr(`Warning: could not read ${r.unchecked.map((l) => `${l}:`).join(' ')} to check whether they are on this disk. Do not save recovered files there.\n`)
+  warnLetters(io, r)
   return r.letters
 }
 
@@ -414,7 +466,11 @@ async function cmdRecover(io: CliIo, a: Args): Promise<number> {
     // Letters can change between scan and recovery (and WinPE assigns its own), so look again.
     const letters = new Set(src.letters)
     if (src.kind === 'volume') letters.add(/^\\\\\.\\([A-Z]):$/i.exec(src.path)![1]!.toUpperCase())
-    if (src.kind === 'disk') for (const l of (await findLetters(io, dev, await readLayout(dev))).letters) letters.add(l)
+    if (src.kind === 'disk') {
+      const r = await findLetters(io, dev, await readLayout(dev))
+      warnLetters(io, r)
+      for (const l of r.letters) letters.add(l)
+    }
     await checkTarget(outDir, [...letters], io.guidsOf ?? volumeGuids)
     let lastPct = -1
     const r = await recoverFiles(

@@ -1,6 +1,7 @@
 // The new PC's side: listens for one sender, checks the pairing code, shows the offer, and writes
 // accepted files into the chosen folder. It stops accepting connections as soon as one sender has
-// paired, and the code is single-use: after a pairing (or 5 wrong tries) a new code is needed.
+// paired, and the code is single-use: after a pairing (or 5 failed attempts of any kind: wrong
+// code, timeout, or a connection that broke off) a new code is needed.
 
 import { createHash } from 'node:crypto'
 import { createServer, type Server, type Socket } from 'node:net'
@@ -8,12 +9,17 @@ import { utimes } from 'node:fs/promises'
 import { newPairingCode, normalizeCode } from './code'
 import { Destination, freeBytes, type OpenedFile } from './dest'
 import { DEFAULT_PORT, MAX_FAILED_ATTEMPTS, parseOffer, type FileProblem, type Offer, type Progress, type ReceiveResult } from './protocol'
-import { deriveKeys, helloMessage, IntegrityError, macMatches, newKeyPair, parseHello, RecordSocket, SecureChannel } from './wire'
+import { deriveKeys, type SessionKeys, helloMessage, IntegrityError, macMatches, newKeyPair, parseHello, RecordSocket, refuse, SecureChannel } from './wire'
 import type { Frame } from '../../shared/frames'
 
 /** Space kept free on the destination drive beyond the offer's size. */
 export const FREE_SPACE_RESERVE = 64 * 1024 * 1024
-const HANDSHAKE_TIMEOUT = 20_000
+/** One deadline for the whole pairing handshake, counted from the moment the connection arrives. */
+export const HANDSHAKE_TIMEOUT = 20_000
+/** File dates outside this range are not applied (the file is still saved). */
+const MIN_MTIME = Date.UTC(1980, 0, 1)
+const MAX_MTIME = Date.UTC(2100, 0, 1)
+const MAX_NOTES = 1000
 
 export interface ReceiverEvents {
   onOffer?(offer: Offer): void
@@ -28,6 +34,8 @@ export interface ReceiverOptions extends ReceiverEvents {
   host: string
   /** Defaults to 48620; if that is taken the OS picks a free port. */
   port?: number
+  /** Test seam: overall handshake deadline in ms (default HANDSHAKE_TIMEOUT). */
+  handshakeTimeoutMs?: number
 }
 
 type Decision = { accept: true; dest: Destination } | { accept: false; reason: string }
@@ -38,6 +46,8 @@ interface Incoming {
   size: number
   got: number
   mtime: number
+  /** The sender sent a date that can't be right; the file keeps today's date. */
+  badMtime: boolean
   hash: ReturnType<typeof createHash>
   file: OpenedFile | null
   /** Set when the file can't be saved; its data is then read and dropped. */
@@ -52,6 +62,8 @@ export class Receiver {
   offer: Offer | null = null
   private server: Server | null = null
   private handshaking = false
+  /** The connection currently pairing (and, after pairing, the session's connection). */
+  private handshakeSock: Socket | null = null
   private paired = false
   private channel: SecureChannel | null = null
   private decide: ((d: Decision) => void) | null = null
@@ -108,49 +120,73 @@ export class Receiver {
   private onConnection(sock: Socket): void {
     sock.setNoDelay(true)
     if (this.paired || this.handshaking || this.state !== 'listening') {
-      // One pairing at a time, so parallel guesses can't race past the attempt counter.
-      const rs = new RecordSocket(sock)
-      rs.writeJson({ t: 'error', code: 'busy', message: 'The new PC is busy with another connection. Try again in a moment.' }).then(
-        () => sock.end(),
-        () => sock.destroy()
-      )
+      // One pairing at a time, so parallel guesses can't race past the attempt counter. The
+      // connection is turned away without reading anything it sends.
+      refuse(sock, { t: 'error', code: 'busy', message: 'The new PC is busy with another connection. Try again in a moment.' })
       return
     }
     this.handshaking = true
+    this.handshakeSock = sock
     this.handshake(sock).then(
-      () => (this.handshaking = false),
+      () => {
+        this.handshaking = false
+        this.handshakeSock = null
+      },
       (e: Error) => {
         this.handshaking = false
+        this.handshakeSock = null
         sock.destroy()
-        if (this.paired) this.finish({ outcome: 'failed', error: e.message })
-        else this.opts.onAttempt?.({ failures: this.failures, locked: this.locked, message: `A connection attempt broke off: ${e.message}` })
+        if (this.paired) {
+          this.finish({ outcome: 'failed', error: e.message })
+        } else if (this.state === 'listening') {
+          // Timeouts, garbage and dropped connections use up the code's budget too, so a stalled
+          // connection can't hold the only handshake slot forever.
+          this.failures++
+          this.opts.onAttempt?.({ failures: this.failures, locked: this.locked, message: `A connection attempt broke off: ${e.message}` })
+        }
       }
     )
   }
 
+  /** stop() may run at any await of the handshake; after it, nothing may pair. */
+  private ensureListening(): void {
+    if (this.state !== 'listening') throw new Error('The new PC stopped receiving')
+  }
+
   private async handshake(sock: Socket): Promise<void> {
     const rs = new RecordSocket(sock)
-    const peer = parseHello(await rs.nextJson(HANDSHAKE_TIMEOUT))
-    if (this.locked) {
-      await rs.writeJson({ t: 'error', code: 'locked', message: 'Too many wrong codes. Get a new code on the new PC and try again.' })
-      sock.end()
-      return
+    const deadline = setTimeout(() => sock.destroy(new Error('The other PC took too long to pair')), this.opts.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT)
+    deadline.unref()
+    let keys: SessionKeys
+    try {
+      const peer = parseHello(await rs.nextJson())
+      this.ensureListening()
+      if (this.locked) {
+        await rs.writeJson({ t: 'error', code: 'locked', message: 'Too many wrong codes. Get a new code on the new PC and try again.' })
+        rs.close()
+        return
+      }
+      const code = this.code
+      const mine = newKeyPair()
+      await rs.writeJson(helloMessage(mine.hello))
+      keys = await deriveKeys('receiver', mine, peer, normalizeCode(code))
+      const confirm = await rs.nextJson()
+      this.ensureListening()
+      // The code may have been renewed while we waited; then this attempt counts as wrong.
+      if (confirm.t !== 'confirm' || code !== this.code || !macMatches(keys.peerConfirm, confirm.mac)) {
+        this.failures++
+        const left = Math.max(0, MAX_FAILED_ATTEMPTS - this.failures)
+        this.opts.onAttempt?.({ failures: this.failures, locked: this.locked, message: 'Someone tried to connect with a wrong code' })
+        await rs.writeJson({ t: 'error', code: 'wrong-code', left, message: left ? `Wrong pairing code. ${left} tries left.` : 'Wrong pairing code. No tries left: get a new code on the new PC.' })
+        rs.close()
+        return
+      }
+      await rs.writeJson({ t: 'confirm', mac: keys.myConfirm.toString('base64') })
+      // stop() may have run while the confirmation was being written.
+      this.ensureListening()
+    } finally {
+      clearTimeout(deadline)
     }
-    const code = this.code
-    const mine = newKeyPair()
-    await rs.writeJson(helloMessage(mine.hello))
-    const keys = await deriveKeys('receiver', mine, peer, normalizeCode(code))
-    const confirm = await rs.nextJson(HANDSHAKE_TIMEOUT)
-    // The code may have been renewed while we waited; then this attempt counts as wrong.
-    if (confirm.t !== 'confirm' || code !== this.code || !macMatches(keys.peerConfirm, confirm.mac)) {
-      this.failures++
-      const left = Math.max(0, MAX_FAILED_ATTEMPTS - this.failures)
-      this.opts.onAttempt?.({ failures: this.failures, locked: this.locked, message: 'Someone tried to connect with a wrong code' })
-      await rs.writeJson({ t: 'error', code: 'wrong-code', left, message: left ? `Wrong pairing code. ${left} tries left.` : 'Wrong pairing code. No tries left: get a new code on the new PC.' })
-      sock.end()
-      return
-    }
-    await rs.writeJson({ t: 'confirm', mac: keys.myConfirm.toString('base64') })
     // Paired: the code is used up and nobody else may connect.
     this.paired = true
     this.closeServer()
@@ -190,11 +226,15 @@ export class Receiver {
       await ch.send({ t: 'cancel' })
       return
     }
-    if (this.state === 'listening' || this.state === 'idle') this.state = 'finished'
+    if (this.state === 'listening' || this.state === 'idle') {
+      this.state = 'finished'
+      // A handshake in flight (or a paired sender that hasn't sent its offer yet) ends here.
+      this.handshakeSock?.destroy()
+    }
   }
 
   private finish(r: Partial<ReceiveResult> & { outcome: ReceiveResult['outcome'] }): ReceiveResult {
-    const full: ReceiveResult = { received: 0, bytes: 0, renamed: 0, failed: [], folder: null, ...r }
+    const full: ReceiveResult = { received: 0, bytes: 0, renamed: 0, failed: [], notes: [], folder: null, ...r }
     if (this.state === 'finished') return full
     this.state = 'finished'
     this.closeServer()
@@ -205,6 +245,7 @@ export class Receiver {
 
   private async session(ch: SecureChannel): Promise<void> {
     const first = await ch.recv(60_000)
+    this.ensureListening()
     this.offer = parseOffer(first.msg)
     const decision = new Promise<Decision>((resolve) => (this.decide = resolve))
     this.state = 'offer'
@@ -230,7 +271,8 @@ export class Receiver {
   }
 
   private async receive(ch: SecureChannel, dest: Destination, offer: Offer, firstFrame: Promise<Settled>): Promise<void> {
-    const res: ReceiveResult = { outcome: 'done', received: 0, bytes: 0, renamed: 0, failed: [], folder: dest.root }
+    const res: ReceiveResult = { outcome: 'done', received: 0, bytes: 0, renamed: 0, failed: [], notes: [], folder: dest.root }
+    const note = (n: string) => res.notes.length < MAX_NOTES && res.notes.push(n)
     const failed: FileProblem[] = res.failed
     let committed = 0
     let filesSeen = 0
@@ -267,8 +309,9 @@ export class Receiver {
           if (filesSeen > offer.totalFiles) throw new Error('The old PC sent more files than it offered')
           if (committed + size > offer.totalBytes) throw new Error('The old PC tried to send more data than you accepted. The transfer was stopped.')
           committed += size
-          const mtime = typeof msg.mtime === 'number' && Number.isFinite(msg.mtime) ? msg.mtime : 0
-          cur = { rel, size, got: 0, mtime, hash: createHash('sha256'), file: null, problem: null }
+          // A date the file system can't store (like 1e300) would make utimes throw: don't apply it.
+          const mtime = typeof msg.mtime === 'number' && msg.mtime >= MIN_MTIME && msg.mtime <= MAX_MTIME ? msg.mtime : 0
+          cur = { rel, size, got: 0, mtime, badMtime: msg.mtime !== undefined && mtime === 0, hash: createHash('sha256'), file: null, problem: null }
           try {
             cur.file = await dest.create(rel)
           } catch (e) {
@@ -298,21 +341,42 @@ export class Receiver {
           if (!problem && typeof msg.error === 'string') problem = `The old PC could not read it: ${msg.error}`
           if (!problem && f.got !== f.size) problem = `Incomplete: got ${f.got} of ${f.size} bytes`
           if (!problem && msg.sha256 !== f.hash.digest('hex')) problem = 'Checksum mismatch'
+          cur = null
           if (problem) {
             if (f.file) await dest.discard(f.file)
             failed.push({ path: f.rel, error: problem })
           } else if (f.file) {
-            await f.file.fh.close()
-            if (f.mtime > 0) await utimes(f.file.path, new Date(f.mtime), new Date(f.mtime))
+            // Verified: only now does it get its real name.
+            let saved
+            try {
+              saved = await dest.commit(f.file)
+            } catch (e) {
+              await dest.discard(f.file)
+              failed.push({ path: f.rel, error: `Saving failed: ${(e as Error).message}` })
+              progress()
+              continue
+            }
             res.received++
-            if (f.file.renamed) res.renamed++
+            if (saved.renamed) res.renamed++
+            if (f.badMtime) {
+              note(`${f.rel}: the old PC sent an impossible date, so the file has today's date`)
+            } else if (f.mtime > 0) {
+              try {
+                await utimes(saved.path, new Date(f.mtime), new Date(f.mtime))
+              } catch (e) {
+                note(`${f.rel}: saved, but its date could not be set (${(e as Error).message})`)
+              }
+            }
           }
-          cur = null
           progress()
         } else if (msg.t === 'skip') {
           if (cur) throw new Error('The old PC skipped a file in the middle of another')
+          // A skipped file is one of the offered files, so skips can't exceed the offered count either.
+          filesSeen++
+          if (filesSeen > offer.totalFiles) throw new Error('The old PC sent more files than it offered')
           failed.push({ path: String(msg.path ?? '?').slice(0, 4096), error: `Not sent: ${String(msg.error ?? 'unknown reason').slice(0, 500)}` })
         } else if (msg.t === 'done') {
+          if (cur) throw new Error('The old PC ended the transfer in the middle of a file')
           progress(true)
           await ch.send({ t: 'result', received: res.received, bytes: res.bytes, failed: failed.slice(0, 2000) })
           this.finish(res)

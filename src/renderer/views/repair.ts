@@ -39,6 +39,9 @@ export function createView(): HTMLElement {
     return b
   }
 
+  // Stops the check or repair that is running (it runs in a worker the main side terminates).
+  const cancelButton = () => button('Cancel', 'btn ghost small', () => invoke('repair:cancel'))
+
   const analyze = async (paths: string[]) => {
     busy = true
     render()
@@ -90,7 +93,7 @@ export function createView(): HTMLElement {
     })
     filesCard.replaceChildren(
       el('h2', { text: '1. Files' }),
-      el('div', { class: 'row' }, add, clear, busy ? el('span', { class: 'hint', text: 'Checking files…' }) : null),
+      el('div', { class: 'row' }, add, clear, busy ? el('span', { class: 'hint', text: 'Checking files…' }) : null, busy ? cancelButton() : null),
       reports.length
         ? el(
             'table',

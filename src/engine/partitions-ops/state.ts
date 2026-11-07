@@ -20,8 +20,8 @@ export const EXTRA_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 $vols = @(Get-Volume | Where-Object { $_.Path } | Select-Object Path,FileSystem,FileSystemLabel,Size,SizeRemaining)
 $all = @(Get-Partition)
-$parts = @($all | ForEach-Object { [pscustomobject]@{ Disk = $_.DiskNumber; Number = $_.PartitionNumber; GptType = $_.GptType; MbrType = $_.MbrType; IsSystem = [bool]$_.IsSystem; IsBoot = [bool]$_.IsBoot; IsActive = [bool]$_.IsActive; Paths = @($_.AccessPaths | Where-Object { $_ }) } })
-$disks = @(Get-Disk | Select-Object Number,IsOffline,IsReadOnly)
+$parts = @($all | ForEach-Object { [pscustomobject]@{ Disk = $_.DiskNumber; Number = $_.PartitionNumber; Offset = $_.Offset; Size = $_.Size; Guid = $_.Guid; GptType = $_.GptType; MbrType = $_.MbrType; IsSystem = [bool]$_.IsSystem; IsBoot = [bool]$_.IsBoot; IsActive = [bool]$_.IsActive; Paths = @($_.AccessPaths | Where-Object { $_ }) } })
+$disks = @(Get-Disk | Select-Object Number,Size,IsOffline,IsReadOnly,UniqueId,Guid,Signature,SerialNumber)
 $letters = @(Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Name.Length -eq 1 } | ForEach-Object { [string]$_.Name })
 $sizes = @($all | ForEach-Object {
   $p = $_
@@ -33,8 +33,8 @@ ConvertTo-Json -Compress -Depth 6 @{ volumes = $vols; parts = $parts; disks = $d
 
 export interface Extra {
   volumes: { Path: string; FileSystem: string | null; FileSystemLabel: string | null; Size: number; SizeRemaining: number }[]
-  parts: { Disk: number; Number: number; GptType: string | null; MbrType: number | null; IsSystem: boolean; IsBoot: boolean; IsActive: boolean; Paths: string[] | string | null }[]
-  disks: { Number: number; IsOffline: boolean; IsReadOnly: boolean }[]
+  parts: { Disk: number; Number: number; Offset?: number; Size?: number; Guid?: string | null; GptType: string | null; MbrType: number | null; IsSystem: boolean; IsBoot: boolean; IsActive: boolean; Paths: string[] | string | null }[]
+  disks: { Number: number; Size?: number; IsOffline: boolean; IsReadOnly: boolean; UniqueId?: string | null; Guid?: string | null; Signature?: number | null; SerialNumber?: string | null }[]
   letters: string[] | string | null
   sizes: { Disk: number; Number: number; Min: number | null; Max: number | null; Error: string | null }[]
 }
@@ -66,9 +66,11 @@ export function buildState(base: BaseDisk[], extra: Extra, systemDrive: string):
   const disks: DiskState[] = base.map((d) => {
     const xd = extra.disks.find((x) => x.Number === d.number)
     if (!xd) throw new Error(`Disk ${d.number} disappeared while DriveKit was reading the layout. Refresh to try again.`)
+    if (xd.Size !== undefined && xd.Size !== d.size) throw new Error(`Disk ${d.number} changed while DriveKit was reading the layout. Refresh to try again.`)
     const partitions: PartState[] = d.partitions.map((p) => {
       const xp = extra.parts.find((x) => x.Disk === d.number && x.Number === p.number)
-      if (!xp) throw new Error(`Partition ${p.number} on disk ${d.number} changed while DriveKit was reading the layout. Refresh to try again.`)
+      if (!xp || (xp.Offset !== undefined && xp.Offset !== p.offset) || (xp.Size !== undefined && xp.Size !== p.size))
+        throw new Error(`Partition ${p.number} on disk ${d.number} changed while DriveKit was reading the layout. Refresh to try again.`)
       const vol = arr(xp.Paths)
         .map((path) => vols.get(path.toLowerCase()))
         .find((v) => v !== undefined)
@@ -78,6 +80,7 @@ export function buildState(base: BaseDisk[], extra: Extra, systemDrive: string):
         number: p.number,
         offset: p.offset,
         size: p.size,
+        guid: typeof xp.Guid === 'string' && xp.Guid.trim() ? xp.Guid.trim().toLowerCase() : null,
         letter: p.letter,
         label: (vol ? vol.FileSystemLabel : p.label) || null,
         fileSystem: (vol ? vol.FileSystem : p.fileSystem) || null,
@@ -96,6 +99,10 @@ export function buildState(base: BaseDisk[], extra: Extra, systemDrive: string):
       number: d.number,
       name: d.name,
       size: d.size,
+      uniqueId: typeof xd.UniqueId === 'string' && xd.UniqueId.trim() ? xd.UniqueId : null,
+      guid: typeof xd.Guid === 'string' && xd.Guid.trim() ? xd.Guid.trim().toLowerCase() : null,
+      signature: typeof xd.Signature === 'number' ? xd.Signature : null,
+      serialNumber: typeof xd.SerialNumber === 'string' && xd.SerialNumber.trim() ? xd.SerialNumber.trim() : null,
       partitionStyle: d.partitionStyle,
       sectorSize: d.sectorSize,
       isSystem: d.isSystem,

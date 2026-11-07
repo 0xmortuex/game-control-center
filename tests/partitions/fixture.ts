@@ -2,7 +2,9 @@
 
 import { GUID_BASIC, GUID_ESP, GUID_MSR, GUID_RECOVERY, GiB, MiB, type DiskState, type LayoutState, type PartState } from '../../src/engine/partitions-ops'
 
-function part(p: Partial<PartState> & Pick<PartState, 'number' | 'offset' | 'size'>): PartState {
+type PartIn = Partial<PartState> & Pick<PartState, 'number' | 'offset' | 'size'>
+
+function part(p: PartIn): PartIn {
   return {
     letter: null,
     label: null,
@@ -20,8 +22,29 @@ function part(p: Partial<PartState> & Pick<PartState, 'number' | 'offset' | 'siz
   }
 }
 
-function disk(d: Partial<DiskState> & Pick<DiskState, 'number' | 'size' | 'partitions'>): DiskState {
-  return { name: `Disk ${d.number}`, partitionStyle: 'GPT', sectorSize: 512, isSystem: false, isBoot: false, isOffline: false, isReadOnly: false, ...d }
+const hex = (n: number, w: number) => n.toString(16).padStart(w, '0')
+/** Deterministic test GUIDs: GPT disk n is {0000000n-0000-4000-8000-000000000000}, its partition p ...-8000-00000000nnpp}. */
+export const diskGuid = (n: number) => `{${hex(n, 8)}-0000-4000-8000-000000000000}`
+export const partGuid = (n: number, p: number) => `{${hex(n, 8)}-0000-4000-8000-${hex(n * 256 + p, 12)}}`
+export const uniqueIdOf = (n: number) => `SCSI\\DISK&VEN_TEST&PROD_${n}\\4&1A2B${n}&0&000${n}00`
+
+function disk(d: Omit<Partial<DiskState>, 'partitions'> & Pick<DiskState, 'number' | 'size'> & { partitions: PartIn[] }): DiskState {
+  const style = d.partitionStyle ?? 'GPT'
+  return {
+    name: `Disk ${d.number}`,
+    uniqueId: uniqueIdOf(d.number),
+    guid: style === 'GPT' ? diskGuid(d.number) : null,
+    signature: style === 'MBR' ? 0x1234abcd + d.number : null,
+    serialNumber: `SN${d.number}`,
+    partitionStyle: style,
+    sectorSize: 512,
+    isSystem: false,
+    isBoot: false,
+    isOffline: false,
+    isReadOnly: false,
+    ...d,
+    partitions: d.partitions.map((p) => ({ guid: style === 'GPT' ? partGuid(d.number, p.number) : null, ...p }) as PartState)
+  }
 }
 
 export function fixture(): LayoutState {

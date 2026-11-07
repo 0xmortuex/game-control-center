@@ -1,8 +1,12 @@
 // PC Transfer, main-process side: wires the engine to IPC. The receiver listens only while the
 // user is on the Receive screen (the UI stops it when they leave, cancel or finish), and it stops
 // accepting connections as soon as one sender has paired.
+// The window is untrusted: folders it names (custom folders to send, the destination to receive
+// into) must come from this module's folder dialog, and only the folder of the last completed
+// receive can be opened.
 
-import { app, dialog } from 'electron'
+import { app, dialog, shell } from 'electron'
+import { stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { listInstalledApps } from '../../../engine/transfer/apps'
 import { freeBytes } from '../../../engine/transfer/dest'
@@ -11,6 +15,7 @@ import { lanAddresses, parseAddress } from '../../../engine/transfer/net'
 import { DEFAULT_PORT, MAX_FAILED_ATTEMPTS, type Offer, type Progress, type ReceiveResult, type SendResult } from '../../../engine/transfer/protocol'
 import { Receiver } from '../../../engine/transfer/receiver'
 import { sendTransfer, type SendItem } from '../../../engine/transfer/sender'
+import { PickedPaths } from '../../picked'
 import type { ModuleContext } from '../types'
 
 const ELECTRON_PATH: Record<KnownFolderId, 'desktop' | 'documents' | 'pictures' | 'music' | 'videos' | 'downloads'> = {
@@ -61,6 +66,10 @@ export function register(ctx: ModuleContext): void {
   let receiver: Receiver | null = null
   let scanned: SendItem[] = []
   let sending: AbortController | null = null
+  /** Folders the user chose in transfer:pick-folder. */
+  const picked = new PickedPaths()
+  /** Destination of the last receive that saved at least one file. */
+  let receivedFolder: string | null = null
 
   const info = (r: Receiver): ReceiveInfo => ({
     port: r.port,
@@ -88,6 +97,7 @@ export function register(ctx: ModuleContext): void {
       onProgress: (p: Progress) => ctx.send('transfer-progress', { role: 'receive', ...p }),
       onAttempt: (a) => ctx.send('transfer-attempt', a),
       onDone: (res: ReceiveResult) => {
+        if (res.folder && res.received > 0) receivedFolder = res.folder
         ctx.send('transfer-done', { role: 'receive', result: res })
         if (receiver === r) receiver = null
       }
@@ -113,14 +123,24 @@ export function register(ctx: ModuleContext): void {
     const win = ctx.window()
     const opts = { title: typeof title === 'string' ? title : 'Choose a folder', properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
-    return r.canceled ? null : (r.filePaths[0] ?? null)
+    const dir = r.canceled ? null : (r.filePaths[0] ?? null)
+    if (dir) picked.add(dir)
+    return dir
   })
 
   ctx.handle('transfer:free-space', (dir) => freeBytes(str(dir, 'folder')))
 
   ctx.handle('transfer:accept', async (dest) => {
     if (!receiver) throw new Error('Not receiving')
-    await receiver.accept(str(dest, 'destination folder'))
+    await receiver.accept(picked.assert(dest, 'destination folder'))
+  })
+
+  ctx.handle('transfer:open-folder', async () => {
+    const dir = receivedFolder
+    if (!dir) throw new Error('Nothing has been received yet')
+    if (!(await stat(dir)).isDirectory()) throw new Error(`${dir} is not a folder`)
+    const err = await shell.openPath(dir)
+    if (err) throw new Error(err)
   })
 
   ctx.handle('transfer:reject', () => {
@@ -145,7 +165,10 @@ export function register(ctx: ModuleContext): void {
       if (!sel.folders.includes(f.id)) continue
       items.push(await scanFolder(app.getPath(ELECTRON_PATH[f.id]), uniqueLabel(f.label, taken)))
     }
-    for (const p of sel.custom) items.push(await scanFolder(str(p, 'folder'), uniqueLabel(folderLabel(p), taken)))
+    for (const p of sel.custom) {
+      const dir = picked.assert(p, 'folder to send')
+      items.push(await scanFolder(dir, uniqueLabel(folderLabel(dir), taken)))
+    }
     if (sel.bookmarks) {
       const files = await findBookmarkFiles(env('LOCALAPPDATA'), env('APPDATA'))
       if (files.length) items.push(bookmarksItem(files))

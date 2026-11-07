@@ -1,26 +1,31 @@
 // Clone & Migrate: IPC handlers. Plans jobs, runs file-only jobs in the app, and hands every job
 // that writes a raw disk to the elevated writer worker (worker.ts) over an authenticated pipe.
 //
+// The window is treated as untrusted: image paths must come from this module's own file dialogs
+// (PickedPaths), clone:start re-plans and must get back the planId of the plan the user reviewed,
+// and anything that erases a disk/partition or replaces a file is confirmed again in a native
+// dialog from the main process (confirmDestructive).
+//
 // Channels: clone:disks, clone:pick-image, clone:plan, clone:start, clone:cancel, clone:status
 // Event:    clone-progress  (JobStatus, on every progress step and when the job ends)
 
 import { app, dialog } from 'electron'
 import { existsSync } from 'node:fs'
-import type { Socket } from 'node:net'
 import { openDevice } from '../../../engine/device'
 import { readSidecar } from '../../../engine/clone/image'
 import { planClone } from '../../../engine/clone/plan'
-import type { CloneProgress } from '../../../engine/clone/clone'
-import { encodeFrame, FrameDecoder } from '../../../shared/frames'
+import { confirmDestructive } from '../../confirm'
 import { launchHelper } from '../../launcher'
+import { PickedPaths } from '../../picked'
 import { listDisks, type WinDisk } from '../../windisks'
 import type { ModuleContext } from '../types'
-import { runJob, type JobResult } from './job'
+import { CancelledBeforeStart, driveWorker, JobGate } from './client'
+import { judgeResult, runJob, type JobResult } from './job'
 import { launchCloneWorker } from './launcher'
 import { buildPlan, confirmJob, SpeedMeter, type ImageFacts, type PlanRequest, type PlanView, type SourcePick, type TargetPick } from './planner'
 import { filePath, JobError, needsWriter, TASKS, type CloneJob, type CloneTask } from './protocol'
 import { openRemoteDisk } from './remote'
-import { physicalDrivePath, windowsDeps, type JobDeps } from './winops'
+import { diskIdentities, physicalDrivePath, windowsDeps, type JobDeps } from './winops'
 
 export interface JobStatus {
   jobId: number
@@ -72,6 +77,12 @@ export function parsePlanRequest(v: unknown): PlanRequest {
   return { task: r.task as CloneTask, source, target, mode: r.mode, verify: r.verify }
 }
 
+/** Paths the user chose in this module's dialogs: images to read, and image files to (over)write. */
+export interface ClonePicks {
+  open: PickedPaths
+  save: PickedPaths
+}
+
 async function imageFacts(path: string, mode: PlanRequest['mode'], targetSize: number | null): Promise<ImageFacts> {
   const dev = await openDevice(path)
   try {
@@ -93,15 +104,23 @@ function targetSizeOf(req: PlanRequest, disks: WinDisk[]): number | null {
   return d.size
 }
 
-export async function makePlan(raw: unknown): Promise<PlanView> {
+export async function makePlan(raw: unknown, picks: ClonePicks): Promise<PlanView> {
   const req = parsePlanRequest(raw)
+  if (req.source.kind === 'image') picks.open.assert(req.source.path, 'image to restore')
+  if (req.target.kind === 'file') {
+    picks.save.assert(req.target.path, 'image file to save')
+    // Replacing a file is allowed because this exact path came from the save dialog, which asked.
+    // Whether it exists is decided here, not by the window.
+    req.target = { ...req.target, overwrite: existsSync(req.target.path) }
+  }
   const disks = await listDisks()
+  const ids = await diskIdentities()
   let image: ImageFacts | null = null
   if (req.source.kind === 'image') {
     image = await imageFacts(req.source.path, req.task === 'restore-image' ? 'sector' : req.mode, targetSizeOf(req, disks))
   }
   const letter = (process.env.SystemDrive ?? 'C:').slice(0, 1)
-  return buildPlan(req, disks, image, /^[A-Za-z]$/.test(letter) ? letter : 'C')
+  return buildPlan(req, disks, image, { ids, systemLetter: /^[A-Za-z]$/.test(letter) ? letter : 'C' })
 }
 
 const launchSpec = () => ({ exe: process.execPath, baseArgs: app.isPackaged ? [] : [app.getAppPath()] })
@@ -113,11 +132,8 @@ function appDeps(elevated: boolean): JobDeps {
     throw new Error('This step runs only in the clone writer worker')
   }
   return {
-    async diskInfo(n) {
-      const d = (await listDisks()).find((x) => x.number === n)
-      if (!d) throw new JobError(`Disk ${n} is not connected`)
-      return { number: d.number, name: d.name, size: d.size, sectorSize: d.sectorSize, isSystem: d.isSystem, isBoot: d.isBoot, isOffline: false, partitionStyle: d.partitionStyle }
-    },
+    // Get-Disk is a read-only query that works without administrator rights.
+    diskInfo: (n) => win.diskInfo(n),
     diskOfPath: (p) => win.diskOfPath(p),
     prepareTarget: writerOnly,
     releaseTarget: writerOnly,
@@ -143,6 +159,8 @@ export function register(ctx: ModuleContext): void {
   let current: JobStatus | null = null
   let cancelCurrent: (() => void) | null = null
   let nextId = 1
+  const gate = new JobGate()
+  const picks: ClonePicks = { open: new PickedPaths(), save: new PickedPaths() }
   const speed = new SpeedMeter()
   let lastSent = 0
 
@@ -173,48 +191,18 @@ export function register(ctx: ModuleContext): void {
   }
 
   const runInWorker = async (job: CloneJob, s: JobStatus): Promise<JobResult> => {
-    let sock: Socket | null = null
     let cancelled = false
+    let forward: (() => void) | null = null
     cancelCurrent = () => {
       cancelled = true
-      if (sock && !sock.destroyed) sock.write(encodeFrame({ cancel: true }))
+      forward?.()
     }
     log(s, ctx.elevated ? 'Starting the clone worker' : 'Starting the clone worker (Windows asks for administrator permission)')
-    sock = await launchCloneWorker({ ...launchSpec(), prompt: !ctx.elevated })
-    const conn = sock
-    return new Promise<JobResult>((resolve, reject) => {
-      const dec = new FrameDecoder()
-      let finished = false
-      let sockError: Error | null = null
-      conn.on('data', (chunk: Buffer) => {
-        let frames
-        try {
-          frames = dec.push(chunk)
-        } catch (e) {
-          sockError = e as Error
-          conn.destroy()
-          return
-        }
-        for (const { msg } of frames) {
-          if (msg.event === 'progress') onProgress(s, msg as unknown as CloneProgress)
-          else if (msg.event === 'log') log(s, String(msg.message))
-          else if (msg.event === 'done') {
-            finished = true
-            if (msg.ok === true) resolve(msg.result as JobResult)
-            else reject(new Error(String(msg.error)))
-          }
-        }
-      })
-      conn.on('error', (e) => (sockError = e))
-      conn.on('close', () => {
-        if (finished) return
-        const why = sockError ? `: ${sockError.message}` : ''
-        reject(new Error(`The clone worker stopped before finishing${why}. The target disk may be offline or partly written; check it in Disk Management.`))
-      })
-      conn.write(encodeFrame({ job }))
-      // A cancel pressed while the worker was starting goes out right after the job.
-      if (cancelled) conn.write(encodeFrame({ cancel: true }))
-    })
+    const sock = await launchCloneWorker({ ...launchSpec(), prompt: !ctx.elevated })
+    // Cancelled while the worker was starting (e.g. during the UAC prompt): the job is never sent.
+    const w = driveWorker(sock, job, { onProgress: (p) => onProgress(s, p), onLog: (m) => log(s, m), isCancelled: () => cancelled })
+    forward = w.cancel
+    return w.done
   }
 
   const runInApp = (job: CloneJob, s: JobStatus): Promise<JobResult> => {
@@ -235,7 +223,9 @@ export function register(ctx: ModuleContext): void {
       const r = win
         ? await dialog.showOpenDialog(win, { title: 'Choose a disk image', properties: ['openFile'], filters })
         : await dialog.showOpenDialog({ title: 'Choose a disk image', properties: ['openFile'], filters })
-      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
+      if (r.canceled || !r.filePaths[0]) return null
+      picks.open.add(r.filePaths[0])
+      return r.filePaths[0]
     }
     if (purpose === 'save') {
       const name = typeof suggested === 'string' && /^[\w .()-]{1,80}$/.test(suggested) ? suggested : 'disk.img'
@@ -243,18 +233,29 @@ export function register(ctx: ModuleContext): void {
       const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (r.canceled || !r.filePath) return null
       // The save dialog already asked before replacing a file; the plan shows it in red as well.
+      picks.save.add(r.filePath)
       return { path: r.filePath, overwrite: existsSync(r.filePath) }
     }
     throw new JobError('purpose must be "open" or "save"')
   })
 
-  ctx.handle('clone:plan', (req: unknown) => makePlan(req))
+  ctx.handle('clone:plan', (req: unknown) => makePlan(req, picks))
 
-  ctx.handle('clone:start', async (req: unknown, typed: unknown) => {
-    if (current && (current.state === 'starting' || current.state === 'running')) throw new JobError('A clone job is already running')
-    // Plan again right before starting so the confirmation always matches the disks as they are now.
-    const plan = await makePlan(req)
-    const job = confirmJob(plan, typed)
+  ctx.handle('clone:start', async (req: unknown, typed: unknown, planId: unknown) => {
+    // Taken synchronously, before the first await, so two starts cannot both pass.
+    const release = gate.enter()
+    let plan: PlanView
+    let job: CloneJob
+    try {
+      // Plan again right before starting so the confirmation always matches the disks as they are now.
+      plan = await makePlan(req, picks)
+      job = confirmJob(plan, typed, planId)
+      // The window's typed confirmation is not trusted on its own: ask again from the main process.
+      if (plan.destructive) await confirmDestructive(plan.destructive)
+    } catch (e) {
+      release()
+      throw e
+    }
     const s: JobStatus = {
       jobId: nextId++,
       task: job.task,
@@ -274,18 +275,31 @@ export function register(ctx: ModuleContext): void {
     current = s
     speed.reset()
     push(true)
-    const run = s.usesWriter ? runInWorker(job, s) : runInApp(job, s)
+    let run: Promise<JobResult>
+    try {
+      run = s.usesWriter ? runInWorker(job, s) : runInApp(job, s)
+    } catch (e) {
+      run = Promise.reject(e)
+    }
     run.then(
       (result) => {
         s.result = result
-        s.state = result.cancelled ? 'cancelled' : 'done'
+        const j = judgeResult(result)
+        s.state = j.state
+        s.error = j.error
       },
       (e: unknown) => {
+        if (e instanceof CancelledBeforeStart) {
+          log(s, e.message)
+          s.state = 'cancelled'
+          return
+        }
         s.error = (e as Error).message
         s.state = 'failed'
       }
     ).finally(() => {
       cancelCurrent = null
+      release()
       push(true)
     })
     return { jobId: s.jobId }

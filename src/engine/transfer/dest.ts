@@ -4,8 +4,13 @@
 // Every part is sanitised (same rules as recovery), each folder level's real path is checked to
 // stay inside the destination (a junction already in the destination can't redirect writes),
 // and existing files are never overwritten: a new name like "a (1).txt" is used instead.
+//
+// Each file is written to a temporary ".<name>.<random>.dkpart" next to its final place and only
+// renamed to its final name after its SHA-256 has been checked, so a crash or a failed file never
+// leaves a partial file under a real name (a leftover .dkpart is the only trace).
 
-import { mkdir, open, realpath, rm, stat, statfs, type FileHandle } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { lstat, mkdir, open, realpath, rename, rm, stat, statfs, type FileHandle } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { sanitizeDir, sanitizeName } from '../../main/recover'
 
@@ -22,8 +27,23 @@ export async function freeBytes(dir: string): Promise<number> {
   return s.bavail * s.bsize
 }
 
+/** True if `p` is `root` or inside it. Handles a root that already ends in a separator (a drive root like D:\). */
+export function isInside(root: string, p: string): boolean {
+  return p === root || p.startsWith(root.endsWith(sep) ? root : root + sep)
+}
+
+export const PART_SUFFIX = '.dkpart'
+
 export interface OpenedFile {
   fh: FileHandle
+  /** The temporary file being written. */
+  tempPath: string
+  dir: string
+  name: string
+  closed: boolean
+}
+
+export interface CommittedFile {
   path: string
   renamed: boolean
 }
@@ -44,7 +64,7 @@ export class Destination {
   }
 
   private inside(real: string): boolean {
-    return real === this.realRoot || real.startsWith(this.realRoot.endsWith(sep) ? this.realRoot : this.realRoot + sep)
+    return isInside(this.realRoot, real)
   }
 
   /** Creates the folders one level at a time, checking each level's real path before going deeper. */
@@ -67,28 +87,56 @@ export class Destination {
     return cur
   }
 
-  /** Opens a new file for `rel` with O_EXCL, so neither an existing file nor a planted link is ever written through. */
+  /** Opens a new temporary file for `rel` with O_EXCL, so neither an existing file nor a planted link is ever written through. */
   async create(rel: string): Promise<OpenedFile> {
     const { dirs, name } = safeParts(rel)
     const dir = await this.makeDirs(dirs)
-    if (dir !== this.root && !dir.startsWith(this.root + sep)) throw new Error('Unsafe folder name')
-    const dot = name.lastIndexOf('.')
-    const base = dot > 0 ? name.slice(0, dot) : name
-    const ext = dot > 0 ? name.slice(dot) : ''
-    for (let i = 0; i < 10000; i++) {
-      const path = join(dir, i === 0 ? name : `${base} (${i})${ext}`)
+    if (!isInside(this.root, dir)) throw new Error('Unsafe folder name')
+    for (let i = 0; i < 10; i++) {
+      const tempPath = join(dir, `.${name}.${randomBytes(4).toString('hex')}${PART_SUFFIX}`)
       try {
-        return { fh: await open(path, 'wx'), path, renamed: i > 0 }
+        return { fh: await open(tempPath, 'wx'), tempPath, dir, name, closed: false }
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
       }
     }
-    throw new Error(`Too many files named ${name}`)
+    throw new Error(`Could not create a temporary file for ${name}`)
   }
 
-  /** Removes a partly written file (only ever one we created ourselves). */
-  async discard(f: OpenedFile): Promise<void> {
+  /**
+   * Closes the verified temporary file and gives it its final name: the incoming name, or
+   * "name (1).ext" and so on if something already has that name. Nothing is overwritten (fs.rename
+   * would replace an existing file on Windows, so each name is checked with lstat first; the only
+   * gap is another local program creating that exact name in between).
+   */
+  async commit(f: OpenedFile): Promise<CommittedFile> {
+    await this.close(f)
+    const dot = f.name.lastIndexOf('.')
+    const base = dot > 0 ? f.name.slice(0, dot) : f.name
+    const ext = dot > 0 ? f.name.slice(dot) : ''
+    for (let i = 0; i < 10000; i++) {
+      const path = join(f.dir, i === 0 ? f.name : `${base} (${i})${ext}`)
+      try {
+        await lstat(path)
+        continue
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+      }
+      await rename(f.tempPath, path)
+      return { path, renamed: i > 0 }
+    }
+    throw new Error(`Too many files named ${f.name}`)
+  }
+
+  private async close(f: OpenedFile): Promise<void> {
+    if (f.closed) return
+    f.closed = true
     await f.fh.close()
-    await rm(f.path, { force: true })
+  }
+
+  /** Removes a partly written file (only ever a temporary file we created ourselves). */
+  async discard(f: OpenedFile): Promise<void> {
+    await this.close(f)
+    await rm(f.tempPath, { force: true })
   }
 }

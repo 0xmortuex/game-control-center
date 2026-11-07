@@ -48,6 +48,10 @@ async function endToEnd(exe: string, args: string[]): Promise<void> {
       expect(report.modules[id].buttons, `${id} has no controls`).toBeGreaterThan(0)
     }
     expect(report.consoleErrors).toEqual([])
+    // File Repair's worker thread loaded and fixed the broken PNG checksum.
+    expect(report.repair).toHaveLength(1)
+    expect(report.repair[0]).toMatchObject({ status: 'repaired', error: null })
+    expect(report.repair[0].actions.join(' ')).toMatch(/CRC|checksum/i)
   }
 }
 

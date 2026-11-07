@@ -14,6 +14,35 @@ const EOCD = Buffer.from('PK\x05\x06', 'latin1')
 const DESC = Buffer.from('PK\x07\x08', 'latin1')
 const PK = Buffer.from('PK', 'latin1')
 const U32 = 0xffffffff
+/** Entries that inflate to more than this are kept unchecked rather than inflated. */
+const MAX_ENTRY_CHECK = 512 * 1024 * 1024
+/** Total bytes inflated while checking one archive. */
+const MAX_TOTAL_INFLATE = 4 * 1024 * 1024 * 1024
+
+/** Work limits for one scan, so a hostile archive cannot keep DriveKit busy for minutes. */
+interface Budget {
+  /** Bytes left to search for data descriptors. */
+  search: number
+  /** Bytes left to inflate. */
+  inflate: number
+}
+
+const sigAt = (buf: Buffer, q: number, sig: Buffer) => q + 4 <= buf.length && buf.compare(sig, 0, 4, q, q + 4) === 0
+
+/** True when a local header at `q` is at least readable (has a name and fits in the file). */
+function plausibleLocal(buf: Buffer, q: number): boolean {
+  if (q + 30 > buf.length) return false
+  const nameLen = buf.readUInt16LE(q + 26)
+  return nameLen > 0 && q + 30 + nameLen + buf.readUInt16LE(q + 28) <= buf.length
+}
+
+/** Offset of the first plausible local header or central directory header at or after `from`, or the file length. */
+function nextHeaderAt(buf: Buffer, from: number): number {
+  for (let q = buf.indexOf(PK, from); q !== -1; q = buf.indexOf(PK, q + 1)) {
+    if (sigAt(buf, q, CDH) || (sigAt(buf, q, LFH) && plausibleLocal(buf, q))) return q
+  }
+  return buf.length
+}
 
 export interface ZipEntry {
   offset: number
@@ -34,11 +63,20 @@ export interface ZipEntry {
   error: string | null
   /** Set when the entry is kept but could not be checked (encrypted or unknown compression). */
   unverified: string | null
+  /** True when the entry's data was located (from its sizes) and checked, even if the check failed. */
+  dataRead: boolean
 }
 
-/** Finds the data descriptor that ends an entry whose sizes were not known when it was written. */
-function findDescriptor(buf: Buffer, dataStart: number): { crc: number; csize: number; usize: number; end: number } | null {
-  for (let q = buf.indexOf(PK, dataStart); q !== -1; q = buf.indexOf(PK, q + 1)) {
+/**
+ * Finds the data descriptor that ends an entry whose sizes were not known when it was written.
+ * The search stops at the next header: a descriptor always comes before the next entry, and
+ * searching further made every entry without one scan to the end of the file.
+ */
+function findDescriptor(buf: Buffer, dataStart: number, budget: Budget): { crc: number; csize: number; usize: number; end: number } | null {
+  const bound = nextHeaderAt(buf, dataStart)
+  budget.search -= bound - dataStart
+  if (budget.search < 0) throw new Error('The archive is too damaged to scan within DriveKit\'s work limit')
+  for (let q = buf.indexOf(PK, dataStart); q !== -1 && q <= bound; q = buf.indexOf(PK, q + 1)) {
     // Descriptor with its optional signature: PK 07 08 crc csize usize.
     if (buf.subarray(q, q + 4).equals(DESC) && q + 16 <= buf.length && buf.readUInt32LE(q + 8) === q - dataStart) {
       return { crc: buf.readUInt32LE(q + 4), csize: q - dataStart, usize: buf.readUInt32LE(q + 12), end: q + 16 }
@@ -72,7 +110,7 @@ function zip64Sizes(extra: Buffer, usize: number, csize: number): { usize: numbe
   throw new Error('Sizes are marked as ZIP64 but the ZIP64 field is missing')
 }
 
-function verify(e: ZipEntry): void {
+function verify(e: ZipEntry, budget: Budget): void {
   if (e.flags & 1) {
     e.unverified = 'encrypted'
     return
@@ -86,11 +124,22 @@ function verify(e: ZipEntry): void {
     e.unverified = `compression method ${e.method} cannot be checked`
     return
   }
+  if (e.usize > MAX_ENTRY_CHECK) {
+    e.unverified = 'too large to check (over 512 MB)'
+    return
+  }
+  if (e.usize > budget.inflate) {
+    e.unverified = "not checked: DriveKit's limit for checking one archive was reached"
+    return
+  }
+  budget.inflate -= e.usize
   let out: Buffer
   try {
-    out = inflateRawSync(e.data)
+    // One byte over the declared size is enough to tell that the size is wrong; a "zip bomb" stops there.
+    out = inflateRawSync(e.data, { maxOutputLength: e.usize + 1 })
   } catch (err) {
-    e.error = `data does not decompress (${(err as Error).message})`
+    if ((err as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') e.error = `data decompresses to more than its declared ${e.usize} bytes (too large or corrupt)`
+    else e.error = `data does not decompress (${(err as Error).message})`
     return
   }
   if (out.length !== e.usize) e.error = `decompressed size ${out.length} does not match ${e.usize}`
@@ -98,7 +147,7 @@ function verify(e: ZipEntry): void {
 }
 
 /** Reads the local entry at `p`; returns null when the header itself is unreadable. */
-function readEntry(buf: Buffer, p: number): ZipEntry | null {
+function readEntry(buf: Buffer, p: number, budget: Budget): ZipEntry | null {
   if (p + 30 > buf.length) return null
   const flags = buf.readUInt16LE(p + 6)
   const nameLen = buf.readUInt16LE(p + 26)
@@ -121,14 +170,15 @@ function readEntry(buf: Buffer, p: number): ZipEntry | null {
     data: Buffer.alloc(0),
     end: dataStart,
     error: null,
-    unverified: null
+    unverified: null,
+    dataRead: false
   }
   if (dataStart > buf.length) {
     e.error = 'its header is cut off'
     return e
   }
   if (flags & 8) {
-    const d = findDescriptor(buf, dataStart)
+    const d = findDescriptor(buf, dataStart, budget)
     if (!d) {
       e.error = 'end of its data not found (file cut off?)'
       return e
@@ -150,19 +200,28 @@ function readEntry(buf: Buffer, p: number): ZipEntry | null {
     }
   }
   e.data = buf.subarray(dataStart, dataStart + e.csize)
-  verify(e)
+  e.dataRead = true
+  verify(e, budget)
   return e
+}
+
+/** True when `q` is the end of the file or the start of the next header (so an entry ending at `q` has a believable size). */
+function boundaryAt(buf: Buffer, q: number): boolean {
+  return q === buf.length || sigAt(buf, q, LFH) || sigAt(buf, q, CDH) || sigAt(buf, q, EOCD)
 }
 
 /** Walks all local headers in file order. */
 export function scanEntries(buf: Buffer): ZipEntry[] {
+  const budget: Budget = { search: 4 * buf.length + 1024 * 1024, inflate: MAX_TOTAL_INFLATE }
   const out: ZipEntry[] = []
   let p = buf.indexOf(LFH)
   while (p !== -1) {
-    const e = readEntry(buf, p)
+    const e = readEntry(buf, p, budget)
     if (e) out.push(e)
-    // Only a verified entry's extent is trusted; otherwise look for the next header right after this one.
-    const next = e && !e.error ? e.end : p + 4
+    // A verified entry's extent is trusted. So is a damaged entry's when its declared size ends exactly at the
+    // next header: then its data is skipped, so a ZIP stored inside it is not mistaken for entries of this archive.
+    // Otherwise look for the next header right after this one.
+    const next = e && (!e.error || (e.dataRead && boundaryAt(buf, e.end))) ? e.end : p + 4
     p = buf.indexOf(LFH, next)
   }
   return out

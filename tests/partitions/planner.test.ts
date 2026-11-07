@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { GiB, MiB, MOVE_UNSUPPORTED, PlanError, layoutOf, plan, planQueue, segments, type LayoutState, type Op } from '../../src/engine/partitions-ops'
-import { fixture } from './fixture'
+import { fixture, partGuid, uniqueIdOf } from './fixture'
 
 const disk = (s: LayoutState, n: number) => s.disks.find((d) => d.number === n)!
 const part = (s: LayoutState, d: number, p: number) => disk(s, d).partitions.find((x) => x.number === p)!
 const D1 = 1 * MiB
 const E1 = 1 * MiB + 200 * GiB
+
+/** Expected disk selection line: by UniqueId, then number, size and GPT GUID / MBR signature. */
+function DREF(n: number): string {
+  const d = disk(fixture(), n)
+  return `$d = Get-DkDisk -UniqueId '${uniqueIdOf(n)}' -Number ${n} -Size ${d.size} -Guid '${d.guid ?? ''}' -Signature '${d.signature ?? ''}'`
+}
+/** Expected partition selection: disk identity plus GPT partition GUID (or none on MBR), offset and size. */
+function PREF(n: number, p: number): string {
+  const d = disk(fixture(), n)
+  const x = part(fixture(), n, p)
+  return `Get-DkPart -DiskId '${uniqueIdOf(n)}' -Disk ${n} -DiskSize ${d.size} -DiskGuid '${d.guid ?? ''}' -DiskSignature '${d.signature ?? ''}' -Guid '${x.guid ?? ''}' -Offset ${x.offset} -Size ${x.size}`
+}
 
 function rejects(ops: unknown, pattern: RegExp, state = fixture()): void {
   expect(() => planQueue(ops, state)).toThrow(PlanError)
@@ -19,7 +31,8 @@ describe('create', () => {
     expect(r.steps).toHaveLength(1)
     expect(r.steps[0].script).toBe(
       [
-        `$n = New-Partition -DiskNumber 3 -Offset 1048576 -Size ${50 * GiB} -GptType '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' -DriveLetter H`,
+        DREF(3),
+        `$n = $d | New-Partition -Offset 1048576 -Size ${50 * GiB} -GptType '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' -DriveLetter H`,
         `$n | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'Backup' -Confirm:$false | Out-Null`
       ].join('\n')
     )
@@ -33,7 +46,7 @@ describe('create', () => {
 
   it('uses the FAT32 MBR type on MBR disks and allows no letter', () => {
     const r = plan({ kind: 'create', disk: 2, offset: MiB + 16 * GiB, size: 8 * GiB, fileSystem: 'FAT32', label: 'STICK', letter: null }, fixture())
-    expect(r.steps[0].script).toContain(`New-Partition -DiskNumber 2 -Offset ${MiB + 16 * GiB} -Size ${8 * GiB} -MbrType FAT32`)
+    expect(r.steps[0].script).toContain(`${DREF(2)}\n$n = $d | New-Partition -Offset ${MiB + 16 * GiB} -Size ${8 * GiB} -MbrType FAT32`)
     expect(r.steps[0].script).not.toContain('-DriveLetter')
   })
 
@@ -95,7 +108,7 @@ describe('script injection', () => {
 
   it('keeps every script line free of the raw inputs', () => {
     const r = planQueue([{ kind: 'label', disk: 1, partition: 2, label: 'My_Movies-2' }], fixture())
-    expect(r.steps[0].script).toBe(`Get-DkPart -Disk 1 -Offset ${E1} -Size ${100 * GiB} | Get-Volume | Set-Volume -NewFileSystemLabel 'My_Movies-2'`)
+    expect(r.steps[0].script).toBe(`${PREF(1, 2)} | Get-Volume | Set-Volume -NewFileSystemLabel 'My_Movies-2'`)
   })
 })
 
@@ -104,7 +117,8 @@ describe('delete', () => {
     const r = plan({ kind: 'delete', disk: 1, partition: 2 }, fixture())
     expect(r.destructive).toBe(true)
     expect(r.destructiveDisks).toEqual([1])
-    expect(r.steps[0]).toMatchObject({ destructive: true, disk: 1, script: `Get-DkPart -Disk 1 -Offset ${E1} -Size ${100 * GiB} | Remove-Partition -Confirm:$false` })
+    expect(r.steps[0]).toMatchObject({ destructive: true, disk: 1, script: `${PREF(1, 2)} | Remove-Partition -Confirm:$false` })
+    expect(PREF(1, 2)).toContain(`-Guid '${partGuid(1, 2)}' -Offset ${E1} -Size ${100 * GiB}`)
     expect(disk(r.state, 1).partitions.map((p) => p.number)).toEqual([1, 3])
     const free = segments(disk(r.state, 1)).filter((s) => s.kind === 'free')
     expect(free[0]).toMatchObject({ offset: E1, size: 300 * GiB })
@@ -140,7 +154,7 @@ describe('format', () => {
   it('formats a data partition (destructive)', () => {
     const r = plan({ kind: 'format', disk: 1, partition: 3, fileSystem: 'NTFS', label: 'Fresh' }, fixture())
     expect(r.destructive).toBe(true)
-    expect(r.steps[0].script).toBe(`Get-DkPart -Disk 1 -Offset ${1 * MiB + 500 * GiB} -Size ${100 * GiB} | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'Fresh' -Confirm:$false | Out-Null`)
+    expect(r.steps[0].script).toBe(`${PREF(1, 3)} | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'Fresh' -Confirm:$false | Out-Null`)
     expect(part(r.state, 1, 3)).toMatchObject({ fileSystem: 'NTFS', label: 'Fresh', usedBytes: null })
   })
 
@@ -156,7 +170,7 @@ describe('resize', () => {
     const r = plan({ kind: 'resize', disk: 1, partition: 1, size: 100 * GiB }, fixture())
     expect(r.destructive).toBe(false)
     expect(r.steps[0].script).toBe(
-      [`$p = Get-DkPart -Disk 1 -Offset ${D1} -Size ${200 * GiB}`, `Assert-DkSize -Part $p -Size ${100 * GiB}`, `$p | Resize-Partition -Size ${100 * GiB}`].join('\n')
+      [`$p = ${PREF(1, 1)}`, `Assert-DkSize -Part $p -Size ${100 * GiB}`, `$p | Resize-Partition -Size ${100 * GiB}`].join('\n')
     )
     expect(part(r.state, 1, 1).size).toBe(100 * GiB)
     const segs = segments(disk(r.state, 1))
@@ -280,10 +294,10 @@ describe('merge', () => {
 describe('letters and labels', () => {
   it('changes and removes drive letters', () => {
     const r = plan({ kind: 'letter', disk: 1, partition: 2, letter: 'M' }, fixture())
-    expect(r.steps[0].script).toBe(`Get-DkPart -Disk 1 -Offset ${E1} -Size ${100 * GiB} | Set-Partition -NewDriveLetter M`)
+    expect(r.steps[0].script).toBe(`${PREF(1, 2)} | Set-Partition -NewDriveLetter M`)
     expect(part(r.state, 1, 2).letter).toBe('M')
     const rm = plan({ kind: 'letter', disk: 1, partition: 2, letter: null }, fixture())
-    expect(rm.steps[0].script).toBe(`Get-DkPart -Disk 1 -Offset ${E1} -Size ${100 * GiB} | Remove-PartitionAccessPath -AccessPath 'E:\\'`)
+    expect(rm.steps[0].script).toBe(`${PREF(1, 2)} | Remove-PartitionAccessPath -AccessPath 'E:\\'`)
     expect(rm.destructive).toBe(false)
   })
 
@@ -317,7 +331,9 @@ describe('convert disk', () => {
     const r = plan({ kind: 'convertDisk', disk: 3, to: 'MBR' }, fixture())
     expect(r.destructive).toBe(true)
     expect(r.steps[0].script).toContain(`Invoke-DkDiskpart -Lines @('select disk 3', 'convert mbr')`)
-    expect(r.steps[0].script).toContain('Where-Object { $_.DiskNumber -eq 3 }')
+    expect(r.steps[0].script.split('\n')[0]).toBe(DREF(3))
+    expect(r.steps[0].script).toContain('Where-Object { $_.DiskNumber -eq $d.Number }')
+    expect(r.steps[0].script).toContain('Assert-DkStyle -Number 3 -Style MBR')
     expect(disk(r.state, 3).partitionStyle).toBe('MBR')
     rejects(
       [
@@ -345,7 +361,7 @@ describe('convert disk', () => {
 
   it('initializes RAW disks and refuses same-style conversions', () => {
     const r = plan({ kind: 'convertDisk', disk: 4, to: 'GPT' }, fixture())
-    expect(r.steps[0].script).toBe('Initialize-Disk -Number 4 -PartitionStyle GPT')
+    expect(r.steps[0].script).toBe(`${DREF(4)}\n$d | Initialize-Disk -PartitionStyle GPT`)
     expect(r.destructive).toBe(true)
     rejects([{ kind: 'convertDisk', disk: 3, to: 'GPT' }], /already GPT/)
   })
@@ -363,8 +379,12 @@ describe('convert disk', () => {
       { ...part(s, 0, 3), number: 2, offset: 501 * MiB, gptType: null, type: 'IFS', mbrType: 7 }
     ]
     const r = planQueue([{ kind: 'convertDisk', disk: 0, to: 'GPT' }], s)
-    expect(r.steps.map((x) => x.script.split('\n')[0])).toEqual(['& mbr2gpt.exe /validate /disk:0 /allowFullOS', '& mbr2gpt.exe /convert /disk:0 /allowFullOS'])
-    expect(r.steps.every((x) => x.script.includes('$LASTEXITCODE -ne 0'))).toBe(true)
+    expect(r.steps.map((x) => x.script.split('\n')[1])).toEqual([
+      "Invoke-DkNative -File 'mbr2gpt.exe' -ArgList @('/validate', '/disk:0', '/allowFullOS')",
+      "Invoke-DkNative -File 'mbr2gpt.exe' -ArgList @('/convert', '/disk:0', '/allowFullOS')"
+    ])
+    expect(r.steps.every((x) => x.script.startsWith('$d = Get-DkDisk -UniqueId '))).toBe(true)
+    expect(r.steps[1].script).toContain('Assert-DkStyle -Number 0 -Style GPT')
     expect(r.warnings.join(' ')).toMatch(/UEFI/)
     expect(r.destructiveDisks).toEqual([0])
   })
@@ -374,7 +394,9 @@ describe('FAT32 to NTFS', () => {
   it('runs convert.exe on the volume, without data loss', () => {
     const r = plan({ kind: 'convertNtfs', disk: 2, partition: 1 }, fixture())
     expect(r.destructive).toBe(false)
-    expect(r.steps[0].script).toContain('$v.FileSystemLabel | & convert.exe G: /FS:NTFS /X /NoSecurity')
+    expect(r.steps[0].script).toContain(`$v = ${PREF(2, 1)} | Get-Volume`)
+    expect(r.steps[0].script).toContain("Invoke-DkNative -File 'convert.exe' -ArgList @('G:', '/FS:NTFS', '/X', '/NoSecurity') -InputText ([string]$v.FileSystemLabel)")
+    expect(r.steps[0].script).toContain("if ([string](Get-Volume -DriveLetter G).FileSystem -ne 'NTFS')")
     expect(r.steps[0].script).toContain(`if ([string]$v.DriveLetter -ne 'G')`)
     expect(part(r.state, 2, 1).fileSystem).toBe('NTFS')
     expect(r.warnings.join(' ')).toMatch(/cannot be undone/)
@@ -396,14 +418,16 @@ describe('FAT32 to NTFS', () => {
 describe('active and online', () => {
   it('marks an MBR data partition active', () => {
     const r = plan({ kind: 'setActive', disk: 2, partition: 1 }, fixture())
-    expect(r.steps[0].script).toBe(`Get-DkPart -Disk 2 -Offset ${MiB} -Size ${16 * GiB} | Set-Partition -IsActive $true`)
+    expect(r.steps[0].script).toBe(`${PREF(2, 1)} | Set-Partition -IsActive $true`)
+    // MBR: no partition GUID, so it is found by offset (and its size is checked).
+    expect(PREF(2, 1)).toContain(`-DiskSignature '${0x1234abcd + 2}' -Guid '' -Offset ${MiB} -Size ${16 * GiB}`)
     expect(part(r.state, 2, 1).isActive).toBe(true)
     rejects([{ kind: 'setActive', disk: 1, partition: 1 }], /MBR disks/)
   })
 
   it('brings disks online and offline, never the Windows disk', () => {
-    expect(plan({ kind: 'setOnline', disk: 5, online: true }, fixture()).steps[0].script).toBe('Set-Disk -Number 5 -IsOffline $false')
-    expect(plan({ kind: 'setOnline', disk: 1, online: false }, fixture()).steps[0].script).toBe('Set-Disk -Number 1 -IsOffline $true')
+    expect(plan({ kind: 'setOnline', disk: 5, online: true }, fixture()).steps[0].script).toBe(`${DREF(5)}\n$d | Set-Disk -IsOffline $false`)
+    expect(plan({ kind: 'setOnline', disk: 1, online: false }, fixture()).steps[0].script).toBe(`${DREF(1)}\n$d | Set-Disk -IsOffline $true`)
     rejects([{ kind: 'setOnline', disk: 0, online: false }], /Refusing to take disk 0 offline/)
     rejects([{ kind: 'setOnline', disk: 1, online: true }], /already online/)
   })

@@ -1,8 +1,8 @@
 import { readdir, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { compileExcludes, ensureSetDir, findSetDir, listRuns, pruneSet, readManifest, restoreRun, runBackup, sourceKeys, validateSet, verifyRun } from '../../src/engine/backup'
-import { cleanup, makeSet, mtimeOf, put, readTree, rnd, sameTree, snapshot, tempDir } from './helpers'
+import { compileExcludes, ensureSetDir, findSetDir, listRuns, pruneSet, restoreRun, runBackup, sourceKeys, validateSet, verifyRun } from '../../src/engine/backup'
+import { cleanup, makeSet, manifestOf, mtimeOf, put, readTree, rnd, sameTree, snapshot, tempDir } from './helpers'
 
 const dirs: string[] = []
 afterEach(() => cleanup(dirs))
@@ -61,19 +61,19 @@ describe('full, incremental and differential runs', () => {
     const r4 = await runBackup(cfg, { mode: 'differential' })
     expect(r4.mode).toBe('differential')
     expect(r4.stored).toBe(4)
-    const m4 = await readManifest((await findSetDir(dest, cfg.id))!, r4.runId)
+    const m4 = await manifestOf((await findSetDir(dest, cfg.id))!, r4.runId)
     expect(m4.base).toBe(r1.runId)
     await take(r4.runId)
 
     const setDir = (await findSetDir(dest, cfg.id))!
-    const runs = await listRuns(setDir)
+    const runs = await listRuns(setDir, false)
     expect(runs.map((r) => r.id)).toEqual(snaps.map((s) => s.runId))
     expect(runs.every((r) => r.complete)).toBe(true)
 
     const [kd, kp] = sourceKeys([docs, pics]).map((s) => s.key)
     for (const s of snaps) {
       const target = join(base, `restore-${s.runId}`)
-      const res = await restoreRun(setDir, s.runId, { target: { kind: 'folder', path: target }, conflict: 'skip' })
+      const res = await restoreRun(setDir, s.runId, { expectEncrypted: false, target: { kind: 'folder', path: target }, conflict: 'skip' })
       expect(res.failed).toEqual([])
       expect(sameTree(s.docs, await readTree(join(target, kd!)))).toEqual({ ok: true, diff: [] })
       expect(sameTree(s.pics, await readTree(join(target, kp!)))).toEqual({ ok: true, diff: [] })
@@ -91,7 +91,7 @@ describe('full, incremental and differential runs', () => {
     const cfg = makeSet({ sources: [docs], destination: dest })
     const r = await runBackup(cfg, { mode: 'full' })
     const target = join(base, 'partial')
-    const res = await restoreRun((await findSetDir(dest, cfg.id))!, r.runId, { target: { kind: 'folder', path: target }, conflict: 'skip', paths: ['docs\\sub'] })
+    const res = await restoreRun((await findSetDir(dest, cfg.id))!, r.runId, { expectEncrypted: false, target: { kind: 'folder', path: target }, conflict: 'skip', paths: ['docs\\sub'] })
     expect(res.restored).toBe(2)
     expect([...(await readTree(target)).keys()].sort()).toEqual(['docs/sub/b.txt', 'docs/sub/deep/c.txt'])
   })
@@ -120,17 +120,17 @@ describe('encryption and compression', () => {
     expect(JSON.stringify(header)).not.toContain('correct horse')
     expect(header.encryption.salt).toBeTruthy()
 
-    const m = await readManifest(setDir, r.runId)
+    const m = await manifestOf(setDir, r.runId, 'correct horse')
     const notes = m.files.find((f) => f.path === 'docs/notes.txt')!
     expect(notes.blobSize).toBeLessThan(text.length / 5) // compressed
     const blob = await readFile(join(setDir, r.runId, 'blobs', notes.blob))
     expect(blob.includes(Buffer.from('secret line'))).toBe(false)
 
     const target = join(base, 'out')
-    const res = await restoreRun(setDir, r.runId, { target: { kind: 'folder', path: target }, conflict: 'skip', password: 'correct horse' })
+    const res = await restoreRun(setDir, r.runId, { expectEncrypted: true, target: { kind: 'folder', path: target }, conflict: 'skip', password: 'correct horse' })
     expect(res.failed).toEqual([])
     expect(sameTree(await readTree(docs), await readTree(join(target, 'docs'))).ok).toBe(true)
-    expect((await verifyRun(setDir, r.runId, { password: 'correct horse' })).damaged).toEqual([])
+    expect((await verifyRun(setDir, r.runId, { expectEncrypted: true, password: 'correct horse' })).damaged).toEqual([])
   })
 
   it('fails clearly on a wrong or missing password, before writing anything', async () => {
@@ -144,7 +144,7 @@ describe('encryption and compression', () => {
     const r = await runBackup(cfg, { mode: 'full', password: 'right' })
     const setDir = (await findSetDir(dest, cfg.id))!
     const target = join(base, 'out')
-    await expect(restoreRun(setDir, r.runId, { target: { kind: 'folder', path: target }, conflict: 'skip', password: 'nope' })).rejects.toThrow(/Wrong password/)
+    await expect(restoreRun(setDir, r.runId, { expectEncrypted: true, target: { kind: 'folder', path: target }, conflict: 'skip', password: 'nope' })).rejects.toThrow(/Wrong password/)
     await expect(readdir(target)).rejects.toThrow() // never created
     // Encryption can't be switched off for an existing set.
     await expect(runBackup({ ...cfg, encryption: false }, { mode: 'full' })).rejects.toThrow(/cannot be turned off/)
@@ -163,30 +163,31 @@ describe('verify', () => {
       const pw = encryption ? 'pw' : undefined
       const r = await runBackup(cfg, { mode: 'full', password: pw })
       const setDir = (await findSetDir(cfg.destination, cfg.id))!
-      const m = await readManifest(setDir, r.runId)
+      const m = await manifestOf(setDir, r.runId, pw)
       const bad = m.files.find((f) => f.path === 'docs/bad.bin')!
       const p = join(setDir, r.runId, 'blobs', bad.blob)
       const bytes = await readFile(p)
       bytes[bytes.length - 20]! ^= 0xff
       await writeFile(p, bytes)
 
-      const v = await verifyRun(setDir, r.runId, { password: pw })
+      const v = await verifyRun(setDir, r.runId, { expectEncrypted: encryption, password: pw })
       expect(v.deep).toBe(true)
       expect(v.damaged.map((d) => d.path)).toEqual(['docs/bad.bin'])
       if (encryption) {
         // Without the password the stored-bytes checksum still catches it.
-        const shallow = await verifyRun(setDir, r.runId)
+        // Names are encrypted, so it reports the stored file instead of the original name.
+        const shallow = await verifyRun(setDir, r.runId, { expectEncrypted: true })
         expect(shallow.deep).toBe(false)
-        expect(shallow.damaged.map((d) => d.path)).toEqual(['docs/bad.bin'])
+        expect(shallow.damaged.map((d) => d.path)).toEqual([`${r.runId}/blobs/${bad.blob}`])
       }
       const target = join(base, `out-${encryption}`)
-      const res = await restoreRun(setDir, r.runId, { target: { kind: 'folder', path: target }, conflict: 'skip', password: pw })
+      const res = await restoreRun(setDir, r.runId, { expectEncrypted: encryption, target: { kind: 'folder', path: target }, conflict: 'skip', password: pw })
       expect(res.restored).toBe(1)
       expect(res.failed.map((f) => f.path)).toEqual(['docs/bad.bin'])
       expect([...(await readTree(target)).keys()]).toEqual(['docs/good.txt'])
 
       await rm(p)
-      expect((await verifyRun(setDir, r.runId, { password: pw })).damaged[0]!.problem).toMatch(/missing/)
+      expect((await verifyRun(setDir, r.runId, { expectEncrypted: encryption, password: pw })).damaged[0]!.problem).toMatch(/missing/)
     }
   })
 })
@@ -209,7 +210,7 @@ describe('interrupted runs', () => {
       })
     ).rejects.toThrow()
     const setDir = (await findSetDir(dest, cfg.id))!
-    const runs = await listRuns(setDir)
+    const runs = await listRuns(setDir, false)
     expect(runs.map((r) => r.id)).toEqual([r1.runId])
     expect((await readdir(setDir)).includes('lock')).toBe(false)
   })
@@ -223,12 +224,12 @@ describe('interrupted runs', () => {
     const crashed = '29990101T000000000Z-full'
     await mkdir(join(setDir, crashed, 'blobs'), { recursive: true })
     await writeFile(join(setDir, crashed, 'blobs', '1.blk'), 'partial')
-    const runs = await listRuns(setDir)
+    const runs = await listRuns(setDir, false)
     expect(runs.find((r) => r.id === crashed)!.complete).toBe(false)
     await put(docs, 'a.txt', 'aa', 1_700_000_100)
     const r2 = await runBackup(cfg, { mode: 'incremental' })
-    expect((await readManifest(setDir, r2.runId)).base).toBe(r1.runId)
-    await expect(restoreRun(setDir, crashed, { target: { kind: 'folder', path: join(dest, 'x') }, conflict: 'skip' })).rejects.toThrow(/incomplete/)
+    expect((await manifestOf(setDir, r2.runId)).base).toBe(r1.runId)
+    await expect(restoreRun(setDir, crashed, { expectEncrypted: false, target: { kind: 'folder', path: join(dest, 'x') }, conflict: 'skip' })).rejects.toThrow(/incomplete/)
     const p = await pruneSet(setDir, 5)
     expect(p.removedIncomplete).toEqual([crashed])
   })
@@ -251,22 +252,22 @@ describe('retention', () => {
     // Make a kept run reference a blob in a run that retention would delete.
     const mPath = join(setDir, f2.runId, 'manifest.json')
     const m2 = JSON.parse(await readFile(mPath, 'utf8'))
-    const mi1 = await readManifest(setDir, i1.runId)
+    const mi1 = await manifestOf(setDir, i1.runId)
     m2.files[0] = mi1.files[0]
     await writeFile(mPath, JSON.stringify(m2))
 
     const p = await pruneSet(setDir, 2)
     expect(p.deletedRuns.sort()).toEqual([f1.runId, i1.runId].sort())
     expect(p.keptBlobHolders).toEqual([i1.runId])
-    expect((await listRuns(setDir)).map((r) => r.id)).toEqual([f2.runId, i2.runId, f3.runId])
+    expect((await listRuns(setDir, false)).map((r) => r.id)).toEqual([f2.runId, i2.runId, f3.runId])
     expect(await readdir(join(setDir, i1.runId, 'blobs'))).toEqual([mi1.files[0]!.blob])
     await expect(readdir(join(setDir, f1.runId))).rejects.toThrow()
 
     const target = join(base, 'r')
-    const res = await restoreRun(setDir, f2.runId, { target: { kind: 'folder', path: target }, conflict: 'skip' })
+    const res = await restoreRun(setDir, f2.runId, { expectEncrypted: false, target: { kind: 'folder', path: target }, conflict: 'skip' })
     expect(res.failed).toEqual([])
     expect((await readFile(join(target, 'docs', 'a.txt'))).toString()).toBe('v2')
-    expect((await verifyRun(setDir, i2.runId)).damaged).toEqual([])
+    expect((await verifyRun(setDir, i2.runId, { expectEncrypted: false })).damaged).toEqual([])
 
     // Pruning again keeps the holder while it is referenced.
     const again = await pruneSet(setDir, 2)
@@ -283,7 +284,7 @@ describe('restore conflicts', () => {
     const r = await runBackup(cfg, { mode: 'full' })
     const setDir = (await findSetDir(dest, cfg.id))!
     const target = join(base, 't')
-    const go = (conflict: 'skip' | 'rename' | 'overwrite') => restoreRun(setDir, r.runId, { target: { kind: 'folder', path: target }, conflict })
+    const go = (conflict: 'skip' | 'rename' | 'overwrite') => restoreRun(setDir, r.runId, { expectEncrypted: false, target: { kind: 'folder', path: target }, conflict })
     expect((await go('skip')).restored).toBe(1)
     await writeFile(join(target, 'docs', 'a.txt'), 'edited')
     expect((await go('skip')).skipped).toBe(1)
@@ -302,7 +303,7 @@ describe('restore conflicts', () => {
     const r = await runBackup(cfg, { mode: 'full' })
     const setDir = (await findSetDir(dest, cfg.id))!
     await rm(join(docs, 'a.txt'))
-    const res = await restoreRun(setDir, r.runId, { target: { kind: 'original', allowedRoots: [docs] }, conflict: 'skip' })
+    const res = await restoreRun(setDir, r.runId, { expectEncrypted: false, target: { kind: 'original', allowedRoots: [docs] }, conflict: 'skip' })
     expect(res.restored).toBe(1)
     expect((await readFile(join(docs, 'a.txt'))).toString()).toBe('original')
 
@@ -311,7 +312,7 @@ describe('restore conflicts', () => {
     const m = JSON.parse(await readFile(mPath, 'utf8'))
     m.sources[0].path = join(base, 'elsewhere')
     await writeFile(mPath, JSON.stringify(m))
-    const bad = await restoreRun(setDir, r.runId, { target: { kind: 'original', allowedRoots: [docs] }, conflict: 'overwrite' })
+    const bad = await restoreRun(setDir, r.runId, { expectEncrypted: false, target: { kind: 'original', allowedRoots: [docs] }, conflict: 'overwrite' })
     expect(bad.restored).toBe(0)
     expect(bad.failed[0]!.error).toMatch(/not one of this set's source folders/)
     await expect(readdir(join(base, 'elsewhere'))).rejects.toThrow()

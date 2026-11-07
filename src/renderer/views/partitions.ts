@@ -28,6 +28,7 @@ interface StateResult {
 interface PlanResult extends Plan {
   layout: DiskLayout[]
   script: string
+  planId: string
 }
 interface ApplyResult {
   report: RunReport
@@ -515,7 +516,9 @@ class PartitionsView {
       go.disabled = true
       cancel.disabled = true
       try {
-        const res = await invoke<ApplyResult>('partitions:apply', queue, inputs.map(({ n }) => n))
+        // Main checks the typed numbers and the plan id itself; the window is not trusted.
+        const typed = Object.fromEntries(inputs.map(({ n, i }) => [String(n), i.value.trim()]))
+        const res = await invoke<ApplyResult>('partitions:apply', { ops: queue, planId: plan.planId, typed })
         this.current = res.after
         this.queue = []
         this.plan = null
@@ -526,6 +529,14 @@ class PartitionsView {
         ok.addEventListener('click', close)
         dialog.append(el('div', { class: 'pm-qbtns' }, ok))
       } catch (e) {
+        if (/disks changed since you reviewed the plan/i.test(errorText(e))) {
+          // Show the plan for the disks as they are now; the user has to review and confirm again.
+          this.busy = false
+          close()
+          toast(errorText(e), 'error')
+          await this.reviewAgain(queue)
+          return
+        }
         status.replaceChildren(el('div', { class: 'error-box', text: errorText(e) }))
         cancel.disabled = false
         check()
@@ -535,6 +546,25 @@ class PartitionsView {
     })
     this.root.append(overlay)
     ;(inputs[0]?.i ?? go).focus()
+  }
+
+  /** Reloads the live layout and re-plans the same queue, or clears it if it no longer fits. */
+  private async reviewAgain(queue: Op[]): Promise<void> {
+    try {
+      this.current = await invoke<StateResult>('partitions:state')
+    } catch (e) {
+      this.ui.maps.replaceChildren(el('div', { class: 'error-box', text: errorText(e) }))
+      return
+    }
+    try {
+      await this.replan(queue)
+    } catch (e) {
+      this.queue = []
+      this.plan = null
+      this.sel = null
+      this.render()
+      toast(`The queued changes no longer fit the disks and were cleared: ${errorText(e)}`, 'error')
+    }
   }
 
   private reportView(res: ApplyResult): HTMLElement {

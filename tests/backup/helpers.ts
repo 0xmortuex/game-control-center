@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { newSetId, type BackupSetConfig } from '../../src/engine/backup'
+import { newSetId, readHeader, readManifest, resolveKey, type BackupSetConfig, type Manifest } from '../../src/engine/backup'
 
 export async function tempDir(): Promise<string> {
   return mkdtemp(join(tmpdir(), 'dk-backup-'))
@@ -68,4 +68,11 @@ export function makeSet(over: Partial<BackupSetConfig> & Pick<BackupSetConfig, '
     schedule: null,
     ...over
   }
+}
+
+/** Reads a run's manifest, unlocking the set first when a password is given. */
+export async function manifestOf(setDir: string, runId: string, password?: string): Promise<Manifest> {
+  const header = await readHeader(setDir)
+  const key = password === undefined ? null : await resolveKey(header, { password })
+  return readManifest(setDir, runId, header, key)
 }

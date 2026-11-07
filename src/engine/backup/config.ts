@@ -2,7 +2,7 @@
 // because the file can be edited by hand and is read by unattended scheduled runs.
 
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { isInside } from './paths'
 import { BACKUP_MODES, WEEKDAYS, type BackupMode, type BackupSetConfig, type Schedule, type Weekday } from './types'
@@ -13,11 +13,25 @@ export function newSetId(): string {
   return randomBytes(8).toString('hex')
 }
 
-/** Writes a file by writing a temp file next to it and renaming, so readers never see half a file. */
+/**
+ * Writes a file by writing a temp file next to it, flushing it to disk and renaming, so readers
+ * never see half a file and a power cut can't leave a renamed but empty file behind.
+ */
 export async function writeJsonAtomic(path: string, data: unknown): Promise<void> {
   const tmp = `${path}.${randomBytes(4).toString('hex')}.tmp`
-  await writeFile(tmp, JSON.stringify(data, null, 2), { flag: 'wx' })
-  await rename(tmp, path)
+  const fh = await open(tmp, 'wx')
+  try {
+    try {
+      await fh.writeFile(JSON.stringify(data, null, 2))
+      await fh.sync()
+    } finally {
+      await fh.close()
+    }
+    await rename(tmp, path)
+  } catch (e) {
+    await rm(tmp, { force: true })
+    throw e
+  }
 }
 
 function isMode(v: unknown): v is BackupMode {

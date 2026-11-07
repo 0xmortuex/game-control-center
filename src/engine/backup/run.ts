@@ -4,16 +4,17 @@
 // stored and hashed in one read; if the hash still matches the base, the new blob is dropped
 // and the entry keeps pointing at the old one.
 //
-// The manifest is written last, atomically. Until then the run folder is just "incomplete" and
-// is ignored by restore and listing, so a crash or cancel never affects earlier runs.
+// The manifest is written last, atomically, after every blob was flushed to disk. Until then the
+// run folder is just "incomplete" and is ignored by restore and listing, so a crash or cancel
+// never affects earlier runs. A base run whose manifest can't be read is passed over in favour
+// of the newest one that can.
 
 import { lstat, mkdir, readdir, rm } from 'node:fs/promises'
 import { basename, join, parse } from 'node:path'
-import { encodeFile } from './codec'
-import { writeJsonAtomic } from './config'
+import { blobBinding, encodeFile } from './codec'
 import { compileExcludes, type ExcludeMatcher } from './glob'
 import { sanitizeName } from './paths'
-import { ensureSetDir, listRunFolders, readManifest, resolveKey, withLock } from './store'
+import { ensureSetDir, listRunFolders, readManifest, resolveKey, withLock, writeManifest } from './store'
 import type { BackupMode, BackupSetConfig, Manifest, ManifestEntry, ProgressFn, RunResult } from './types'
 
 export interface RunOptions {
@@ -111,15 +112,35 @@ export async function runBackup(cfg: BackupSetConfig, opts: RunOptions): Promise
     const complete = folders.filter((f) => f.state === 'complete').map((f) => f.id)
     const notes: string[] = []
     let mode = opts.mode
-    let baseId: string | null = null
+    let base: Manifest | null = null
     if (mode !== 'full') {
-      const lastFull = [...complete].reverse().find((id) => id.endsWith('-full')) ?? null
+      // Newest first; a damaged manifest is skipped (and mentioned) rather than failing the run.
+      const unreadable = new Set<string>()
+      const tryRead = async (id: string): Promise<Manifest | null> => {
+        if (unreadable.has(id)) return null
+        try {
+          return await readManifest(setDir, id, header, key)
+        } catch (e) {
+          notes.push(`Run ${id} could not be read (${(e as Error).message}), so it was not used as the base.`)
+          unreadable.add(id)
+          return null
+        }
+      }
+      let lastFull: Manifest | null = null
+      for (const id of [...complete].reverse()) if (id.endsWith('-full') && (lastFull = await tryRead(id))) break
       if (!lastFull) {
-        notes.push(`No full backup existed yet, so this ${mode} run was made as a full backup.`)
+        notes.push(`${complete.some((id) => id.endsWith('-full')) ? 'No readable full backup was found' : 'No full backup existed yet'}, so this ${mode} run was made as a full backup.`)
         mode = 'full'
-      } else baseId = mode === 'incremental' ? complete[complete.length - 1]! : lastFull
+      } else if (mode === 'differential') base = lastFull
+      else {
+        for (const id of [...complete].reverse()) {
+          if (id === lastFull.runId) break
+          if ((base = await tryRead(id))) break
+        }
+        base ??= lastFull
+      }
     }
-    const base = baseId ? await readManifest(setDir, baseId) : null
+    const baseId = base?.runId ?? null
     const baseByPath = new Map<string, ManifestEntry>((base?.files ?? []).map((e) => [lc(e.path), e]))
 
     const now = opts.now ?? (() => new Date())
@@ -167,7 +188,7 @@ export async function runBackup(cfg: BackupSetConfig, opts: RunOptions): Promise
           const blob = `${++blobNo}.blk`
           const dest = join(blobs, blob)
           try {
-            const r = await encodeFile(c.abs, dest, { gzip: cfg.compression, key, signal: opts.signal })
+            const r = await encodeFile(c.abs, dest, { gzip: cfg.compression, key, bind: blobBinding(cfg.id, runId, blob), signal: opts.signal })
             if (mode !== 'full' && prev && prev.sha256 === r.sha256 && prev.size === r.size) {
               // Only the timestamp changed: keep the old bytes, record the new mtime.
               await rm(dest)
@@ -191,7 +212,7 @@ export async function runBackup(cfg: BackupSetConfig, opts: RunOptions): Promise
       opts.onProgress?.({ phase: 'backing up', done, total, bytes })
 
       const manifest: Manifest = {
-        format: 1,
+        format: 2,
         setId: cfg.id,
         runId,
         mode,
@@ -205,7 +226,7 @@ export async function runBackup(cfg: BackupSetConfig, opts: RunOptions): Promise
         skipped,
         notes
       }
-      await writeJsonAtomic(join(runDir, 'manifest.json'), manifest)
+      await writeManifest(setDir, header, manifest, key)
       const mine = files.filter((f) => f.run === runId)
       return {
         runId,

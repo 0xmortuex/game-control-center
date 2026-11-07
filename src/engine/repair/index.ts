@@ -81,6 +81,7 @@ export function analyzeAs(kind: RepairKind, buf: Buffer, opts: RepairOptions = {
   }
 }
 
+/** Note: MP4 repair patches `buf` in place (no second copy of a large video); copy it first if the original is still needed. */
 export function repairAs(kind: RepairKind, buf: Buffer, opts: RepairOptions = {}): RepairResult {
   switch (kind) {
     case 'jpeg':

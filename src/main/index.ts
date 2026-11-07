@@ -1,12 +1,17 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, session as electronSession, type IpcMainInvokeEvent } from 'electron'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { crc32, deflateSync } from 'node:zlib'
 import { join, resolve } from 'node:path'
 import { BACKUP_FLAG, runBackupHeadless, SET_ID_RE } from '../engine/backup'
 import { runHelperProcess } from './helper-entry'
+import { assertTrustedSender } from './trusted'
+import { filterParam } from './filters'
+import { PickedPaths } from './picked'
 import { launchHelper } from './launcher'
 import { runCloneWorker } from './modules/clone/worker'
+import type { RunResult } from './modules/repair/protocol'
+import { startJob } from './modules/repair/runner'
 import { registerModules } from './modules/registry'
-import type { ResultFilter } from './results'
 import { Session, type ScanDone, type ScanRequest } from './session'
 import { isElevated, listDisks } from './windisks'
 
@@ -39,12 +44,6 @@ if (process.argv.includes('--drivekit-helper')) {
 function int(v: unknown, name: string): number {
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) throw new Error(`${name} must be a non-negative integer`)
   return v
-}
-
-function filterParam(v: unknown): ResultFilter {
-  if (v === undefined || v === null) return {}
-  if (typeof v !== 'object' || Array.isArray(v)) throw new Error('filter must be an object')
-  return v as ResultFilter
 }
 
 /** Blocks every network request. DriveKit has no reason to go online. */
@@ -86,7 +85,13 @@ function createWindow(show = true): BrowserWindow {
 
 function registerIpc(s: Session, elevated: boolean): void {
   const recoveredFolders = new Set<string>()
-  const handle = (ch: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) => ipcMain.handle(ch, fn)
+  // Recovered files may only be written to a folder the user chose in the dialog.
+  const pickedOutput = new PickedPaths()
+  const handle = (ch: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
+    ipcMain.handle(ch, (e, ...args: unknown[]) => {
+      assertTrustedSender(e)
+      return fn(e, ...args)
+    })
 
   handle('app:info', () => ({ elevated, version: app.getVersion() }))
   handle('disks:list', () => listDisks())
@@ -124,13 +129,16 @@ function registerIpc(s: Session, elevated: boolean): void {
   handle('recover:pick-folder', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender)
     const r = await dialog.showOpenDialog(win!, { title: 'Choose where to save recovered files', properties: ['openDirectory', 'createDirectory'] })
-    return r.canceled ? null : (r.filePaths[0] ?? null)
+    const dir = r.canceled ? null : (r.filePaths[0] ?? null)
+    if (dir) pickedOutput.add(dir)
+    return dir
   })
   handle('recover:start', async (e, scanId, pick, dir) => {
-    if (typeof dir !== 'string' || !dir) throw new Error('Choose a folder first')
+    const outDir = pickedOutput.assert(dir, 'folder for recovered files')
     const p = (pick ?? {}) as { ids?: unknown; filter?: unknown }
+    if (p.ids !== undefined && (!Array.isArray(p.ids) || p.ids.length > 10_000_000)) throw new Error('ids must be an array')
     const ids = p.ids === undefined ? undefined : (p.ids as unknown[]).map((x) => int(x, 'file id'))
-    const res = await s.recover(int(scanId, 'scanId'), { ids, filter: ids ? undefined : filterParam(p.filter) }, dir, (done, total, bytes) =>
+    const res = await s.recover(int(scanId, 'scanId'), { ids, filter: ids ? undefined : filterParam(p.filter) }, outDir, (done, total, bytes) =>
       e.sender.send('recover-progress', { done, total, bytes })
     )
     if (res.recovered > 0) recoveredFolders.add(resolve(res.folder))
@@ -148,6 +156,25 @@ function registerIpc(s: Session, elevated: boolean): void {
   s.on('scan-done', (d) => broadcast('scan-done', d))
 }
 
+/** A 2x2 RGB PNG whose IDAT checksum is wrong: File Repair should recompute it. */
+function smokeBrokenPng(): Buffer {
+  const chunk = (type: string, data: Buffer, badCrc = false) => {
+    const len = Buffer.alloc(4)
+    len.writeUInt32BE(data.length)
+    const td = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const c = Buffer.alloc(4)
+    c.writeUInt32BE((crc32(td) ^ (badCrc ? 1 : 0)) >>> 0)
+    return Buffer.concat([len, td, c])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(2, 0)
+  ihdr.writeUInt32BE(2, 4)
+  ihdr[8] = 8
+  ihdr[9] = 2
+  const raw = Buffer.from([0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 255, 255, 255])
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw), true), chunk('IEND', Buffer.alloc(0))])
+}
+
 /** `--drivekit-smoke <image> <outDir> <report.json>`: scans and recovers an image end to end, checks the UI loads, then exits. */
 async function runSmoke(s: Session, args: string[]): Promise<void> {
   const [image, outDir, reportPath] = args
@@ -158,6 +185,12 @@ async function runSmoke(s: Session, args: string[]): Promise<void> {
     const done = await new Promise<ScanDone>((res) => s.on('scan-done', (d: ScanDone) => d.scanId === id && res(d)))
     const page = s.query(id, {}, 0, 1000)
     const recovered = await s.recover(id, {}, outDir!)
+    // File Repair runs in a worker thread; prove the bundled worker loads (also from a packaged app).
+    const broken = join(outDir!, '..', 'broken.png')
+    await writeFile(broken, smokeBrokenPng())
+    const repairOut = join(outDir!, '..', 'repaired')
+    await mkdir(repairOut, { recursive: true })
+    const repair = await startJob<RunResult[]>({ op: 'run', files: [broken], reference: null, outDir: repairOut }, () => {}).result
     const win = createWindow(false)
     const consoleErrors: string[] = []
     win.webContents.on('console-message', (_e, level, message) => {
@@ -179,7 +212,7 @@ async function runSmoke(s: Session, args: string[]): Promise<void> {
       return out
     })()`)
     await new Promise((r) => setTimeout(r, 1500))
-    report = { layout: src.layout, done, files: page.rows.map((r) => ({ name: r.name, status: r.status, ext: r.ext, dir: r.dir })), recovered, ui, modules, consoleErrors }
+    report = { repair, layout: src.layout, done, files: page.rows.map((r) => ({ name: r.name, status: r.status, ext: r.ext, dir: r.dir })), recovered, ui, modules, consoleErrors }
   } catch (e) {
     report = { error: (e as Error).message }
   }

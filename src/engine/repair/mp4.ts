@@ -56,11 +56,23 @@ function readHeader(buf: Buffer, p: number, end: number): Header {
 /** Highest sample-chunk offset listed in moov's stco/co64 tables (where media data is still referenced). */
 export function maxChunkOffset(buf: Buffer, start: number, end: number): number {
   let max = -1
+  // Iterative walk with an explicit stack: deeply nested containers in a hostile file would overflow the call stack.
+  const stack: [number, number][] = [[start, end]]
+  while (stack.length) {
+    const [from, to] = stack.pop()!
+    max = Math.max(max, scanLevel(buf, from, to, stack))
+  }
+  return max
+}
+
+/** Scans the boxes of one level; pushes containers onto `stack` and returns the highest offset found at this level. */
+function scanLevel(buf: Buffer, start: number, end: number, stack: [number, number][]): number {
+  let max = -1
   for (let p = start; p < end; ) {
     const h = readHeader(buf, p, end)
     if ('error' in h || p + h.size > end) break
     const body = p + h.header
-    if (CONTAINERS.has(h.type)) max = Math.max(max, maxChunkOffset(buf, body, p + h.size))
+    if (CONTAINERS.has(h.type)) stack.push([body, p + h.size])
     else if ((h.type === 'stco' || h.type === 'co64') && body + 8 <= p + h.size) {
       const n = buf.readUInt32BE(body + 4)
       const w = h.type === 'stco' ? 4 : 8
@@ -165,11 +177,16 @@ export function analyze(buf: Buffer): Analysis {
   return { ok: pl.problems.length === 0, problems: pl.problems, repairable: !pl.fatal && pl.actions.length > 0 }
 }
 
+/**
+ * Repairs `buf` IN PLACE: the box size fields are patched in the given buffer and the result is a
+ * view of it, not a copy (videos can be 2 GB, and a copy doubled the memory). Callers that still
+ * need the original bytes must copy them first.
+ */
 export function repair(buf: Buffer): RepairResult {
   const pl = plan(buf)
   if (pl.fatal) throw new Error(`Cannot repair: ${pl.fatal}`)
   if (!pl.actions.length) throw new Error('Nothing to repair: DriveKit found no box problems it can fix')
-  const out = Buffer.from(pl.cutAt === null ? buf : buf.subarray(0, pl.cutAt))
+  const out = pl.cutAt === null ? buf : buf.subarray(0, pl.cutAt)
   for (const [start, size] of pl.sizeFixes) {
     if (out.readUInt32BE(start) === 1) out.writeBigUInt64BE(BigInt(size), start + 8)
     else if (size > 0xffffffff) throw new Error('Internal error: box size does not fit its 32-bit size field')

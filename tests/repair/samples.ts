@@ -1,6 +1,6 @@
 // Builders for small, structurally valid sample files, so tests can break them on purpose.
 
-import { crc32, deflateRawSync, deflateSync } from 'node:zlib'
+import { crc32, deflateRawSync, deflateSync, constants as zc } from 'node:zlib'
 
 // ---------------------------------------------------------------- JPEG
 
@@ -224,4 +224,39 @@ export function makeMp4(mediaLen = 4000, moovFirst = true): { mp4: Buffer; mdatA
   const mdat = box('mdat', noise(mediaLen, 3))
   const mp4 = moovFirst ? Buffer.concat([ftyp, moovFor(offs), mdat]) : Buffer.concat([ftyp, mdat, moovFor(offs)])
   return { mp4, mdatAt }
+}
+
+// ---------------------------------------------------------------- Hostile inputs
+
+const BOMB_BLOCK = 16 * 1024 * 1024
+const BOMB_COPIES = 64
+
+/** Raw deflate data of about 1 MB that inflates to 1 GiB of zeros (sync-flushed blocks repeated, then a final empty block). */
+export function deflateBomb(): { raw: Buffer; inflated: number } {
+  const chunk = deflateRawSync(Buffer.alloc(BOMB_BLOCK), { finishFlush: zc.Z_SYNC_FLUSH })
+  return { raw: Buffer.concat([...new Array<Buffer>(BOMB_COPIES).fill(chunk), Buffer.from([3, 0])]), inflated: BOMB_BLOCK * BOMB_COPIES }
+}
+
+/** The same bomb as a zlib stream (header + Adler-32), as used by PNG and PDF. */
+export function zlibBomb(): Buffer {
+  const { raw, inflated } = deflateBomb()
+  // Adler-32 of n zero bytes: A = 1, B = n mod 65521.
+  const adler = Buffer.alloc(4)
+  adler.writeUInt32BE((((inflated % 65521) << 16) | 1) >>> 0, 0)
+  return Buffer.concat([Buffer.from([0x78, 0x9c]), raw, adler])
+}
+
+/** One local ZIP entry with exactly the header fields given (no checks, so it can lie). */
+export function zipLocal(o: { name: string; data: Buffer; method?: number; flags?: number; crc?: number; csize?: number; usize?: number }): Buffer {
+  const name = Buffer.from(o.name, 'latin1')
+  const lh = Buffer.alloc(30)
+  lh.writeUInt32LE(0x04034b50, 0)
+  lh.writeUInt16LE(20, 4)
+  lh.writeUInt16LE(o.flags ?? 0, 6)
+  lh.writeUInt16LE(o.method ?? 0, 8)
+  lh.writeUInt32LE(o.crc ?? 0, 14)
+  lh.writeUInt32LE(o.csize ?? o.data.length, 18)
+  lh.writeUInt32LE(o.usize ?? o.data.length, 22)
+  lh.writeUInt16LE(name.length, 26)
+  return Buffer.concat([lh, name, o.data])
 }

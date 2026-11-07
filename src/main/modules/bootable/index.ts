@@ -2,16 +2,20 @@
 //
 // Detection and planning run as the normal user. Only the build itself is elevated (UAC), and
 // its script comes from buildPlan, which accepts validated values only. Making a USB drive
-// erases it, so the UI must send the typed drive letter, and the disk is checked three times:
-// here against a fresh disk list, in buildPlan, and again inside the elevated script.
+// erases it, so the UI must send the typed drive letter and the identity (Get-Disk UniqueId,
+// serial number, size) of the disk it showed the user. buildPlan checks that identity against a
+// fresh disk list, the main process then asks for a native confirmation, and the elevated script checks the identity again before starting and once more
+// immediately before erasing.
 
 import { app, dialog, shell } from 'electron'
 import { execFile } from 'node:child_process'
 import { access, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ADK_DOWNLOAD_URL, detectAdk, findNode, type AdkStatus, type NodeRuntime } from '../../../engine/bootable/adk'
-import { buildPlan, parseProgress, usbCandidates, validateLetter, validatePath, type MediaTarget, type PlanInput, type UsbCandidate } from '../../../engine/bootable/plan'
+import { buildPlan, parseProgress, usbCandidates, validateIdentity, validateLetter, validatePath, type DiskIdentity, type MediaTarget, type PlanInput, type UsbCandidate } from '../../../engine/bootable/plan'
+import { confirmDestructive } from '../../confirm'
 import { runElevatedPowerShell } from '../../elevated'
+import { PickedPaths } from '../../picked'
 import { listDisks } from '../../windisks'
 import type { ModuleContext } from '../types'
 
@@ -75,9 +79,34 @@ function driveTypes(): Promise<Record<string, string>> {
   })
 }
 
+const DISK_IDS = `
+$ErrorActionPreference = 'Stop'
+ConvertTo-Json -Compress -InputObject @(Get-Disk | ForEach-Object { @{ n = [int]$_.Number; u = [string]$_.UniqueId; s = ([string]$_.SerialNumber).Trim(); z = [uint64]$_.Size } })
+`
+
+/** Disk number -> identity (UniqueId, serial number, size) from Get-Disk (read-only). */
+function diskIdentities(): Promise<Record<number, DiskIdentity>> {
+  return new Promise((resolve, reject) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', DISK_IDS], { windowsHide: true, timeout: 60000 }, (err, stdout, stderr) => {
+      if (err) return reject(new Error(`Reading disk identities failed: ${stderr.trim() || err.message}`))
+      try {
+        const rows = JSON.parse(stdout) as { n: number; u: string; s: string; z: number }[]
+        resolve(Object.fromEntries(rows.map((r) => [r.n, { uniqueId: r.u, serialNumber: r.s, size: r.z }])))
+      } catch (e) {
+        reject(new Error(`Reading disk identities failed: ${(e as Error).message}`))
+      }
+    })
+  })
+}
+
 async function usbList(): Promise<UsbCandidate[]> {
-  const [disks, types] = await Promise.all([listDisks(), driveTypes()])
-  return usbCandidates(disks, types)
+  const [disks, types, ids] = await Promise.all([listDisks(), driveTypes(), diskIdentities()])
+  return usbCandidates(disks, types, ids)
+}
+
+function formatSize(n: number): string {
+  const gb = n / 1024 ** 3
+  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(n / 1024 ** 2)} MB`
 }
 
 function parseTarget(raw: unknown): MediaTarget {
@@ -86,13 +115,15 @@ function parseTarget(raw: unknown): MediaTarget {
   if (t.kind === 'iso') return { kind: 'iso', path: validatePath(t.path, 'ISO file') }
   if (t.kind === 'usb') {
     if (typeof t.diskNumber !== 'number') throw new Error('Choose a USB drive')
-    return { kind: 'usb', letter: validateLetter(t.letter), diskNumber: t.diskNumber, confirm: typeof t.confirm === 'string' ? t.confirm : '' }
+    return { kind: 'usb', letter: validateLetter(t.letter), diskNumber: t.diskNumber, confirm: typeof t.confirm === 'string' ? t.confirm : '', identity: validateIdentity(t.identity) }
   }
   throw new Error('Choose an ISO file or a USB drive')
 }
 
 export function register(ctx: ModuleContext): void {
   let building = false
+  // The ISO may only be written where the user chose in the save dialog.
+  const pickedIso = new PickedPaths()
   const buildDir = join(ctx.dataDir, 'build')
   const progress = (p: BootableProgress) => ctx.send('bootable-progress', p)
 
@@ -136,7 +167,17 @@ export function register(ctx: ModuleContext): void {
     building = true
     let timer: NodeJS.Timeout | undefined
     try {
+      // buildPlan checks the USB target against a fresh disk list and the identity the user confirmed.
       const plan = buildPlan(await planInput(target))
+      if (target.kind === 'usb') {
+        // The typed confirmation came from the (untrusted) window; ask again natively.
+        const disk = plan.usbDisk!
+        await confirmDestructive({
+          action: `Erase disk ${disk.diskNumber} and make it a DriveKit rescue drive`,
+          targets: [`Disk ${disk.diskNumber}: ${disk.name}, ${formatSize(disk.size)}, drive ${disk.letters.map((l) => `${l}:`).join(' ')}`],
+          warnings: plan.warnings
+        })
+      }
       // Leftovers from an interrupted build; a still-mounted image makes this fail, which is reported.
       try {
         await rm(buildDir, { recursive: true, force: true })
@@ -145,8 +186,10 @@ export function register(ctx: ModuleContext): void {
       }
       await mkdir(buildDir, { recursive: true })
       progress({ phase: 'admin', message: 'Waiting for administrator permission…' })
+      let logPath: string | null = null
       timer = setInterval(() => {
-        readFile(plan.progressLog, 'utf8').then(
+        if (!logPath) return
+        readFile(logPath, 'utf8').then(
           (log) => {
             const p = parseProgress(log)
             if (p && !p.done) progress({ phase: 'step', step: p.step, total: p.total, title: p.title })
@@ -156,12 +199,12 @@ export function register(ctx: ModuleContext): void {
           }
         )
       }, 1000)
-      const r = await runElevatedPowerShell(plan.script, 90 * 60 * 1000)
+      const r = await runElevatedPowerShell(plan.script, { onStart: (work) => (logPath = join(work, plan.progressLog)) })
       if (r.code !== 0) {
         const tail = r.stdout.trim().split(/\r?\n/).slice(-15).join('\n')
         throw new Error(`Building the rescue media failed: ${r.stderr.trim() || 'unknown error'}${tail ? `\n\nLast output:\n${tail}` : ''}`)
       }
-      const p = parseProgress(await readFile(plan.progressLog, 'utf8'))
+      const p = logPath ? parseProgress(await readFile(logPath, 'utf8')) : null
       const result = { target, warnings: [...plan.warnings, ...(p?.warnings ?? [])], output: r.stdout }
       progress({ phase: 'done', message: target.kind === 'iso' ? `ISO written to ${target.path}` : `USB drive ${target.letter}: is ready` })
       return result
@@ -180,7 +223,9 @@ export function register(ctx: ModuleContext): void {
     const win = ctx.window()
     const opts = { title: 'Save rescue ISO as', defaultPath: 'DriveKit-Rescue.iso', filters: [{ name: 'ISO image', extensions: ['iso'] }] }
     const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
-    return r.canceled || !r.filePath ? null : r.filePath
+    if (r.canceled || !r.filePath) return null
+    pickedIso.add(r.filePath)
+    return r.filePath
   })
   ctx.handle('bootable:plan', async (raw) => {
     const target = parseTarget(raw)
@@ -189,9 +234,9 @@ export function register(ctx: ModuleContext): void {
     const plan = buildPlan(await planInput(forPreview))
     return { steps: plan.steps, warnings: plan.warnings, destructive: plan.destructive }
   })
-  ctx.handle('bootable:build-iso', (path) => build(parseTarget({ kind: 'iso', path })))
-  ctx.handle('bootable:build-usb', (letter, diskNumber, confirm) => {
-    const t = parseTarget({ kind: 'usb', letter, diskNumber, confirm })
+  ctx.handle('bootable:build-iso', (path) => build(parseTarget({ kind: 'iso', path: pickedIso.assert(path, 'ISO file location') })))
+  ctx.handle('bootable:build-usb', (letter, diskNumber, confirm, identity) => {
+    const t = parseTarget({ kind: 'usb', letter, diskNumber, confirm, identity })
     if (t.kind !== 'usb' || validateLetter(t.confirm) !== t.letter) throw new Error(`Type ${String(letter)} to confirm erasing the USB drive`)
     return build(t)
   })

@@ -31,6 +31,16 @@ const FL_INLINE_DATA = 0x10000000
 
 const EXT_MAGIC = 0xf30a
 const MAX_DIR_BYTES = 256 * 1024 * 1024
+/** Limits on what one inode's block map or extent tree may make us read and hold, so a hostile image fails fast. */
+export const MAX_RUNS = 1_000_000
+export const MAX_POINTER_BLOCKS = 100_000
+export const MAX_EXTENT_NODES = 10_000
+/** Most names one directory may hold before it is treated as damaged. */
+export const MAX_DIR_ENTRIES = 1_000_000
+/** Most byte runs one recovery selection may hold in total, across all its files. */
+export const MAX_SELECTION_EXTENTS = 5_000_000
+
+type Run = { lblk: number; len: number; pblk: number; uninit: boolean }
 
 export type ExtKind = 'ext2' | 'ext3' | 'ext4'
 
@@ -127,6 +137,10 @@ export class ExtVolume {
     this.firstDataBlock = sb.readUInt32LE(20)
     this.blocksPerGroup = sb.readUInt32LE(32)
     const inodesPerGroup = sb.readUInt32LE(40)
+    // Each group's block and inode bitmaps are one block, so neither count can exceed 8 bits per byte of a block.
+    if (this.blocksPerGroup > p.blockSize * 8) throw new ExtError(`Invalid blocks per group ${this.blocksPerGroup}`)
+    if (inodesPerGroup > p.blockSize * 8) throw new ExtError(`Invalid inodes per group ${inodesPerGroup}`)
+    if (this.firstDataBlock >= p.blocksCount) throw new ExtError(`Invalid first data block ${this.firstDataBlock}`)
     this.descSize = incompat & INCOMPAT_64BIT ? Math.max(64, sb.readUInt16LE(254)) : 32
     if (this.descSize > 1024 || (this.descSize & (this.descSize - 1)) !== 0) throw new ExtError(`Invalid group descriptor size ${this.descSize}`)
     const groupCount = Math.ceil((p.blocksCount - this.firstDataBlock) / this.blocksPerGroup)
@@ -237,7 +251,7 @@ export class ExtVolume {
   }
 
   /** Physical block runs [logical block, count, physical block] from an extent tree node. */
-  private async walkExtents(node: Buffer, depth: number, out: { lblk: number; len: number; pblk: number; uninit: boolean }[], guard: { n: number }): Promise<void> {
+  private async walkExtents(node: Buffer, depth: number, out: Run[], guard: { n: number }): Promise<void> {
     if (node.readUInt16LE(0) !== EXT_MAGIC) throw new ExtError('Damaged extent tree (bad magic)')
     const entries = node.readUInt16LE(2)
     const nodeDepth = node.readUInt16LE(6)
@@ -250,37 +264,47 @@ export class ExtVolume {
         const uninit = len > 32768
         if (uninit) len -= 32768
         const pblk = node.readUInt16LE(e + 6) * 0x100000000 + node.readUInt32LE(e + 8)
+        if (out.length >= MAX_RUNS) throw new ExtError(`Extent tree has more than ${MAX_RUNS} extents (damaged)`)
         out.push({ lblk: node.readUInt32LE(e), len, pblk, uninit })
       } else {
-        if (++guard.n > 100000) throw new ExtError('Extent tree is too large')
+        if (++guard.n > MAX_EXTENT_NODES) throw new ExtError(`Extent tree has more than ${MAX_EXTENT_NODES} index nodes (damaged)`)
         const child = node.readUInt32LE(e + 4) + node.readUInt16LE(e + 8) * 0x100000000
         await this.walkExtents(await this.readBlocks(child, 1), depth - 1, out, guard)
       }
     }
   }
 
-  private async blockMap(ino: Inode): Promise<{ lblk: number; len: number; pblk: number; uninit: boolean }[]> {
+  private async blockMap(ino: Inode): Promise<Run[]> {
     const bs = this.info.blockSize
     const per = bs / 4
     const nBlocks = Math.ceil(ino.size / bs)
-    const out: { lblk: number; len: number; pblk: number; uninit: boolean }[] = []
+    const out: Run[] = []
+    let reads = 0
     const add = (lblk: number, pblk: number) => {
       const last = out[out.length - 1]
       if (last && last.lblk + last.len === lblk && last.pblk + last.len === pblk) last.len++
-      else out.push({ lblk, len: 1, pblk, uninit: false })
+      else {
+        if (out.length >= MAX_RUNS) throw new ExtError(`Inode ${ino.ino} maps to more than ${MAX_RUNS} separate runs (damaged block map)`)
+        out.push({ lblk, len: 1, pblk, uninit: false })
+      }
     }
     // Visits pointer block `ptr` covering `level` levels of indirection, starting at logical block `start`.
-    const walk = async (ptr: number, level: number, start: number): Promise<void> => {
+    // `path` holds the pointer blocks above this one: a block that points back to one of them is a loop.
+    // Logical positions only grow and stop at the file's block count, so each data block is added at most once.
+    const walk = async (ptr: number, level: number, start: number, path: number[]): Promise<void> => {
       if (start >= nBlocks || ptr === 0) return
       if (level === 0) return add(start, ptr)
+      if (path.includes(ptr)) throw new ExtError(`Inode ${ino.ino} has an indirect block that points back to itself (block ${ptr})`)
+      if (++reads > MAX_POINTER_BLOCKS) throw new ExtError(`Inode ${ino.ino} needs more than ${MAX_POINTER_BLOCKS} indirect blocks (damaged block map)`)
       const blk = await this.readBlocks(ptr, 1)
       const span = per ** (level - 1)
-      for (let i = 0; i < per && start + i * span < nBlocks; i++) await walk(blk.readUInt32LE(i * 4), level - 1, start + i * span)
+      const inner = [...path, ptr]
+      for (let i = 0; i < per && start + i * span < nBlocks; i++) await walk(blk.readUInt32LE(i * 4), level - 1, start + i * span, inner)
     }
-    for (let i = 0; i < 12; i++) await walk(ino.block.readUInt32LE(i * 4), 0, i)
-    await walk(ino.block.readUInt32LE(48), 1, 12)
-    await walk(ino.block.readUInt32LE(52), 2, 12 + per)
-    await walk(ino.block.readUInt32LE(56), 3, 12 + per + per * per)
+    for (let i = 0; i < 12; i++) await walk(ino.block.readUInt32LE(i * 4), 0, i, [])
+    await walk(ino.block.readUInt32LE(48), 1, 12, [])
+    await walk(ino.block.readUInt32LE(52), 2, 12 + per, [])
+    await walk(ino.block.readUInt32LE(56), 3, 12 + per + per * per, [])
     return out
   }
 
@@ -314,7 +338,7 @@ export class ExtVolume {
   }
 
   private async extentRuns(ino: Inode) {
-    const out: { lblk: number; len: number; pblk: number; uninit: boolean }[] = []
+    const out: Run[] = []
     await this.walkExtents(ino.block, ino.block.readUInt16LE(6), out, { n: 0 })
     return out
   }
@@ -345,7 +369,10 @@ export class ExtVolume {
         problems.push(`Damaged entry in directory inode ${dirIno} at byte ${base + p}; the rest of that block was skipped`)
         return
       }
-      if (ino !== 0 && nameLen > 0) out.push({ ino, name: b.toString('utf8', p + 8, p + 8 + nameLen), ftype: typed ? b[p + 7]! : 0 })
+      if (ino !== 0 && nameLen > 0) {
+        if (out.length >= MAX_DIR_ENTRIES) throw new ExtError(`Directory inode ${dirIno} has more than ${MAX_DIR_ENTRIES} entries (damaged)`)
+        out.push({ ino, name: b.toString('utf8', p + 8, p + 8 + nameLen), ftype: typed ? b[p + 7]! : 0 })
+      }
       p += recLen
     }
   }
@@ -445,6 +472,7 @@ export async function collectFiles(vol: ExtVolume, paths: string[], limit = 2000
   const files: ExtFileRef[] = []
   const skipped: string[] = []
   const seen = new Set<number>()
+  let extentCount = 0
   const visit = async (path: string, ino: Inode): Promise<void> => {
     if (signal?.aborted) return
     if (files.length >= limit) throw new ExtError(`More than ${limit} files selected; pick fewer folders`)
@@ -453,6 +481,8 @@ export async function collectFiles(vol: ExtVolume, paths: string[], limit = 2000
       const ref: ExtFileRef = { path, name: parts[parts.length - 1] ?? '', dir: parts.slice(0, -1).join('/'), size: ino.size, mtime: ino.mtime, extents: [] }
       if (ino.flags & FL_INLINE_DATA) ref.inline = vol.inlineData(ino)
       else ref.extents = await vol.fileExtents(ino)
+      extentCount += ref.extents.length
+      if (extentCount > MAX_SELECTION_EXTENTS) throw new ExtError(`The selected files are split into more than ${MAX_SELECTION_EXTENTS} pieces (damaged volume?); pick fewer files`)
       files.push(ref)
     } else if (ino.type === 'dir') {
       // Guards against directory loops in a damaged or wrongly assembled volume.

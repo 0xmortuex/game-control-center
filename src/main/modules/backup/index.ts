@@ -13,10 +13,11 @@ import {
   loadSets,
   matchesFilter,
   newSetId,
+  openSet,
   pruneSet,
   queryTask,
-  readHeader,
   readManifest,
+  resolveKey,
   restoreRun,
   runBackup,
   saveKey,
@@ -33,7 +34,9 @@ import {
   type RunInfo,
   type Schedule
 } from '../../../engine/backup'
+import { PickedPaths } from '../../picked'
 import type { ModuleContext } from '../types'
+import { openableFolder } from './open-folder'
 
 const CONFLICTS: ConflictPolicy[] = ['skip', 'overwrite', 'rename']
 
@@ -55,6 +58,10 @@ function optPassword(v: unknown): string | undefined {
 
 export function register(ctx: ModuleContext): void {
   const busy = new Map<string, { op: string; ac: AbortController }>()
+  // Folders the user chose in our dialogs; the window can't name arbitrary paths.
+  const picked = new PickedPaths()
+  // Folders a restore wrote into, so "Open folder" may open them.
+  const restoredFolders = new Set<string>()
 
   async function setById(id: unknown): Promise<BackupSetConfig> {
     const sets = await loadSets(ctx.dataDir)
@@ -96,7 +103,7 @@ export function register(ctx: ModuleContext): void {
       // A scheduled run has nobody to type the password, so a DPAPI-protected key is saved instead.
       if (password !== undefined) {
         const dir = await setDirOf(set)
-        await saveKey(ctx.dataDir, set.id, await unlockSet(await readHeader(dir), password))
+        await saveKey(ctx.dataDir, set.id, await unlockSet(await openSet(dir, set.encryption), password))
       } else if (!(await hasKey(ctx.dataDir, set.id))) {
         throw new Error('Enter the set password so scheduled runs can encrypt without asking')
       }
@@ -117,7 +124,7 @@ export function register(ctx: ModuleContext): void {
       let problem: string | null = null
       try {
         const dir = await findSetDir(s.destination, s.id)
-        if (dir) lastRun = [...(await listRuns(dir))].reverse().find((r) => r.complete) ?? null
+        if (dir) lastRun = [...(await listRuns(dir, s.encryption))].reverse().find((r) => r.complete) ?? null
         else problem = 'No backups found at the destination yet (or the drive is not connected)'
       } catch (e) {
         // Shown on the set card; one unreachable destination must not hide the other sets.
@@ -136,6 +143,10 @@ export function register(ctx: ModuleContext): void {
     const prev = input.id ? sets.find((s) => s.id === input.id) : undefined
     if (input.id && !prev) throw new Error('That backup set no longer exists')
     const set = validateSet({ ...input, id: prev?.id ?? newSetId() })
+    // Folders must come from the folder dialog, or already be part of the saved set.
+    const known = (p: string, old: string[]) => picked.has(p) || old.some((o) => o.toLowerCase() === p.toLowerCase())
+    for (const s of set.sources) if (!known(s, prev?.sources ?? [])) throw new Error(`Choose the source folder ${s} with DriveKit's folder dialog`)
+    if (!known(set.destination, prev ? [prev.destination] : [])) throw new Error("Choose the destination with DriveKit's folder dialog")
     if (busy.has(set.id)) throw new Error('Wait for the running operation on this set to finish')
     // Creates the set folder and header (salt, key check) or checks the password/encryption choice.
     await ensureSetDir(set, pw)
@@ -168,7 +179,9 @@ export function register(ctx: ModuleContext): void {
     if (o.multi) props.push('multiSelections')
     const options = { title: typeof o.title === 'string' ? o.title : 'Choose a folder', properties: props }
     const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
-    return r.canceled ? [] : r.filePaths
+    if (r.canceled) return []
+    picked.add(...r.filePaths)
+    return r.filePaths
   })
 
   ctx.handle('backup:run', async (id: unknown, mode: unknown, password: unknown) => {
@@ -194,12 +207,15 @@ export function register(ctx: ModuleContext): void {
     const set = await setById(id)
     const dir = await findSetDir(set.destination, set.id)
     if (!dir) return []
-    return (await listRuns(dir)).reverse()
+    return (await listRuns(dir, set.encryption)).reverse()
   })
 
-  ctx.handle('backup:list-files', async (id: unknown, runId: unknown, filter: unknown, limit: unknown) => {
+  ctx.handle('backup:list-files', async (id: unknown, runId: unknown, filter: unknown, limit: unknown, password: unknown) => {
     const set = await setById(id)
-    const m = await readManifest(await setDirOf(set), str(runId, 'Run'))
+    const dir = await setDirOf(set)
+    // File names of an encrypted set are sealed in the manifest, so browsing needs the password.
+    const header = await openSet(dir, set.encryption)
+    const m = await readManifest(dir, str(runId, 'Run'), header, await resolveKey(header, { password: optPassword(password) }))
     const text = typeof filter === 'string' ? filter.trim().toLowerCase().replace(/\\/g, '/') : ''
     const max = typeof limit === 'number' && limit > 0 ? Math.min(limit, 2000) : 300
     const hits = text ? m.files.filter((f) => f.path.toLowerCase().includes(text)) : m.files
@@ -214,22 +230,27 @@ export function register(ctx: ModuleContext): void {
     const target =
       o.target === 'original'
         ? ({ kind: 'original', allowedRoots: set.sources } as const)
-        : ({ kind: 'folder', path: str(o.target, 'Restore folder') } as const)
+        : ({ kind: 'folder', path: picked.assert(o.target, 'restore folder') } as const)
     const dir = await setDirOf(set)
+    // Encrypted or not is decided by sets.json; a set.json in the destination that disagrees is refused.
+    const header = await openSet(dir, set.encryption)
+    const key = await resolveKey(header, { password: optPassword(o.password) })
     if (paths.length) {
-      const m = await readManifest(dir, str(runId, 'Run'))
+      const m = await readManifest(dir, str(runId, 'Run'), header, key)
       const norm = paths.map((p) => p.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase())
       if (!m.files.some((f) => matchesFilter(f.path, norm))) throw new Error('No files in this backup match the path filter')
     }
-    return exclusive(set.id, 'restoring', (onProgress, signal) =>
-      restoreRun(dir, str(runId, 'Run'), { target, conflict: o.conflict as ConflictPolicy, paths, password: optPassword(o.password), onProgress, signal })
+    const res = await exclusive(set.id, 'restoring', (onProgress, signal) =>
+      restoreRun(dir, str(runId, 'Run'), { target, conflict: o.conflict as ConflictPolicy, expectEncrypted: set.encryption, paths, key, onProgress, signal })
     )
+    if (res.folder) restoredFolders.add(res.folder)
+    return res
   })
 
   ctx.handle('backup:verify', async (id: unknown, runId: unknown, password: unknown) => {
     const set = await setById(id)
     const dir = await setDirOf(set)
-    return exclusive(set.id, 'verifying', (onProgress, signal) => verifyRun(dir, str(runId, 'Run'), { password: optPassword(password), onProgress, signal }))
+    return exclusive(set.id, 'verifying', (onProgress, signal) => verifyRun(dir, str(runId, 'Run'), { expectEncrypted: set.encryption, password: optPassword(password), onProgress, signal }))
   })
 
   ctx.handle('backup:prune', async (id: unknown) => {
@@ -269,7 +290,9 @@ export function register(ctx: ModuleContext): void {
   })
 
   ctx.handle('backup:open-folder', async (path: unknown) => {
-    const err = await shell.openPath(str(path, 'Folder'))
+    // shell.openPath would also run programs and shortcuts: only open folders DriveKit handed out.
+    const allowed = [...(await loadSets(ctx.dataDir)).map((s) => s.destination), ...restoredFolders]
+    const err = await shell.openPath(await openableFolder(path, allowed))
     if (err) throw new Error(err)
   })
 }

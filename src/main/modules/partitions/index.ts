@@ -2,11 +2,15 @@
 // planner and applies a plan through one elevated PowerShell run of Windows' own tools.
 //
 // The renderer only ever sends operations (validated data), never scripts. Apply re-reads the
-// live layout and re-plans before running anything, and refuses unless every disk with a
-// destructive step was confirmed by number.
+// live layout and re-plans before running anything, and refuses unless the new plan has the same
+// planId as the one the user reviewed (same steps, same disk and partition identities) and every
+// disk with a destructive step was confirmed by typing its number. Destructive plans are then
+// confirmed once more in a native dialog shown by main, because the window is not trusted.
 
 import { execFile } from 'node:child_process'
 import { buildScript, buildState, EXTRA_SCRIPT, layoutOf, parseExtra, parseRun, planQueue, type DiskLayout, type LayoutState, type Plan, type RunReport } from '../../../engine/partitions-ops'
+import { checkApply, destructiveSummary, PlanChangedError, planIdOf } from '../../../engine/partitions-ops/confirm'
+import { confirmDestructive } from '../../confirm'
 import { runElevatedPowerShell } from '../../elevated'
 import { listDisks } from '../../windisks'
 import type { ModuleContext } from '../types'
@@ -20,6 +24,8 @@ export interface StateResult {
 export interface PlanResult extends Plan {
   layout: DiskLayout[]
   script: string
+  /** Send back with Apply; main refuses if the live re-plan differs. Empty when there are no steps. */
+  planId: string
 }
 
 export interface ApplyResult {
@@ -51,7 +57,7 @@ async function readState(): Promise<StateResult> {
 }
 
 function toPlanResult(plan: Plan): PlanResult {
-  return { ...plan, layout: layoutOf(plan.state), script: plan.steps.length ? buildScript(plan.steps) : '' }
+  return { ...plan, layout: layoutOf(plan.state), script: plan.steps.length ? buildScript(plan.steps) : '', planId: plan.steps.length ? planIdOf(plan) : '' }
 }
 
 export function register(ctx: ModuleContext): void {
@@ -69,18 +75,28 @@ export function register(ctx: ModuleContext): void {
     return toPlanResult(planQueue(ops, last.state))
   })
 
-  ctx.handle('partitions:apply', async (ops: unknown, confirmedDisks: unknown) => {
+  // req: { ops, planId, typed: { [diskNumber]: string } }
+  ctx.handle('partitions:apply', async (req: unknown) => {
     if (applying) throw new Error('Changes are already being applied.')
-    if (!Array.isArray(confirmedDisks) || !confirmedDisks.every((n) => Number.isSafeInteger(n))) throw new Error('Confirmation must list disk numbers.')
     applying = true
     try {
       ctx.send('partitions-progress', { stage: 'checking', message: 'Reading the current layout again…' })
-      // Never trust an older plan: re-plan against the live layout.
+      // Never trust an older plan: re-plan against the live layout and compare with what was reviewed.
       const fresh = await readState()
-      const plan = planQueue(ops, fresh.state)
-      if (plan.steps.length === 0) throw new Error('There is nothing to apply.')
-      const missing = plan.destructiveDisks.filter((d) => !confirmedDisks.includes(d))
-      if (missing.length) throw new Error(`Type the disk number to confirm the destructive changes on disk ${missing.join(', ')}.`)
+      let plan: Plan
+      try {
+        plan = checkApply(req, fresh.state)
+      } catch (e) {
+        // The next Plan request must show the disks as they are now.
+        if (e instanceof PlanChangedError) last = fresh
+        throw e
+      }
+      if (plan.destructive) {
+        await confirmDestructive({
+          ...destructiveSummary(plan, fresh.state),
+          consequence: 'Data on the partitions these steps delete, format, merge or convert will be lost. This cannot be undone.'
+        })
+      }
       const script = buildScript(plan.steps)
       ctx.send('partitions-progress', { stage: 'running', message: `Running ${plan.steps.length} steps as administrator…` })
       const res = await runElevatedPowerShell(script)

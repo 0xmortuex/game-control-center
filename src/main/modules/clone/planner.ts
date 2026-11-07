@@ -1,11 +1,13 @@
 // Turns what the user picked into a CloneJob plus a plain-language plan: what is copied, what is
 // erased (exactly), and what blocks the job. Pure: the disk list and image facts are passed in.
 
+import { createHash } from 'node:crypto'
 import { alignmentReport, type AlignInput, type AlignReport } from '../../../engine/clone/align'
 import type { ClonePlan, CloneMode } from '../../../engine/clone/plan'
 import { resizePartitionCommand } from '../../../engine/clone/resize'
+import type { DestructiveSummary } from '../../confirm'
 import type { WinDisk, WinPartition } from '../../windisks'
-import { filePath, JobError, TASKS, type CloneJob, type CloneTask, type DiskEndpoint, type Endpoint, type TargetEndpoint } from './protocol'
+import { filePath, JobError, TASKS, type CloneJob, type CloneTask, type DiskEndpoint, type DiskFacts, type DiskIdentity, type Endpoint, type TargetEndpoint } from './protocol'
 
 export type SourcePick = { kind: 'disk'; disk: number } | { kind: 'partition'; disk: number; partition: number } | { kind: 'image'; path: string }
 export type TargetPick = { kind: 'disk'; disk: number } | { kind: 'partition'; disk: number; partition: number } | { kind: 'file'; path: string; overwrite: boolean }
@@ -48,6 +50,28 @@ export interface PlanView {
   blockers: string[]
   alignment: AlignReport | null
   resizeCommand: string | null
+  /** SHA-256 of the canonical job (disk identities and ranges included) and what it erases. clone:start must send it back. */
+  planId: string
+  /** What the main process asks the user to confirm in a native dialog, or null when nothing existing is overwritten. */
+  destructive: DestructiveSummary | null
+}
+
+/** JSON with object keys sorted at every level, so equal plans always hash the same. */
+export function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+      .join(',')}}`
+  }
+  return JSON.stringify(v)
+}
+
+export function planIdOf(job: CloneJob, erase: PlanView['erase']): string {
+  return createHash('sha256').update(canonicalJson({ job, erase })).digest('hex')
 }
 
 const GiB = 1024 ** 3
@@ -83,8 +107,9 @@ function findPart(d: WinDisk, n: number): WinPartition {
   return p
 }
 
-function diskEp(d: WinDisk, range?: { offset: number; length: number }): DiskEndpoint {
-  return { type: 'disk', disk: d.number, size: d.size, sectorSize: d.sectorSize, ...(range ? { range } : {}) }
+function lettersOf(d: WinDisk): string {
+  const l = d.partitions.filter((p) => p.letter).map((p) => `${p.letter}:`)
+  return l.length ? l.join(' ') : 'no drive letters'
 }
 
 /** Space a used-space copy of a Windows disk needs, from Windows' partition list. */
@@ -107,11 +132,28 @@ function erasedDisk(d: WinDisk): { title: string; items: string[] } {
 }
 
 /** Builds the job and the plan. Throws JobError for picks that make no sense (unknown disk, wrong kind). */
-export function buildPlan(req: PlanRequest, disks: WinDisk[], image: ImageFacts | null, systemLetter = 'C'): PlanView {
+export function buildPlan(req: PlanRequest, disks: WinDisk[], image: ImageFacts | null, opts: { ids: Map<number, DiskFacts>; systemLetter?: string }): PlanView {
   if (!TASKS.includes(req.task)) throw new JobError('Unknown task')
   if (req.mode !== 'sector' && req.mode !== 'used') throw new JobError('Unknown copy mode')
+  const systemLetter = opts.systemLetter ?? 'C'
   const warnings: string[] = []
   const blockers: string[] = []
+  // Every disk endpoint carries the identity Get-Disk reported; without one the job cannot run.
+  const diskEp = (d: WinDisk, part?: WinPartition): DiskEndpoint => {
+    const f = opts.ids.get(d.number)
+    let id: DiskIdentity = { uniqueId: '', guid: null, signature: null, serial: null }
+    if (!f || f.size !== d.size || f.sectorSize !== d.sectorSize) blockers.push(`Could not confirm the identity of disk ${d.number} (the disk list changed while planning). Plan again.`)
+    else if (!f.identity.uniqueId) blockers.push(`Windows reports no unique ID for disk ${d.number}, so DriveKit cannot make sure it uses the right disk.`)
+    else id = f.identity
+    const ep: DiskEndpoint = { type: 'disk', disk: d.number, size: d.size, sectorSize: d.sectorSize, id }
+    if (part) {
+      ep.range = { offset: part.offset, length: part.size }
+      const fp = f?.partitions.find((x) => x.number === part.number)
+      if (f && (!fp || fp.offset !== part.offset || fp.size !== part.size)) blockers.push(`Partition ${part.number} on disk ${d.number} changed while planning. Plan again.`)
+      if (fp?.guid) ep.partGuid = fp.guid
+    }
+    return ep
+  }
   const copy: string[] = []
   let source: Endpoint
   let sourceTitle: string
@@ -148,7 +190,7 @@ export function buildPlan(req: PlanRequest, disks: WinDisk[], image: ImageFacts 
     const d = findDisk(disks, req.source.disk)
     const p = findPart(d, req.source.partition)
     sourceDisk = d
-    source = diskEp(d, { offset: p.offset, length: p.size })
+    source = diskEp(d, p)
     sourceTitle = `${diskTitle(d)} → ${partName(p)}`
     sourceSize = p.size
     requiredSize = p.size
@@ -187,7 +229,7 @@ export function buildPlan(req: PlanRequest, disks: WinDisk[], image: ImageFacts 
     if (req.target.kind === 'partition') {
       if (req.task !== 'clone-partition') throw new JobError('Only "Clone partition" writes into a partition')
       const p = findPart(d, req.target.partition)
-      target = diskEp(d, { offset: p.offset, length: p.size })
+      target = diskEp(d, p)
       targetTitle = `${diskTitle(d)} → ${partName(p)}`
       targetSize = p.size
       erase = { title: `Everything in this partition on Disk ${d.number} will be erased`, items: [partName(p)] }
@@ -208,6 +250,9 @@ export function buildPlan(req: PlanRequest, disks: WinDisk[], image: ImageFacts 
   }
   if (sourceDisk && targetDisk && req.source.kind === 'disk' && sourceDisk.sectorSize !== targetDisk.sectorSize) {
     blockers.push(`The disks use different sector sizes (${sourceDisk.sectorSize} and ${targetDisk.sectorSize} bytes); a whole-disk clone would not work.`)
+  }
+  if (mode === 'used' && sourceDisk && req.source.kind === 'disk' && sourceDisk.partitionStyle === 'MBR' && sourceDisk.sectorSize !== 512) {
+    blockers.push(`Disk ${sourceDisk.number} is an MBR disk with ${sourceDisk.sectorSize}-byte sectors; used-space copies of such disks are not supported yet. Use sector-by-sector mode.`)
   }
   if (sourceDisk && (sourceDisk.isSystem || sourceDisk.isBoot) && req.task !== 'migrate-os') {
     warnings.push('The source is the running Windows disk. Files change while it is copied; use "Migrate OS to SSD", which reads Windows volumes from a snapshot.')
@@ -242,8 +287,8 @@ export function buildPlan(req: PlanRequest, disks: WinDisk[], image: ImageFacts 
   )
   if (snapshotVolumes.length) copy.push(`Windows volumes ${snapshotVolumes.join(', ')} are read from a Volume Shadow Copy snapshot so they stay consistent.`)
   if (req.verify) copy.push('Afterwards every chunk is read back from the target and compared (SHA-256).')
-  if (target.type === 'disk' && !target.range) copy.push(`Disk ${target.disk} is cleared and taken offline first, then ${job.keepOffline ? 'left offline' : 'brought back online'}.`)
-  if (target.type === 'disk' && target.range) copy.push(`Disk ${target.disk} is taken offline during the copy and brought back online afterwards.`)
+  if (target.type === 'disk' && !target.range) copy.push(`Disk ${target.disk} is cleared and taken offline first, then ${job.keepOffline ? 'left offline' : 'brought back online (unless it was offline before)'}.`)
+  if (target.type === 'disk' && target.range) copy.push(`Disk ${target.disk} is taken offline during the copy and brought back online afterwards (unless it was offline before).`)
   if (target.type === 'file') copy.push('A .json description with the image SHA-256 is saved next to the image.')
 
   let resizeCommand: string | null = null
@@ -251,6 +296,20 @@ export function buildPlan(req: PlanRequest, disks: WinDisk[], image: ImageFacts 
     copy.push('The backup GPT is moved to the end of the bigger disk (MBR disks need nothing moved).')
     if (req.task === 'migrate-os') resizeCommand = resizePartitionCommand({ driveLetter: systemLetter })
     else if (lastSourcePart !== null) resizeCommand = resizePartitionCommand({ diskNumber: target.disk, partitionNumber: lastSourcePart })
+  }
+
+  let destructive: DestructiveSummary | null = null
+  if (targetDisk && target.type === 'disk') {
+    const what = target.range
+      ? `Disk ${targetDisk.number}: ${targetDisk.name}, ${size(targetDisk.size)}, partition ${req.target.kind === 'partition' ? req.target.partition : '?'} (${size(target.range.length)}), ${lettersOf(targetDisk)}`
+      : `Disk ${targetDisk.number}: ${targetDisk.name}, ${size(targetDisk.size)}, ${lettersOf(targetDisk)}`
+    destructive = {
+      action: target.range ? `Erase a partition on disk ${targetDisk.number} and copy ${sourceTitle} into it?` : `Erase disk ${targetDisk.number} and copy ${sourceTitle} onto it?`,
+      targets: [what],
+      warnings: warnings.slice()
+    }
+  } else if (target.type === 'file' && req.target.kind === 'file' && req.target.overwrite) {
+    destructive = { action: `Replace the existing file ${target.path} with a new image?`, targets: [`Image file ${target.path}`], warnings: [] }
   }
 
   const alignment = alignInputs.length ? alignmentReport(alignInputs) : null
@@ -274,13 +333,19 @@ export function buildPlan(req: PlanRequest, disks: WinDisk[], image: ImageFacts 
     warnings,
     blockers,
     alignment,
-    resizeCommand
+    resizeCommand,
+    planId: planIdOf(job, erase),
+    destructive
   }
 }
 
-/** Adds the typed confirmation to a planned job. Throws unless the plan has no blockers and the text matches. */
-export function confirmJob(plan: PlanView, typed: unknown): CloneJob {
+/**
+ * Adds the typed confirmation to a freshly re-planned job. Throws unless the plan has no blockers,
+ * `planId` is the id of the plan the user reviewed (same disks, identities and ranges), and the text matches.
+ */
+export function confirmJob(plan: PlanView, typed: unknown, planId: unknown): CloneJob {
   if (plan.blockers.length) throw new JobError(plan.blockers[0]!)
+  if (planId !== plan.planId) throw new JobError('The disks changed since you reviewed the plan. Review the new plan and confirm again.')
   if (plan.confirmText === null) return plan.job
   if (typeof typed !== 'string' || typed.trim() !== plan.confirmText) throw new JobError(`Type ${plan.confirmText} to confirm which disk is erased`)
   return { ...plan.job, confirm: { targetDisk: Number(plan.confirmText) } }

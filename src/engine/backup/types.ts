@@ -26,9 +26,12 @@ export interface BackupSetConfig {
   schedule: Schedule | null
 }
 
-/** Stored as <dest>/<setName>-<id>/set.json. */
+/**
+ * Stored as <dest>/<setName>-<id>/set.json. Format 2 is written for new sets; format 1 is still
+ * read for unencrypted sets only (format 1 encryption did not authenticate the manifest).
+ */
 export interface SetHeader {
-  format: 1
+  format: 1 | 2
   id: string
   name: string
   created: number
@@ -52,8 +55,9 @@ export interface ManifestEntry {
   blobSize: number
 }
 
+/** A run's manifest as used in memory. On disk, encrypted sets store it sealed (see store.ts). */
 export interface Manifest {
-  format: 1
+  format: 1 | 2
   setId: string
   runId: string
   mode: BackupMode
@@ -81,6 +85,8 @@ export interface RunInfo {
   stored: number
   storedBytes: number
   errors: number
+  /** Set when the run folder has a manifest that could not be read; such a run is not usable. */
+  problem: string | null
 }
 
 export interface Progress {

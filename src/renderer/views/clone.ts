@@ -369,7 +369,8 @@ class CloneView {
     start.addEventListener('click', async () => {
       start.disabled = true
       try {
-        const r = await invoke<{ jobId: number }>('clone:start', this.request, typed)
+        // planId ties the start to this exact plan: the app refuses it if the disks changed since.
+        const r = await invoke<{ jobId: number }>('clone:start', this.request, typed, plan.planId)
         this.status = { jobId: r.jobId, state: 'starting', phase: 'starting', done: 0, total: 0, bytesPerSec: 0, etaSec: null, log: [], result: null, error: null, task: plan.job.task, startedAt: Date.now(), usesWriter: plan.usesWriter, resizeCommand: plan.resizeCommand }
         this.renderProgress()
       } catch (e) {
@@ -425,7 +426,9 @@ class CloneView {
   private renderResult(): void {
     const s = this.status!
     this.progressUi = null
-    const parts: (Node | null)[] = [el('h2', { text: s.state === 'done' ? 'Finished' : s.state === 'cancelled' ? 'Cancelled' : 'Failed' })]
+    const r0 = s.result
+    const failedHeading = r0?.verify?.mismatches.length ? 'Verification failed' : r0?.imageCheck === 'mismatch' ? 'The image is damaged' : 'Failed'
+    const parts: (Node | null)[] = [el('h2', { text: s.state === 'done' ? 'Finished' : s.state === 'cancelled' ? 'Cancelled' : failedHeading })]
     if (s.state === 'failed') parts.push(el('div', { class: 'error-box', text: s.error ?? 'The job failed.' }))
     const r = s.result
     if (r) {

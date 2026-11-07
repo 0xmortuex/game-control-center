@@ -42,6 +42,24 @@ function str(v: unknown, what: string): string {
   return v
 }
 
+/**
+ * The source path must match its kind. Otherwise an edited file could name a raw device as an
+ * "image" (or a disk as a "volume") and slip past the check that keeps recovered files off the
+ * source drive, which only looks up letters for real disk and volume sources.
+ */
+function sourcePath(kind: ResultsSource['kind'], v: unknown): string {
+  const p = str(v, 'source.path')
+  if (kind === 'disk') {
+    if (!/^\\\\\.\\PhysicalDrive\d{1,3}$/.test(p)) bad(`source.path ${p} is not a disk path such as \\\\.\\PhysicalDrive1`)
+  } else if (kind === 'volume') {
+    if (!/^\\\\\.\\[A-Z]:$/i.test(p)) bad(`source.path ${p} is not a volume path such as \\\\.\\E:`)
+  } else {
+    // Any Win32 device namespace path (\\.\..., \\?\..., with either slash) is a device, not an image file.
+    if (p === '' || /^[\\/]{2}[.?][\\/]/.test(p)) bad(`source.path ${p} is a device path, not an image file`)
+  }
+  return p
+}
+
 export function parseResults(json: string): ResultsFile {
   let raw: unknown
   try {
@@ -59,7 +77,7 @@ export function parseResults(json: string): ResultsFile {
   const letters = s.letters
   if (!Array.isArray(letters) || !letters.every((l) => typeof l === 'string' && /^[A-Z]$/.test(l))) bad('source.letters')
   const source: ResultsSource = {
-    path: str(s.path, 'source.path'),
+    path: sourcePath(kind, s.path),
     kind,
     size: int(s.size, 'source.size', 1),
     sectorSize: int(s.sectorSize, 'source.sectorSize', 1),

@@ -41,6 +41,8 @@ export interface ReceiveResult {
   bytes: number
   renamed: number
   failed: FileProblem[]
+  /** Files that were saved but with a caveat, e.g. their date could not be kept. */
+  notes: string[]
   folder: string | null
   error?: string
 }

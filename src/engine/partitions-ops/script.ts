@@ -2,11 +2,31 @@
 
 import type { Step } from './types'
 
-/** Helper functions every step may use. They fail loudly instead of guessing. */
+/**
+ * Helper functions every step may use. They fail loudly instead of guessing.
+ * Disks are found by UniqueId (never by number alone) and must still have the planned number, size and
+ * GPT GUID / MBR signature; GPT partitions are found by their partition GUID, MBR ones by offset, and
+ * both must still have the planned offset and size. Native tools run through Invoke-DkNative and work
+ * files go to $DkWork (both provided by the elevated runner, src/main/elevated.ts).
+ */
 export const HELPERS = `$ErrorActionPreference = 'Stop'
-function Get-DkPart([int]$Disk, [UInt64]$Offset, [UInt64]$Size) {
-  $found = @(Get-Partition | Where-Object { $_.DiskNumber -eq $Disk -and $_.Offset -eq $Offset })
-  if ($found.Count -ne 1) { throw "Disk $Disk has no partition at offset $Offset; the layout changed since the plan was made." }
+function Get-DkDisk([string]$UniqueId, [int]$Number, [UInt64]$Size, [string]$Guid, [string]$Signature) {
+  if (-not $UniqueId) { throw "No disk identity given for disk $Number; refusing to continue." }
+  $found = @(Get-Disk | Where-Object { [string]$_.UniqueId -ceq $UniqueId })
+  if ($found.Count -ne 1) { throw "The disk planned as disk $Number is not connected any more (found $($found.Count) disks with its id); the disks changed since the plan was made." }
+  $d = $found[0]
+  if ($d.Number -ne $Number) { throw "The disk planned as disk $Number is now disk $($d.Number); the disks changed since the plan was made." }
+  if ([UInt64]$d.Size -ne $Size) { throw "Disk $Number is $($d.Size) bytes, expected $Size; the disks changed since the plan was made." }
+  if ($Guid -and [string]$d.Guid -ne $Guid) { throw "Disk $Number has GUID $($d.Guid), expected $Guid; the disks changed since the plan was made." }
+  if ($Signature -and [string]$d.Signature -ne $Signature) { throw "Disk $Number has signature $($d.Signature), expected $Signature; the disks changed since the plan was made." }
+  $d
+}
+function Get-DkPart([string]$DiskId, [int]$Disk, [UInt64]$DiskSize, [string]$DiskGuid, [string]$DiskSignature, [string]$Guid, [UInt64]$Offset, [UInt64]$Size) {
+  $d = Get-DkDisk -UniqueId $DiskId -Number $Disk -Size $DiskSize -Guid $DiskGuid -Signature $DiskSignature
+  if ($Guid) { $found = @(Get-Partition | Where-Object { $_.DiskNumber -eq $d.Number -and [string]$_.Guid -eq $Guid }) }
+  else { $found = @(Get-Partition | Where-Object { $_.DiskNumber -eq $d.Number -and $_.Offset -eq $Offset }) }
+  if ($found.Count -ne 1) { throw "Disk $Disk has no partition $(if ($Guid) { $Guid } else { "at offset $Offset" }); the layout changed since the plan was made." }
+  if ($found[0].Offset -ne $Offset) { throw "The partition $Guid on disk $Disk starts at $($found[0].Offset), expected $Offset; the layout changed since the plan was made." }
   if ($found[0].Size -ne $Size) { throw "The partition at offset $Offset on disk $Disk is $($found[0].Size) bytes, expected $Size; the layout changed since the plan was made." }
   $found[0]
 }
@@ -14,12 +34,16 @@ function Assert-DkSize($Part, [UInt64]$Size) {
   $s = $Part | Get-PartitionSupportedSize
   if ($Size -lt $s.SizeMin -or $Size -gt $s.SizeMax) { throw "Windows allows this partition to be between $($s.SizeMin) and $($s.SizeMax) bytes; the plan asked for $Size." }
 }
+function Assert-DkStyle([int]$Number, [string]$Style) {
+  $now = [string](Get-Disk -Number $Number).PartitionStyle
+  if ($now -ne $Style) { throw "The tool reported success, but disk $Number is $now instead of $Style." }
+}
 function Invoke-DkDiskpart([string[]]$Lines) {
-  $f = Join-Path $env:TEMP ('drivekit-diskpart-' + [guid]::NewGuid().ToString() + '.txt')
+  if (-not $DkWork -or -not (Test-Path -LiteralPath $DkWork -PathType Container)) { throw 'The protected work folder is missing; refusing to run diskpart.' }
+  $f = Join-Path $DkWork ('diskpart-' + [guid]::NewGuid().ToString() + '.txt')
   Set-Content -Encoding ASCII -LiteralPath $f -Value $Lines
   try {
-    & diskpart.exe /s $f | Write-Output
-    if ($LASTEXITCODE -ne 0) { throw "diskpart failed with exit code $LASTEXITCODE" }
+    Invoke-DkNative -File 'diskpart.exe' -ArgList @('/s', $f)
   } finally {
     Remove-Item -LiteralPath $f -Force
   }

@@ -8,8 +8,13 @@ interface UsbCandidate {
   diskNumber: number
   name: string
   size: number
+  uniqueId: string
+  serialNumber: string
   letters: string[]
 }
+
+/** What main checks to make sure the disk erased is the one shown here. */
+const identity = (d: UsbCandidate) => ({ uniqueId: d.uniqueId, serialNumber: d.serialNumber, size: d.size })
 
 interface Status {
   adk: { kitsRoot: string | null; deploymentTools: boolean; winpe: boolean; missing: string[] }
@@ -181,7 +186,7 @@ export function createView(): HTMLElement {
       return { kind: 'iso', path: target.path }
     }
     if (!target.disk) throw new Error('Choose a USB drive')
-    return { kind: 'usb', letter: target.disk.letters[0], diskNumber: target.disk.diskNumber }
+    return { kind: 'usb', letter: target.disk.letters[0], diskNumber: target.disk.diskNumber, identity: identity(target.disk) }
   }
 
   const loadPlan = async () => {
@@ -219,7 +224,7 @@ export function createView(): HTMLElement {
         el('div', { class: 'error-box' }, `Everything on disk ${disk.diskNumber} "${disk.name}" (${disk.letters.map((l) => `${l}:`).join(' ')}, ${formatBytes(disk.size)}) will be erased.`),
         el('label', { class: 'field' }, `Type ${letter} to confirm`, input)
       )
-      start.addEventListener('click', () => void runBuild(() => invoke('bootable:build-usb', letter, disk.diskNumber, input.value)))
+      start.addEventListener('click', () => void runBuild(() => invoke('bootable:build-usb', letter, disk.diskNumber, input.value, identity(disk))))
     } else if (target.kind === 'iso' && target.path) {
       const path = target.path
       start.addEventListener('click', () => void runBuild(() => invoke('bootable:build-iso', path)))
@@ -286,7 +291,7 @@ export function createView(): HTMLElement {
     try {
       status = await invoke<Status>('bootable:status')
       running = running || status.building
-      if (target.kind === 'usb' && target.disk && !status.usb.some((d) => d.diskNumber === (target as { disk: UsbCandidate }).disk.diskNumber)) {
+      if (target.kind === 'usb' && target.disk && !status.usb.some((d) => d.diskNumber === (target as { disk: UsbCandidate }).disk.diskNumber && d.uniqueId === (target as { disk: UsbCandidate }).disk.uniqueId)) {
         target = { kind: 'usb', disk: null }
         plan = null
       }

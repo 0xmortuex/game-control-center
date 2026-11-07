@@ -20,6 +20,8 @@ const ADAM7: [number, number, number, number][] = [
   [0, 1, 1, 2]
 ]
 const IDAT_PIECE = 256 * 1024
+/** Largest decoded image DriveKit repairs; repairing allocates (and recompresses) the whole image. */
+export const MAX_RAW = 512 * 1024 * 1024
 
 export interface PngChunk {
   type: string
@@ -134,19 +136,26 @@ function badFilterAt(raw: Buffer, h: Ihdr): number {
   return -1
 }
 
+const tooLarge = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE'
+
 /**
- * Inflates as much of the zlib stream as possible. A cut-off stream inflates partially with a sync
- * flush; for a stream corrupted in the middle we binary-search the longest prefix that inflates.
+ * Inflates as much of the zlib stream as possible, but never more than `limit` bytes (pass the
+ * expected size + 1: one byte more already shows the data is too long). A cut-off stream inflates
+ * partially with a sync flush; for a stream corrupted in the middle, or one that inflates past the
+ * limit, we binary-search the longest prefix that inflates within the limit.
  */
-export function inflatePartial(z: Buffer): { raw: Buffer; complete: boolean; error: string | null } {
+export function inflatePartial(z: Buffer, limit: number): { raw: Buffer; complete: boolean; error: string | null } {
+  const opts = { maxOutputLength: limit }
   try {
-    return { raw: inflateSync(z), complete: true, error: null }
+    return { raw: inflateSync(z, opts), complete: true, error: null }
   } catch (e) {
-    const error = (e as Error).message
-    try {
-      return { raw: inflateSync(z, { finishFlush: zc.Z_SYNC_FLUSH }), complete: false, error }
-    } catch {
-      // Corrupt in the middle, not just cut off: `error` above is what we report; the search below finds the usable part.
+    const error = tooLarge(e) ? 'the data decompresses to more than the image size' : (e as Error).message
+    if (!tooLarge(e)) {
+      try {
+        return { raw: inflateSync(z, { ...opts, finishFlush: zc.Z_SYNC_FLUSH }), complete: false, error }
+      } catch {
+        // Corrupt in the middle, not just cut off: `error` above is what we report; the search below finds the usable part.
+      }
     }
     let lo = 0
     let hi = z.length
@@ -154,10 +163,10 @@ export function inflatePartial(z: Buffer): { raw: Buffer; complete: boolean; err
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2)
       try {
-        best = inflateSync(z.subarray(0, mid), { finishFlush: zc.Z_SYNC_FLUSH })
+        best = inflateSync(z.subarray(0, mid), { ...opts, finishFlush: zc.Z_SYNC_FLUSH })
         lo = mid
       } catch {
-        // This prefix already contains the corruption: search shorter prefixes.
+        // This prefix already contains the corruption (or inflates past the limit): search shorter prefixes.
         hi = mid - 1
       }
     }
@@ -191,8 +200,13 @@ function diagnose(buf: Buffer): Diagnosis {
   }
   const badCrc = walk.chunks.filter((c) => !c.crcOk && !c.cut).map((c) => c.type)
   const idat = walk.chunks.filter((c) => c.type === 'IDAT')
-  const raw = idat.length ? inflatePartial(Buffer.concat(idat.map((c) => c.data))) : null
   const expected = ihdr ? expectedRawSize(ihdr) : 0
+  if (ihdr && expected > MAX_RAW) {
+    ihdrError = `The image is too large to repair (${ihdr.width}x${ihdr.height}, ${Math.round(expected / 1024 / 1024)} MB of pixel data; DriveKit repairs up to ${MAX_RAW / 1024 / 1024} MB)`
+    ihdr = null
+  }
+  // Without a usable IHDR the image cannot be repaired, so its data is not inflated at all (only noted as present).
+  const raw = !idat.length ? null : ihdr ? inflatePartial(Buffer.concat(idat.map((c) => c.data)), expected + 1) : { raw: Buffer.alloc(0), complete: true, error: null }
   const badFilter = ihdr && raw ? badFilterAt(raw.raw, ihdr) : -1
   const trailing = walk.iend ? buf.length - walk.end : 0
   return { walk, ihdr, ihdrError, badCrc, raw, expected, badFilter, trailing }
