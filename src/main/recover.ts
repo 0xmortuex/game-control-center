@@ -73,6 +73,25 @@ export async function checkTarget(
   })
 }
 
+/**
+ * Creates root/parts... one level at a time, checking each level's real path before going deeper.
+ * A junction or symlink already inside the output folder could point anywhere, including the
+ * source drive, so nothing is created beneath a level that resolves outside `realRoot`.
+ */
+async function makeContainedDir(root: string, realRoot: string, parts: string[]): Promise<void> {
+  let cur = root
+  for (const part of parts) {
+    cur = join(cur, part)
+    try {
+      await mkdir(cur)
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+    }
+    const real = await realpath(cur)
+    if (real !== realRoot && !real.startsWith(realRoot + sep)) throw new Error('Folder redirects outside the output folder')
+  }
+}
+
 export interface RecoverResult {
   recovered: number
   bytes: number
@@ -118,10 +137,7 @@ export async function recoverFiles(
       const parts = [...(f.volume ? [sanitizeName(f.volume)] : []), ...(f.status === 'carved' ? ['Deep Scan'] : []), ...sanitizeDir(f.dir)]
       const dir = join(root, ...parts)
       if (dir !== root && !dir.startsWith(root + sep)) throw new Error('Unsafe folder name')
-      await mkdir(dir, { recursive: true })
-      // A junction or symlink already inside the output folder could point anywhere, including the source drive.
-      const realDir = await realpath(dir)
-      if (realDir !== realRoot && !realDir.startsWith(realRoot + sep)) throw new Error('Folder redirects outside the output folder')
+      await makeContainedDir(root, realRoot, parts)
       const { fh, path } = await openUnique(dir, sanitizeName(f.name))
       try {
         if (f.inline !== undefined) {

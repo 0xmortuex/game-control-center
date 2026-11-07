@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { checkTarget, recoverFiles, sanitizeDir, sanitizeName } from '../../src/main/recover'
 import { queryResults } from '../../src/main/results'
 import { parseDiskJson } from '../../src/main/windisks'
+import { parseGuidAnswer } from '../../src/main/volumes'
 import type { FoundFile } from '../../src/shared/types'
 
 const file = (over: Partial<FoundFile>): FoundFile => ({
@@ -108,6 +109,18 @@ describe('writing recovered files', () => {
     }
   })
 
+  it('creates nothing outside the output folder when a junction is followed by a new sub-folder', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'drivekit-outside-'))
+    try {
+      await symlink(outside, join(dir, 'Link'), 'junction')
+      const res = await recoverFiles([file({ dir: 'Link/NewChild' })], dir, read)
+      expect(res.failed[0]!.error).toMatch(/outside the output folder/)
+      expect(await readdir(outside)).toEqual([])
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
   it('reports a file that could not be read instead of hiding it', async () => {
     const res = await recoverFiles([file({ name: 'bad.bin' })], dir, async () => {
       throw new Error('disk read failed')
@@ -138,6 +151,15 @@ describe('result filtering', () => {
     expect(queryResults(files, { text: 'holi' }, 0, 10).rows.map((r) => r.id)).toEqual([3])
     expect(queryResults(files, { minSize: 10, maxSize: 100 }, 0, 10).rows.map((r) => r.id)).toEqual([1])
     expect(queryResults(files, { sort: { key: 'name', dir: 'asc' } }, 1, 1)).toMatchObject({ total: 3, rows: [{ id: 1 }] })
+  })
+})
+
+describe('volume lookup answer', () => {
+  it('rejects unreadable or malformed answers instead of throwing outside the promise', () => {
+    expect(() => parseGuidAnswer('not json', 1)).toThrow(/unreadable answer/)
+    expect(() => parseGuidAnswer('["\\\\\\\\?\\\\Volume{a}\\\\"]', 2)).toThrow(/unexpected answer/)
+    expect(() => parseGuidAnswer('["C:\\\\"]', 1)).toThrow(/unexpected answer/)
+    expect(parseGuidAnswer('["\\\\\\\\?\\\\Volume{AB-1}\\\\"]', 1)).toEqual(['\\\\?\\volume{ab-1}\\'])
   })
 })
 

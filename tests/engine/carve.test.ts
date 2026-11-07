@@ -91,6 +91,19 @@ describe('Deep Scan carver', () => {
     expect(hits[0]!.length).toBe(zip.length + 100)
   })
 
+  it('rejects a length beyond the format limit instead of emitting a shortened file', async () => {
+    const sig = {
+      ext: 'tst',
+      magic: Buffer.from('TST!'),
+      at: 0,
+      maxSize: 4,
+      length: async () => ({ kind: 'ok' as const, len: 5 })
+    }
+    const hits: CarvedHit[] = []
+    await carve(new BufferDevice(layout(0x400, [[0x200, Buffer.from('TST!x')]])), { onFound: (h) => hits.push(h), signatures: [sig] })
+    expect(hits).toEqual([])
+  })
+
   it('stops when cancelled', async () => {
     const ctrl = new AbortController()
     ctrl.abort()

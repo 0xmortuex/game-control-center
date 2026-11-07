@@ -102,8 +102,8 @@ export async function carve(dev: BlockDevice, opts: CarveOptions): Promise<{ can
         const max = Math.min(sig.maxSize, end - abs)
         let res: LengthResult = sig.length ? await sig.length(reader, abs, max, head) : { kind: 'unknown' }
         if (res.kind === 'ok' && (!Number.isSafeInteger(res.len) || res.len <= 0)) res = { kind: 'invalid' }
-        // Backstop for every parser: a length beyond the format's limit is not trusted.
-        if (res.kind === 'ok' && res.len > sig.maxSize) res = { kind: 'unknown', ext: res.ext }
+        // Backstop for every parser: a length beyond the format's limit means the header is bogus.
+        if (res.kind === 'ok' && res.len > sig.maxSize) res = { kind: 'invalid' }
         if (res.kind === 'invalid') continue
         await closePending(abs, false)
         if (res.kind === 'ok') {

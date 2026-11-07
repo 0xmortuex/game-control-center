@@ -40,12 +40,26 @@ export function volumeGuids(paths: string[]): Promise<string[]> {
       { windowsHide: true, timeout: 60000, env: { ...process.env, DRIVEKIT_PATHS: JSON.stringify(paths) } },
       (err, stdout, stderr) => {
         if (err) return reject(new Error(`Couldn't identify drives: ${stderr.trim() || err.message}`))
-        const out = JSON.parse(stdout) as unknown
-        if (!Array.isArray(out) || out.length !== paths.length || !out.every((g) => typeof g === 'string' && /^\\\\\?\\Volume\{/i.test(g))) {
-          return reject(new Error(`Couldn't identify drives: unexpected answer ${stdout.trim().slice(0, 200)}`))
+        try {
+          resolve(parseGuidAnswer(stdout, paths.length))
+        } catch (e) {
+          reject(e)
         }
-        resolve(out.map((g: string) => g.toLowerCase()))
       }
     )
   })
+}
+
+/** Validates PowerShell's answer: a JSON array of `count` volume GUID paths. Throws on anything else. */
+export function parseGuidAnswer(stdout: string, count: number): string[] {
+  let out: unknown
+  try {
+    out = JSON.parse(stdout)
+  } catch {
+    throw new Error(`Couldn't identify drives: unreadable answer ${stdout.trim().slice(0, 200)}`)
+  }
+  if (!Array.isArray(out) || out.length !== count || !out.every((g) => typeof g === 'string' && /^\\\\\?\\Volume\{/i.test(g))) {
+    throw new Error(`Couldn't identify drives: unexpected answer ${stdout.trim().slice(0, 200)}`)
+  }
+  return out.map((g: string) => g.toLowerCase())
 }
