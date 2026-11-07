@@ -1,0 +1,43 @@
+import { spawn } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import electronPath from 'electron'
+import { afterAll, describe, expect, it } from 'vitest'
+import { dirent, makeFat, pattern, samplePng } from '../util/images'
+
+const dirs: string[] = []
+afterAll(async () => {
+  for (const d of dirs) await rm(d, { recursive: true, force: true })
+})
+
+describe('packaged app, end to end', () => {
+  it('scans and recovers an image through a real helper process, and the UI loads', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'drivekit-smoke-'))
+    dirs.push(dir)
+    const f = makeFat(32)
+    const doc = pattern(5000, 8)
+    doc.copy(f.img, f.clusterOffset(10))
+    samplePng().copy(f.img, f.clusterOffset(40))
+    f.writeRoot([...dirent('REPORT~1.DOC', { deleted: true, cluster: 10, size: doc.length, longName: 'Quarterly report.doc' })])
+    const image = join(dir, 'usb.img')
+    await writeFile(image, f.img)
+    const out = join(dir, 'recovered')
+    const reportPath = join(dir, 'report.json')
+
+    const code = await new Promise<number | null>((res, rej) => {
+      const child = spawn(electronPath as unknown as string, [resolve('.'), '--drivekit-smoke', image, out, reportPath], { stdio: 'inherit' })
+      child.once('error', rej)
+      child.once('exit', res)
+    })
+    expect(code).toBe(0)
+    const report = JSON.parse(await readFile(reportPath, 'utf8'))
+    expect(report.error).toBeUndefined()
+    expect(report.ui).toBe(true)
+    expect(report.done).toMatchObject({ cancelled: false, errors: [] })
+    expect(report.files).toContainEqual({ name: 'Quarterly report.doc', status: 'deleted', ext: 'doc', dir: '' })
+    expect(report.files.some((x: { status: string; ext: string }) => x.status === 'carved' && x.ext === 'png')).toBe(true)
+    expect(report.recovered.failed).toEqual([])
+    expect((await readFile(join(out, 'Quarterly report.doc'))).equals(doc)).toBe(true)
+  })
+})
