@@ -11,7 +11,7 @@ afterAll(async () => {
   for (const d of dirs) await rm(d, { recursive: true, force: true })
 })
 
-describe('packaged app, end to end', () => {
+describe('built app (electron-vite output run by Electron), end to end', () => {
   it('scans and recovers an image through a real helper process, and the UI loads', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'drivekit-smoke-'))
     dirs.push(dir)

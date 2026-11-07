@@ -295,7 +295,7 @@ export class Session extends EventEmitter {
     onProgress?: (done: number, total: number, bytes: number) => void
   ): Promise<RecoverResult> {
     const s = this.scan(scanId)
-    checkTarget(targetDir, s.source.letters)
+    await checkTarget(targetDir, s.source.letters)
     const ids = pick.ids ? new Set(pick.ids) : null
     const files = ids ? s.files.filter((f) => ids.has(f.id)) : filterSorted(s.files, pick.filter ?? {})
     if (!files.length) throw new Error('No files selected')

@@ -60,7 +60,9 @@ export async function carve(dev: BlockDevice, opts: CarveOptions): Promise<{ can
   const reader = new CachedReader(dev)
   const idx = buildIndex(opts.signatures ?? SIGNATURES)
   const maxAt = Math.max(...[...idx.keys()])
-  let pending: { offset: number; sig: Signature; ext: string } | null = null
+  // `structured`: the format has a length parser that could not finish, so reaching the end of
+  // the device means the file was cut off. Open-ended formats (no parser) just end there.
+  let pending: { offset: number; sig: Signature; ext: string; structured: boolean } | null = null
   let skipUntil = 0
   let count = 0
 
@@ -69,18 +71,19 @@ export async function carve(dev: BlockDevice, opts: CarveOptions): Promise<{ can
     opts.onFound(h)
   }
 
-  const closePending = async (stopAt: number) => {
+  const closePending = async (stopAt: number, atDeviceEnd: boolean) => {
     if (!pending) return
     const p = pending
     pending = null
     let len = Math.min(stopAt - p.offset, p.sig.maxSize)
     if (p.sig.trim && len <= TRIM_MAX) len = p.sig.trim(await reader.read(p.offset, len))
-    if (len > 0) emit({ offset: p.offset, length: len, ext: p.ext, truncated: false })
+    const truncated = atDeviceEnd && p.structured && p.offset + len === end
+    if (len > 0) emit({ offset: p.offset, length: len, ext: p.ext, truncated })
   }
 
   for (let pos = 0; pos < end; pos += CHUNK) {
     if (opts.signal?.aborted) {
-      await closePending(pos)
+      await closePending(pos, false)
       return { cancelled: true, count }
     }
     const lim = Math.min(CHUNK, end - pos)
@@ -97,22 +100,25 @@ export async function carve(dev: BlockDevice, opts: CarveOptions): Promise<{ can
         const ext0 = sig.probe ? sig.probe(head) : sig.ext
         if (!ext0) continue
         const max = Math.min(sig.maxSize, end - abs)
-        const res: LengthResult = sig.length ? await sig.length(reader, abs, max, head) : { kind: 'unknown' }
+        let res: LengthResult = sig.length ? await sig.length(reader, abs, max, head) : { kind: 'unknown' }
+        if (res.kind === 'ok' && (!Number.isSafeInteger(res.len) || res.len <= 0)) res = { kind: 'invalid' }
+        // Backstop for every parser: a length beyond the format's limit is not trusted.
+        if (res.kind === 'ok' && res.len > sig.maxSize) res = { kind: 'unknown', ext: res.ext }
         if (res.kind === 'invalid') continue
-        await closePending(abs)
+        await closePending(abs, false)
         if (res.kind === 'ok') {
           const truncated = res.len > end - abs
           const len = truncated ? end - abs : res.len
           emit({ offset: abs, length: len, ext: res.ext ?? ext0, truncated })
           skipUntil = abs + len
         } else {
-          pending = { offset: abs, sig, ext: res.ext ?? ext0 }
+          pending = { offset: abs, sig, ext: res.ext ?? ext0, structured: sig.length !== undefined }
         }
         break
       }
     }
     opts.onProgress?.(pos + lim, end)
   }
-  await closePending(end)
+  await closePending(end, true)
   return { cancelled: false, count }
 }

@@ -139,7 +139,7 @@ const png: Signature = {
       const type = h.toString('latin1', 4, 8)
       if (!/^[A-Za-z]{4}$/.test(type) || len > 0x7fffffff) return p === start + 8 ? INVALID : UNKNOWN
       p += 12 + len
-      if (type === 'IEND') return ok(p - start)
+      if (type === 'IEND') return len === 0 && p - start <= max ? ok(p - start) : INVALID
     }
     return UNKNOWN
   }
@@ -408,12 +408,13 @@ const ogg: Signature = {
       if (flags & 0x02) open.add(serial)
       p += 27 + nseg + body
       pages++
+      if (p - start > max) return UNKNOWN
       if (flags & 0x04) {
         open.delete(serial)
         if (open.size === 0) return ok(p - start)
       }
     }
-    return pages > 1 ? ok(p - start) : INVALID
+    return pages > 1 && p - start <= max ? ok(p - start) : INVALID
   }
 }
 
@@ -657,6 +658,7 @@ const zip: Signature = {
     const cdSize = e.readUInt32LE(12)
     const cdOff = e.readUInt32LE(16)
     const len = eocd + 22 + e.readUInt16LE(20) - start
+    if (len > max) return UNKNOWN
     let names: string[] = []
     if (cdOff !== 0xffffffff && cdSize < 64 * MB && start + cdOff + cdSize <= eocd) {
       names = parseCdNames(await r.read(start + cdOff, cdSize))

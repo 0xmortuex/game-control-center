@@ -1,4 +1,6 @@
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -33,9 +35,27 @@ describe('sanitising names from the scanned disk', () => {
     expect(sanitizeDir('/../a/./b\\..\\c')).toEqual(['_', 'a', 'b', '_', 'c'])
   })
 
-  it('refuses an output folder on the drive being recovered', () => {
-    expect(() => checkTarget('E:\\Recovered', ['e', 'F'])).toThrow(/different drive/)
-    expect(() => checkTarget('D:\\Recovered', ['E', 'F'])).not.toThrow()
+  const tmpLetter = tmpdir().slice(0, 1).toUpperCase()
+
+  it('refuses an output folder on the drive being recovered', async () => {
+    await expect(checkTarget(join(tmpdir(), 'x'), [tmpLetter.toLowerCase()])).rejects.toThrow(/different drive/)
+    await expect(checkTarget(join(tmpdir(), 'x'), [])).resolves.toBeUndefined()
+  })
+
+  it('refuses a \\\\?\\ extended path to the source drive', async () => {
+    await expect(checkTarget(`\\\\?\\${join(tmpdir(), 'out')}`, [tmpLetter])).rejects.toThrow(/different drive/)
+  })
+
+  it('compares volumes, so a path with no drive letter that lands on the source is refused', async () => {
+    // \\?\Volume{GUID}\... names the same volume as the temp drive without any drive letter,
+    // so only the volume comparison can catch it.
+    const guidRoot = execFileSync('mountvol', [`${tmpLetter}:\\`, '/L'], { encoding: 'utf8' }).trim()
+    expect(guidRoot).toMatch(/^\\\\\?\\Volume\{[0-9a-f-]+\}\\$/i)
+    const viaGuid = guidRoot + tmpdir().slice(3)
+    await expect(checkTarget(join(viaGuid, 'not-yet-created'), [tmpLetter])).rejects.toThrow(/different drive/)
+    // A drive letter that is not the source volume is allowed.
+    const other = ['C', 'D', 'E', 'F', 'G'].find((l) => l !== tmpLetter && existsSync(`${l}:\\`))
+    if (other) await expect(checkTarget(join(viaGuid, 'x'), [other])).resolves.toBeUndefined()
   })
 })
 
@@ -72,6 +92,20 @@ describe('writing recovered files', () => {
     expect(await readFile(join(dir, 'small.txt'), 'utf8')).toBe('hi')
     expect((await stat(join(dir, 'Docs', 'Work', 'a.txt'))).mtimeMs).toBe(mtime)
     expect(await readdir(join(dir, '..'))).not.toContain('escape')
+  })
+
+  it('refuses to write through a junction that leads out of the output folder', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'drivekit-outside-'))
+    try {
+      await mkdir(join(dir, 'Docs'), { recursive: true })
+      await symlink(outside, join(dir, 'Docs', 'Work'), 'junction')
+      const res = await recoverFiles([file({ dir: 'Docs/Work' })], dir, read)
+      expect(res.recovered).toBe(0)
+      expect(res.failed[0]!.error).toMatch(/outside the output folder/)
+      expect(await readdir(outside)).toEqual([])
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
   })
 
   it('reports a file that could not be read instead of hiding it', async () => {

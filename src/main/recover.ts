@@ -2,9 +2,10 @@
 // File and folder names come from the scanned disk, so they are untrusted: every path part is
 // sanitised and the final path is checked to stay inside the chosen output folder.
 
-import { mkdir, open, utimes } from 'node:fs/promises'
-import { join, resolve, sep } from 'node:path'
+import { mkdir, open, realpath, stat, utimes } from 'node:fs/promises'
+import { dirname, join, resolve, sep } from 'node:path'
 import type { FoundFile } from '../shared/types'
+import { volumeGuids } from './volumes'
 
 const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i
 
@@ -28,15 +29,48 @@ export function sanitizeDir(dir: string): string[] {
     .slice(0, 32)
 }
 
-/** Refuses an output folder on a drive that is being recovered: writing there could overwrite the deleted data. */
-export function checkTarget(targetDir: string, sourceLetters: string[]): void {
-  const full = resolve(targetDir)
-  const m = /^([A-Za-z]):/.exec(full)
-  if (m && sourceLetters.map((l) => l.toUpperCase()).includes(m[1]!.toUpperCase())) {
-    throw new Error(
-      `Can't save to ${m[1]!.toUpperCase()}: because that drive is being recovered. Saving there could overwrite the files you want back. Choose a folder on a different drive.`
-    )
+function refuse(letter: string): never {
+  throw new Error(
+    `Can't save to ${letter}: because that drive is being recovered. Saving there could overwrite the files you want back. Choose a folder on a different drive.`
+  )
+}
+
+/** The nearest part of `p` that exists, so a not-yet-created output folder can still be checked. */
+async function existingAncestor(p: string): Promise<string> {
+  let cur = resolve(p)
+  for (;;) {
+    try {
+      await stat(cur)
+      return cur
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    }
+    const up = dirname(cur)
+    if (up === cur) throw new Error(`No part of ${p} exists`)
+    cur = up
   }
+}
+
+/**
+ * Refuses an output folder on a drive that is being recovered: writing there could overwrite the deleted data.
+ * Compares Windows volume GUIDs, not path text, so \\?\ paths, volume GUID paths, junctions and folder
+ * mount points can't slip past. (Serial numbers are not used: cloned disks share them.)
+ */
+export async function checkTarget(
+  targetDir: string,
+  sourceLetters: string[],
+  guidsOf: (paths: string[]) => Promise<string[]> = volumeGuids
+): Promise<void> {
+  const letters = sourceLetters.map((l) => l.toUpperCase())
+  const m = /^(?:\\\\[?.]\\)?([A-Za-z]):/.exec(resolve(targetDir))
+  if (m && letters.includes(m[1]!.toUpperCase())) refuse(m[1]!.toUpperCase())
+  if (!letters.length) return
+  // Follow junctions and symlinks first; the volume lookup works on the final location.
+  const target = await realpath(await existingAncestor(targetDir))
+  const [targetGuid, ...sourceGuids] = await guidsOf([target, ...letters.map((l) => `${l}:\\`)])
+  letters.forEach((l, i) => {
+    if (sourceGuids[i] === targetGuid) refuse(l)
+  })
 }
 
 export interface RecoverResult {
@@ -73,6 +107,8 @@ export async function recoverFiles(
   signal?: AbortSignal
 ): Promise<RecoverResult> {
   const root = resolve(targetDir)
+  await mkdir(root, { recursive: true })
+  const realRoot = await realpath(root)
   const result: RecoverResult = { recovered: 0, bytes: 0, failed: [], folder: root }
   let i = 0
   for (const f of files) {
@@ -83,6 +119,9 @@ export async function recoverFiles(
       const dir = join(root, ...parts)
       if (dir !== root && !dir.startsWith(root + sep)) throw new Error('Unsafe folder name')
       await mkdir(dir, { recursive: true })
+      // A junction or symlink already inside the output folder could point anywhere, including the source drive.
+      const realDir = await realpath(dir)
+      if (realDir !== realRoot && !realDir.startsWith(realRoot + sep)) throw new Error('Folder redirects outside the output folder')
       const { fh, path } = await openUnique(dir, sanitizeName(f.name))
       try {
         if (f.inline !== undefined) {

@@ -61,7 +61,28 @@ describe('scan helper', () => {
     await served
   })
 
-  it('deep-scans and reports carved files with device-absolute extents', async () => {
+  it('reports device-absolute extents when scanning a partition that starts mid-disk', async () => {
+    const f = makeFat(16)
+    const data = pattern(1500, 3)
+    data.copy(f.img, f.clusterOffset(3))
+    f.writeRoot([...dirent('DATA.BIN', { deleted: true, cluster: 3, size: data.length })])
+    const START = 1024 * 1024
+    const disk = Buffer.alloc(START + f.img.length)
+    f.img.copy(disk, START)
+    const path = join(dir, 'offset.img')
+    await writeFile(path, disk)
+    const { client, served } = connect()
+    const { result } = await client.request<{ deviceId: number }>('open', { path })
+    const { files } = await scanAll(client, { deviceId: result.deviceId, mode: 'quick', offset: START, size: f.img.length })
+    const d = files.find((x) => x.name === '_ATA.BIN')!
+    expect(d.extents[0]!.offset).toBe(START + f.clusterOffset(3))
+    const { bin } = await client.request('read', { deviceId: result.deviceId, extents: d.extents, offset: 0, length: d.size })
+    expect(bin!.equals(data)).toBe(true)
+    client.close()
+    await served
+  })
+
+  it('deep-scans and reports carved files that read back intact', async () => {
     const { client } = connect()
     const { result } = await client.request<{ deviceId: number; size: number }>('open', { path: imagePath })
     const { files } = await scanAll(client, { deviceId: result.deviceId, mode: 'deep', offset: 0, size: result.size })

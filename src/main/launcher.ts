@@ -44,8 +44,18 @@ function startElevated(exe: string, args: string[]): Promise<void> {
 
 function waitForHelper(server: Server, token: Buffer, timeoutMs: number): Promise<Socket> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('The scan helper did not connect in time.')), timeoutMs)
+    const others = new Set<Socket>()
+    const dropOthers = () => {
+      for (const s of others) s.destroy()
+      others.clear()
+    }
+    const timer = setTimeout(() => {
+      dropOthers()
+      reject(new Error('The scan helper did not connect in time.'))
+    }, timeoutMs)
     server.on('connection', (sock) => {
+      others.add(sock)
+      sock.once('close', () => others.delete(sock))
       const decoder = new FrameDecoder()
       const onData = (chunk: Buffer) => {
         let frames
@@ -64,6 +74,8 @@ function waitForHelper(server: Server, token: Buffer, timeoutMs: number): Promis
           return
         }
         clearTimeout(timer)
+        others.delete(sock)
+        dropOthers()
         resolve(sock)
       }
       sock.on('data', onData)

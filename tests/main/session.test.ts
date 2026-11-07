@@ -83,7 +83,7 @@ describe('two-stage scan session', () => {
     s.shutdown()
   })
 
-  it('previews and recovers selected files, refusing the source drive', async () => {
+  it('previews and recovers selected files', async () => {
     const s = session()
     const src = await s.openImage(imagePath)
     const id = s.startScan({ sourceId: src.id, offset: 0, size: src.size, quick: true, deep: false })

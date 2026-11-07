@@ -32,7 +32,7 @@ function lockDownNetwork(): void {
   const devHost = devUrl ? new URL(devUrl).host : null
   electronSession.defaultSession.webRequest.onBeforeRequest((d, cb) => {
     const u = new URL(d.url)
-    const local = ['file:', 'devtools:', 'blob:', 'data:', 'chrome-extension:'].includes(u.protocol)
+    const local = ['file:', 'devtools:', 'blob:', 'data:'].includes(u.protocol)
     const dev = devHost !== null && u.host === devHost && ['http:', 'ws:'].includes(u.protocol)
     cb({ cancel: !(local || dev) })
   })
@@ -112,7 +112,7 @@ function registerIpc(s: Session, elevated: boolean): void {
     const res = await s.recover(int(scanId, 'scanId'), { ids, filter: ids ? undefined : filterParam(p.filter) }, dir, (done, total, bytes) =>
       e.sender.send('recover-progress', { done, total, bytes })
     )
-    recoveredFolders.add(resolve(res.folder))
+    if (res.recovered > 0) recoveredFolders.add(resolve(res.folder))
     return res
   })
   handle('shell:open-folder', async (_e, dir) => {

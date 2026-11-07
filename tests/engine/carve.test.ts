@@ -66,10 +66,29 @@ describe('Deep Scan carver', () => {
     const png = samplePng()
     const img = layout(0x1000 + 600, [[0x1000, png]])
     const hits = await run(img)
-    // PNG chunk walk can't finish, so it is open-ended and ends at the device end.
+    // The PNG chunk walk can't finish, so the file ends at the device end and is marked truncated.
+    expect(hits).toEqual([{ offset: 0x1000, length: 600, ext: 'png', truncated: true }])
+  })
+
+  it('does not mark an open-ended format as truncated just because it reaches the end', async () => {
+    const hits = await run(layout(0x1000 + 0x400, [[0x1000, Buffer.from('%PDF-1.4\nno trailer yet', 'latin1')]]))
+    expect(hits).toEqual([{ offset: 0x1000, length: 0x400, ext: 'pdf', truncated: false }])
+  })
+
+  it('rejects a PNG whose IEND chunk carries data', async () => {
+    const png = samplePng()
+    png.writeUInt32BE(5, png.length - 12) // IEND length 5
+    const hits = await run(layout(0x2000, [[0x200, png]]))
+    expect(hits).toEqual([])
+  })
+
+  it('does not trust a ZIP comment length that runs past the end', async () => {
+    const zip = sampleDocx()
+    zip.writeUInt16LE(60000, zip.length - 2) // comment length far beyond the image
+    const hits = await run(layout(0x200 + zip.length + 100, [[0x200, zip]]))
     expect(hits).toHaveLength(1)
-    expect(hits[0]!.offset).toBe(0x1000)
-    expect(hits[0]!.length).toBe(600)
+    expect(hits[0]).toMatchObject({ offset: 0x200, ext: 'zip', truncated: true })
+    expect(hits[0]!.length).toBe(zip.length + 100)
   })
 
   it('stops when cancelled', async () => {
