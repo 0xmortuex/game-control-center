@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { runHelperProcess } from './helper-entry'
 import { launchHelper } from './launcher'
+import { registerModules } from './modules/registry'
 import type { ResultFilter } from './results'
 import { Session, type ScanDone, type ScanRequest } from './session'
 import { isElevated, listDisks } from './windisks'
@@ -163,6 +164,7 @@ function startApp(): void {
       launch: (admin) => launchHelper({ exe: process.execPath, baseArgs: app.isPackaged ? [] : [app.getAppPath()], elevated: admin })
     })
     registerIpc(s, elevated)
+    registerModules(elevated)
     app.on('before-quit', () => s.shutdown())
     if (smokeAt !== -1) await runSmoke(s, process.argv.slice(smokeAt + 1, smokeAt + 4))
     else createWindow()

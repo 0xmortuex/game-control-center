@@ -103,3 +103,12 @@ export const api = {
   openFolder: (dir: string) => b().invoke('shell:open-folder', dir) as Promise<void>,
   on: <T>(event: 'scan-progress' | 'scan-done' | 'recover-progress', cb: (d: T) => void) => b().on(event, cb as (d: unknown) => void)
 }
+
+/** Generic access for feature modules: channels "<id>:..." and events "<id>-...". */
+export function invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
+  return b().invoke(channel, ...args) as Promise<T>
+}
+
+export function onEvent<T = unknown>(event: string, cb: (data: T) => void): () => void {
+  return b().on(event, cb as (d: unknown) => void)
+}

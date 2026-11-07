@@ -1,11 +1,14 @@
 import { api } from './api'
 import { MODULES, renderPlanned } from './modules'
 import { RecoveryView } from './recovery'
+import { VIEWS } from './views'
 import { el, errorText } from './util'
 
 const content = document.getElementById('content')!
 const nav = document.getElementById('modules')!
 let recovery: RecoveryView | null = null
+// Each module view is created once and kept, so leaving and returning keeps its state.
+const views = new Map<string, HTMLElement>()
 
 function show(id: string): void {
   for (const b of nav.querySelectorAll('button')) b.classList.toggle('active', b.dataset.module === id)
@@ -14,7 +17,13 @@ function show(id: string): void {
     recovery ??= new RecoveryView()
     content.replaceChildren(recovery.root)
   } else {
-    content.replaceChildren(renderPlanned(m))
+    const factory = VIEWS[m.id]
+    let v = views.get(m.id)
+    if (!v) {
+      v = factory ? factory() : renderPlanned(m)
+      views.set(m.id, v)
+    }
+    content.replaceChildren(v)
   }
 }
 

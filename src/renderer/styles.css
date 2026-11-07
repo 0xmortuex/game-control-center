@@ -687,3 +687,56 @@ pre.text {
 .error-text {
   color: var(--bad);
 }
+
+/* ---------------- shared layout for feature modules (each module adds its own views/<id>.css) */
+
+.module-page {
+  padding: 28px 32px;
+}
+
+.module-page .card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-top: 12px;
+}
+
+.module-page label.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.module-page input[type='text'],
+.module-page input[type='number'],
+.module-page input[type='password'] {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 5px;
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.module-page table.grid {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+}
+
+.module-page table.grid th,
+.module-page table.grid td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.module-page table.grid th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 11px;
+}
