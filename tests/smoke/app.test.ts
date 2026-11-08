@@ -63,5 +63,6 @@ const PACKAGED = resolve('release/win-unpacked/DriveKit.exe')
 describe('end to end: scan, recover and open every module', () => {
   it('works in the built app run by Electron', () => endToEnd(electronPath as unknown as string, [resolve('.')]))
   // Packaged apps start helpers without an app path argument and load code from app.asar.
-  it.runIf(existsSync(PACKAGED))('works in the packaged app (release/win-unpacked)', () => endToEnd(PACKAGED, []))
+  // In CI the packaged app must exist (ci.yml builds it); locally it is optional.
+  it.runIf(!!process.env.CI || existsSync(PACKAGED))('works in the packaged app (release/win-unpacked)', () => endToEnd(PACKAGED, []))
 })
