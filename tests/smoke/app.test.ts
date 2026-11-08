@@ -52,6 +52,9 @@ async function endToEnd(exe: string, args: string[]): Promise<void> {
     expect(report.repair).toHaveLength(1)
     expect(report.repair[0]).toMatchObject({ status: 'repaired', error: null })
     expect(report.repair[0].actions.join(' ')).toMatch(/CRC|checksum/i)
+    // Electron 33's Node turned \\.\PhysicalDrive2 into \\.\PhysicalDrive2\ (EIO on real disks).
+    // The probe opens a disk that doesn't exist; the path in its error must be exactly what was asked.
+    expect(report.rawProbe).toBe('\\\\.\\PhysicalDrive999')
   }
 }
 

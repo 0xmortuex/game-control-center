@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { crc32, deflateSync } from 'node:zlib'
 import { join, resolve } from 'node:path'
 import { BACKUP_FLAG, runBackupHeadless, SET_ID_RE } from '../engine/backup'
+import { openDevice } from '../engine/device'
 import { runHelperProcess } from './helper-entry'
 import { assertTrustedSender } from './trusted'
 import { filterParam } from './filters'
@@ -191,6 +192,15 @@ async function runSmoke(s: Session, args: string[]): Promise<void> {
     const repairOut = join(outDir!, '..', 'repaired')
     await mkdir(repairOut, { recursive: true })
     const repair = await startJob<RunResult[]>({ op: 'run', files: [broken], reference: null, outDir: repairOut }, () => {}).result
+    // Raw device paths must reach Windows unchanged in this Electron's Node (it used to append "\").
+    // Disk 999 doesn't exist, so this can only fail; the error shows the exact path that was opened.
+    const rawProbe = await openDevice('\\\\.\\PhysicalDrive999', { size: 512 }).then(
+      async (d) => {
+        await d.close()
+        return 'opened'
+      },
+      (e: NodeJS.ErrnoException) => String(e.path ?? e.message)
+    )
     const win = createWindow(false)
     const consoleErrors: string[] = []
     win.webContents.on('console-message', (_e, level, message) => {
@@ -212,7 +222,7 @@ async function runSmoke(s: Session, args: string[]): Promise<void> {
       return out
     })()`)
     await new Promise((r) => setTimeout(r, 1500))
-    report = { repair, layout: src.layout, done, files: page.rows.map((r) => ({ name: r.name, status: r.status, ext: r.ext, dir: r.dir })), recovered, ui, modules, consoleErrors }
+    report = { repair, rawProbe, layout: src.layout, done, files: page.rows.map((r) => ({ name: r.name, status: r.status, ext: r.ext, dir: r.dir })), recovered, ui, modules, consoleErrors }
   } catch (e) {
     report = { error: (e as Error).message }
   }

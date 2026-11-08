@@ -15,7 +15,7 @@ import { open } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { hostname, networkInterfaces } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { HandleDevice, openDevice, type BlockDevice } from '../../../engine/device'
+import { fsPath, HandleDevice, openDevice, type BlockDevice } from '../../../engine/device'
 import { openWritable, type WritableDevice } from '../../../engine/clone/writable'
 import { JobError, normGuid, type ByteRange, type DiskFacts, type DiskIdentity } from './protocol'
 
@@ -416,7 +416,7 @@ export function windowsDeps(): JobDeps {
     },
     async openSnapshot(snap, size, sectorSize) {
       if (!SHADOW_RE.test(snap.device)) throw new Error('Invalid shadow copy device')
-      const fh = await open(snap.device, 'r')
+      const fh = await open(fsPath(snap.device), 'r')
       // Shadow copy devices are volume devices: sector-aligned reads, size given by the partition.
       return new HandleDevice(snap.device, fh, size, sectorSize)
     }

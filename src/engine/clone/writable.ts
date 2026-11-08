@@ -2,7 +2,7 @@
 // (src/engine/device.ts) so that nothing else in DriveKit can write by accident.
 
 import { open, type FileHandle } from 'node:fs/promises'
-import { checkRange, isRawDevicePath, type BlockDevice } from '../device'
+import { checkRange, fsPath, isRawDevicePath, type BlockDevice } from '../device'
 
 export interface WritableDevice extends BlockDevice {
   /** Logical sector size. Raw Windows devices only accept I/O aligned to it. */
@@ -121,7 +121,7 @@ export async function openWritable(path: string, opts: OpenWritableOptions = {})
       throw e
     }
   }
-  const fh = await open(path, 'r+')
+  const fh = await open(fsPath(path), 'r+')
   try {
     let size: number
     if (raw) {

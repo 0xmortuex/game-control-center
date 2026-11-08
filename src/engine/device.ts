@@ -15,6 +15,16 @@ export function isRawDevicePath(p: string): boolean {
   return RAW_DEVICE.test(p)
 }
 
+/**
+ * The value to pass to fs.open for `p`. Device-namespace paths (\\.\PhysicalDrive2, \\.\E:,
+ * \\?\GLOBALROOT\...) go in as a Buffer: Node 20 (inside Electron 33) "resolves" a string like
+ * \\.\PhysicalDrive2 to \\.\PhysicalDrive2\ before opening it, and Windows then opens the device's
+ * root folder instead of the raw device, failing with EIO. Buffer paths are passed through as-is.
+ */
+export function fsPath(p: string): string | Buffer {
+  return /^\\\\[.?]\\/.test(p) ? Buffer.from(p, 'utf8') : p
+}
+
 const MAX_SINGLE_READ = 16 * 1024 * 1024
 
 export function checkRange(offset: number, length: number): void {
@@ -70,7 +80,7 @@ export async function openDevice(path: string, opts: OpenOptions = {}): Promise<
   const raw = isRawDevicePath(path)
   const sector = opts.sectorSize ?? 512
   if (raw && (sector < 512 || (sector & (sector - 1)) !== 0)) throw new Error(`Invalid sector size ${sector}`)
-  const fh = await open(path, 'r')
+  const fh = await open(fsPath(path), 'r')
   try {
     let size: number
     if (raw) {
