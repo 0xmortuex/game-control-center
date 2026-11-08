@@ -46,7 +46,7 @@ function extentsParam(v: unknown, dev: BlockDevice): Extent[] {
 
 /** What an extra method may do with the helper's device table. */
 export interface HelperApi {
-  /** Registers an opened (read-only) device so 'read' and 'close' work on it; returns its deviceId. */
+  /** Registers an opened (read-only) device so 'read' and 'close' work on it; returns its deviceId. After the app hung up it closes the device and throws. */
   addDevice(dev: BlockDevice): number
 }
 
@@ -58,7 +58,7 @@ export interface HelperOptions {
    * backups (see helper-entry.ts); like everything here they read, never write user data.
    */
   methods?: Record<string, (params: Record<string, unknown>, api: HelperApi) => Promise<unknown>>
-  /** Runs once after the app hung up and every device was closed (releases snapshots). */
+  /** Runs once after the app hung up, every running request settled and every device was closed (releases snapshots). */
   onClose?(): Promise<void>
 }
 
@@ -69,6 +69,30 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
   let nextDevice = 1
   let nextScan = 1
   const decoder = new FrameDecoder()
+  // Requests and scans still running. Shutdown waits for them before closing devices, so one that
+  // finishes late cannot leave a device (or the snapshot behind it) open.
+  const inflight = new Set<Promise<void>>()
+  const track = (p: Promise<void>) => {
+    inflight.add(p)
+    const done = () => void inflight.delete(p)
+    p.then(done, done)
+  }
+  let shuttingDown = false
+  // Devices opened by a request after shutdown began: closed at once, awaited by shutdown.
+  const lateCloses: Promise<void>[] = []
+
+  const register = (dev: BlockDevice): number => {
+    if (shuttingDown) {
+      const closed = dev.close()
+      // Marked handled now; shutdown still reports its failure.
+      closed.catch(() => undefined)
+      lateCloses.push(closed)
+      throw new RequestError('The helper is shutting down')
+    }
+    const deviceId = nextDevice++
+    devices.set(deviceId, dev)
+    return deviceId
+  }
 
   const send = (msg: object, bin?: Buffer) => {
     if (!stream.destroyed) stream.write(encodeFrame(msg, bin))
@@ -153,8 +177,7 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
           opts.allowPath?.(path)
           const raw = isRawDevicePath(path)
           const dev = await openDevice(path, raw ? { size: num(p.size, 'size'), sectorSize: p.sectorSize === undefined ? 512 : num(p.sectorSize, 'sectorSize') } : {})
-          const deviceId = nextDevice++
-          devices.set(deviceId, dev)
+          const deviceId = register(dev)
           const layout = await readLayout(dev)
           return send({ id, ok: true, result: { deviceId, size: dev.size, layout } })
         }
@@ -166,10 +189,12 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
           // Validate before replying so bad ranges fail the request rather than the scan.
           new SliceDevice(dev, num(p.offset, 'offset'), num(p.size, 'size'))
           send({ id, ok: true, result: { scanId } })
-          runScan(scanId, dev, p, ctrl.signal)
-            .then(({ cancelled, lost }) => send({ event: 'scan-done', scanId, cancelled, lost }))
-            .catch((e: unknown) => send({ event: 'scan-done', scanId, cancelled: false, error: (e as Error).message }))
-            .finally(() => scans.delete(scanId))
+          track(
+            runScan(scanId, dev, p, ctrl.signal)
+              .then(({ cancelled, lost }) => send({ event: 'scan-done', scanId, cancelled, lost }))
+              .catch((e: unknown) => send({ event: 'scan-done', scanId, cancelled: false, error: (e as Error).message }))
+              .finally(() => scans.delete(scanId))
+          )
           return
         }
         case 'cancel': {
@@ -195,12 +220,7 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
         default: {
           const extra = typeof method === 'string' && opts.methods && Object.hasOwn(opts.methods, method) ? opts.methods[method] : undefined
           if (!extra) throw new RequestError(`Unknown method ${String(method)}`)
-          const addDevice = (dev: BlockDevice) => {
-            const deviceId = nextDevice++
-            devices.set(deviceId, dev)
-            return deviceId
-          }
-          return send({ id, ok: true, result: await extra(p, { addDevice }) })
+          return send({ id, ok: true, result: await extra(p, { addDevice: register }) })
         }
       }
     } catch (e) {
@@ -217,17 +237,20 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
         stream.destroy(e as Error)
         return
       }
-      for (const f of frames) void handle(f)
+      for (const f of frames) track(handle(f))
     })
     let streamError: Error | null = null
     stream.on('error', (e) => (streamError = e))
-    // The app hung up: stop scans and release every device.
+    // The app hung up: stop scans, let running requests settle, then release every device.
     stream.on('end', () => stream.destroy())
     stream.on('close', () => {
+      shuttingDown = true
       for (const c of scans.values()) c.abort()
-      const closing = [...devices.values()].map((d) => d.close())
-      devices.clear()
-      void Promise.allSettled(closing).then(async (rs) => {
+      void (async () => {
+        while (inflight.size) await Promise.allSettled([...inflight])
+        const closing = [...[...devices.values()].map((d) => d.close()), ...lateCloses]
+        devices.clear()
+        const rs = await Promise.allSettled(closing)
         let failure: unknown = rs.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason
         try {
           await opts.onClose?.()
@@ -237,7 +260,7 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
         if (failure !== undefined) reject(failure)
         else if (streamError) reject(streamError)
         else resolve()
-      })
+      })()
     })
   })
 }

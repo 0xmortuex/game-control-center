@@ -34,8 +34,13 @@ export function snapshotMethods(deps: Pick<JobDeps, 'createSnapshot' | 'openSnap
         try {
           deviceId = api.addDevice(await deps.openSnapshot(snap, size, sectorSize))
         } catch (e) {
+          // Stays in `created` until deleted, so onClose tries again if this fails.
+          try {
+            await deps.deleteSnapshot(snap.id)
+          } catch (cleanup) {
+            throw new Error(`${(e as Error).message}. Also could not delete shadow copy ${snap.id}: ${(cleanup as Error).message}`)
+          }
           created.delete(snap.id)
-          await deps.deleteSnapshot(snap.id)
           throw e
         }
         return { deviceId, snapshotId: snap.id }
