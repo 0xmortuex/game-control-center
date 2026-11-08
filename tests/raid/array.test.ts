@@ -102,7 +102,7 @@ describe('validateConfig', () => {
   })
   it('rejects bad numbers', () => {
     const base = { level: 'raid0', order: [0, 1, 2], chunk: 65536, layout: 'left-symmetric', offsets: [0, 0, 0] }
-    expect(() => validateConfig({ ...base, level: 'raid6' }, sizes)).toThrow(/level/)
+    expect(() => validateConfig({ ...base, level: 'raid7' }, sizes)).toThrow(/level/)
     expect(() => validateConfig({ ...base, chunk: 65535 }, sizes)).toThrow(/power of two/)
     expect(() => validateConfig({ ...base, chunk: '64k' }, sizes)).toThrow(/chunk/)
     expect(() => validateConfig({ ...base, order: [0, 1, 3] }, sizes)).toThrow(/slot 3/)

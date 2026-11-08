@@ -76,7 +76,12 @@ export async function probeMember(dev: BlockDevice, index: number): Promise<Memb
   return { index, path: dev.path, size: dev.size, md }
 }
 
-const MD_LEVEL: Record<number, RaidLevel> = { [-1]: 'jbod', 0: 'raid0', 1: 'raid1', 5: 'raid5' }
+const MD_LEVEL: Record<number, RaidLevel> = { [-1]: 'jbod', 0: 'raid0', 1: 'raid1', 5: 'raid5', 6: 'raid6', 10: 'raid10' }
+
+/** md RAID 10 layout word: near copies in bits 0-7, far copies in bits 8-15, bit 16 the "offset" variant. */
+export function decodeRaid10Layout(layout: number): { near: number; far: number; offset: boolean } {
+  return { near: layout & 0xff, far: (layout >> 8) & 0xff, offset: (layout & 0x10000) !== 0 }
+}
 
 function mdCandidates(probes: MemberProbe[], notes: string[]): { config: RaidConfig; evidence: string[] }[] {
   const groups = new Map<string, { member: number; md: MemberMd }[]>()
@@ -90,9 +95,19 @@ function mdCandidates(probes: MemberProbe[], notes: string[]): { config: RaidCon
       notes.push(`${label} is ${mdLevelName(first.level)}, which is not supported yet. Enter parameters by hand only if you know it is equivalent.`)
       continue
     }
-    if (level === 'raid5' && !MD_LAYOUT[first.layout]) {
-      notes.push(`${label} uses RAID 5 layout ${first.layout}, which is not supported.`)
+    if ((level === 'raid5' || level === 'raid6') && !MD_LAYOUT[first.layout]) {
+      notes.push(`${label} uses ${level === 'raid5' ? 'RAID 5' : 'RAID 6'} layout ${first.layout}, which is not supported.`)
       continue
+    }
+    let copies: number | undefined
+    if (level === 'raid10') {
+      const g = decodeRaid10Layout(first.layout)
+      if (g.far !== 1 || g.offset || g.near < 2) {
+        const kind = g.offset ? `offset o${g.far}` : g.far !== 1 ? `far f${g.far}` : `near n${g.near}`
+        notes.push(`${label} is RAID 10 with the ${kind} layout (0x${first.layout.toString(16)}). Only the near layout (n2, n3, ...) is supported.`)
+        continue
+      }
+      copies = g.near
     }
     const evidence = [`${label}: md ${first.version} superblock on ${list.length} member(s) says ${mdLevelName(first.level)}, ${first.raidDisks} devices`]
     const order: number[] = Array(first.raidDisks).fill(-1)
@@ -119,7 +134,7 @@ function mdCandidates(probes: MemberProbe[], notes: string[]): { config: RaidCon
     if (missing) evidence.push(`${missing} member(s) of this array are not among the images`)
     const offsets = probes.map((p) => list.find((x) => x.member === p.index)?.md.dataOffset ?? 0)
     const lengths = probes.map((p) => list.find((x) => x.member === p.index)?.md.dataSize)
-    out.push({ config: { level, order, chunk: first.chunk || 65536, layout: MD_LAYOUT[first.layout] ?? 'left-symmetric', offsets, lengths }, evidence })
+    out.push({ config: { level, order, chunk: first.chunk || 65536, layout: MD_LAYOUT[first.layout] ?? 'left-symmetric', offsets, lengths, ...(copies ? { copies } : {}) }, evidence })
   }
   return out
 }

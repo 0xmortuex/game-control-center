@@ -5,7 +5,7 @@ import { invoke, onEvent } from '../api'
 import { el, errorText, formatBytes, formatDate, toast } from '../util'
 import './raid.css'
 
-type Level = 'raid0' | 'raid1' | 'raid5' | 'jbod'
+type Level = 'raid0' | 'raid1' | 'raid5' | 'raid6' | 'raid10' | 'jbod'
 type Layout = 'left-symmetric' | 'left-asymmetric' | 'right-symmetric' | 'right-asymmetric'
 
 interface Config {
@@ -13,6 +13,8 @@ interface Config {
   order: number[]
   chunk: number
   layout: Layout
+  /** RAID 10 near copies. */
+  copies?: number
   offsets: number[]
   lengths?: (number | null | undefined)[]
 }
@@ -47,6 +49,7 @@ interface Volume {
   label?: string
   browsable: boolean
   notes: string[]
+  lv?: { vg: string; name: string }
 }
 
 interface Summary {
@@ -72,6 +75,8 @@ interface Progress {
 
 const LEVELS: [Level, string][] = [
   ['raid5', 'RAID 5'],
+  ['raid6', 'RAID 6'],
+  ['raid10', 'RAID 10 (near / striped mirrors)'],
   ['raid0', 'RAID 0 (stripe)'],
   ['raid1', 'RAID 1 (mirror)'],
   ['jbod', 'JBOD / linear']
@@ -275,16 +280,28 @@ export function createView(): HTMLElement {
       config.order = Array.from({ length: s }, (_, i) => config.order[i] ?? (i < n ? i : -1))
       renderParams()
     })
-    const striped = config.level === 'raid0' || config.level === 'raid5'
+    const striped = config.level === 'raid0' || config.level === 'raid5' || config.level === 'raid6' || config.level === 'raid10'
+    const copiesInput = el('input', { type: 'number', min: 2, max: 32, value: config.copies ?? 2 })
+    copiesInput.addEventListener('change', () => (config.copies = Math.floor(Number(copiesInput.value))))
     paramsBox.replaceChildren(
       el('h2', { text: '3. Parameters' }),
-      el('p', { class: 'hint', text: 'Filled in by "Use" above, or set them yourself if you know how the array was built.' }),
+      el('p', { class: 'hint', text: 'Filled in by "Use" above, or set them yourself if you know how the array was built. RAID 6 rebuilds up to two missing drives; RAID 10 any drives whose data still has a copy.' }),
       el(
         'div',
         { class: 'raid-params' },
-        el('label', { class: 'field' }, 'Level', select(LEVELS, config.level, (v) => ((config.level = v), renderParams()))),
+        el(
+          'label',
+          { class: 'field' },
+          'Level',
+          select(LEVELS, config.level, (v) => {
+            config.level = v
+            if (v === 'raid10') config.copies ??= 2
+            renderParams()
+          })
+        ),
         striped ? el('label', { class: 'field' }, 'Chunk size', select(CHUNKS.map((k): [number, string] => [k * 1024, `${k} KiB`]), config.chunk, (v) => (config.chunk = v))) : null,
-        config.level === 'raid5' ? el('label', { class: 'field' }, 'Layout', select(LAYOUTS.map((l): [Layout, string] => [l, l]), config.layout, (v) => (config.layout = v))) : null,
+        config.level === 'raid5' || config.level === 'raid6' ? el('label', { class: 'field' }, 'Layout', select(LAYOUTS.map((l): [Layout, string] => [l, l]), config.layout, (v) => (config.layout = v))) : null,
+        config.level === 'raid10' ? el('label', { class: 'field', title: 'md "near" layout: n2 is 2 copies. With an even number of drives and 2 copies this is plain striped mirrors (positions 1+2, 3+4, ... are pairs).' }, 'Copies (near)', copiesInput) : null,
         el('label', { class: 'field' }, 'Drives in the array', slotInput)
       ),
       el('h3', { class: 'raid-sub', text: 'Drive order' }),
@@ -340,11 +357,17 @@ export function createView(): HTMLElement {
               'tr',
               {},
               el('td', { text: `${v.index}${v.label ? ` (${v.label})` : ''}` }),
-              el('td', { text: formatBytes(v.offset) }),
+              el('td', { text: v.lv ? `LVM ${v.lv.vg}/${v.lv.name}` : formatBytes(v.offset) }),
               el('td', { text: formatBytes(v.size) }),
               el('td', { text: v.kind ? (KIND[v.kind] ?? v.kind) : 'unknown' }),
               el('td', { class: 'raid-notes' }, ...v.notes.map((n) => el('div', { text: n }))),
-              el('td', {}, v.browsable ? button('Browse', 'primary small', () => openDir(v.index, '/')) : null)
+              el(
+                'td',
+                {},
+                v.browsable ? button('Browse', 'primary small', () => openDir(v.index, '/')) : null,
+                // Partitions and LVM logical volumes can be saved on their own for Data Recovery.
+                s.volumes.length > 1 || v.lv ? button('Export…', 'small', () => exportImage(v.index)) : null
+              )
             )
           )
         )
@@ -352,15 +375,18 @@ export function createView(): HTMLElement {
       el(
         'div',
         { class: 'actions' },
-        button('Export as image…', '', async () => {
-          const path = await invoke<string | null>('raid:pick-export')
-          if (!path) return
-          const r = await task('Writing image…', () => invoke<{ path: string; bytes: number; cancelled: boolean }>('raid:export', path))
-          if (r) status.textContent = r.cancelled ? 'Export cancelled; the partial image was deleted.' : `Saved ${formatBytes(r.bytes)} to ${r.path}. Open it in Data Recovery with "Open disk image".`
-        }),
+        button('Export as image…', '', () => exportImage(null)),
         el('span', { class: 'hint', text: 'A raw image of the whole array, for Deep Scan in Data Recovery.' })
       )
     )
+  }
+
+  /** Saves the whole array (`volume` null) or one volume of it as a raw image. */
+  const exportImage = async (volume: number | null) => {
+    const path = await invoke<string | null>('raid:pick-export')
+    if (!path) return
+    const r = await task('Writing image…', () => invoke<{ path: string; bytes: number; cancelled: boolean }>('raid:export', path, volume))
+    if (r) status.textContent = r.cancelled ? 'Export cancelled; the partial image was deleted.' : `Saved ${formatBytes(r.bytes)} to ${r.path}. Open it in Data Recovery with "Open disk image".`
   }
 
   // ------------------------------------------------------------------ browser
@@ -448,7 +474,7 @@ export function createView(): HTMLElement {
   const root = el(
     'section',
     { class: 'module-page raid' },
-    el('header', { class: 'page-head' }, el('h1', { text: 'NAS & RAID' }), el('p', { class: 'lead', text: 'Rebuild a RAID 0, 1, 5 or JBOD array from images of its drives, then copy files out or save the whole array as one image. Nothing is written to the images.' })),
+    el('header', { class: 'page-head' }, el('h1', { text: 'NAS & RAID' }), el('p', { class: 'lead', text: 'Rebuild a RAID 0, 1, 5, 6, 10 or JBOD array from images of its drives, open LVM volumes on it, then copy files out or save the array or a volume as one image. Nothing is written to the images.' })),
     el('div', { class: 'card' }, membersBox),
     el('div', { class: 'card' }, detectBox),
     el('div', { class: 'card' }, paramsBox),

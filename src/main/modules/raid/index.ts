@@ -3,13 +3,13 @@
 
 import { dialog, shell } from 'electron'
 import { resolve } from 'node:path'
-import { CachedReader, isRawDevicePath, openDevice, SliceDevice, type BlockDevice } from '../../../engine/device'
+import { CachedReader, isRawDevicePath, openDevice, type BlockDevice } from '../../../engine/device'
 import { readLogical } from '../../../engine/extents'
 import { RaidDevice, validateConfig, type RaidConfig } from '../../../engine/raid/array'
 import { detectArrays, probeMember, type MemberProbe } from '../../../engine/raid/detect'
 import { collectFiles, ExtVolume } from '../../../engine/raid/ext'
 import { exportImage } from '../../../engine/raid/export'
-import { summarizeArray, type ArraySummary } from '../../../engine/raid/probe'
+import { openArrayVolumes, type ArraySummary } from '../../../engine/raid/probe'
 import { categoryOf, extOf, type FoundFile } from '../../../shared/types'
 import { PickedPaths } from '../../picked'
 import { recoverFiles } from '../../recover'
@@ -25,7 +25,9 @@ interface Assembled {
   dev: RaidDevice
   config: RaidConfig
   summary: ArraySummary
-  ext: Map<number, { slice: SliceDevice; vol: ExtVolume }>
+  /** Volume index -> partition slice or LVM logical volume. */
+  devices: Map<number, BlockDevice>
+  ext: Map<number, { slice: BlockDevice; vol: ExtVolume }>
 }
 
 const MAX_MEMBERS = 16
@@ -93,7 +95,8 @@ export function register(ctx: ModuleContext): void {
     const v = a.summary.volumes.find((x) => x.index === i)
     if (!v) throw new Error(`Volume ${i} does not exist`)
     if (!v.browsable) throw new Error(v.notes[0] ?? 'This volume cannot be browsed')
-    const slice = new SliceDevice(a.dev, v.offset, v.size)
+    const slice = a.devices.get(i)
+    if (!slice) throw new Error(`Volume ${i} cannot be read`)
     const entry = { slice, vol: await ExtVolume.open(new CachedReader(slice, 256 * 1024, 64)) }
     a.ext.set(i, entry)
     return entry
@@ -169,8 +172,8 @@ export function register(ctx: ModuleContext): void {
       config
     )
     if (dev.size === 0) throw new Error('These parameters give an empty array (members smaller than one chunk?)')
-    const summary = await summarizeArray(dev)
-    assembled = { dev, config, summary, ext: new Map() }
+    const { summary, devices } = await openArrayVolumes(dev)
+    assembled = { dev, config, summary, devices, ext: new Map() }
     return summary
   })
 
@@ -229,14 +232,22 @@ export function register(ctx: ModuleContext): void {
     return out
   })
 
-  ctx.handle('raid:export', (rawPath) =>
+  ctx.handle('raid:export', (rawPath, rawVolume) =>
     runJob(async (signal) => {
       const a = needArray()
       // Exact match only: PickedPaths.add records files, not folders.
       const out = pickedExports.assert(rawPath, 'image file')
+      // No volume: the whole array. A volume: one partition or LVM logical volume of it.
+      let source: BlockDevice = a.dev
+      if (rawVolume !== undefined && rawVolume !== null) {
+        const i = int(rawVolume, 'volume number', 1, 1024)
+        const dev = a.devices.get(i)
+        if (!dev) throw new Error(`Volume ${i} cannot be exported: ${a.summary.volumes.find((v) => v.index === i)?.notes.join(' ') ?? 'it does not exist'}`)
+        source = dev
+      }
       const report = progress('export')
       const res = await exportImage(
-        a.dev,
+        source,
         out,
         members.map((m) => m.path),
         (d, t) => report(d, t),
