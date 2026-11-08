@@ -72,6 +72,77 @@ function chunkOf(size: number | undefined, sector: number): number {
 
 const ZEROS = Buffer.alloc(DEFAULT_CHUNK)
 
+/** Chunks read ahead while the current one is hashed and written. At most READ_AHEAD + 1 chunks are held at once. */
+export const READ_AHEAD = 2
+
+/**
+ * Keeps up to `depth` reads in flight ahead of the consumer and hands the results back strictly in
+ * order. Only reads overlap: what the consumer does with each result (writing) stays sequential.
+ * Call drain() before returning or throwing, so no read is still running once the caller moves on.
+ */
+class ReadAhead<T> {
+  private pending: { item: T; data: Promise<Buffer> }[] = []
+  private items: Iterator<T>
+  private depth: number
+  private read: (item: T) => Promise<Buffer>
+
+  constructor(items: Iterable<T>, depth: number, read: (item: T) => Promise<Buffer>) {
+    this.items = items[Symbol.iterator]()
+    this.depth = depth
+    this.read = read
+  }
+
+  private fill(): void {
+    while (this.pending.length < this.depth) {
+      const n = this.items.next()
+      if (n.done) return
+      const item = n.value
+      const data = (async () => this.read(item))()
+      // Marked handled at once: a read that fails while queued must not be an unhandled rejection.
+      // next() still rethrows its error when the consumer reaches that item.
+      data.catch(() => {})
+      this.pending.push({ item, data })
+    }
+  }
+
+  /** The next item and its bytes, in order; null when there are no more. Rethrows that item's read error. */
+  async next(): Promise<{ item: T; data: Buffer } | null> {
+    this.fill()
+    const head = this.pending.shift()
+    if (!head) return null
+    this.fill()
+    return { item: head.item, data: await head.data }
+  }
+
+  /** Waits for every read still in flight and discards it. Starts no new reads. */
+  async drain(): Promise<void> {
+    const left = this.pending
+    this.pending = []
+    await Promise.allSettled(left.map((p) => p.data))
+  }
+}
+
+interface CopyChunk {
+  offset: number
+  length: number
+  /** Skipped bytes (hashed as zeros) between the previous range and this chunk. */
+  gap: number
+}
+
+/** The chunks of sorted, non-overlapping ranges, in order. */
+function* copyChunks(ranges: CopyRange[], chunk: number): Generator<CopyChunk> {
+  let pos = 0
+  for (const r of ranges) {
+    let gap = Math.max(r.offset - pos, 0)
+    const end = r.offset + r.length
+    for (let off = r.offset; off < end; off += chunk) {
+      yield { offset: off, length: Math.min(chunk, end - off), gap }
+      gap = 0
+    }
+    pos = end
+  }
+}
+
 function hashZeros(h: Hash, n: number): void {
   while (n > 0) {
     const k = Math.min(n, ZEROS.length)
@@ -102,24 +173,33 @@ export async function cloneDevice(source: BlockDevice, target: WritableDevice, o
   let pos = 0
   opts.onProgress?.({ phase: 'copy', done: 0, total })
 
-  outer: for (const r of plan.ranges) {
-    if (whole && r.offset > pos) hashZeros(whole, r.offset - pos)
-    const end = r.offset + r.length
-    for (let off = r.offset; off < end; off += chunk) {
+  const ahead = new ReadAhead(copyChunks(plan.ranges, chunk), READ_AHEAD, (c) => source.read(c.offset, c.length))
+  try {
+    for (;;) {
       if (signal?.aborted) {
         cancelled = true
-        break outer
+        break
       }
-      const len = Math.min(chunk, end - off)
-      const data = await source.read(off, len)
+      const next = await ahead.next()
+      if (!next) break
+      const { offset: off, length: len, gap } = next.item
+      const data = next.data
       if (data.length !== len) throw new Error(`Short read from ${source.path} at byte ${off}: got ${data.length} of ${len}`)
-      await target.write(off, data)
-      if (keepHashes) chunks.push({ offset: off, length: len, sha256: createHash('sha256').update(data).digest('hex') })
-      whole?.update(data)
+      // Writes stay one at a time and in order; the hashing runs while this one is in progress.
+      const written = target.write(off, data)
+      const sha256 = keepHashes ? createHash('sha256').update(data).digest('hex') : null
+      if (whole) {
+        if (gap > 0) hashZeros(whole, gap)
+        whole.update(data)
+      }
+      await written
+      if (sha256 !== null) chunks.push({ offset: off, length: len, sha256 })
       copied += len
+      pos = off + len
       opts.onProgress?.({ phase: 'copy', done: copied, total })
     }
-    pos = end
+  } finally {
+    await ahead.drain()
   }
   await target.flush()
 
@@ -166,14 +246,21 @@ export async function verifyClone(
   let bytes = 0
   let n = 0
   opts.onProgress?.({ phase: 'verify', done: 0, total })
-  for (const c of chunks) {
-    if (opts.signal?.aborted) return { chunks: n, bytes, mismatches, cancelled: true }
-    const data = await target.read(c.offset, c.length)
-    const h = createHash('sha256').update(data).digest('hex')
-    if (data.length !== c.length || h !== c.sha256) mismatches.push({ offset: c.offset, length: c.length })
-    bytes += c.length
-    n++
-    opts.onProgress?.({ phase: 'verify', done: bytes, total })
+  const ahead = new ReadAhead(chunks, READ_AHEAD, (c) => target.read(c.offset, c.length))
+  try {
+    for (;;) {
+      if (opts.signal?.aborted) return { chunks: n, bytes, mismatches, cancelled: true }
+      const next = await ahead.next()
+      if (!next) break
+      const { item: c, data } = next
+      const h = createHash('sha256').update(data).digest('hex')
+      if (data.length !== c.length || h !== c.sha256) mismatches.push({ offset: c.offset, length: c.length })
+      bytes += c.length
+      n++
+      opts.onProgress?.({ phase: 'verify', done: bytes, total })
+    }
+  } finally {
+    await ahead.drain()
   }
   return { chunks: n, bytes, mismatches, cancelled: false }
 }
