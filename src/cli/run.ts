@@ -248,7 +248,7 @@ function fmtBytes(n: number): string {
   return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${u[i]}`
 }
 
-const FS_NAME: Record<string, string> = { ntfs: 'NTFS', fat12: 'FAT12', fat16: 'FAT16', fat32: 'FAT32', exfat: 'exFAT' }
+const FS_NAME: Record<string, string> = { ntfs: 'NTFS', fat12: 'FAT12', fat16: 'FAT16', fat32: 'FAT32', exfat: 'exFAT', hfsplus: 'HFS+' }
 
 function partitionLine(p: PartitionInfo): string {
   const type = p.scheme === 'gpt' ? p.type : p.type ? `type ${p.type}` : ''

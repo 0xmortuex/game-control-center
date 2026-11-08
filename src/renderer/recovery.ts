@@ -19,7 +19,7 @@ const STATUSES: [string, string][] = [
   ['carved', 'Found by content'],
   ['existing', 'Existing']
 ]
-const FS_NAME: Record<string, string> = { ntfs: 'NTFS', fat12: 'FAT12', fat16: 'FAT16', fat32: 'FAT32', exfat: 'exFAT' }
+const FS_NAME: Record<string, string> = { ntfs: 'NTFS', fat12: 'FAT12', fat16: 'FAT16', fat32: 'FAT32', exfat: 'exFAT', hfsplus: 'HFS+' }
 // What the partition type says should be there, for when no file system is found. Types whose file
 // system DriveKit can detect are shown as damaged; for the rest it can't tell.
 const DAMAGED_TYPE: Record<string, string> = {
@@ -30,6 +30,8 @@ const DAMAGED_TYPE: Record<string, string> = {
   '0b': 'FAT32',
   '0c': 'FAT32',
   '07': 'NTFS/exFAT',
+  af: 'HFS+',
+  '48465300-0000-11AA-AA11-00306543ECAC': 'HFS+',
   ef: 'EFI system',
   'EBD0A0A2-B9E5-4433-87C0-68B6B72699C7': 'Windows data',
   'C12A7328-F81F-11D2-BA4B-00A0C93EC93B': 'EFI system',
@@ -117,7 +119,7 @@ export class RecoveryView {
       el(
         'div',
         { class: 'options' },
-        option('quick', 'Quick Scan', 'Deleted files with their names and folders (FAT, exFAT)'),
+        option('quick', 'Quick Scan', 'Deleted files with their names and folders (FAT, exFAT, Mac HFS+)'),
         option('deep', 'Deep Scan', 'Searches every sector for photos, videos, documents and more'),
         option('includeExisting', 'Show existing files', 'Also list files that are not deleted')
       ),

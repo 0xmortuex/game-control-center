@@ -2,7 +2,7 @@
 
 import type { DeviceLayout, PartitionInfo } from '../shared/types'
 import { SliceDevice, type BlockDevice } from './device'
-import { detectFs, detectFsFromBoot } from './fs/detect'
+import { detectFs } from './fs/detect'
 
 function guidToString(b: Buffer): string {
   const h = b.toString('hex')
@@ -76,7 +76,7 @@ async function parseMbr(dev: BlockDevice, mbr: Buffer): Promise<PartitionInfo[]>
 /** Reads the partition table. A volume with no table (common on USB sticks) is reported as one partition. */
 export async function readLayout(dev: BlockDevice): Promise<DeviceLayout> {
   const s0 = await dev.read(0, 512)
-  const bootFs = detectFsFromBoot(s0)
+  const bootFs = await detectFs(dev)
   if (bootFs) {
     return { scheme: 'none', partitions: [{ index: 1, scheme: 'none', offset: 0, size: dev.size, type: '', fs: bootFs }] }
   }

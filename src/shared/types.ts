@@ -26,7 +26,7 @@ export interface Extent {
 
 /** A file found by a scan, before the main process assigns it an id. */
 export interface FileEntry {
-  origin: 'ntfs' | 'fat' | 'exfat' | 'ext' | 'carved'
+  origin: 'ntfs' | 'fat' | 'exfat' | 'ext' | 'hfsplus' | 'carved'
   status: FileStatus
   name: string
   /** Folder path inside the volume, '/'-separated, '' for the root. */
@@ -50,7 +50,7 @@ export interface FoundFile extends FileEntry {
   volume?: string
 }
 
-export type FsKind = 'ntfs' | 'fat12' | 'fat16' | 'fat32' | 'exfat'
+export type FsKind = 'ntfs' | 'fat12' | 'fat16' | 'fat32' | 'exfat' | 'hfsplus'
 
 export interface PartitionInfo {
   index: number
