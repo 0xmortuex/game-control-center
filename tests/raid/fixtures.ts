@@ -387,3 +387,82 @@ export function splitRaid0(vol: Buffer, chunk: number, n: number): Buffer[] {
 export function withPadding(disks: Buffer[], before: number, after = 0, seed = 99): Buffer[] {
   return disks.map((d, i) => Buffer.concat([noise(before, seed + i), d, noise(after, seed + 50 + i)]))
 }
+
+/**
+ * RAID 6 placement per stripe for 4 and 5 disks: data index within the stripe, 'P' or 'Q'. Worked out
+ * by hand from the level-6 cases of raid5_compute_sector; they match the md layout diagrams.
+ */
+export const RAID6_TABLES: Record<number, Record<string, string[]>> = {
+  4: {
+    'left-symmetric': ['Q 0 1 P', '0 1 P Q', '1 P Q 0', 'P Q 0 1'],
+    'left-asymmetric': ['Q 0 1 P', '0 1 P Q', '0 P Q 1', 'P Q 0 1'],
+    'right-asymmetric': ['P Q 0 1', '0 P Q 1', '0 1 P Q', 'Q 0 1 P'],
+    'right-symmetric': ['P Q 0 1', '1 P Q 0', '0 1 P Q', 'Q 0 1 P']
+  },
+  5: {
+    'left-symmetric': ['Q 0 1 2 P', '0 1 2 P Q', '1 2 P Q 0', '2 P Q 0 1', 'P Q 0 1 2'],
+    'left-asymmetric': ['Q 0 1 2 P', '0 1 2 P Q', '0 1 P Q 2', '0 P Q 1 2', 'P Q 0 1 2'],
+    'right-asymmetric': ['P Q 0 1 2', '0 P Q 1 2', '0 1 P Q 2', '0 1 2 P Q', 'Q 0 1 2 P'],
+    'right-symmetric': ['P Q 0 1 2', '2 P Q 0 1', '1 2 P Q 0', '0 1 2 P Q', 'Q 0 1 2 P']
+  }
+}
+
+/** Multiply by 2 in GF(2^8) with polynomial 0x11d: the kernel's bitwise reference (raid6/int.uc). */
+function gfMul2(x: number): number {
+  return ((x << 1) & 0xff) ^ (x & 0x80 ? 0x1d : 0)
+}
+
+/**
+ * Splits `vol` into RAID 6 members. P is the XOR of the data chunks; Q is computed the way md's
+ * gen_syndrome does, by Horner's rule over the data disks in syndrome order. That order starts at
+ * raid6_d0 (the disk after Q, or disk 0 when Q is the last disk) and walks the disks in turn.
+ */
+export function splitRaid6(vol: Buffer, chunk: number, n: number, layout: string): Buffer[] {
+  const table = RAID6_TABLES[n]![layout]!.map((r) => r.split(' '))
+  const d = n - 2
+  const stripes = Math.ceil(vol.length / (d * chunk))
+  const disks = Array.from({ length: n }, () => Buffer.alloc(stripes * chunk))
+  for (let s = 0; s < stripes; s++) {
+    const row = table[s % n]!
+    const data = Array.from({ length: d }, (_, i) => {
+      const c = Buffer.alloc(chunk)
+      vol.copy(c, 0, (s * d + i) * chunk, Math.min(vol.length, (s * d + i + 1) * chunk))
+      return c
+    })
+    const qd = row.indexOf('Q')
+    const d0 = qd === n - 1 ? 0 : qd + 1
+    const syndrome: Buffer[] = []
+    for (let k = 0; k < n; k++) {
+      const cell = row[(d0 + k) % n]!
+      if (cell !== 'P' && cell !== 'Q') syndrome.push(data[Number(cell)]!)
+    }
+    const p = Buffer.alloc(chunk)
+    const q = Buffer.alloc(chunk)
+    for (let i = 0; i < chunk; i++) {
+      let wp = syndrome[d - 1]![i]!
+      let wq = wp
+      for (let z = d - 2; z >= 0; z--) {
+        wp ^= syndrome[z]![i]!
+        wq = gfMul2(wq) ^ syndrome[z]![i]!
+      }
+      p[i] = wp
+      q[i] = wq
+    }
+    row.forEach((cell, disk) => (cell === 'P' ? p : cell === 'Q' ? q : data[Number(cell)]!).copy(disks[disk]!, s * chunk))
+  }
+  return disks
+}
+
+/**
+ * Splits `vol` into md RAID 10 "near" members: the chunk stream with each chunk repeated `copies`
+ * times, written row by row across the `n` disks (the mdadm man page's picture of the near layout).
+ */
+export function splitRaid10Near(vol: Buffer, chunk: number, n: number, copies: number): Buffer[] {
+  const chunks = Math.ceil(vol.length / chunk)
+  const stream: number[] = []
+  for (let k = 0; k < chunks; k++) for (let j = 0; j < copies; j++) stream.push(k)
+  const rows = Math.ceil(stream.length / n)
+  const disks = Array.from({ length: n }, () => Buffer.alloc(rows * chunk))
+  stream.forEach((k, idx) => vol.copy(disks[idx % n]!, Math.floor(idx / n) * chunk, k * chunk, Math.min(vol.length, (k + 1) * chunk)))
+  return disks
+}

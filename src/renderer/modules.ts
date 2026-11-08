@@ -67,7 +67,7 @@ export const MODULES: ModuleDef[] = [
     icon: '☷',
     phase: null,
     summary: 'Recover data from NAS drives and RAID arrays.',
-    planned: ['Rebuild RAID 0, 1 and 5 from disk images', 'Read Linux file systems used by NAS boxes (ext4, Btrfs)']
+    planned: ['Rebuild RAID 0, 1, 5, 6 and 10 from disk images, with LVM volumes', 'Read Linux file systems used by NAS boxes (ext4, Btrfs)']
   }
 ]
 

@@ -9,6 +9,7 @@ import { detectFsFromBoot } from '../fs/detect'
 import { parseFatBoot } from '../fs/fat'
 import { readLayout } from '../partitions'
 import { ExtError, ExtVolume, parseExtSuperblock, type ExtKind } from './ext'
+import { LvmError, openLogicalVolumes, openPhysicalVolume, type PhysicalVolume } from './lvm'
 import { readMdSuperblocks } from './md'
 
 export type VolumeKind = FsKind | ExtKind | 'btrfs' | 'lvm' | 'md'
@@ -22,6 +23,8 @@ export interface VolumeSummary {
   /** True when DriveKit can list this volume's files here (ext2/3/4). */
   browsable: boolean
   notes: string[]
+  /** Set for an LVM logical volume; `offset` is then 0 and the volume is not a slice of the array. */
+  lv?: { vg: string; name: string }
 }
 
 export interface ArraySummary {
@@ -30,7 +33,7 @@ export interface ArraySummary {
   volumes: VolumeSummary[]
 }
 
-const DEEP_SCAN = 'Export the array as an image, then open it in Data Recovery (Open disk image) and run Deep Scan.'
+const DEEP_SCAN = 'Export the volume as an image, then open it in Data Recovery (Open disk image) and run Deep Scan.'
 
 export function isBtrfs(b64k: Buffer): boolean {
   // Btrfs superblock: 64 KiB in, magic "_BHRfS_M" at byte 0x40 of it.
@@ -53,7 +56,7 @@ export async function identifyVolume(dev: BlockDevice): Promise<Omit<VolumeSumma
   const fs = detectFsFromBoot(b.subarray(0, 512))
   if (fs) {
     const quick = fs === 'ntfs' ? 'Data Recovery can Deep Scan it.' : 'Data Recovery can Quick Scan and Deep Scan it.'
-    return { kind: fs, browsable: false, notes: [`${fs.toUpperCase()} volume. Export the array as an image and open it in Data Recovery. ${quick}`] }
+    return { kind: fs, browsable: false, notes: [`${fs.toUpperCase()} volume. Export the volume as an image and open it in Data Recovery. ${quick}`] }
   }
   if (parseExtSuperblock(b.subarray(1024, 2048))) {
     try {
@@ -70,18 +73,72 @@ export async function identifyVolume(dev: BlockDevice): Promise<Omit<VolumeSumma
     }
   }
   if (isBtrfs(b)) return { kind: 'btrfs', browsable: false, notes: [`Btrfs browsing is not supported yet. ${DEEP_SCAN}`] }
-  if (isLvm(b)) return { kind: 'lvm', browsable: false, notes: [`LVM volume (used by Synology SHR and others). Reading LVM is not supported yet. ${DEEP_SCAN}`] }
+  if (isLvm(b)) {
+    try {
+      const pv = await openPhysicalVolume(dev)
+      const vg = pv?.vg
+      const note = vg
+        ? `LVM physical volume of volume group "${vg.name}" (used by Synology SHR and others). Its logical volumes are listed as separate volumes.`
+        : 'LVM physical volume without metadata of its own; its volume group is described on another physical volume.'
+      return { kind: 'lvm', browsable: false, notes: [note] }
+    } catch (e) {
+      if (!(e instanceof LvmError)) throw e
+      return { kind: 'lvm', browsable: false, notes: [`LVM label found but the volume group can't be read: ${e.message}`] }
+    }
+  }
   const md = await readMdSuperblocks(dev)
   if (md.length) return { kind: 'md', browsable: false, notes: ['This volume is itself a Linux RAID member (nested md array). Export it and add it as a member to assemble the inner array.'] }
   return { kind: null, browsable: false, notes: [`No known file system here. ${DEEP_SCAN}`] }
 }
 
-export async function summarizeArray(dev: BlockDevice): Promise<ArraySummary> {
+export interface ArrayVolumes {
+  summary: ArraySummary
+  /** Volume index -> the device to read it through (a partition slice or an LVM logical volume). */
+  devices: Map<number, BlockDevice>
+}
+
+/**
+ * Lists the volumes of an assembled array: its partitions (or the whole array), then the logical
+ * volumes of any LVM volume groups whose physical volumes are among them.
+ */
+export async function openArrayVolumes(dev: BlockDevice): Promise<ArrayVolumes> {
   const layout = await readLayout(dev)
   const parts = layout.partitions.length ? layout.partitions : [{ index: 1, offset: 0, size: dev.size }]
   const volumes: VolumeSummary[] = []
-  for (const p of parts) volumes.push({ index: p.index, offset: p.offset, size: p.size, ...(await identifyVolume(new SliceDevice(dev, p.offset, p.size))) })
-  return { size: dev.size, scheme: layout.scheme, volumes }
+  const devices = new Map<number, BlockDevice>()
+  const pvs: PhysicalVolume[] = []
+  for (const p of parts) {
+    const slice = new SliceDevice(dev, p.offset, p.size)
+    const v: VolumeSummary = { index: p.index, offset: p.offset, size: p.size, ...(await identifyVolume(slice)) }
+    volumes.push(v)
+    devices.set(p.index, slice)
+    if (v.kind !== 'lvm') continue
+    try {
+      const pv = await openPhysicalVolume(slice)
+      if (pv) pvs.push(pv)
+    } catch (e) {
+      // identifyVolume already put this error in the volume's notes.
+      if (!(e instanceof LvmError)) throw e
+    }
+  }
+  let next = Math.max(0, ...volumes.map((v) => v.index)) + 1
+  for (const entry of openLogicalVolumes(pvs)) {
+    const index = next++
+    const what = `Logical volume ${entry.vg}/${entry.lv.name} (${entry.lv.kind || 'empty'}, ${entry.lv.segments.length || 'no'} readable segment(s)).`
+    const base = { index, offset: 0, size: entry.lv.size, lv: { vg: entry.vg, name: entry.lv.name } }
+    if (!entry.dev) {
+      volumes.push({ ...base, kind: null, browsable: false, notes: [what, `It can't be read: ${entry.problem}`] })
+      continue
+    }
+    const id = await identifyVolume(entry.dev)
+    volumes.push({ ...base, ...id, notes: [what, ...id.notes] })
+    devices.set(index, entry.dev)
+  }
+  return { summary: { size: dev.size, scheme: layout.scheme, volumes }, devices }
+}
+
+export async function summarizeArray(dev: BlockDevice): Promise<ArraySummary> {
+  return (await openArrayVolumes(dev)).summary
 }
 
 // ------------------------------------------------------------------ scoring
