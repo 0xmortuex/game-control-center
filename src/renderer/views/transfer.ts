@@ -1,10 +1,12 @@
 // PC Transfer view. Screens: choose role -> send (pick items, check sizes, connect, progress, result)
-// or receive (code + addresses, offer review, progress, result). All work runs in the main
-// process through "transfer:" channels; this file only renders.
+// or receive (code + addresses, offer review, progress, result) -> reinstall apps (winget list with
+// checkboxes, per-app progress). All work runs in the main process through "transfer:" channels;
+// this file only renders.
 
 import { invoke, onEvent } from '../api'
 import { el, errorText, formatBytes, toast } from '../util'
 import type { FileProblem, Offer, Progress, ReceiveResult, SendResult } from '../../engine/transfer/protocol'
+import type { AppList, InstallProgress, InstallResult } from '../../engine/transfer/winget'
 import './transfer.css'
 
 interface ReceiveInfo {
@@ -31,7 +33,17 @@ interface ScannedItem {
 }
 
 type ProgressEvent = Progress & { role: 'send' | 'receive' }
-type DoneEvent = { role: 'receive'; result: ReceiveResult } | { role: 'send'; result: SendResult }
+type AppsSummary = { count: number; manual: number } | { error: string } | null
+type DoneEvent = { role: 'receive'; result: ReceiveResult; apps: AppsSummary } | { role: 'send'; result: SendResult }
+
+const INSTALL_STATE: Record<InstallProgress['state'], string> = {
+  installing: 'Installing…',
+  installed: 'Installed',
+  'already-installed': 'Already installed',
+  'needs-admin': 'Needs administrator',
+  failed: 'Failed',
+  skipped: 'Not installed'
+}
 
 const STAGES: Record<string, string> = {
   connecting: 'Connecting to the new PC…',
@@ -54,13 +66,14 @@ export function createView(): HTMLElement {
     body
   )
 
-  let mode: 'choose' | 'send' | 'receive' = 'choose'
+  let mode: 'choose' | 'send' | 'receive' | 'apps' = 'choose'
   // Per-screen hooks for pushed events; replaced whenever a screen is drawn.
   let onProgress: ((p: ProgressEvent) => void) | null = null
   let onDone: ((d: DoneEvent) => void) | null = null
   let onOffer: ((o: Offer) => void) | null = null
   let onAttempt: ((a: { failures: number; locked: boolean; message: string }) => void) | null = null
   let onStage: ((s: string) => void) | null = null
+  let onAppProgress: ((p: InstallProgress) => void) | null = null
   let detachTimer: number | undefined
 
   onEvent<ProgressEvent>('transfer-progress', (p) => onProgress?.(p))
@@ -68,9 +81,11 @@ export function createView(): HTMLElement {
   onEvent<Offer>('transfer-offer', (o) => onOffer?.(o))
   onEvent<{ failures: number; locked: boolean; message: string }>('transfer-attempt', (a) => onAttempt?.(a))
   onEvent<{ stage: string }>('transfer-stage', (s) => onStage?.(s.stage))
+  onEvent<InstallProgress>('transfer-app-progress', (p) => onAppProgress?.(p))
 
   const clearHooks = () => {
     onProgress = onDone = onOffer = onAttempt = onStage = null
+    onAppProgress = null
     window.clearInterval(detachTimer)
   }
 
@@ -137,7 +152,8 @@ export function createView(): HTMLElement {
           { class: 'tx-list' },
           el('li', { text: 'Your folders: Desktop, Documents, Pictures, Music, Videos, Downloads, or any folder you choose.' }),
           el('li', { text: 'Browser bookmarks: Chrome and Edge "Bookmarks" files and Firefox places.sqlite, copied into a "Browser bookmarks" folder. They are not merged into the new PC\'s browsers; import them from there.' }),
-          el('li', { text: 'Installed apps: DriveKit does not copy programs. Apps are spread over Program Files, the registry, services and licences, and copied files rarely work. You get a list (name, version, publisher) to reinstall from.' }),
+          el('li', { text: 'Installed apps: DriveKit does not copy programs. Apps are spread over Program Files, the registry, services and licences, and copied files rarely work. Instead the new PC can reinstall the apps you tick from their official sources with winget, and you get a list (name, version, publisher) of the rest.' }),
+          el('li', { text: 'App settings are not transferred: DriveKit only writes into the folder you choose on the new PC.' }),
           el('li', { text: 'Wi-Fi networks are not transferred: exporting them would include the passwords. Join your networks again on the new PC.' })
         ),
         el('p', { class: 'hint', text: 'Files never leave your local network. The two PCs pair with a one-time code; everything is encrypted and checked on the way.' })
@@ -292,7 +308,10 @@ export function createView(): HTMLElement {
       const r = d.result
       const again = el('button', { class: 'btn', text: 'Receive again' })
       again.addEventListener('click', showReceive)
-      const open = r.folder && r.received ? el('button', { class: 'btn primary', text: 'Open folder' }) : null
+      const open = r.folder && r.received ? el('button', { class: d.apps && 'count' in d.apps ? 'btn' : 'btn primary', text: 'Open folder' }) : null
+      const apps = d.apps && 'count' in d.apps ? el('button', { class: 'btn primary', text: `Reinstall apps (${d.apps.count})…` }) : null
+      apps?.addEventListener('click', showApps)
+      const appsError = d.apps && 'error' in d.apps ? el('div', { class: 'error-box', text: `The app list could not be read, so apps can't be reinstalled from it: ${d.apps.error}` }) : null
       // Main only opens the folder of the last completed receive.
       open?.addEventListener('click', () => invoke('transfer:open-folder').catch((e: unknown) => toast(errorText(e), 'error')))
       const notes = r.notes?.length
@@ -306,7 +325,7 @@ export function createView(): HTMLElement {
             : r.outcome === 'cancelled'
               ? el('div', { class: 'warn-box', text: `Transfer stopped: ${r.error ?? ''}. ${r.received} files were saved before that; the file in progress was removed.` })
               : el('div', { class: 'error-box', text: `Transfer failed: ${r.error ?? 'unknown error'}. ${r.received} files were saved before that; the file in progress was removed.` })
-      result.replaceChildren(el('div', { class: 'card' }, head, problemList('Not saved', r.failed), notes, el('div', { class: 'row tx-actions' }, open, again)))
+      result.replaceChildren(el('div', { class: 'card' }, head, problemList('Not saved', r.failed), notes, appsError, el('div', { class: 'row tx-actions' }, apps, open, again)))
     }
 
     invoke<ReceiveInfo>('transfer:receive-start').then(render, (e: unknown) => {
@@ -330,6 +349,7 @@ export function createView(): HTMLElement {
     const custom: string[] = []
     let bookmarks = true
     let apps = true
+    let winget = true
     let scanned: ScannedItem[] | null = null
 
     const folderBox = el('div', { class: 'tx-checks' }, el('div', { class: 'loading', text: 'Finding your folders…' }))
@@ -391,7 +411,8 @@ export function createView(): HTMLElement {
             bookmarks && s.bookmarks.length > 0,
             (v) => (bookmarks = v)
           ),
-          check('List of installed apps', 'A text file with names, versions and publishers, to reinstall from. Programs themselves are not copied.', apps, (v) => (apps = v))
+          check('List of installed apps', 'A text file with names, versions and publishers, to reinstall from. Programs themselves are not copied.', apps, (v) => (apps = v)),
+          check('Apps to reinstall (winget)', 'The apps winget knows, by package ID, so the new PC can reinstall the ones you tick from the official sources. Needs winget (App Installer).', winget, (v) => (winget = v))
         )
         if (!s.bookmarks.length) bookmarks = false
       },
@@ -403,7 +424,7 @@ export function createView(): HTMLElement {
       scanBtn.disabled = true
       scanArea.replaceChildren(el('div', { class: 'loading', text: 'Counting files…' }))
       try {
-        const items = await invoke<ScannedItem[]>('transfer:scan', { folders: [...picked], custom, bookmarks, apps })
+        const items = await invoke<ScannedItem[]>('transfer:scan', { folders: [...picked], custom, bookmarks, apps, winget })
         if (!items.length) throw new Error('Nothing selected')
         scanned = items
         drawScan(items)
@@ -505,12 +526,143 @@ export function createView(): HTMLElement {
       el('div', { class: 'row tx-add' }, addFolder),
       customBox,
       extrasBox,
-      el('p', { class: 'hint', text: 'Not sent: Wi-Fi networks and their passwords, programs, and app settings. Links and junctions inside folders are skipped.' }),
+      el('p', { class: 'hint', text: 'Not sent: Wi-Fi networks and their passwords, program files, and app settings. Links and junctions inside folders are skipped.' }),
       el('div', { class: 'row' }, scanBtn),
       scanArea,
       el('h2', { class: 'tx-h', text: '2. Send' }),
       sendArea
     )
+  }
+
+  // ------------------------------------------------------------------ apps (new PC)
+
+  function showApps(): void {
+    clearHooks()
+    mode = 'apps'
+    const area = el('div', {}, el('div', { class: 'loading', text: 'Reading the app list…' }))
+    body.replaceChildren(el('div', { class: 'row' }, back()), area)
+    void (async () => {
+      let list: AppList & { elevated: boolean }
+      try {
+        list = await invoke<AppList & { elevated: boolean }>('transfer:app-list')
+      } catch (e) {
+        area.replaceChildren(el('div', { class: 'error-box', text: errorText(e) }))
+        return
+      }
+      const checking = el('div', { class: 'loading', text: 'Checking which apps are already installed here…' })
+      const boxes = new Map<string, HTMLInputElement>()
+      const status = new Map<string, HTMLElement>()
+      const installBtn = el('button', { class: 'btn primary', text: 'Install', disabled: true })
+      const stopBtn = el('button', { class: 'btn', text: 'Stop after this app' })
+      const allBtn = el('button', { class: 'btn small', text: 'Tick all not installed', disabled: true })
+      const noneBtn = el('button', { class: 'btn small', text: 'Untick all', disabled: true })
+      const summary = el('div')
+      let installed = new Set<string>()
+      // Until the installed apps here are known, nothing can be ticked or installed.
+      let known = false
+      let busy = false
+      const refresh = () => {
+        const n = [...boxes.values()].filter((b) => b.checked).length
+        installBtn.textContent = n === 1 ? 'Install 1 app' : `Install ${n} apps`
+        installBtn.disabled = busy || !known || n === 0
+        allBtn.disabled = noneBtn.disabled = busy || !known
+        for (const b of boxes.values()) b.disabled = busy || !known
+      }
+      const rows = list.apps.map((a) => {
+        const box = el('input', { type: 'checkbox', disabled: true })
+        box.addEventListener('change', refresh)
+        boxes.set(a.id, box)
+        const st = el('td', { class: 'muted' })
+        status.set(a.id, st)
+        return el('tr', {}, el('td', {}, box), el('td', { text: a.name }), el('td', { class: 'tx-path', text: a.id }), el('td', { text: a.version }), st)
+      })
+      allBtn.addEventListener('click', () => {
+        for (const [id, b] of boxes) b.checked = !installed.has(id)
+        refresh()
+      })
+      noneBtn.addEventListener('click', () => {
+        for (const b of boxes.values()) b.checked = false
+        refresh()
+      })
+      stopBtn.addEventListener('click', () => invoke('transfer:apps-stop').catch((e: unknown) => toast(errorText(e), 'error')))
+      onAppProgress = (p) => {
+        const st = status.get(p.id)
+        if (!st) return
+        st.textContent = p.state === 'installing' ? `Installing… (${p.index + 1} of ${p.total})` : `${INSTALL_STATE[p.state]}${p.message && p.message !== INSTALL_STATE[p.state] ? `: ${p.message}` : ''}`
+        st.className = p.state === 'failed' || p.state === 'needs-admin' ? 'error-text' : p.state === 'installing' ? '' : 'muted'
+        if (p.state === 'installed' || p.state === 'already-installed') installed.add(p.id)
+      }
+      installBtn.addEventListener('click', async () => {
+        const ids = [...boxes].filter(([, b]) => b.checked).map(([id]) => id)
+        busy = true
+        refresh()
+        summary.replaceChildren(el('div', { class: 'row tx-actions' }, stopBtn))
+        try {
+          const res = await invoke<InstallResult[]>('transfer:apps-install', ids)
+          const n = (s: InstallResult['state']) => res.filter((r) => r.state === s).length
+          const bad = n('failed') + n('needs-admin')
+          const parts = [
+            `${n('installed')} installed`,
+            n('already-installed') && `${n('already-installed')} already installed`,
+            n('needs-admin') && `${n('needs-admin')} need administrator rights`,
+            n('failed') && `${n('failed')} failed`,
+            n('skipped') && `${n('skipped')} not installed because you stopped`
+          ].filter(Boolean)
+          summary.replaceChildren(el('div', { class: bad ? 'warn-box' : 'ok-box', text: `${parts.join(', ')}.` }))
+        } catch (e) {
+          summary.replaceChildren(el('div', { class: 'error-box', text: errorText(e) }))
+        } finally {
+          busy = false
+          for (const b of boxes.values()) b.checked = false
+          refresh()
+        }
+      })
+      area.replaceChildren(
+        el(
+          'div',
+          { class: 'card' },
+          el('strong', { text: `Apps from ${list.from}` }),
+          el('p', {
+            class: 'hint',
+            text: 'Ticked apps are installed one by one with winget, from the winget repository or the Microsoft Store, in their current version (not necessarily the version the old PC had). Nothing unticked is installed. Sign in again where apps need an account or licence.'
+          }),
+          list.elevated ? el('div', { class: 'warn-box', text: 'DriveKit is running as administrator, so installers will also run with administrator rights without asking.' }) : null,
+          checking,
+          list.apps.length
+            ? el(
+                'table',
+                { class: 'grid' },
+                el('thead', {}, el('tr', {}, el('th', { text: '' }), el('th', { text: 'App' }), el('th', { text: 'Package ID' }), el('th', { text: 'Version on old PC' }), el('th', { text: 'Status' }))),
+                el('tbody', {}, ...rows)
+              )
+            : el('div', { class: 'info-box', text: 'The old PC had no apps that winget can install.' }),
+          el('div', { class: 'row tx-actions' }, allBtn, noneBtn, installBtn),
+          summary,
+          list.manual.length
+            ? el(
+                'details',
+                { class: 'tx-problems' },
+                el('summary', { text: `Install these yourself (${list.manual.length}): winget has no package for them` }),
+                el('ul', {}, ...list.manual.map((m) => el('li', { text: m.version ? `${m.name} ${m.version}` : m.name })))
+              )
+            : null
+        )
+      )
+      try {
+        const r = await invoke<{ installed: string[]; selected: string[] }>('transfer:apps-installed')
+        installed = new Set(r.installed)
+        const selected = new Set(r.selected)
+        for (const [id, b] of boxes) {
+          b.checked = selected.has(id)
+          if (installed.has(id)) status.get(id)!.textContent = 'Already installed'
+        }
+        known = true
+        checking.remove()
+      } catch (e) {
+        checking.replaceWith(el('div', { class: 'error-box', text: `Could not check the apps installed on this PC, so none can be installed: ${errorText(e)}` }))
+      }
+      refresh()
+    })()
   }
 
   showChoose()

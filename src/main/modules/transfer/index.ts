@@ -4,17 +4,20 @@
 // The window is untrusted: folders it names (custom folders to send, the destination to receive
 // into) must come from this module's folder dialog, and only the folder of the last completed
 // receive can be opened.
+// Apps: the old PC sends a winget app list; the new PC installs only the apps the user ticks, and
+// only IDs from the list it actually received (the window just names which ones).
 
 import { app, dialog, shell } from 'electron'
 import { stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { listInstalledApps } from '../../../engine/transfer/apps'
 import { freeBytes } from '../../../engine/transfer/dest'
-import { appsItem, bookmarksItem, findBookmarkFiles, folderLabel, KNOWN_FOLDERS, scanFolder, uniqueLabel, type KnownFolderId } from '../../../engine/transfer/items'
+import { appListItem, appsItem, bookmarksItem, findBookmarkFiles, folderLabel, KNOWN_FOLDERS, scanFolder, uniqueLabel, type KnownFolderId } from '../../../engine/transfer/items'
 import { lanAddresses, parseAddress } from '../../../engine/transfer/net'
 import { DEFAULT_PORT, MAX_FAILED_ATTEMPTS, type Offer, type Progress, type ReceiveResult, type SendResult } from '../../../engine/transfer/protocol'
 import { Receiver } from '../../../engine/transfer/receiver'
 import { sendTransfer, type SendItem } from '../../../engine/transfer/sender'
+import { chosenApps, defaultSelection, installApps, installedIds, parseAppList, readAppList, type AppList, type InstallProgress, type InstallResult } from '../../../engine/transfer/winget'
 import { PickedPaths } from '../../picked'
 import type { ModuleContext } from '../types'
 
@@ -41,6 +44,7 @@ export interface ScanSelection {
   custom: string[]
   bookmarks: boolean
   apps: boolean
+  winget: boolean
 }
 
 export interface ScannedItem {
@@ -70,6 +74,9 @@ export function register(ctx: ModuleContext): void {
   const picked = new PickedPaths()
   /** Destination of the last receive that saved at least one file. */
   let receivedFolder: string | null = null
+  /** The winget app list of the last receive, if it brought one. */
+  let receivedApps: AppList | null = null
+  let installing: AbortController | null = null
 
   const info = (r: Receiver): ReceiveInfo => ({
     port: r.port,
@@ -96,9 +103,20 @@ export function register(ctx: ModuleContext): void {
       onOffer: (offer: Offer) => ctx.send('transfer-offer', offer),
       onProgress: (p: Progress) => ctx.send('transfer-progress', { role: 'receive', ...p }),
       onAttempt: (a) => ctx.send('transfer-attempt', a),
-      onDone: (res: ReceiveResult) => {
+      onDone: (full: ReceiveResult) => {
+        const { appList, ...res } = full
         if (res.folder && res.received > 0) receivedFolder = res.folder
-        ctx.send('transfer-done', { role: 'receive', result: res })
+        receivedApps = null
+        let apps: { count: number; manual: number } | { error: string } | null = null
+        if (appList !== undefined) {
+          try {
+            receivedApps = parseAppList(appList)
+            apps = { count: receivedApps.apps.length, manual: receivedApps.manual.length }
+          } catch (e) {
+            apps = { error: (e as Error).message }
+          }
+        }
+        ctx.send('transfer-done', { role: 'receive', result: res, apps })
         if (receiver === r) receiver = null
       }
     })
@@ -143,6 +161,34 @@ export function register(ctx: ModuleContext): void {
     if (err) throw new Error(err)
   })
 
+  ctx.handle('transfer:app-list', () => {
+    if (!receivedApps) throw new Error('No app list has been received')
+    return { ...receivedApps, elevated: ctx.elevated }
+  })
+
+  ctx.handle('transfer:apps-installed', async () => {
+    if (!receivedApps) throw new Error('No app list has been received')
+    const installed = await installedIds()
+    return { installed: receivedApps.apps.filter((a) => installed.has(a.id.toLowerCase())).map((a) => a.id), selected: defaultSelection(receivedApps.apps, installed) }
+  })
+
+  ctx.handle('transfer:apps-install', async (ids): Promise<InstallResult[]> => {
+    if (installing) throw new Error('Apps are already being installed')
+    if (!receivedApps) throw new Error('No app list has been received')
+    const apps = chosenApps(receivedApps, ids)
+    installing = new AbortController()
+    try {
+      return await installApps(apps, { signal: installing.signal, onProgress: (p: InstallProgress) => ctx.send('transfer-app-progress', p) })
+    } finally {
+      installing = null
+    }
+  })
+
+  ctx.handle('transfer:apps-stop', () => {
+    if (!installing) throw new Error('No apps are being installed')
+    installing.abort()
+  })
+
   ctx.handle('transfer:reject', () => {
     if (!receiver) throw new Error('Not receiving')
     receiver.reject()
@@ -174,6 +220,7 @@ export function register(ctx: ModuleContext): void {
       if (files.length) items.push(bookmarksItem(files))
     }
     if (sel.apps) items.push(appsItem(await listInstalledApps(), hostname()))
+    if (sel.winget) items.push(appListItem(await readAppList(hostname())))
     scanned = items
     return items.map((i): ScannedItem => ({ kind: i.kind, label: i.label, files: i.files.length, bytes: i.bytes, problems: i.problems }))
   })
