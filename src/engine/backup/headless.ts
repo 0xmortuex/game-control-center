@@ -7,12 +7,46 @@ import { join } from 'node:path'
 import { getSet, SET_ID_RE } from './config'
 import { loadKey } from './keystore'
 import { pruneSet } from './prune'
+import { runImageBackup, type ImageRunOptions, type ImageRunResult, type ImageSource } from './image'
 import { runBackup } from './run'
 import { findSetDir } from './store'
+import type { BackupMode, BackupSetConfig, RunResult } from './types'
 
 export const EXIT = { ok: 0, failed: 1, partial: 2, logFailed: 3 } as const
 
-export async function runBackupHeadless(setId: string, dataDir: string): Promise<number> {
+/** A disk or partition opened for imaging; close() releases it (and any shadow copies). */
+export interface OpenedImageSource {
+  source: ImageSource
+  close(): Promise<void>
+}
+
+export interface HeadlessDeps {
+  /** Opens the source of a disk image set. Needs Windows and administrator rights, so the app supplies it. */
+  openImageSource?(cfg: BackupSetConfig): Promise<OpenedImageSource>
+}
+
+/** Opens the source of an image set, runs one image backup and releases the source again, also on failure. */
+export async function runImageSource(cfg: BackupSetConfig, openSource: (cfg: BackupSetConfig) => Promise<OpenedImageSource>, opts: ImageRunOptions): Promise<ImageRunResult> {
+  const opened = await openSource(cfg)
+  let r: ImageRunResult
+  try {
+    r = await runImageBackup(cfg, opened.source, opts)
+  } catch (e) {
+    await opened.close().catch((c: unknown) => {
+      throw new Error(`${(e as Error).message} (and while releasing the disk: ${(c as Error).message})`)
+    })
+    throw e
+  }
+  await opened.close()
+  return r
+}
+
+function runImageSet(cfg: BackupSetConfig, mode: BackupMode, key: Buffer | null, deps: HeadlessDeps): Promise<RunResult> {
+  if (!deps.openImageSource) throw new Error('Disk image sets cannot be run here (no disk access)')
+  return runImageSource(cfg, deps.openImageSource, { mode, key })
+}
+
+export async function runBackupHeadless(setId: string, dataDir: string, deps: HeadlessDeps = {}): Promise<number> {
   let code: number
   let line: string
   try {
@@ -21,7 +55,7 @@ export async function runBackupHeadless(setId: string, dataDir: string): Promise
     const mode = cfg.schedule?.mode ?? cfg.mode
     const key = cfg.encryption ? await loadKey(dataDir, setId) : null
     if (cfg.encryption && !key) throw new Error('This encrypted set has no saved key for scheduled runs. Open DriveKit and save the schedule again with the password.')
-    const r = await runBackup(cfg, { mode, key })
+    const r = cfg.kind === 'image' ? await runImageSet(cfg, mode, key, deps) : await runBackup(cfg, { mode, key })
     let pruned = ''
     if (cfg.retention > 0) {
       const dir = await findSetDir(cfg.destination, cfg.id)

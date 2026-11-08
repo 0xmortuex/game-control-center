@@ -16,7 +16,7 @@ The design follows lessons from an audit of a commercial recovery suite. That su
 |---|---|
 | **Data Recovery** | Quick Scan finds deleted files with names and folders on FAT12/16/32 and exFAT. Deep Scan finds ~60 file types by content on any drive. Results come with previews, filters and a condition rating. |
 | **File Repair** | Repairs JPEG (cut-off files, and broken headers using a reference photo), PNG, ZIP-based documents (DOCX, XLSX, PPTX, ODT, EPUB), PDF (rebuilds the cross-reference table) and MP4/MOV box structure. |
-| **Backup & Restore** | Full, incremental and differential file backups with versions, gzip compression, optional AES-256 encryption, retention, verification, and schedules through Windows Task Scheduler. |
+| **Backup & Restore** | Full, incremental and differential backups of folders (file level) or of a whole disk or partition (block-level image, changed blocks only, Windows volumes read from a shadow copy), with versions, gzip compression, optional AES-256 encryption, retention, verification, and schedules through Windows Task Scheduler. Image runs restore to an .img file or, through Clone & Migrate, to a disk. |
 | **Partition Manager** | Disk map, then create, delete, format, resize, split, merge, change letter or label, MBR↔GPT, FAT32→NTFS. Changes are queued, previewed and applied by Windows' own tools. |
 | **Clone & Migrate** | Disk and partition cloning (every sector, or used areas only), disk images with checksums, restore, Windows migration to an SSD from a snapshot, GPT fix-up for larger disks, verification. |
 | **Bootable Media** | Builds a Windows PE rescue ISO or USB with a command-line recovery tool. Needs the free Windows ADK and WinPE add-on; the app checks for them and explains what to install. |

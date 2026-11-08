@@ -1,12 +1,19 @@
 // Backup & Restore: IPC handlers. All logic lives in src/engine/backup; this file adds dialogs,
 // progress events, one-operation-per-set bookkeeping and Task Scheduler wiring.
+//
+// Disk image sets: the disk is read through the elevated read-only scan helper (image-source.ts).
+// A run is rebuilt to an .img file chosen in the save dialog (backup:image-export); writing it to a
+// disk is done by Clone & Migrate's own confirmed path (clone:plan / clone:start), never here.
 
 import { app, dialog, shell } from 'electron'
+import { existsSync } from 'node:fs'
+import { dirname } from 'node:path'
 import {
   createTask,
   deleteKey,
   deleteTask,
   ensureSetDir,
+  exportImageRun,
   findSetDir,
   hasKey,
   listRuns,
@@ -20,22 +27,29 @@ import {
   resolveKey,
   restoreRun,
   runBackup,
+  runImageSource,
   saveKey,
   saveSets,
   unlockSet,
   validateSet,
+  verifyImageSet,
   verifyRun,
   BACKUP_MODES,
   type BackupMode,
   type BackupSetConfig,
   type ConflictPolicy,
+  type ImageSourceSpec,
   type LaunchCommand,
   type Progress,
   type RunInfo,
   type Schedule
 } from '../../../engine/backup'
 import { PickedPaths } from '../../picked'
+import { listDisks, type WinDisk } from '../../windisks'
+import { allowImageSource } from '../clone'
+import { diskIdentities } from '../clone/winops'
 import type { ModuleContext } from '../types'
+import { openImageSource, windowsSourceDeps } from './image-source'
 import { openableFolder } from './open-folder'
 
 const CONFLICTS: ConflictPolicy[] = ['skip', 'overwrite', 'rename']
@@ -43,6 +57,35 @@ const CONFLICTS: ConflictPolicy[] = ['skip', 'overwrite', 'rename']
 function launch(): LaunchCommand {
   // Unpackaged, process.execPath is electron.exe and needs the app folder as its first argument.
   return { exePath: process.execPath, appPath: app.isPackaged ? null : app.getAppPath() }
+}
+
+function sizeText(n: number): string {
+  if (n >= 1024 ** 4) return `${(n / 1024 ** 4).toFixed(2)} TB`
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`
+  return `${(n / 1024 ** 2).toFixed(1)} MB`
+}
+
+/**
+ * The image source of a new set, from the disk and partition numbers the window picked. The disk's
+ * unique ID and the description come from Windows here, never from the window.
+ */
+async function imageSpec(raw: unknown): Promise<ImageSourceSpec> {
+  const o = (raw ?? {}) as { disk?: unknown; partition?: unknown }
+  const disk = o.disk
+  const partition = o.partition ?? null
+  if (typeof disk !== 'number' || !Number.isSafeInteger(disk)) throw new Error('Choose the disk to image')
+  if (partition !== null && (typeof partition !== 'number' || !Number.isSafeInteger(partition))) throw new Error('Choose the partition to image')
+  const d: WinDisk | undefined = (await listDisks()).find((x) => x.number === disk)
+  if (!d) throw new Error(`Disk ${disk} is not connected`)
+  const facts = (await diskIdentities()).get(disk)
+  if (!facts?.identity.uniqueId) throw new Error(`Windows reports no unique ID for disk ${disk}, so DriveKit could not tell later whether it is still the same disk.`)
+  let description = `Disk ${d.number}: ${d.name} (${sizeText(d.size)}, ${d.partitionStyle})`
+  if (partition !== null) {
+    const p = d.partitions.find((x) => x.number === partition)
+    if (!p) throw new Error(`Disk ${disk} has no partition ${partition}`)
+    description += ` - partition ${p.number}${p.letter ? ` ${p.letter}:` : ''}${p.label ? ` "${p.label}"` : ''} (${p.fileSystem ?? p.type ?? 'unknown'}, ${sizeText(p.size)})`
+  }
+  return { disk, partition, uniqueId: facts.identity.uniqueId, description: description.slice(0, 300) }
 }
 
 function str(v: unknown, what: string): string {
@@ -62,12 +105,23 @@ export function register(ctx: ModuleContext): void {
   const picked = new PickedPaths()
   // Folders a restore wrote into, so "Open folder" may open them.
   const restoredFolders = new Set<string>()
+  const sourceDeps = () => windowsSourceDeps({ elevated: ctx.elevated, launch: { exe: process.execPath, baseArgs: app.isPackaged ? [] : [app.getAppPath()] } })
 
   async function setById(id: unknown): Promise<BackupSetConfig> {
     const sets = await loadSets(ctx.dataDir)
     const set = sets.find((s) => s.id === id)
     if (!set) throw new Error('That backup set no longer exists')
     return set
+  }
+
+  async function imageSetById(id: unknown): Promise<BackupSetConfig> {
+    const set = await setById(id)
+    if (set.kind !== 'image') throw new Error('This is a folder backup set, not a disk image set')
+    return set
+  }
+
+  function refuseImage(set: BackupSetConfig): void {
+    if (set.kind === 'image') throw new Error('Disk image runs have no file list. Restore the whole image instead (save it as an .img file or write it to a disk).')
   }
 
   async function setDirOf(set: BackupSetConfig): Promise<string> {
@@ -142,7 +196,10 @@ export function register(ctx: ModuleContext): void {
     const sets = await loadSets(ctx.dataDir)
     const prev = input.id ? sets.find((s) => s.id === input.id) : undefined
     if (input.id && !prev) throw new Error('That backup set no longer exists')
-    const set = validateSet({ ...input, id: prev?.id ?? newSetId() })
+    if (prev && (prev.kind === 'image') !== (input.kind === 'image')) throw new Error('A set cannot switch between folders and a disk image. Create a new set instead.')
+    // The disk of an image set is fixed when the set is created (its runs form one chain).
+    const image = input.kind === 'image' ? (prev?.image ?? (await imageSpec(input.image))) : undefined
+    const set = validateSet({ ...input, id: prev?.id ?? newSetId(), ...(image ? { image, sources: [], excludes: [] } : {}) })
     // Folders must come from the folder dialog, or already be part of the saved set.
     const known = (p: string, old: string[]) => picked.has(p) || old.some((o) => o.toLowerCase() === p.toLowerCase())
     for (const s of set.sources) if (!known(s, prev?.sources ?? [])) throw new Error(`Choose the source folder ${s} with DriveKit's folder dialog`)
@@ -190,7 +247,10 @@ export function register(ctx: ModuleContext): void {
     if (!BACKUP_MODES.includes(m)) throw new Error(`Unknown backup mode ${String(mode)}`)
     const pw = optPassword(password)
     return exclusive(set.id, 'backing up', async (onProgress, signal) => {
-      const result = await runBackup(set, { mode: m, password: pw, onProgress, signal })
+      const result =
+        set.kind === 'image'
+          ? await runImageSource(set, (c) => openImageSource(c, sourceDeps()), { mode: m, password: pw, onProgress, signal })
+          : await runBackup(set, { mode: m, password: pw, onProgress, signal })
       const prune = set.retention > 0 ? await pruneSet(await setDirOf(set), set.retention, { password: pw, onProgress }) : null
       return { result, prune }
     })
@@ -212,6 +272,7 @@ export function register(ctx: ModuleContext): void {
 
   ctx.handle('backup:list-files', async (id: unknown, runId: unknown, filter: unknown, limit: unknown, password: unknown) => {
     const set = await setById(id)
+    refuseImage(set)
     const dir = await setDirOf(set)
     // File names of an encrypted set are sealed in the manifest, so browsing needs the password.
     const header = await openSet(dir, set.encryption)
@@ -224,6 +285,7 @@ export function register(ctx: ModuleContext): void {
 
   ctx.handle('backup:restore', async (id: unknown, runId: unknown, opts: unknown) => {
     const set = await setById(id)
+    refuseImage(set)
     const o = (opts ?? {}) as { target?: unknown; conflict?: unknown; paths?: unknown; password?: unknown }
     if (!CONFLICTS.includes(o.conflict as ConflictPolicy)) throw new Error('Choose what to do when a file already exists')
     const paths = Array.isArray(o.paths) ? o.paths.filter((p): p is string => typeof p === 'string' && p.trim() !== '') : []
@@ -250,7 +312,43 @@ export function register(ctx: ModuleContext): void {
   ctx.handle('backup:verify', async (id: unknown, runId: unknown, password: unknown) => {
     const set = await setById(id)
     const dir = await setDirOf(set)
-    return exclusive(set.id, 'verifying', (onProgress, signal) => verifyRun(dir, str(runId, 'Run'), { expectEncrypted: set.encryption, password: optPassword(password), onProgress, signal }))
+    const opts = { expectEncrypted: set.encryption, password: optPassword(password) }
+    if (set.kind === 'image') return exclusive(set.id, 'verifying', (onProgress, signal) => verifyImageSet(dir, { ...opts, runIds: [str(runId, 'Run')], onProgress, signal }))
+    return exclusive(set.id, 'verifying', (onProgress, signal) => verifyRun(dir, str(runId, 'Run'), { ...opts, onProgress, signal }))
+  })
+
+  // Re-hashes every stored block of every run of a disk image set.
+  ctx.handle('backup:verify-set', async (id: unknown, password: unknown) => {
+    const set = await imageSetById(id)
+    const dir = await setDirOf(set)
+    return exclusive(set.id, 'verifying', (onProgress, signal) => verifyImageSet(dir, { expectEncrypted: set.encryption, password: optPassword(password), onProgress, signal }))
+  })
+
+  ctx.handle('backup:disks', () => listDisks())
+
+  ctx.handle('backup:pick-image-file', async (suggested: unknown) => {
+    const win = ctx.window()
+    const name = typeof suggested === 'string' && /^[\w .()-]{1,80}$/.test(suggested) ? suggested : 'restored.img'
+    const opts = { title: 'Save the restored disk image as', defaultPath: name, filters: [{ name: 'Disk images', extensions: ['img'] }] }
+    const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+    if (r.canceled || !r.filePath) return null
+    // The save dialog already asked before replacing a file.
+    picked.add(r.filePath)
+    return { path: r.filePath, overwrite: existsSync(r.filePath) }
+  })
+
+  // Rebuilds the full image of a run into an .img file (plus Clone's .json description), verified.
+  ctx.handle('backup:image-export', async (id: unknown, runId: unknown, path: unknown, password: unknown) => {
+    const set = await imageSetById(id)
+    const file = picked.assert(path, 'image file')
+    const dir = await setDirOf(set)
+    const res = await exclusive(set.id, 'restoring', (onProgress, signal) =>
+      exportImageRun(dir, str(runId, 'Run'), file, { expectEncrypted: set.encryption, password: optPassword(password), overwrite: existsSync(file), onProgress, signal })
+    )
+    // Clone & Migrate may now write this verified image to a disk (after its own plan and confirmations).
+    allowImageSource(res.path)
+    restoredFolders.add(dirname(res.path))
+    return res
   })
 
   ctx.handle('backup:prune', async (id: unknown, password: unknown) => {
