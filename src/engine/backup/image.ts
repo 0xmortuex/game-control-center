@@ -434,38 +434,46 @@ export async function runImageBackup(cfg: BackupSetConfig, source: ImageSource, 
       let stored = 0
       const read = (i: number) => {
         const p = dev.read(i * blockSize, Math.min(blockSize, size - i * blockSize))
-        // Awaited on the next turn of the loop; this only stops an early abort from leaving it unhandled.
+        // Awaited on the next turn of the loop or drained below; this only stops an early exit from leaving it unhandled.
         p.catch(() => undefined)
         return p
       }
-      let next = read(0)
+      // The one read started ahead of the loop, if any. Every exit waits for it, so the caller can
+      // close the disk or release its snapshot as soon as this returns or throws.
+      let next: Promise<Buffer> | null = null
       opts.onProgress?.({ phase: 'backing up', done: 0, total: size, bytes: 0 })
-      for (let i = 0; i < n; i++) {
-        opts.signal?.throwIfAborted()
-        const len = Math.min(blockSize, size - i * blockSize)
-        const data = await next
-        // Read the next block while this one is hashed, compressed and written.
-        if (i + 1 < n) next = read(i + 1)
-        if (data.length !== len) throw new Error(`Short read from ${dev.path} at byte ${i * blockSize}: got ${data.length} of ${len} bytes`)
-        whole.update(data)
-        if (data.equals(zerosOf(len))) {
-          blocks.push(null)
-          zeroBlocks++
-        } else {
-          const h = sha256(data)
-          const prev = base?.content.blocks[i]
-          if (base && prev && prev[4] === h) {
-            blocks.push([ref(base.content.runs[prev[0]]!), prev[1], prev[2], prev[3], h])
-            reused++
+      try {
+        for (let i = 0; i < n; i++) {
+          opts.signal?.throwIfAborted()
+          const len = Math.min(blockSize, size - i * blockSize)
+          const cur: Promise<Buffer> = next ?? read(i)
+          next = null
+          const data = await cur
+          // Read the next block while this one is hashed, compressed and written.
+          if (i + 1 < n) next = read(i + 1)
+          if (data.length !== len) throw new Error(`Short read from ${dev.path} at byte ${i * blockSize}: got ${data.length} of ${len} bytes`)
+          whole.update(data)
+          if (data.equals(zerosOf(len))) {
+            blocks.push(null)
+            zeroBlocks++
           } else {
-            const at = await packs.reserve()
-            const rec = await encodeRecord(data, { gzip: cfg.compression, key, bind: recordBind(cfg.id, runId, at.pack, at.offset) })
-            await packs.append(rec)
-            blocks.push([ref(runId), at.pack, at.offset, rec.length, h])
-            stored++
+            const h = sha256(data)
+            const prev = base?.content.blocks[i]
+            if (base && prev && prev[4] === h) {
+              blocks.push([ref(base.content.runs[prev[0]]!), prev[1], prev[2], prev[3], h])
+              reused++
+            } else {
+              const at = await packs.reserve()
+              const rec = await encodeRecord(data, { gzip: cfg.compression, key, bind: recordBind(cfg.id, runId, at.pack, at.offset) })
+              await packs.append(rec)
+              blocks.push([ref(runId), at.pack, at.offset, rec.length, h])
+              stored++
+            }
           }
+          opts.onProgress?.({ phase: 'backing up', done: i * blockSize + len, total: size, bytes: i * blockSize + len })
         }
-        opts.onProgress?.({ phase: 'backing up', done: i * blockSize + len, total: size, bytes: i * blockSize + len })
+      } finally {
+        if (next) await Promise.allSettled([next])
       }
       await packs.finish()
 
@@ -511,13 +519,19 @@ export async function runImageBackup(cfg: BackupSetConfig, source: ImageSource, 
         sha256: sha
       }
     } catch (e) {
-      await packs.abort().catch(() => undefined)
+      const problems: string[] = []
+      try {
+        await packs.abort()
+      } catch (cleanup) {
+        problems.push(`could not close the unfinished pack: ${(cleanup as Error).message}`)
+      }
       // The run never got a manifest, so nothing references its folder: remove it.
       try {
         await rm(runDir, { recursive: true, force: true })
       } catch (cleanup) {
-        throw new Error(`${(e as Error).message}. Also could not remove the unfinished run folder ${runDir}: ${(cleanup as Error).message}`)
+        problems.push(`could not remove the unfinished run folder ${runDir}: ${(cleanup as Error).message}`)
       }
+      if (problems.length) throw new Error(`${(e as Error).message}. Also ${problems.join('; ')}`)
       throw e
     }
   })
@@ -675,8 +689,18 @@ export async function exportImageRun(
   try {
     res = await restoreInto(setDir, m, key, target, { ...opts, zeroed: true })
   } catch (e) {
-    await target.close().catch(() => undefined)
-    await rm(path, { force: true })
+    const problems: string[] = []
+    try {
+      await target.close()
+    } catch (cleanup) {
+      problems.push(`could not close ${path}: ${(cleanup as Error).message}`)
+    }
+    try {
+      await rm(path, { force: true })
+    } catch (cleanup) {
+      problems.push(`could not remove ${path}: ${(cleanup as Error).message}`)
+    }
+    if (problems.length) throw new Error(`${(e as Error).message}. Also ${problems.join('; ')}`)
     throw e
   }
   await target.close()

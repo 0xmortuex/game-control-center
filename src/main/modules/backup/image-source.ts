@@ -95,9 +95,8 @@ export async function openImageSource(cfg: BackupSetConfig, deps: SourceDeps): P
       }
     }
   } catch (e) {
-    // Throws e (with any release failures appended).
+    // Always throws: e, with any release failures appended.
     await releaseAll(closeSteps(), e)
-    throw e
   }
   let dev: BlockDevice = overlays.length ? new OverlayDevice(reader.disk, overlays) : reader.disk
   if (spec.partition !== null) dev = new SliceDevice(dev, offset, length)
