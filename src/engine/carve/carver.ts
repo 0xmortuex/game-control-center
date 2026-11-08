@@ -16,6 +16,12 @@ export interface CarveOptions {
   /** Files start on sector boundaries; 512 matches every common file system. */
   step?: number
   signatures?: Signature[]
+  /**
+   * Sees each chunk as it is read: `buf` holds the bytes from `pos`, and its first `lim` bytes are
+   * new (the rest overlaps the next chunk). Lets other searches share this pass over the device.
+   * Chunks lying wholly inside a file that was already measured are not read, so not passed.
+   */
+  onChunk?(pos: number, buf: Buffer, lim: number): void
 }
 
 const CHUNK = 8 * 1024 * 1024
@@ -92,6 +98,7 @@ export async function carve(dev: BlockDevice, opts: CarveOptions): Promise<{ can
       continue
     }
     const buf = await dev.read(pos, Math.min(CHUNK + maxAt + 16, end - pos))
+    opts.onChunk?.(pos, buf, lim)
     for (let o = 0; o < lim; o += step) {
       const abs = pos + o
       if (abs < skipUntil) continue

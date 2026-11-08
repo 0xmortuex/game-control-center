@@ -8,8 +8,9 @@ import { carve } from '../engine/carve/carver'
 import { isRawDevicePath, openDevice, SliceDevice, type BlockDevice } from '../engine/device'
 import { readLogical, shiftExtents, extentsLength } from '../engine/extents'
 import { quickScan } from '../engine/fs/detect'
+import { BootCopyDevice, BootSectorFinder, resolveLostVolumes } from '../engine/fs/lost'
 import { readLayout } from '../engine/partitions'
-import { categoryOf, type Extent, type FileEntry } from '../shared/types'
+import { categoryOf, type Extent, type FileEntry, type LostVolume } from '../shared/types'
 import { encodeFrame, FrameDecoder, type Frame } from '../shared/frames'
 
 export const MAX_READ = 16 * 1024 * 1024
@@ -19,6 +20,11 @@ class RequestError extends Error {}
 function num(v: unknown, name: string): number {
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) throw new RequestError(`${name} must be a non-negative integer`)
   return v
+}
+
+function numList(v: unknown, name: string): number[] {
+  if (!Array.isArray(v) || v.length > 1024) throw new RequestError(`${name} must be an array of at most 1024 numbers`)
+  return v.map((x, i) => num(x, `${name}[${i}]`))
 }
 
 function str(v: unknown, name: string): string {
@@ -65,6 +71,7 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
     const offset = num(p.offset, 'offset')
     const size = num(p.size, 'size')
     const mode = p.mode
+    const exclude = p.exclude === undefined ? [] : numList(p.exclude, 'exclude')
     const slice = new SliceDevice(dev, offset, size)
     let batch: FileEntry[] = []
     let lastFlush = Date.now()
@@ -85,13 +92,19 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
       send({ event: 'scan-progress', scanId, done, total })
     }
     let cancelled = false
+    let lost: LostVolume[] | undefined
     if (mode === 'quick') {
-      const res = await quickScan(slice, { includeExisting: p.includeExisting === true, signal, onFound: found, onProgress: progress })
+      // A lost volume whose primary boot sector is gone is read through its backup copy.
+      const vol = p.bootCopy === undefined ? slice : new BootCopyDevice(slice, await slice.read(num(p.bootCopy, 'bootCopy'), 512))
+      const res = await quickScan(vol, { includeExisting: p.includeExisting === true, signal, onFound: found, onProgress: progress })
       cancelled = res.cancelled
     } else if (mode === 'deep') {
+      // Lost partitions are looked for in the same pass: boot sectors are collected as chunks are read.
+      const finder = new BootSectorFinder()
       const res = await carve(slice, {
         signal,
         onProgress: progress,
+        onChunk: (pos, buf, lim) => finder.scan(offset + pos, buf, lim),
         onFound: (h) =>
           found({
             origin: 'carved',
@@ -107,11 +120,12 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
           })
       })
       cancelled = res.cancelled
+      if (!cancelled) lost = await resolveLostVolumes(dev, finder.found, exclude)
     } else {
       throw new RequestError('mode must be "quick" or "deep"')
     }
     flush()
-    return cancelled
+    return { cancelled, lost }
   }
 
   const handle = async (f: Frame): Promise<void> => {
@@ -140,7 +154,7 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
           new SliceDevice(dev, num(p.offset, 'offset'), num(p.size, 'size'))
           send({ id, ok: true, result: { scanId } })
           runScan(scanId, dev, p, ctrl.signal)
-            .then((cancelled) => send({ event: 'scan-done', scanId, cancelled }))
+            .then(({ cancelled, lost }) => send({ event: 'scan-done', scanId, cancelled, lost }))
             .catch((e: unknown) => send({ event: 'scan-done', scanId, cancelled: false, error: (e as Error).message }))
             .finally(() => scans.delete(scanId))
           return
