@@ -322,9 +322,15 @@ class PackWriter {
     try {
       // The manifest that points into this pack is written later; the pack must reach the disk first.
       await fh.sync()
-    } finally {
-      await fh.close()
+    } catch (e) {
+      try {
+        await fh.close()
+      } catch (closeErr) {
+        throw new Error(`${(e as Error).message}. Also could not close ${packName(this.no)}: ${(closeErr as Error).message}`)
+      }
+      throw e
     }
+    await fh.close()
     this.done.push({ run: this.runId, blob: packName(this.no), blobSha256: this.hash.digest('hex'), blobSize: this.pos })
   }
 
@@ -450,6 +456,8 @@ export async function runImageBackup(cfg: BackupSetConfig, source: ImageSource, 
           next = null
           const data = await cur
           // Read the next block while this one is hashed, compressed and written.
+          // No read may start once the run is cancelled (the signal can fire while the read above is awaited).
+          opts.signal?.throwIfAborted()
           if (i + 1 < n) next = read(i + 1)
           if (data.length !== len) throw new Error(`Short read from ${dev.path} at byte ${i * blockSize}: got ${data.length} of ${len} bytes`)
           whole.update(data)

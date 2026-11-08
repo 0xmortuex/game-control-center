@@ -155,12 +155,23 @@ export async function scanExfat(dev: BlockDevice, opts: QuickScanOptions): Promi
     for (const e of q.entries) {
       const deleted = e.deleted || q.deleted
       if (e.isDir) {
-        if (!valid(e.cluster) || visited.has(e.cluster) || e.size > 64 * 1024 * 1024) continue
+        const path = joinPath(q.path, e.name)
+        if (!valid(e.cluster)) {
+          opts.unwalkableDir?.(path, deleted, 'invalid start cluster')
+          continue
+        }
+        if (visited.has(e.cluster)) continue
+        if (e.size > 64 * 1024 * 1024) {
+          opts.unwalkableDir?.(path, deleted, 'folder too large')
+          continue
+        }
         const cl = clustersFor(e, deleted)
-        if (!cl) continue
+        if (!cl) {
+          opts.unwalkableDir?.(path, deleted, 'invalid cluster run')
+          continue
+        }
         cl.forEach((c) => visited.add(c))
         const raw = await readClusters(cl)
-        const path = joinPath(q.path, e.name)
         if (opts.checkDir && !opts.checkDir(path, raw)) continue
         queue.push({ entries: parseExfatDir(raw).entries, path, deleted })
         continue

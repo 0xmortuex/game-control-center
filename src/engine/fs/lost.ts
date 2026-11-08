@@ -227,6 +227,11 @@ async function checkFolders(
         const ok = valid(raw)
         ;(ok ? good : bad).push(path)
         return ok
+      },
+      // A live folder that cannot be walked is damage. Deleted folders routinely point at clusters that
+      // were reused since, on healthy volumes too, so those are not counted (their entries are not reported).
+      unwalkableDir: (path, deleted) => {
+        if (!deleted) bad.push(path)
       }
     })
   } catch (e) {

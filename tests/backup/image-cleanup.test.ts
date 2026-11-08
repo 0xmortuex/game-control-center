@@ -9,7 +9,7 @@ import { exportImageRun, findSetDir, runImageBackup, type BackupSetConfig, type 
 import type { BlockDevice } from '../../src/engine/device'
 import { cleanup, makeSet, tempDir } from './helpers'
 
-const fault = vi.hoisted(() => ({ packClose: false, targetClose: false }))
+const fault = vi.hoisted(() => ({ packClose: false, packSync: false, targetClose: false }))
 
 // Pack files are opened 'wx' by the image writer; when asked, their close() fails (after really closing).
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -18,6 +18,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     ...real,
     open: async (...args: Parameters<typeof real.open>) => {
       const fh = await real.open(...args)
+      if (fault.packSync && args[1] === 'wx' && String(args[0]).includes('blobs')) {
+        fh.sync = async () => {
+          throw new Error('pack sync failed (test)')
+        }
+      }
       if (fault.packClose && args[1] === 'wx' && String(args[0]).includes('blobs')) {
         const close = fh.close.bind(fh)
         fh.close = async () => {
@@ -52,6 +57,7 @@ vi.mock('../../src/engine/clone/writable', async (importOriginal) => {
 const dirs: string[] = []
 afterEach(async () => {
   fault.packClose = false
+  fault.packSync = false
   fault.targetClose = false
   await cleanup(dirs)
 })
@@ -130,6 +136,22 @@ describe('image backup reads ahead safely', () => {
     expect(state.active).toBe(0)
   })
 
+  it('starts no read after the run is cancelled during the current read', async () => {
+    const { cfg } = await setup()
+    const { source } = slowDisk(6)
+    const ac = new AbortController()
+    const read = source.dev.read.bind(source.dev)
+    const startedAfterAbort: number[] = []
+    source.dev.read = (offset, length) => {
+      if (ac.signal.aborted) startedAfterAbort.push(offset)
+      // Cancel while the first block is still being read.
+      if (offset === 0) setTimeout(() => ac.abort(), 5)
+      return read(offset, length)
+    }
+    await expect(runImageBackup(cfg, source, { mode: 'full', blockSize: BS, signal: ac.signal })).rejects.toThrow()
+    expect(startedAfterAbort).toEqual([])
+  })
+
   it('a failed run returns only after the read it started ahead has finished', async () => {
     const { cfg } = await setup()
     // Block 1 comes back short; block 2 is being read ahead when that is noticed.
@@ -152,6 +174,19 @@ describe('image backup cleanup failures are reported', () => {
     )
     expect(err?.message).toMatch(/read failed \(test\)/)
     expect(err?.message).toMatch(/could not close the unfinished pack: pack close failed \(test\)/)
+  })
+
+  it('keeps the pack sync error when closing the pack also fails', async () => {
+    const { cfg } = await setup()
+    const { source } = slowDisk(2)
+    fault.packSync = true
+    fault.packClose = true
+    const err = await runImageBackup(cfg, source, { mode: 'full', blockSize: BS }).then(
+      () => null,
+      (e: Error) => e
+    )
+    expect(err?.message).toMatch(/pack sync failed \(test\)/)
+    expect(err?.message).toMatch(/pack close failed \(test\)/)
   })
 
   it('keeps the export error and adds the target close failure', async () => {

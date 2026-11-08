@@ -235,6 +235,23 @@ describe('lost partition search', () => {
     }
   })
 
+  it('counts a live folder whose start cluster is invalid as damaged, but not a deleted one', async () => {
+    const { f } = lostFat32()
+    f.writeRoot([
+      ...dirent('DOCS', { cluster: 30, dir: true }),
+      ...dirent('LOSTDIR', { cluster: 0x0ffffff0, dir: true }),
+      ...dirent('OLDDIR', { cluster: 0x0ffffff0, dir: true, deleted: true })
+    ])
+    f.setFat(30, 0x0fffffff)
+    f.writeDir(30, [...dotEntries(30, 0), ...dirent('README.TXT', { cluster: 31, size: 5 })])
+    const d = disk(LOST + f.img.length)
+    f.img.copy(d, LOST)
+    const vols = await findLostVolumes(new BufferDevice(d), { exclude: [PART] })
+    expect(vols).toHaveLength(1)
+    expect(vols[0]!.damaged).toBeUndefined()
+    expect(vols[0]!.damagedFolders).toEqual(['LOSTDIR'])
+  })
+
   it('lists damaged subfolders of a lost volume so Quick Scan can leave them out', async () => {
     const { f } = lostFat32()
     f.writeRoot([

@@ -853,7 +853,7 @@ const flv: Signature = {
   magic: ascii('FLV'),
   at: 0,
   maxSize: 8 * GB,
-  probe: (h) => (h[3] === 1 && h.readUInt32BE(5) === 9 ? 'flv' : null),
+  probe: (h) => (h.length >= 9 && h[3] === 1 && h.readUInt32BE(5) === 9 ? 'flv' : null),
   async length(r, start, max) {
     let p = start + 9 + 4
     let tags = 0

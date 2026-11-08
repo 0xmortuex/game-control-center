@@ -232,7 +232,8 @@ export async function scanFat(dev: BlockDevice, opts: QuickScanOptions): Promise
     for (const d of entries) {
       const deleted = d.deleted || parentDeleted
       if (d.isDir) {
-        if (validCluster(d.cluster) && !visited.has(d.cluster)) {
+        if (!validCluster(d.cluster)) opts.unwalkableDir?.(joinPath(path, d.name), deleted, 'invalid start cluster')
+        else if (!visited.has(d.cluster)) {
           visited.add(d.cluster)
           queue.push({ cluster: d.cluster, path: joinPath(path, d.name), deleted })
         }
@@ -301,7 +302,10 @@ export async function scanFat(dev: BlockDevice, opts: QuickScanOptions): Promise
         clusters.push(c)
         if (hasEndMarker(b)) break
       }
-      if (!clusters.length) continue
+      if (!clusters.length) {
+        opts.unwalkableDir?.(q.path, true, 'no directory data found')
+        continue
+      }
     }
     const raw = await readClusters(clusters)
     if (!opts.checkDir || opts.checkDir(q.path, raw)) handle(parseFatDir(raw, g.type === 32), q.path, q.deleted)

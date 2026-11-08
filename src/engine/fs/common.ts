@@ -11,6 +11,11 @@ export interface QuickScanOptions {
    * Returning false skips the folder: none of its entries are reported and its subfolders are not walked.
    */
   checkDir?(path: string, raw: Buffer): boolean
+  /**
+   * FAT and exFAT: a folder that cannot be walked at all (invalid start cluster, no readable directory
+   * data, impossible size). Its entries are not reported. `deleted` is true for deleted folders.
+   */
+  unwalkableDir?(path: string, deleted: boolean, reason: string): void
 }
 
 export interface QuickScanSummary {

@@ -52,7 +52,9 @@ function seeds(): Buffer[] {
   pst.writeUInt16LE(23, 10)
   const tif = Buffer.from('49492a0008000000', 'hex')
   const cr2 = Buffer.from('49492a00100000004352020000000000', 'hex')
-  return [raf, rf64, pst, tif, cr2]
+  // FLV: the probe checks the version byte, then the header length at offset 5.
+  const flv = Buffer.from('464c5601050000000900000000', 'hex')
+  return [raf, rf64, pst, tif, cr2, flv]
 }
 
 describe('signatures survive truncated headers', () => {
