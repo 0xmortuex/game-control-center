@@ -26,7 +26,7 @@ export interface ResultsFile {
 
 const STATUSES = new Set(['deleted', 'existing', 'carved'])
 const QUALITIES = new Set(['good', 'overwritten', 'partial', 'unknown'])
-const ORIGINS = new Set(['ntfs', 'fat', 'exfat', 'carved'])
+const ORIGINS = new Set(['ntfs', 'fat', 'exfat', 'hfsplus', 'carved'])
 
 function bad(msg: string): never {
   throw new Error(`Not a valid DriveKit results file: ${msg}`)

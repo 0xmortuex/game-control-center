@@ -19,7 +19,7 @@ const STATUSES: [string, string][] = [
   ['carved', 'Found by content'],
   ['existing', 'Existing']
 ]
-const FS_NAME: Record<string, string> = { ntfs: 'NTFS', fat12: 'FAT12', fat16: 'FAT16', fat32: 'FAT32', exfat: 'exFAT' }
+const FS_NAME: Record<string, string> = { ntfs: 'NTFS', fat12: 'FAT12', fat16: 'FAT16', fat32: 'FAT32', exfat: 'exFAT', hfsplus: 'HFS+' }
 const QUALITY: Record<string, [string, string]> = {
   good: ['good', 'Good: the data area has not been reused'],
   overwritten: ['warn', 'Partly overwritten: other files now use some of this space'],
@@ -90,7 +90,7 @@ export class RecoveryView {
       el(
         'div',
         { class: 'options' },
-        option('quick', 'Quick Scan', 'Deleted files with their names and folders (FAT, exFAT)'),
+        option('quick', 'Quick Scan', 'Deleted files with their names and folders (FAT, exFAT, Mac HFS+)'),
         option('deep', 'Deep Scan', 'Searches every sector for photos, videos, documents and more'),
         option('includeExisting', 'Show existing files', 'Also list files that are not deleted')
       ),
