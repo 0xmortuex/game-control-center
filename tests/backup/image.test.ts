@@ -19,7 +19,7 @@ import {
   type BackupSetConfig,
   type ImageSource
 } from '../../src/engine/backup'
-import { readSidecar } from '../../src/engine/clone/image'
+import { readSidecar, restoreImage } from '../../src/engine/clone/image'
 import { openWritable } from '../../src/engine/clone/writable'
 import { BufferDevice } from '../../src/engine/device'
 import { cleanup, makeSet, tempDir } from './helpers'
@@ -135,10 +135,19 @@ describe('disk image runs', () => {
     expect(runs[3]!.base).toBe(r1.runId)
     expect(runs[2]!.base).toBe(r2.runId)
 
-    // The export carries a sidecar that Clone's "Restore image" checks.
+    // The export carries a sidecar that Clone's "Restore image" checks, and Clone's restore accepts it.
     const sc = await readSidecar(join(out, `${r4.runId}.img`))
     expect(sc?.size).toBe(disk.length)
     expect(sc?.sha256).toBe(r4.sha256)
+    const target = await openWritable(join(out, 'clone-target.img'), { create: { size: disk.length, overwrite: false } })
+    try {
+      const cr = await restoreImage(join(out, `${r4.runId}.img`), target, { verify: true })
+      expect(cr.imageCheck).toBe('ok')
+      expect(cr.verify?.mismatches).toEqual([])
+    } finally {
+      await target.close()
+    }
+    expect((await readFile(join(out, 'clone-target.img'))).equals(disk)).toBe(true)
 
     // File-backup APIs refuse image runs instead of misreading them.
     await expect(readManifest(setDir, r1.runId, await readHeader(setDir), null)).rejects.toThrow(/disk image run/)

@@ -38,9 +38,22 @@ function extentsParam(v: unknown, dev: BlockDevice): Extent[] {
   })
 }
 
+/** What an extra method may do with the helper's device table. */
+export interface HelperApi {
+  /** Registers an opened (read-only) device so 'read' and 'close' work on it; returns its deviceId. */
+  addDevice(dev: BlockDevice): number
+}
+
 export interface HelperOptions {
   /** Called for every device path before opening it. Throw to refuse. */
   allowPath?(path: string): void
+  /**
+   * Extra request methods. The elevated helper adds Volume Shadow Copy snapshots for disk image
+   * backups (see helper-entry.ts); like everything here they read, never write user data.
+   */
+  methods?: Record<string, (params: Record<string, unknown>, api: HelperApi) => Promise<unknown>>
+  /** Runs once after the app hung up and every device was closed (releases snapshots). */
+  onClose?(): Promise<void>
 }
 
 /** Serves helper requests on `stream` until it closes. */
@@ -165,8 +178,16 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
           await dev.close()
           return send({ id, ok: true, result: null })
         }
-        default:
-          throw new RequestError(`Unknown method ${String(method)}`)
+        default: {
+          const extra = typeof method === 'string' && opts.methods && Object.hasOwn(opts.methods, method) ? opts.methods[method] : undefined
+          if (!extra) throw new RequestError(`Unknown method ${String(method)}`)
+          const addDevice = (dev: BlockDevice) => {
+            const deviceId = nextDevice++
+            devices.set(deviceId, dev)
+            return deviceId
+          }
+          return send({ id, ok: true, result: await extra(p, { addDevice }) })
+        }
       }
     } catch (e) {
       send({ id, ok: false, error: (e as Error).message })
@@ -192,10 +213,17 @@ export function serveHelper(stream: Duplex, opts: HelperOptions = {}): Promise<v
       for (const c of scans.values()) c.abort()
       const closing = [...devices.values()].map((d) => d.close())
       devices.clear()
-      Promise.all(closing).then(
-        () => (streamError ? reject(streamError) : resolve()),
-        (e: unknown) => reject(e)
-      )
+      void Promise.allSettled(closing).then(async (rs) => {
+        let failure: unknown = rs.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason
+        try {
+          await opts.onClose?.()
+        } catch (e) {
+          failure ??= e
+        }
+        if (failure !== undefined) reject(failure)
+        else if (streamError) reject(streamError)
+        else resolve()
+      })
     })
   })
 }

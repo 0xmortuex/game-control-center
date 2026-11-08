@@ -1,7 +1,9 @@
 // Backup & Restore view. Screens: set list -> edit set -> run (progress) -> history -> restore/verify.
 // All work happens in the main process through "backup:" channels; this file only renders.
+// Disk image sets restore to an .img file (backup:image-export); writing that file to a disk goes
+// through Clone & Migrate's channels (clone:plan / clone:start) and its confirmations.
 
-import { invoke, onEvent } from '../api'
+import { invoke, onEvent, type WinDisk } from '../api'
 import { el, errorText, formatBytes, formatDate, toast } from '../util'
 import './backup.css'
 
@@ -24,9 +26,18 @@ interface RunInfo {
   problem: string | null
 }
 
+interface ImageSpec {
+  disk: number
+  partition: number | null
+  uniqueId: string
+  description: string
+}
+
 interface BackupSet {
   id: string
   name: string
+  kind?: 'image'
+  image?: ImageSpec
   sources: string[]
   destination: string
   mode: Mode
@@ -61,6 +72,52 @@ interface RunResult {
   notes: string[]
 }
 
+interface ImageRunResult extends RunResult {
+  kind: 'image'
+  size: number
+  zeroBlocks: number
+  reusedBlocks: number
+}
+
+interface ImageVerifyResult {
+  runs: string[]
+  deep: boolean
+  packs: number
+  blocks: number
+  damaged: { run: string; block: number | null; pack: string; problem: string }[]
+  unreadable: { run: string; problem: string }[]
+}
+
+interface ImageExportResult {
+  path: string
+  size: number
+  sha256: string
+  verified: boolean
+}
+
+/** The parts of Clone & Migrate's plan and job status this view shows. */
+interface ClonePlan {
+  sourceTitle: string
+  targetTitle: string
+  erase: { title: string; items: string[] } | null
+  copy: string[]
+  warnings: string[]
+  blockers: string[]
+  confirmText: string | null
+  planId: string
+}
+
+interface CloneStatus {
+  jobId: number
+  state: 'starting' | 'running' | 'done' | 'failed' | 'cancelled'
+  phase: string
+  done: number
+  total: number
+  error: string | null
+  log: string[]
+  result: { imageCheck: string | null; verify: { mismatches: unknown[] } | null } | null
+}
+
 interface RestoreResult {
   restored: number
   skipped: number
@@ -83,7 +140,20 @@ const MODE_HINT: Record<Mode, string> = {
   incremental: 'Copies files changed since the last backup of any kind. Smallest and fastest.',
   differential: 'Copies files changed since the last full backup. Restores need only two runs.'
 }
+const IMAGE_HINT: Record<Mode, string> = {
+  full: 'Stores every block of the disk or partition (empty, all-zero blocks take no space).',
+  incremental: 'Stores blocks changed since the last backup of any kind. The whole disk is still read to find them.',
+  differential: 'Stores blocks changed since the last full backup. The whole disk is still read to find them.'
+}
 const DAYS: Weekday[] = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+
+function modeHint(s: Pick<BackupSet, 'kind'>, m: Mode): string {
+  return s.kind === 'image' ? IMAGE_HINT[m] : MODE_HINT[m]
+}
+
+function diskText(d: WinDisk): string {
+  return `Disk ${d.number}: ${d.name} (${formatBytes(d.size)}, ${d.partitionStyle})${d.isSystem || d.isBoot ? ' · Windows disk' : ''}`
+}
 
 function scheduleText(s: Schedule | null): string {
   if (!s) return 'Not scheduled'
@@ -127,9 +197,11 @@ function btn(text: string, cls: string, onClick: () => void | Promise<void>): HT
 class BackupView {
   readonly root = el('section', { class: 'module-page backup' })
   private progress: ((p: ProgressEvent) => void) | null = null
+  private cloneProgress: ((s: CloneStatus) => void) | null = null
 
   constructor() {
     onEvent<ProgressEvent>('backup-progress', (p) => this.progress?.(p))
+    onEvent<CloneStatus>('clone-progress', (s) => this.cloneProgress?.(s))
     void this.showList()
   }
 
@@ -169,9 +241,12 @@ class BackupView {
 
   private setCard(s: SetRow): HTMLElement {
     const mode = modeSelect(s.mode)
-    const last = s.lastRun
-      ? `Last backup ${formatDate(s.lastRun.finishedAt)} · ${MODE_LABEL[s.lastRun.mode]} · ${s.lastRun.files} files, ${formatBytes(s.lastRun.totalBytes)}${s.lastRun.errors ? ` · ${s.lastRun.errors} errors` : ''}`
-      : 'Never backed up'
+    const image = s.kind === 'image'
+    const last = !s.lastRun
+      ? 'Never backed up'
+      : image
+        ? `Last backup ${formatDate(s.lastRun.finishedAt)} · ${MODE_LABEL[s.lastRun.mode]} · ${formatBytes(s.lastRun.totalBytes)} image, ${formatBytes(s.lastRun.storedBytes)} stored`
+        : `Last backup ${formatDate(s.lastRun.finishedAt)} · ${MODE_LABEL[s.lastRun.mode]} · ${s.lastRun.files} files, ${formatBytes(s.lastRun.totalBytes)}${s.lastRun.errors ? ` · ${s.lastRun.errors} errors` : ''}`
     return el(
       'div',
       { class: 'card bk-set' },
@@ -179,11 +254,12 @@ class BackupView {
         'div',
         { class: 'bk-set-head' },
         el('strong', { text: s.name }),
+        image ? el('span', { class: 'badge', text: 'Disk image' }) : null,
         s.encryption ? el('span', { class: 'badge', text: 'Encrypted' }) : null,
         s.compression ? el('span', { class: 'badge', text: 'Compressed' }) : null,
         s.busy ? el('span', { class: 'badge warn', text: s.busy }) : null
       ),
-      el('div', { class: 'bk-meta', text: `${s.sources.length} folder${s.sources.length === 1 ? '' : 's'} → ${s.destination}` }),
+      el('div', { class: 'bk-meta', text: image ? `${s.image?.description ?? 'Disk image'} → ${s.destination}` : `${s.sources.length} folder${s.sources.length === 1 ? '' : 's'} → ${s.destination}` }),
       el('div', { class: 'bk-meta', text: `${scheduleText(s.schedule)} · ${s.retention ? `keeps last ${s.retention} full backups` : 'keeps every backup'}` }),
       el('div', { class: 'bk-meta', text: last }),
       s.problem ? el('div', { class: 'warn-box', text: s.problem }) : null,
@@ -212,8 +288,41 @@ class BackupView {
     const name = el('input', { type: 'text', value: existing?.name ?? '', placeholder: 'Documents and photos' })
     const dest = el('input', { type: 'text', value: existing?.destination ?? '', placeholder: 'Click Browse… to choose', readonly: true })
     const mode = modeSelect(existing?.mode ?? 'incremental')
-    const modeHint = el('small', { class: 'hint', text: MODE_HINT[mode.value as Mode] })
-    mode.addEventListener('change', () => (modeHint.textContent = MODE_HINT[mode.value as Mode]))
+    // What the set backs up; fixed once the set exists.
+    const what = el('select', { disabled: !!existing })
+    what.append(el('option', { value: 'files', text: 'Folders (file backup)', selected: existing?.kind !== 'image' }))
+    what.append(el('option', { value: 'image', text: 'A disk or partition (disk image)', selected: existing?.kind === 'image' }))
+    const kindOf = () => (what.value === 'image' ? ({ kind: 'image' } as const) : {})
+    const modeHintEl = el('small', { class: 'hint', text: modeHint(kindOf(), mode.value as Mode) })
+    mode.addEventListener('change', () => (modeHintEl.textContent = modeHint(kindOf(), mode.value as Mode)))
+    const diskSel = el('select', {})
+    const partSel = el('select', {})
+    let disks: WinDisk[] = []
+    const renderParts = () => {
+      const d = disks.find((x) => String(x.number) === diskSel.value)
+      fill(partSel, el('option', { value: '', text: 'The whole disk' }), ...(d?.partitions ?? []).map((p) =>
+        el('option', { value: String(p.number), text: `Partition ${p.number}${p.letter ? ` · ${p.letter}:` : ''}${p.label ? ` "${p.label}"` : ''} · ${p.fileSystem ?? p.type ?? 'unknown'} · ${formatBytes(p.size)}` })
+      ))
+    }
+    diskSel.addEventListener('change', renderParts)
+    const loadDisks = async () => {
+      fill(diskSel, el('option', { value: '', text: 'Reading the disk list…' }))
+      disks = await invoke<WinDisk[]>('backup:disks')
+      fill(diskSel, el('option', { value: '', text: 'Choose a disk' }), ...disks.map((d) => el('option', { value: String(d.number), text: diskText(d) })))
+      renderParts()
+    }
+    const imageCard = el(
+      'div',
+      { class: 'card' },
+      el('h2', { text: 'Disk or partition to image' }),
+      existing?.image
+        ? el('p', { text: `${existing.image.description} (fixed when the set was created)` })
+        : el('div', {}, field('Disk', diskSel), field('Partition', partSel)),
+      el('p', {
+        class: 'hint',
+        text: 'Every block is read and checked (SHA-256); only blocks that changed are stored, and empty all-zero blocks take no space. On the Windows disk, Windows volumes are read from a shadow copy so files stay consistent. Reading a disk needs administrator rights, so Windows asks for permission on every run, scheduled runs too. Keep the destination on another disk.'
+      })
+    )
     const compression = el('input', { type: 'checkbox', checked: existing?.compression ?? true })
     const encryption = el('input', { type: 'checkbox', checked: existing?.encryption ?? false, disabled: !!existing })
     const pw = el('input', { type: 'password', autocomplete: 'new-password' })
@@ -277,6 +386,8 @@ class BackupView {
     syncPw()
 
     const save = btn(existing ? 'Save changes' : 'Create set', 'primary', async () => {
+      const isImage = what.value === 'image'
+      if (isImage && !existing && !diskSel.value) throw new Error('Choose the disk to image')
       if (encryption.checked && !existing) {
         if (pw.value.length < 8) throw new Error('Use a password of at least 8 characters')
         if (pw.value !== pw2.value) throw new Error('The two passwords do not match')
@@ -289,12 +400,14 @@ class BackupView {
       const set = {
         ...(existing ? { id: existing.id } : {}),
         name: name.value,
-        sources,
+        // The main process looks up the disk's ID and description itself.
+        ...(isImage ? { kind: 'image', image: { disk: Number(diskSel.value), partition: partSel.value ? Number(partSel.value) : null } } : {}),
+        sources: isImage ? [] : sources,
         destination: dest.value.trim(),
         mode: mode.value as Mode,
         compression: compression.checked,
         encryption: encryption.checked,
-        excludes: excludes.value.split(/\r?\n/),
+        excludes: isImage ? [] : excludes.value.split(/\r?\n/),
         retention: Number(retention.value),
         schedule
       }
@@ -303,38 +416,57 @@ class BackupView {
       await this.showList()
     })
 
-    fill(this.root, 
+    const folderBlock = el(
+      'div',
+      {},
+      el('div', { class: 'field' }, el('span', { text: 'Folders to back up' }), srcList),
+      el(
+        'div',
+        { class: 'row' },
+        btn('Add folders…', 'small', async () => {
+          const picked = await invoke<string[]>('backup:pick-folders', { multi: true, title: 'Choose folders to back up' })
+          for (const p of picked) if (!sources.some((s) => s.toLowerCase() === p.toLowerCase())) sources.push(p)
+          renderSources()
+        })
+      )
+    )
+    const excludesField = field('Exclude (one pattern per line)', excludes, '"*.tmp" or "node_modules" match any file or folder name; "Cache/**" matches a path inside a source folder.')
+    const syncKind = () => {
+      const img = what.value === 'image'
+      folderBlock.hidden = img
+      excludesField.hidden = img
+      imageCard.hidden = !img
+      modeHintEl.textContent = modeHint(kindOf(), mode.value as Mode)
+      if (img && !existing && !disks.length) loadDisks().catch((e) => toast(errorText(e), 'error'))
+    }
+    what.addEventListener('change', syncKind)
+    syncKind()
+
+    fill(this.root,
       this.head(existing ? `Edit "${existing.name}"` : 'New backup set', 'Choose what to back up, where to keep it, and how.', () => this.showList()),
       el(
         'div',
         { class: 'card' },
         el('h2', { text: 'What and where' }),
         field('Name', name),
-        el('div', { class: 'field' }, el('span', { text: 'Folders to back up' }), srcList),
-        el(
-          'div',
-          { class: 'row' },
-          btn('Add folders…', 'small', async () => {
-            const picked = await invoke<string[]>('backup:pick-folders', { multi: true, title: 'Choose folders to back up' })
-            for (const p of picked) if (!sources.some((s) => s.toLowerCase() === p.toLowerCase())) sources.push(p)
-            renderSources()
-          })
-        ),
+        field('Back up', what),
+        folderBlock,
         field('Destination folder', el('div', { class: 'row' }, dest, btn('Browse…', 'small', async () => {
           const [p] = await invoke<string[]>('backup:pick-folders', { title: 'Choose where to keep backups' })
           if (p) dest.value = p
         })), 'Best on a different drive (external disk or NAS), so a failing disk does not take the backups with it.')
       ),
+      imageCard,
       el(
         'div',
         { class: 'card' },
         el('h2', { text: 'How' }),
         field('Default mode', mode),
-        modeHint,
+        modeHintEl,
         el('label', { class: 'option-inline' }, compression, el('span', { text: 'Compress files (gzip)' })),
         el('label', { class: 'option-inline' }, encryption, el('span', { text: existing ? 'Encrypted (fixed when the set was created)' : 'Encrypt with a password' })),
         pwBlock,
-        field('Exclude (one pattern per line)', excludes, '"*.tmp" or "node_modules" match any file or folder name; "Cache/**" matches a path inside a source folder.'),
+        excludesField,
         field('Keep the last N full backups', retention, 'Older runs are removed after each backup, except data a kept run still needs. 0 keeps everything.')
       ),
       el(
@@ -367,7 +499,12 @@ class BackupView {
       this.progress = (p) => {
         if (p.setId !== s.id || p.phase === 'idle') return
         bar.style.width = p.total ? `${Math.round((p.done / p.total) * 100)}%` : '0'
-        status.textContent = p.phase === 'scanning' ? 'Looking for files…' : `${p.phase[0]!.toUpperCase()}${p.phase.slice(1)}: ${p.done} of ${p.total} files (${formatBytes(p.bytes)})`
+        status.textContent =
+          p.phase === 'scanning'
+            ? 'Looking for files…'
+            : s.kind === 'image' && p.phase === 'backing up'
+              ? `Imaging: ${formatBytes(p.done)} of ${formatBytes(p.total)}`
+              : `${p.phase[0]!.toUpperCase()}${p.phase.slice(1)}: ${p.done} of ${p.total} files (${formatBytes(p.bytes)})`
         current.textContent = p.current ?? ''
       }
       try {
@@ -380,7 +517,7 @@ class BackupView {
       }
     }
     fill(this.root, 
-      this.head(`Back up "${s.name}"`, `${MODE_LABEL[mode]} backup. ${MODE_HINT[mode]}`, () => this.showList()),
+      this.head(`Back up "${s.name}"`, `${MODE_LABEL[mode]} backup. ${modeHint(s, mode)}${s.kind === 'image' ? ' Windows asks for administrator permission to read the disk.' : ''}`, () => this.showList()),
       area,
       el('div', { class: 'actions' }, btn('History & restore', 'ghost', () => this.showHistory(s)))
     )
@@ -391,6 +528,18 @@ class BackupView {
   }
 
   private runSummary(r: RunResult, pruned: number): HTMLElement {
+    if ((r as ImageRunResult).kind === 'image') {
+      const i = r as ImageRunResult
+      return el(
+        'div',
+        {},
+        el('div', {
+          class: 'ok-box',
+          text: `${MODE_LABEL[i.mode]} image backup finished: ${formatBytes(i.size)} read, ${i.stored} changed blocks stored (${formatBytes(i.storedBytes)}), ${i.reusedBlocks} unchanged, ${i.zeroBlocks} empty.${pruned ? ` Removed ${pruned} old run${pruned === 1 ? '' : 's'}.` : ''}`
+        }),
+        ...i.notes.map((n) => el('div', { class: 'info-box', text: n }))
+      )
+    }
     return el(
       'div',
       {},
@@ -442,7 +591,8 @@ class BackupView {
         btn('Run now', 'primary small', () => this.showRun(s, s.mode)),
         s.retention > 0
           ? btn(`Prune (keep last ${s.retention} full)`, 'small', () => this.prune(s, result))
-          : null
+          : null,
+        s.kind === 'image' ? btn('Verify set', 'small', () => this.verifyImage(s, null, result)) : null
       ),
       result,
       body
@@ -456,6 +606,35 @@ class BackupView {
     }
     if (!runs.length) {
       fill(body, el('div', { class: 'info-box', text: 'No backups yet.' }))
+      return
+    }
+    if (s.kind === 'image') {
+      const imageRows = runs.map((r) =>
+        el(
+          'tr',
+          {},
+          el('td', { text: r.complete ? formatDate(r.startedAt) : r.id }),
+          el('td', { text: MODE_LABEL[r.mode] }),
+          el('td', { text: r.complete ? formatBytes(r.totalBytes) : '' }),
+          el('td', { text: r.complete ? `${r.stored} blocks (${formatBytes(r.storedBytes)})` : '' }),
+          el('td', { class: r.problem ? 'warn' : '', text: r.complete ? 'Complete' : r.problem ? `Damaged: ${r.problem}` : 'Unfinished' }),
+          el(
+            'td',
+            { class: 'bk-row-actions' },
+            r.complete ? btn('Restore…', 'small', () => this.showImageRestore(s, r)) : null,
+            r.complete ? btn('Verify', 'ghost small', () => this.verifyImage(s, r, result)) : null
+          )
+        )
+      )
+      fill(body,
+        el(
+          'table',
+          { class: 'grid' },
+          el('thead', {}, el('tr', {}, ...['Started', 'Mode', 'Image size', 'Stored in this run', 'State', ''].map((h) => el('th', { text: h })))),
+          el('tbody', {}, ...imageRows)
+        ),
+        runs.some((r) => !r.complete && !r.problem) ? el('p', { class: 'hint', text: 'Unfinished runs were interrupted. They are ignored and removed by the next prune.' }) : null
+      )
       return
     }
     const rows = runs.map((r) =>
@@ -519,6 +698,180 @@ class BackupView {
     } finally {
       this.progress = null
     }
+  }
+
+  /** Verifies one run of a disk image set, or (r null) every run. */
+  private async verifyImage(s: BackupSet, r: RunInfo | null, out: HTMLElement, password?: string): Promise<void> {
+    if (s.encryption && password === undefined) {
+      const input = el('input', { type: 'password', placeholder: 'Leave empty to check only the stored bytes' })
+      const go = el('button', { class: 'btn small', text: 'Check' })
+      go.addEventListener('click', () => void this.verifyImage(s, r, out, input.value))
+      input.addEventListener('keydown', (e) => e.key === 'Enter' && go.click())
+      fill(out, el('label', { class: 'field' }, 'Password for a full check (every block decoded)', input), go)
+      input.focus()
+      return
+    }
+    if (password === '') password = undefined
+    const status = el('div', { class: 'info-box', text: 'Verifying…' })
+    fill(out, status)
+    this.progress = (p) => {
+      if (p.setId === s.id && p.phase === 'verifying') status.textContent = `Verifying ${p.done} of ${p.total} stored items…`
+    }
+    try {
+      const v = r ? await invoke<ImageVerifyResult>('backup:verify', s.id, r.id, password) : await invoke<ImageVerifyResult>('backup:verify-set', s.id, password)
+      const what = r ? `the run from ${formatDate(r.startedAt)}` : `${v.runs.length} run${v.runs.length === 1 ? '' : 's'}`
+      const depth = v.deep ? `${v.blocks} stored blocks were decoded and checked against their SHA-256.` : 'Only the stored bytes were checked (no password given).'
+      const lines = [
+        ...v.unreadable.map((u) => `${u.run}: backup record unreadable: ${u.problem}`),
+        ...v.damaged.map((d) => `${d.run}: ${d.block === null ? `pack ${d.pack}` : `block ${d.block}`}: ${d.problem}`)
+      ]
+      fill(out,
+        lines.length
+          ? el('div', { class: 'error-box', text: `Problems found in ${what}. ${depth} Runs listed here cannot be restored reliably.` })
+          : el('div', { class: 'ok-box', text: `${v.packs} pack files of ${what} are intact. ${depth}` }),
+        lines.length ? this.problemList(`${lines.length} problems`, lines) : null
+      )
+    } catch (e) {
+      fill(out, el('div', { class: 'error-box', text: errorText(e) }))
+    } finally {
+      this.progress = null
+    }
+  }
+
+  private showImageRestore(s: BackupSet, r: RunInfo): void {
+    this.progress = null
+    this.cloneProgress = null
+    const pw = el('input', { type: 'password', autocomplete: 'current-password' })
+    const path = el('input', { type: 'text', readonly: true, placeholder: 'Click Choose… to pick where to save the .img file' })
+    const exportArea = el('div', {})
+    const diskArea = el('div', {}, el('p', { class: 'hint', text: 'Rebuild the image file first.' }))
+    const rebuild = btn('Rebuild image', 'primary', async () => {
+      if (!path.value) throw new Error('Choose where to save the image file first')
+      const bar = el('div', { class: 'bar-fill' })
+      const status = el('div', { class: 'status-text', text: 'Rebuilding…' })
+      fill(exportArea, el('div', { class: 'card' }, el('div', { class: 'bar' }, bar), el('div', { class: 'row' }, status, btn('Cancel', 'ghost small', async () => void (await invoke('backup:cancel', s.id))))))
+      this.progress = (p) => {
+        if (p.setId !== s.id || (p.phase !== 'restoring' && p.phase !== 'verifying')) return
+        bar.style.width = p.total ? `${Math.round((p.done / p.total) * 100)}%` : '0'
+        status.textContent = `${p.phase === 'verifying' ? 'Reading back and checking' : 'Rebuilding'}: ${formatBytes(p.done)} of ${formatBytes(p.total)}`
+      }
+      try {
+        const res = await invoke<ImageExportResult>('backup:image-export', s.id, r.id, path.value, s.encryption ? pw.value : undefined)
+        fill(exportArea,
+          el('div', { class: 'ok-box', text: `Rebuilt ${formatBytes(res.size)} into ${res.path}. It matches the SHA-256 recorded at backup time and was read back and checked.` }),
+          el('div', { class: 'actions' }, btn('Open folder', 'small', async () => void (await invoke('backup:open-folder', res.path.replace(/[\\/][^\\/]*$/, '')))))
+        )
+        await this.diskTarget(s, res, diskArea)
+      } catch (e) {
+        fill(exportArea, el('div', { class: 'error-box', text: errorText(e) }))
+      } finally {
+        this.progress = null
+      }
+    })
+    fill(this.root,
+      this.head(`Restore the image from ${formatDate(r.startedAt)}`, `${MODE_LABEL[r.mode]} run of "${s.name}": ${formatBytes(r.totalBytes)} of ${s.image?.description ?? 'a disk'}. The whole image is restored, exactly as it was then.`, () =>
+        this.showHistory(s)
+      ),
+      el(
+        'div',
+        { class: 'card' },
+        el('h2', { text: '1. Rebuild the image file' }),
+        el('p', { class: 'hint', text: `DriveKit rebuilds the complete image of this run as an .img file (${formatBytes(r.totalBytes)} of free space needed), checks it against the SHA-256 recorded at backup time and reads it back. Keep it on a different disk than the one you restore onto.` }),
+        el('div', { class: 'row' }, path, btn('Choose…', 'small', async () => {
+          const res = await invoke<{ path: string; overwrite: boolean } | null>('backup:pick-image-file', `image-${r.id}.img`)
+          if (res) path.value = res.path
+        })),
+        s.encryption ? field('Password', pw) : null,
+        el('div', { class: 'actions' }, rebuild),
+        exportArea
+      ),
+      el(
+        'div',
+        { class: 'card' },
+        el('h2', { text: '2. Write it to a disk or partition (optional)' }),
+        el('p', { class: 'hint', text: 'Uses Clone & Migrate\'s "Restore image" path: a plan that lists exactly what is erased, your typed confirmation and a Windows confirmation, the administrator writer, and a read-back check of every chunk. DriveKit never writes to the disk Windows runs from.' }),
+        diskArea
+      )
+    )
+  }
+
+  /** Lets the user pick a target and hands the rebuilt image to Clone & Migrate's plan/confirm/write path. */
+  private async diskTarget(s: BackupSet, img: ImageExportResult, area: HTMLElement): Promise<void> {
+    const partitionImage = s.image?.partition !== null && s.image?.partition !== undefined
+    fill(area, el('p', { class: 'hint', text: 'Reading the disk list…' }))
+    const disks = await invoke<WinDisk[]>('clone:disks')
+    const diskSel = el('select', {})
+    const partSel = el('select', {})
+    fill(diskSel, el('option', { value: '', text: 'Choose the target disk' }), ...disks.map((d) => el('option', { value: String(d.number), text: diskText(d), disabled: d.isSystem || d.isBoot })))
+    const renderParts = () => {
+      const d = disks.find((x) => String(x.number) === diskSel.value)
+      fill(partSel, el('option', { value: '', text: 'Choose the target partition' }), ...(d?.partitions ?? []).map((p) =>
+        el('option', { value: String(p.number), text: `Partition ${p.number}${p.letter ? ` · ${p.letter}:` : ''} · ${p.fileSystem ?? p.type ?? 'unknown'} · ${formatBytes(p.size)}` })
+      ))
+    }
+    diskSel.addEventListener('change', renderParts)
+    renderParts()
+    const planArea = el('div', {})
+    const review = btn('Review the plan', '', async () => {
+      if (!diskSel.value) throw new Error('Choose the target disk')
+      if (partitionImage && !partSel.value) throw new Error('Choose the target partition')
+      const req = {
+        // A partition image goes into a partition; Clone checks the image against its .json description while writing.
+        task: partitionImage ? 'clone-partition' : 'restore-image',
+        source: { kind: 'image', path: img.path },
+        target: partitionImage ? { kind: 'partition', disk: Number(diskSel.value), partition: Number(partSel.value) } : { kind: 'disk', disk: Number(diskSel.value) },
+        mode: 'sector',
+        verify: true
+      }
+      const plan = await invoke<ClonePlan>('clone:plan', req)
+      this.renderClonePlan(req, plan, planArea)
+    })
+    fill(area, field('Target disk', diskSel), partitionImage ? field('Target partition', partSel) : null, el('div', { class: 'actions' }, review), planArea)
+  }
+
+  private renderClonePlan(req: object, plan: ClonePlan, area: HTMLElement): void {
+    const typed = el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: plan.confirmText ?? '' })
+    const start = btn(plan.confirmText ? `Erase disk ${plan.confirmText} and write the image` : 'Write the image', 'primary', async () => {
+      if (plan.blockers.length) throw new Error(plan.blockers[0]!)
+      if (plan.confirmText !== null && typed.value.trim() !== plan.confirmText) throw new Error(`Type ${plan.confirmText} to confirm which disk is erased`)
+      // planId ties the start to this exact plan; Clone re-plans and asks again in a Windows dialog.
+      const { jobId } = await invoke<{ jobId: number }>('clone:start', req, typed.value, plan.planId)
+      const bar = el('div', { class: 'bar-fill' })
+      const status = el('div', { class: 'status-text', text: 'Starting the writer (Windows asks for administrator permission)…' })
+      const log = el('ul', { class: 'bk-log' })
+      fill(area, el('div', { class: 'card' }, el('div', { class: 'bar' }, bar), el('div', { class: 'row' }, status, btn('Cancel', 'ghost small', async () => void (await invoke('clone:cancel', jobId))))), log)
+      this.cloneProgress = (st) => {
+        if (st.jobId !== jobId) return
+        bar.style.width = st.total ? `${Math.min(100, Math.round((st.done / st.total) * 100))}%` : '0'
+        fill(log, ...st.log.slice(-8).map((l) => el('li', { class: 'hint', text: l })))
+        if (st.state === 'starting' || st.state === 'running') {
+          status.textContent = `${st.phase === 'verify' ? 'Reading back and checking' : st.phase === 'copy' ? 'Writing' : st.phase}: ${formatBytes(st.done)} of ${formatBytes(st.total)}`
+          return
+        }
+        this.cloneProgress = null
+        const box =
+          st.state === 'done'
+            ? el('div', { class: 'ok-box', text: `The image was written${st.result?.verify ? ', read back and checked' : ''}${st.result?.imageCheck === 'ok' ? '; it matched its SHA-256 while it was read' : ''}.` })
+            : st.state === 'cancelled'
+              ? el('div', { class: 'warn-box', text: 'Cancelled. If writing had started, the target is only partly written.' })
+              : el('div', { class: 'error-box', text: st.error ?? 'Writing the image failed.' })
+        fill(area, box, log)
+      }
+    })
+    fill(area,
+      el(
+        'div',
+        { class: 'card' },
+        el('div', { class: 'bk-meta', text: `From: ${plan.sourceTitle}` }),
+        el('div', { class: 'bk-meta', text: `To: ${plan.targetTitle}` }),
+        el('ul', {}, ...plan.copy.map((c) => el('li', { text: c })))
+      ),
+      plan.erase ? el('div', { class: 'error-box' }, el('strong', { text: plan.erase.title }), plan.erase.items.length ? el('ul', {}, ...plan.erase.items.map((i) => el('li', { text: i }))) : null) : null,
+      ...plan.blockers.map((b) => el('div', { class: 'error-box', text: b })),
+      ...plan.warnings.map((w) => el('div', { class: 'warn-box', text: w })),
+      plan.confirmText !== null && !plan.blockers.length ? field(`Type the target disk number (${plan.confirmText}) to confirm that everything listed in red is erased`, typed) : null,
+      plan.blockers.length ? null : el('div', { class: 'actions' }, start)
+    )
   }
 
   // ------------------------------------------------------------------ restore

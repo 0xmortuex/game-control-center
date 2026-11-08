@@ -2,13 +2,14 @@ import { app, BrowserWindow, dialog, ipcMain, shell, session as electronSession,
 import { mkdir, writeFile } from 'node:fs/promises'
 import { crc32, deflateSync } from 'node:zlib'
 import { join, resolve } from 'node:path'
-import { BACKUP_FLAG, runBackupHeadless, SET_ID_RE } from '../engine/backup'
+import { BACKUP_FLAG, runBackupHeadless, SET_ID_RE, type BackupSetConfig } from '../engine/backup'
 import { openDevice } from '../engine/device'
 import { runHelperProcess } from './helper-entry'
 import { assertTrustedSender } from './trusted'
 import { filterParam } from './filters'
 import { PickedPaths } from './picked'
 import { launchHelper } from './launcher'
+import { openImageSource, windowsSourceDeps } from './modules/backup/image-source'
 import { runCloneWorker } from './modules/clone/worker'
 import type { RunResult } from './modules/repair/protocol'
 import { startJob } from './modules/repair/runner'
@@ -36,7 +37,11 @@ if (process.argv.includes('--drivekit-helper')) {
       app.exit(1)
       return
     }
-    app.exit(await runBackupHeadless(setId, join(app.getPath('userData'), 'backup')))
+    // Disk image sets read the disk through the elevated scan helper, so a scheduled image run
+    // shows a UAC prompt (the task itself always runs without administrator rights).
+    const launch = { exe: process.execPath, baseArgs: app.isPackaged ? [] : [app.getAppPath()] }
+    const openImage = async (cfg: BackupSetConfig) => openImageSource(cfg, windowsSourceDeps({ elevated: await isElevated(), launch }))
+    app.exit(await runBackupHeadless(setId, join(app.getPath('userData'), 'backup'), { openImageSource: openImage }))
   })
 } else {
   startApp()

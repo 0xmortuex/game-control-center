@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { getSet, SET_ID_RE } from './config'
 import { loadKey } from './keystore'
 import { pruneSet } from './prune'
-import { runImageBackup, type ImageSource } from './image'
+import { runImageBackup, type ImageRunOptions, type ImageRunResult, type ImageSource } from './image'
 import { runBackup } from './run'
 import { findSetDir } from './store'
 import type { BackupMode, BackupSetConfig, RunResult } from './types'
@@ -25,12 +25,12 @@ export interface HeadlessDeps {
   openImageSource?(cfg: BackupSetConfig): Promise<OpenedImageSource>
 }
 
-async function runImageSet(cfg: BackupSetConfig, mode: BackupMode, key: Buffer | null, deps: HeadlessDeps): Promise<RunResult> {
-  if (!deps.openImageSource) throw new Error('Disk image sets cannot be run here (no disk access)')
-  const opened = await deps.openImageSource(cfg)
-  let r: RunResult
+/** Opens the source of an image set, runs one image backup and releases the source again, also on failure. */
+export async function runImageSource(cfg: BackupSetConfig, openSource: (cfg: BackupSetConfig) => Promise<OpenedImageSource>, opts: ImageRunOptions): Promise<ImageRunResult> {
+  const opened = await openSource(cfg)
+  let r: ImageRunResult
   try {
-    r = await runImageBackup(cfg, opened.source, { mode, key })
+    r = await runImageBackup(cfg, opened.source, opts)
   } catch (e) {
     await opened.close().catch((c: unknown) => {
       throw new Error(`${(e as Error).message} (and while releasing the disk: ${(c as Error).message})`)
@@ -39,6 +39,11 @@ async function runImageSet(cfg: BackupSetConfig, mode: BackupMode, key: Buffer |
   }
   await opened.close()
   return r
+}
+
+function runImageSet(cfg: BackupSetConfig, mode: BackupMode, key: Buffer | null, deps: HeadlessDeps): Promise<RunResult> {
+  if (!deps.openImageSource) throw new Error('Disk image sets cannot be run here (no disk access)')
+  return runImageSource(cfg, deps.openImageSource, { mode, key })
 }
 
 export async function runBackupHeadless(setId: string, dataDir: string, deps: HeadlessDeps = {}): Promise<number> {

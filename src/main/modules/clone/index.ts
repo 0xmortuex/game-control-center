@@ -125,6 +125,18 @@ export async function makePlan(raw: unknown, picks: ClonePicks): Promise<PlanVie
 
 const launchSpec = () => ({ exe: process.execPath, baseArgs: app.isPackaged ? [] : [app.getAppPath()] })
 
+// Images "Restore image" may read: picked in this module's open dialog, or handed over by allowImageSource.
+const openPicks = new PickedPaths()
+
+/**
+ * Lets Clone's restore jobs read an image that DriveKit itself just wrote and verified (Backup &
+ * Restore rebuilds a disk image run to a file the user chose in its save dialog). The write to a
+ * disk still goes through clone:plan / clone:start: plan id, typed and native confirmation, worker.
+ */
+export function allowImageSource(path: string): void {
+  openPicks.add(path)
+}
+
 /** Operations for jobs the app runs itself: they read disks through the read-only helper and write only files. */
 function appDeps(elevated: boolean): JobDeps {
   const win = windowsDeps()
@@ -160,7 +172,7 @@ export function register(ctx: ModuleContext): void {
   let cancelCurrent: (() => void) | null = null
   let nextId = 1
   const gate = new JobGate()
-  const picks: ClonePicks = { open: new PickedPaths(), save: new PickedPaths() }
+  const picks: ClonePicks = { open: openPicks, save: new PickedPaths() }
   const speed = new SpeedMeter()
   let lastSent = 0
 

@@ -3,7 +3,7 @@
 export * from './types'
 export { getSet, loadSets, newSetId, saveSets, SET_ID_RE, validateSet } from './config'
 export { compileExcludes } from './glob'
-export { runBackupHeadless, EXIT, type HeadlessDeps, type OpenedImageSource } from './headless'
+export { runBackupHeadless, runImageSource, EXIT, type HeadlessDeps, type OpenedImageSource } from './headless'
 export {
   exportImageRun,
   IMAGE_BLOCK_SIZE,
