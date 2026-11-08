@@ -1650,9 +1650,29 @@ const sfnt = (magic: Buffer): Signature => ({
     }
     return h.readUInt32BE(0) === 0x4f54544f ? 'otf' : 'ttf'
   },
-  length: async (_r, _s, _max, h) => {
+  length: async (r, start, max, h) => {
     let end = 0
-    for (let i = 0; i < h.readUInt16BE(4); i++) end = Math.max(end, h.readUInt32BE(12 + 16 * i + 8) + h.readUInt32BE(12 + 16 * i + 12))
+    for (let i = 0; i < h.readUInt16BE(4); i++) {
+      const e = 12 + 16 * i
+      const off = h.readUInt32BE(e + 8)
+      const len = h.readUInt32BE(e + 12)
+      end = Math.max(end, off + len)
+      if (off + len > max) return UNKNOWN
+      // A table whose checksum fails means the font is fragmented (or damaged), so the range it claims
+      // holds other files' data: leave the end open rather than skip over them. 'head' is excluded by
+      // the format, since its checksumAdjustment field changes the sum.
+      if (h.toString('latin1', e, e + 4) === 'head') continue
+      const t = await r.read(start + off, len)
+      if (t.length < len) return UNKNOWN
+      let sum = 0
+      for (let j = 0; j + 4 <= len; j += 4) sum = (sum + t.readUInt32BE(j)) >>> 0
+      if (len % 4) {
+        const tail = Buffer.alloc(4)
+        t.copy(tail, 0, len & ~3, len)
+        sum = (sum + tail.readUInt32BE(0)) >>> 0
+      }
+      if (sum !== h.readUInt32BE(e + 4)) return UNKNOWN
+    }
     return ok(Math.ceil(end / 4) * 4) // tables are padded to 4 bytes
   }
 })
@@ -1729,6 +1749,7 @@ const elf: Signature = {
     if (phoff < 0 || shoff < 0) return INVALID
     let end = b64 ? 64 : 52
     let interp = false
+    let load = false
     if (phnum) {
       if (phentsize !== (b64 ? 56 : 32)) return INVALID
       const ph = await r.read(start + phoff, phnum * phentsize)
@@ -1738,7 +1759,12 @@ const elf: Signature = {
         const off = word(ph, b64 ? e + 8 : e + 4)
         const size = word(ph, b64 ? e + 32 : e + 16)
         if (off < 0 || size < 0) return INVALID
-        if (u32(ph, e) === 3) interp = true // PT_INTERP: a dynamically linked executable
+        const ptype = u32(ph, e)
+        // Standard segment types run 0-8; 0x60000000 and up are OS- and processor-specific (GNU, ARM...).
+        // Anything else means these bytes are not a program header table.
+        if (ptype > 8 && ptype < 0x60000000) return INVALID
+        if (ptype === 1) load = true
+        if (ptype === 3) interp = true // PT_INTERP: a dynamically linked executable
         if (size) end = Math.max(end, off + size)
       }
       end = Math.max(end, phoff + phnum * phentsize)
@@ -1754,6 +1780,22 @@ const elf: Signature = {
       }
       const sh = await r.read(start + shoff, shnum * shentsize)
       if (sh.length < shnum * shentsize) return UNKNOWN
+      // A real section table starts with the all-zero SHT_NULL entry, and its name table (e_shstrndx,
+      // unless 0 = none or 0xffff = stored elsewhere) is a SHT_STRTAB. When the file is fragmented the
+      // table's bytes belong to something else and their offsets are garbage (one claimed 4 GB on a real
+      // card and hid thousands of files). The program headers still give the intended size, but a
+      // fragmented file is not contiguous, so that range holds other files' data: leave the end open
+      // (it runs to the next header found) rather than skip over everything inside it.
+      const shstrndx = u16(h, base + 8)
+      const sectionsReal =
+        u32(sh, 4) === 0 &&
+        word(sh, b64 ? 24 : 16) === 0 &&
+        word(sh, 8) === 0 &&
+        (shstrndx === 0 || shstrndx === 0xffff || (shstrndx < shnum && u32(sh, shstrndx * shentsize + 4) === 3))
+      if (!sectionsReal) {
+        if (!load) return INVALID
+        return { kind: 'unknown', ext: u16(h, 16) === 3 && !interp ? 'so' : 'elf' }
+      }
       for (let i = 0; i < shnum; i++) {
         const e = i * shentsize
         const type = u32(sh, e + 4)

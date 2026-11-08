@@ -5,7 +5,7 @@ import { crc32, gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { carve, type CarvedHit } from '../../src/engine/carve/carver'
 import { BufferDevice } from '../../src/engine/device'
-import { layout, pattern, sampleDocx } from '../util/images'
+import { layout, pattern, sampleDocx, samplePng } from '../util/images'
 
 async function run(img: Buffer): Promise<CarvedHit[]> {
   const hits: CarvedHit[] = []
@@ -630,6 +630,12 @@ function sfnt(magic: string): Buffer {
     b.write(tag, 12 + 16 * i, 'latin1')
     b.writeUInt32BE(off, 12 + 16 * i + 8)
     b.writeUInt32BE(len, 12 + 16 * i + 12)
+    // The table checksum: big-endian 32-bit words, the last one padded with zeros.
+    const t = Buffer.alloc(Math.ceil(len / 4) * 4)
+    b.copy(t, 0, off, off + len)
+    let sum = 0
+    for (let j = 0; j < t.length; j += 4) sum = (sum + t.readUInt32BE(j)) >>> 0
+    b.writeUInt32BE(sum, 12 + 16 * i + 4)
   })
   return b
 }
@@ -696,6 +702,19 @@ describe('Deep Scan: fonts', () => {
     expect(await scanOne(bad)).toEqual([])
   })
 
+  it('does not let a fragmented font hide the files after it', async () => {
+    // A real SD card held fonts whose tables were scattered: the directory claimed megabytes that
+    // were really other files. A failed table checksum leaves the end open, so the PNG is found.
+    const font = sfnt('\0\x01\0\0')
+    font[62] = font[62]! ^ 0xff // inside the cmap table
+    const png = samplePng()
+    const hits = await run(layout(OFF + 0x400 + png.length + 0x1000, [[OFF, font], [OFF + 0x400, png]]))
+    expect(hits.map((h) => [h.offset, h.length, h.ext])).toEqual([
+      [OFF, 0x400, 'ttf'],
+      [OFF + 0x400, png.length, 'png']
+    ])
+  })
+
   it('takes WOFF and WOFF2 lengths from the header', async () => {
     const woff = (magic: string, len: number) => {
       const b = pattern(len, 1)
@@ -724,6 +743,34 @@ describe('Deep Scan: logs and executables', () => {
     b.write('ElfChnk\0', 4096, 'latin1')
     b.write('ElfChnk\0', 4096 + 65536, 'latin1')
     await expectFile(b, 'evtx')
+  })
+
+  it('does not let a fragmented ELF hide the files after it', async () => {
+    // As on a real SD card: the section table's bytes belong to other data, and one "section"
+    // claimed ~4 GB, which hid every file after it from Deep Scan. Such an ELF stays open-ended
+    // (it runs to the next header), so the PNG stored right after it is still found.
+    const png = samplePng()
+    const scan = (elf: Buffer) => run(layout(OFF + 0x400 + png.length + 0x1000, [[OFF, elf], [OFF + 0x400, png]]))
+    const b = elf64(3, false)
+    b.writeUInt32LE(0xfffc3d28, 0x300 + 4) // entry 0 is not SHT_NULL
+    b.writeBigUInt64LE(0xfffc3d28n, 0x340 + 24)
+    expect((await scan(b)).map((h) => [h.offset, h.length, h.ext])).toEqual([
+      [OFF, 0x400, 'so'],
+      [OFF + 0x400, png.length, 'png']
+    ])
+    // Same when entry 0 is clean but the name table index points at a section that is not a string table.
+    const c = elf64(3, false)
+    c.writeUInt16LE(1, 62) // e_shstrndx -> section 1 (PROGBITS)
+    expect((await scan(c)).map((h) => [h.offset, h.length, h.ext])).toEqual([
+      [OFF, 0x400, 'so'],
+      [OFF + 0x400, png.length, 'png']
+    ])
+  })
+
+  it('rejects an ELF header whose program header table holds impossible segment types', async () => {
+    const b = elf64(3, false)
+    b.writeUInt32LE(0x1234567, 64) // not a standard, OS or processor segment type
+    expect(await scanOne(b)).toEqual([])
   })
 
   it('measures ELF files and tells executables, shared objects and object files apart', async () => {
