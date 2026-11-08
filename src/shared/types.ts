@@ -63,6 +63,19 @@ export interface PartitionInfo {
   fs: FsKind | null
 }
 
+/** A file system found by its boot sector where no partition table entry points. */
+export interface LostVolume {
+  /** Byte offset of the volume on the device. */
+  offset: number
+  size: number
+  kind: FsKind
+  label?: string
+  /** Offset inside the volume of the boot sector copy to read instead, when the primary boot sector is gone. */
+  bootCopy?: number
+  /** Structures that failed their checks. When set, Quick Scan cannot trust this volume. */
+  damaged?: string[]
+}
+
 export interface DeviceLayout {
   scheme: 'mbr' | 'gpt' | 'none'
   partitions: PartitionInfo[]

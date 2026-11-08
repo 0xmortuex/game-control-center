@@ -3,7 +3,7 @@
 
 import { EventEmitter } from 'node:events'
 import type { HelperClient } from '../shared/client'
-import type { DeviceLayout, FileEntry, FoundFile, PartitionInfo } from '../shared/types'
+import type { DeviceLayout, FileEntry, FoundFile, FsKind, LostVolume, PartitionInfo } from '../shared/types'
 import { checkTarget, recoverFiles, type RecoverResult } from './recover'
 import { filterSorted, queryResults, type ResultFilter, type ResultPage } from './results'
 import type { WinDisk } from './windisks'
@@ -71,6 +71,25 @@ export interface SessionDeps {
 }
 
 const PREVIEW_MAX = 16 * 1024 * 1024
+const FS_NAME: Record<FsKind, string> = { ntfs: 'NTFS', fat12: 'FAT12', fat16: 'FAT16', fat32: 'FAT32', exfat: 'exFAT' }
+
+interface Stage {
+  name: string
+  mode: 'quick' | 'deep'
+  offset: number
+  size: number
+  volume?: string
+  /** Lost volume read through its backup boot sector. */
+  bootCopy?: number
+  includeExisting?: boolean
+}
+
+/** Where on the disk a lost volume starts, e.g. "14 MB". */
+export function diskPosition(n: number): string {
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
+  if (n < 1024 ** 3) return `${Math.round(n / 1024 ** 2)} MB`
+  return `${(n / 1024 ** 3).toFixed(1)} GB`
+}
 
 export class Session extends EventEmitter {
   private deps: SessionDeps
@@ -158,7 +177,7 @@ export class Session extends EventEmitter {
     const src = scan.source
     const errors: string[] = []
     const notes: string[] = []
-    const stages: { name: string; mode: 'quick' | 'deep'; offset: number; size: number; volume?: string }[] = []
+    const stages: Stage[] = []
     const inRange = (p: PartitionInfo) => p.offset >= req.offset && p.offset + p.size <= req.offset + req.size
     const wholeDisk = !src.layout.partitions.some((p) => p.offset === req.offset && p.size === req.size)
     if (req.quick) {
@@ -174,27 +193,35 @@ export class Session extends EventEmitter {
     if (req.deep) stages.push({ name: 'Deep Scan', mode: 'deep', offset: req.offset, size: req.size })
 
     const quickStarts = new Set<number>()
+    let lostScanned = false
     for (let i = 0; i < stages.length && !scan.cancelled; i++) {
       const st = stages[i]!
       try {
-        await this.runStage(scan, st, i, stages.length, req.includeExisting === true, quickStarts)
+        const lost = await this.runStage(scan, st, i, stages.length, req.includeExisting === true, quickStarts)
+        for (const v of lost) {
+          const where = `Lost ${FS_NAME[v.kind]} at ${diskPosition(v.offset)}`
+          if (v.kind === 'ntfs') notes.push(`${where}: found outside the partition table, but Quick Scan does not support NTFS yet, so only Deep Scan covers it.`)
+          else if (v.damaged) notes.push(`${where}: ${v.damaged.join(' and ')} damaged, so only Deep Scan covers it.`)
+          else {
+            const label = `Lost partition at ${diskPosition(v.offset)}${v.label ? ` (${v.label})` : ''}`
+            // Windows can't open a lost partition, so its existing files are as lost as the deleted ones.
+            stages.push({ name: `Quick Scan, ${label}`, mode: 'quick', offset: v.offset, size: v.size, volume: label, bootCopy: v.bootCopy, includeExisting: true })
+            lostScanned = true
+          }
+        }
       } catch (e) {
         errors.push(`${st.name}: ${(e as Error).message}`)
       }
     }
+    // Lost volumes are found by Deep Scan, so they are read after it: drop the unnamed copies it carved.
+    if (lostScanned) scan.files = scan.files.filter((f) => f.origin !== 'carved' || !quickStarts.has(f.extents[0]?.offset ?? -1))
     scan.running = false
     scan.done = { scanId: scan.id, cancelled: scan.cancelled, errors, notes }
     this.emit('scan-done', scan.done)
   }
 
-  private runStage(
-    scan: Scan,
-    st: { name: string; mode: 'quick' | 'deep'; offset: number; size: number; volume?: string },
-    index: number,
-    count: number,
-    includeExisting: boolean,
-    quickStarts: Set<number>
-  ): Promise<void> {
+  /** Runs one stage in the helper. A Deep Scan stage returns the lost volumes it found. */
+  private runStage(scan: Scan, st: Stage, index: number, count: number, includeExisting: boolean, quickStarts: Set<number>): Promise<LostVolume[]> {
     const h = scan.source.helper
     return new Promise((resolve, reject) => {
       let helperScanId: number | null = null
@@ -222,13 +249,13 @@ export class Session extends EventEmitter {
         h.off('scan-done', onDone)
         h.off('closed', onClosed)
       }
-      const onDone = (m: { scanId: number; cancelled: boolean; error?: string }) => {
+      const onDone = (m: { scanId: number; cancelled: boolean; error?: string; lost?: LostVolume[] }) => {
         if (helperScanId === null) return void early.push(['done', m])
         if (m.scanId !== helperScanId) return
         cleanup()
         scan.helperScanId = null
         if (m.error) reject(new Error(m.error))
-        else resolve()
+        else resolve(m.lost ?? [])
       }
       const onClosed = (why: string) => {
         cleanup()
@@ -238,7 +265,17 @@ export class Session extends EventEmitter {
       h.on('scan-progress', onProgress)
       h.on('scan-done', onDone)
       h.on('closed', onClosed)
-      h.request<{ scanId: number }>('scan', { deviceId: scan.source.deviceId, mode: st.mode, offset: st.offset, size: st.size, includeExisting }).then(
+      const params = {
+        deviceId: scan.source.deviceId,
+        mode: st.mode,
+        offset: st.offset,
+        size: st.size,
+        includeExisting: st.includeExisting ?? includeExisting,
+        // Volumes the partition table already lists are not lost.
+        ...(st.mode === 'deep' ? { exclude: scan.source.layout.partitions.map((p) => p.offset) } : {}),
+        ...(st.bootCopy !== undefined ? { bootCopy: st.bootCopy } : {})
+      }
+      h.request<{ scanId: number }>('scan', params).then(
         ({ result }) => {
           helperScanId = result.scanId
           scan.helperScanId = result.scanId

@@ -1,4 +1,4 @@
-import { api, type FoundFile, type ResultFilter, type ScanDone, type ScanProgress, type SourceInfo, type WinDisk, type WinPartition } from './api'
+import { api, type FoundFile, type PartitionInfo, type ResultFilter, type ScanDone, type ScanProgress, type SourceInfo, type WinDisk, type WinPartition } from './api'
 import { el, errorText, formatBytes, formatDate, toast } from './util'
 
 const ROW_H = 30
@@ -20,6 +20,33 @@ const STATUSES: [string, string][] = [
   ['existing', 'Existing']
 ]
 const FS_NAME: Record<string, string> = { ntfs: 'NTFS', fat12: 'FAT12', fat16: 'FAT16', fat32: 'FAT32', exfat: 'exFAT' }
+// What the partition type says should be there, for when no file system is found. Types whose file
+// system DriveKit can detect are shown as damaged; for the rest it can't tell.
+const DAMAGED_TYPE: Record<string, string> = {
+  '01': 'FAT12',
+  '04': 'FAT16',
+  '06': 'FAT16',
+  '0e': 'FAT16',
+  '0b': 'FAT32',
+  '0c': 'FAT32',
+  '07': 'NTFS/exFAT',
+  ef: 'EFI system',
+  'EBD0A0A2-B9E5-4433-87C0-68B6B72699C7': 'Windows data',
+  'C12A7328-F81F-11D2-BA4B-00A0C93EC93B': 'EFI system',
+  'DE94BBA4-06D1-4D40-A16A-BFD50179D6AC': 'Windows recovery'
+}
+const OTHER_TYPE: Record<string, string> = {
+  '82': 'Linux swap',
+  '83': 'Linux',
+  '0FC63DAF-8483-4772-8E79-3D69D8477DE4': 'Linux',
+  'E3C9E316-0B5C-4DB8-817D-F92DF00215AE': 'Microsoft reserved'
+}
+
+function partFs(p: PartitionInfo): string {
+  if (p.fs) return FS_NAME[p.fs]!
+  const expected = DAMAGED_TYPE[p.type]
+  return expected ? `${expected} (damaged)` : (OTHER_TYPE[p.type] ?? 'Unknown')
+}
 const QUALITY: Record<string, [string, string]> = {
   good: ['good', 'Good: the data area has not been reused'],
   overwritten: ['warn', 'Partly overwritten: other files now use some of this space'],
@@ -149,7 +176,7 @@ export class RecoveryView {
       { class: 'disk' },
       el('div', { class: 'disk-head' }, el('div', {}, el('div', { class: 'disk-name', text: src.label }), el('div', { class: 'disk-meta', text: `Image · ${formatBytes(src.size)} · ${src.layout.scheme.toUpperCase()}` })), whole),
       ...src.layout.partitions.map((p) =>
-        this.partRow(p.name ?? `Partition ${p.index}`, p.fs ? FS_NAME[p.fs]! : 'Unknown', p.size, () =>
+        this.partRow(p.name ?? `Partition ${p.index}`, partFs(p), p.size, () =>
           void this.start({ source: src, offset: p.offset, size: p.size, label: `${src.label}, partition ${p.index}` })
         )
       )
