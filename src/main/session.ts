@@ -71,7 +71,7 @@ export interface SessionDeps {
 }
 
 const PREVIEW_MAX = 16 * 1024 * 1024
-const FS_NAME: Record<FsKind, string> = { ntfs: 'NTFS', fat12: 'FAT12', fat16: 'FAT16', fat32: 'FAT32', exfat: 'exFAT' }
+const FS_NAME: Record<FsKind, string> = { ntfs: 'NTFS', fat12: 'FAT12', fat16: 'FAT16', fat32: 'FAT32', exfat: 'exFAT', hfsplus: 'HFS+' }
 
 interface Stage {
   name: string
