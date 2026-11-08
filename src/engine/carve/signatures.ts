@@ -4,6 +4,7 @@
 // file's exact length by walking its internal structure (chunks, boxes, segments, headers).
 // Formats with no reliable length are "open-ended": the carver ends them where the next file starts.
 
+import { crc32 } from 'node:zlib'
 import type { Reader } from '../device'
 
 export type LengthResult =
@@ -28,6 +29,7 @@ export interface Signature {
 const KB = 1024
 const MB = 1024 * KB
 const GB = 1024 * MB
+const TB = 1024 * GB
 
 const ok = (len: number, ext?: string): LengthResult => ({ kind: 'ok', len, ext })
 const UNKNOWN: LengthResult = { kind: 'unknown' }
@@ -61,6 +63,33 @@ async function scanFor(r: Reader, p: number, limit: number, needle: Buffer): Pro
     p += buf.length - needle.length + 1
   }
   return -1
+}
+
+/** Calls `check` with the absolute position of each `needle` at or after `p`, before `limit`, until it returns true. */
+async function scanEach(r: Reader, p: number, limit: number, needle: Buffer, check: (at: number) => Promise<boolean>): Promise<boolean> {
+  const BS = MB
+  while (p < limit) {
+    const buf = await r.read(p, Math.min(BS + needle.length - 1, limit - p))
+    if (buf.length < needle.length) return false
+    for (let i = buf.indexOf(needle); i >= 0; i = buf.indexOf(needle, i + 1)) if (await check(p + i)) return true
+    p += buf.length - needle.length + 1
+  }
+  return false
+}
+
+/** Unsigned 64-bit field as a number, or -1 when it does not fit in a safe integer. */
+function u64(b: Buffer, at: number, le = true): number {
+  const v = le ? b.readBigUInt64LE(at) : b.readBigUInt64BE(at)
+  return v > BigInt(Number.MAX_SAFE_INTEGER) ? -1 : Number(v)
+}
+
+/** A GUID in its on-disk (mixed-endian) byte order. */
+function guid(s: string): Buffer {
+  const b = Buffer.from(s.replace(/-/g, ''), 'hex')
+  b.subarray(0, 4).reverse()
+  b.subarray(4, 6).reverse()
+  b.subarray(6, 8).reverse()
+  return b
 }
 
 // ---------------------------------------------------------------- images
@@ -210,16 +239,211 @@ const bmp: Signature = {
   }
 }
 
-const tiffProbe = (h: Buffer): string => (h.toString('latin1', 8, 10) === 'CR' ? 'cr2' : 'tif')
-const tiffLE: Signature = { ext: 'tif', magic: hex('49492a00'), at: 0, maxSize: 256 * MB, probe: tiffProbe }
-const tiffBE: Signature = { ext: 'tif', magic: hex('4d4d002a'), at: 0, maxSize: 256 * MB, probe: tiffProbe }
+// TIFF and the camera RAW formats built on it (CR2, NEF, ARW, DNG, ORF, RW2). The length is the end of
+// the furthest thing the IFDs point at: IFDs, out-of-line tag values, strips, tiles and JPEG previews.
 
+const TIFF_TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4]
+const TIFF_MAX = 512 * MB
+/** Tags whose values the walk needs: data offsets/lengths and pointers to further IFDs. */
+const TIFF_ARRAY_TAGS = new Set([0x0111, 0x0117, 0x0144, 0x0145, 0x014a, 0x0201, 0x0202, 0x8769, 0x8825, 0xa005])
+const TIFF_EXTENTS: [number, number][] = [[0x0111, 0x0117], [0x0144, 0x0145], [0x0201, 0x0202]]
+
+interface TiffWalk {
+  end: number
+  /** Some data block has no recorded length (e.g. a RAW strip with byte count 0), so the end is unknown. */
+  open: boolean
+  make: string
+  dng: boolean
+  sr2: boolean
+  subIfds: boolean
+}
+
+/** Walks every reachable IFD. Returns null when the first IFD is not a plausible TIFF directory. */
+async function tiffWalk(r: Reader, start: number, le: boolean, roots: number[]): Promise<TiffWalk | null> {
+  const u16 = (b: Buffer, o: number) => (le ? b.readUInt16LE(o) : b.readUInt16BE(o))
+  const u32 = (b: Buffer, o: number) => (le ? b.readUInt32LE(o) : b.readUInt32BE(o))
+  const w: TiffWalk = { end: 8, open: false, make: '', dng: false, sr2: false, subIfds: false }
+  const queue = [...roots]
+  const seen = new Set<number>()
+  let first = true
+  while (queue.length > 0 && seen.size < 256) {
+    const off = queue.shift()!
+    if (seen.has(off)) continue
+    seen.add(off)
+    if (off < 8) {
+      if (first) return null
+      continue
+    }
+    const nb = await r.read(start + off, 2)
+    const n = nb.length < 2 ? 0 : u16(nb, 0)
+    if (nb.length < 2 && !first) {
+      w.open = true
+      continue
+    }
+    if (n === 0 || n > 4096) {
+      if (first) return null
+      continue
+    }
+    const ifd = await r.read(start + off + 2, n * 12 + 4)
+    if (ifd.length < n * 12 + 4) {
+      if (first) return null
+      w.open = true
+      continue
+    }
+    w.end = Math.max(w.end, off + 2 + n * 12 + 4)
+    const arrays = new Map<number, number[]>()
+    let prevTag = -1
+    for (let i = 0; i < n; i++) {
+      const e = i * 12
+      const tag = u16(ifd, e)
+      const type = u16(ifd, e + 2)
+      const count = u32(ifd, e + 4)
+      // The spec requires ascending tags; checking it in the first IFD rejects random bytes.
+      if (first && (tag <= prevTag || type < 1 || type > 13)) return null
+      prevTag = tag
+      if (type < 1 || type > 13) continue
+      const size = TIFF_TYPE_SIZE[type]! * count
+      let vals = ifd.subarray(e + 8, e + 12)
+      if (size > 4) {
+        const vo = u32(ifd, e + 8)
+        w.end = Math.max(w.end, vo + size)
+        if (TIFF_ARRAY_TAGS.has(tag) || tag === 0x010f) {
+          vals = size <= 4 * MB ? await r.read(start + vo, size) : Buffer.alloc(0)
+          if (vals.length < size) {
+            w.open = true
+            continue
+          }
+        }
+      }
+      if (tag === 0x010f && type === 2) w.make = vals.toString('latin1', 0, size).split('\0')[0]!.trim()
+      else if (tag === 0xc612) w.dng = true
+      else if (tag === 0xc634) w.sr2 = true
+      if (TIFF_ARRAY_TAGS.has(tag) && (type === 3 || type === 4 || type === 13)) {
+        const sz = TIFF_TYPE_SIZE[type]!
+        const arr: number[] = []
+        for (let k = 0; k < count && (k + 1) * sz <= vals.length; k++) arr.push(sz === 2 ? u16(vals, k * 2) : u32(vals, k * 4))
+        arrays.set(tag, arr)
+      }
+    }
+    const next = u32(ifd, n * 12)
+    if (next) queue.push(next)
+    if (arrays.has(0x014a)) w.subIfds = true
+    for (const t of [0x014a, 0x8769, 0x8825, 0xa005]) for (const o of arrays.get(t) ?? []) if (o) queue.push(o)
+    for (const [offTag, lenTag] of TIFF_EXTENTS) {
+      const lens = arrays.get(lenTag) ?? []
+      ;(arrays.get(offTag) ?? []).forEach((o, k) => {
+        const l = lens[k] ?? 0
+        if (!o) return
+        if (l === 0) w.open = true
+        else w.end = Math.max(w.end, o + l)
+      })
+    }
+    first = false
+  }
+  return w
+}
+
+function tiffSig(magic: string, le: boolean, ext: string): Signature {
+  return {
+    ext,
+    magic: hex(magic),
+    at: 0,
+    maxSize: TIFF_MAX,
+    async length(r, start, _max, h) {
+      const roots = [le ? h.readUInt32LE(4) : h.readUInt32BE(4)]
+      const cr2 = le && h.toString('latin1', 8, 10) === 'CR'
+      if (cr2) roots.push(h.readUInt32LE(12)) // the raw IFD
+      const w = await tiffWalk(r, start, le, roots)
+      if (!w) return INVALID
+      let e = ext
+      if (ext === 'tif') {
+        if (cr2) e = 'cr2'
+        else if (w.dng) e = 'dng'
+        else if (/^nikon/i.test(w.make) && w.subIfds) e = 'nef'
+        else if (/^sony/i.test(w.make) && w.sr2) e = 'arw'
+      }
+      if (w.open || w.end > TIFF_MAX) return { kind: 'unknown', ext: e }
+      return ok(w.end, e)
+    }
+  }
+}
+
+const tiffLE = tiffSig('49492a00', true, 'tif')
+const tiffBE = tiffSig('4d4d002a', false, 'tif')
+const orfLE = tiffSig('4949524f', true, 'orf') // IIRO
+const orfLE2 = tiffSig('49495253', true, 'orf') // IIRS
+const orfBE = tiffSig('4d4d4f52', false, 'orf') // MMOR
+const rw2 = tiffSig('49495500', true, 'rw2') // IIU\0
+
+/** Fujifilm RAF: a fixed header pointing at the JPEG preview, the CFA header and the CFA data. */
+const raf: Signature = {
+  ext: 'raf',
+  magic: ascii('FUJIFILMCCD-RAW '),
+  at: 0,
+  maxSize: GB,
+  probe: (h) => (/^\d{4}$/.test(h.toString('latin1', 16, 20)) ? 'raf' : null),
+  length: async (_r, _s, _max, h) => {
+    if (h.readUInt32BE(0x54) < 0x5c || h.readUInt32BE(0x58) === 0) return INVALID
+    let end = 0x6c
+    for (const at of [0x54, 0x5c, 0x64]) {
+      const off = h.readUInt32BE(at)
+      const len = h.readUInt32BE(at + 4)
+      if (off && len) end = Math.max(end, off + len)
+    }
+    return ok(end)
+  }
+}
+
+/** Photoshop PSD/PSB: four length-prefixed sections, then the merged image (raw or RLE has a computable size). */
 const psd: Signature = {
   ext: 'psd',
   magic: ascii('8BPS'),
   at: 0,
-  maxSize: 2 * GB,
-  probe: (h) => (h.readUInt16BE(4) === 1 || h.readUInt16BE(4) === 2 ? 'psd' : null)
+  maxSize: 8 * GB,
+  probe(h) {
+    const ver = h.readUInt16BE(4)
+    if ((ver !== 1 && ver !== 2) || h.readUIntBE(6, 6) !== 0) return null
+    const ch = h.readUInt16BE(12)
+    if (ch < 1 || ch > 56 || ![1, 8, 16, 32].includes(h.readUInt16BE(22)) || h.readUInt16BE(24) > 9) return null
+    return ver === 2 ? 'psb' : 'psd'
+  },
+  async length(r, start, max, h) {
+    const psb = h.readUInt16BE(4) === 2
+    const ext = psb ? 'psb' : 'psd'
+    const ch = h.readUInt16BE(12)
+    const rows = h.readUInt32BE(14)
+    const cols = h.readUInt32BE(18)
+    const depth = h.readUInt16BE(22)
+    if (rows === 0 || cols === 0) return INVALID
+    let p = 26
+    // Colour mode data, image resources, layer and mask info (8-byte length in PSB).
+    for (const wide of [false, false, psb]) {
+      const w = wide ? 8 : 4
+      const b = await r.read(start + p, w)
+      if (b.length < w) return UNKNOWN
+      const n = wide ? u64(b, 0, false) : b.readUInt32BE(0)
+      if (n < 0) return INVALID
+      p += w + n
+      if (p + 2 > max) return UNKNOWN
+    }
+    const c = await r.read(start + p, 2)
+    if (c.length < 2) return UNKNOWN
+    const comp = c.readUInt16BE(0)
+    p += 2
+    const rowBytes = depth === 1 ? Math.ceil(cols / 8) : cols * (depth / 8)
+    if (comp === 0) return ok(p + ch * rows * rowBytes, ext)
+    if (comp === 1) {
+      const w = psb ? 4 : 2
+      const n = ch * rows
+      if (n * w > 64 * MB) return { kind: 'unknown', ext }
+      const t = await r.read(start + p, n * w)
+      if (t.length < n * w) return UNKNOWN
+      let sum = 0
+      for (let k = 0; k < n; k++) sum += psb ? t.readUInt32BE(k * 4) : t.readUInt16BE(k * 2)
+      return ok(p + n * w + sum, ext)
+    }
+    return comp === 2 || comp === 3 ? { kind: 'unknown', ext } : INVALID // ZIP-compressed image data has no stored size
+  }
 }
 
 // ---------------------------------------------------------------- ISO base media (mp4, mov, heic, ...)
@@ -237,6 +461,7 @@ function isoBrandExt(h: Buffer): string | null {
   if (brand === 'qt  ') return 'mov'
   if (brand === 'M4A ' || brand === 'M4B ') return 'm4a'
   if (brand.startsWith('M4V')) return 'm4v'
+  if (brand.startsWith('3g2')) return '3g2'
   if (brand.startsWith('3g')) return '3gp'
   if (brand === 'avif' || brand === 'avis') return 'avif'
   if (brand === 'mif1' && compat.includes('avif')) return 'avif'
@@ -246,41 +471,63 @@ function isoBrandExt(h: Buffer): string | null {
   return 'mp4'
 }
 
+/**
+ * Walks the top-level boxes. `bare` is for old QuickTime files with no `ftyp` box: they are only
+ * accepted when both the movie header (`moov`) and the media data (`mdat`) are present.
+ */
+async function isoLength(r: Reader, start: number, max: number, bare: boolean): Promise<LengthResult> {
+  let p = start
+  let boxes = 0
+  let sawData = false
+  const types = new Set<string>()
+  for (let guard = 0; guard < 100000; guard++) {
+    if (p - start >= max) break
+    const h = await r.read(p, 16)
+    if (h.length < 8) break
+    let size = h.readUInt32BE(0)
+    const type = h.toString('latin1', 4, 8)
+    if (!ISO_TOP.has(type)) break
+    if (size === 1) {
+      if (h.length < 16) break
+      const big = h.readBigUInt64BE(8)
+      if (big > BigInt(Number.MAX_SAFE_INTEGER)) return INVALID
+      size = Number(big)
+    } else if (size === 0) {
+      if (bare && !types.has('moov')) return INVALID
+      return boxes > 0 ? UNKNOWN : INVALID
+    }
+    if (size < 8) break
+    if (type === 'mdat' || type === 'moov' || type === 'meta' || type === 'moof') sawData = true
+    types.add(type)
+    p += size
+    boxes++
+  }
+  if (bare && !(types.has('moov') && types.has('mdat'))) return INVALID
+  if (boxes < 2 || !sawData) return boxes ? UNKNOWN : INVALID
+  if (p - start > max) return UNKNOWN
+  return ok(p - start)
+}
+
 const isoMedia: Signature = {
   ext: 'mp4',
   magic: ascii('ftyp'),
   at: 4,
   maxSize: 64 * GB,
   probe: isoBrandExt,
-  async length(r, start, max) {
-    let p = start
-    let boxes = 0
-    let sawData = false
-    for (let guard = 0; guard < 100000; guard++) {
-      if (p - start >= max) break
-      const h = await r.read(p, 16)
-      if (h.length < 8) break
-      let size = h.readUInt32BE(0)
-      const type = h.toString('latin1', 4, 8)
-      if (!ISO_TOP.has(type)) break
-      if (size === 1) {
-        if (h.length < 16) break
-        const big = h.readBigUInt64BE(8)
-        if (big > BigInt(Number.MAX_SAFE_INTEGER)) return INVALID
-        size = Number(big)
-      } else if (size === 0) {
-        return boxes > 0 ? UNKNOWN : INVALID
-      }
-      if (size < 8) break
-      if (type === 'mdat' || type === 'moov' || type === 'meta' || type === 'moof') sawData = true
-      p += size
-      boxes++
-    }
-    if (boxes < 2 || !sawData) return boxes ? UNKNOWN : INVALID
-    if (p - start > max) return UNKNOWN
-    return ok(p - start)
-  }
+  length: (r, start, max) => isoLength(r, start, max, false)
 }
+
+const bareMov = (box: string): Signature => ({
+  ext: 'mov',
+  magic: ascii(box),
+  at: 4,
+  maxSize: 64 * GB,
+  probe: (h) => (h.readUInt32BE(0) >= 8 ? 'mov' : null),
+  length: (r, start, max) => isoLength(r, start, max, true)
+})
+const movMoov = bareMov('moov')
+const movMdat = bareMov('mdat')
+const movWide = bareMov('wide')
 
 // ---------------------------------------------------------------- RIFF (avi, wav, webp), AIFF
 
@@ -288,7 +535,7 @@ const riff: Signature = {
   ext: 'avi',
   magic: ascii('RIFF'),
   at: 0,
-  maxSize: 4 * GB,
+  maxSize: 64 * GB,
   probe(h) {
     const t = h.toString('latin1', 8, 12)
     if (t === 'AVI ') return 'avi'
@@ -296,9 +543,46 @@ const riff: Signature = {
     if (t === 'WEBP') return 'webp'
     return null
   },
-  length: async (_r, _s, max, h) => {
-    const len = h.readUInt32LE(4) + 8
-    return len >= 12 && len <= max ? ok(len) : INVALID
+  length: async (r, start, max, h) => {
+    let len = h.readUInt32LE(4) + 8
+    if (len < 12 || len > max) return INVALID
+    if (h.toString('latin1', 8, 12) !== 'AVI ') return ok(len)
+    // OpenDML (AVI 2.0) files over 1 GB continue in further RIFF 'AVIX' chunks.
+    for (let guard = 0; guard < 100000; guard++) {
+      const x = await r.read(start + len, 12)
+      if (x.length < 12 || x.toString('latin1', 0, 4) !== 'RIFF' || x.toString('latin1', 8, 12) !== 'AVIX') break
+      len += x.readUInt32LE(4) + 8
+    }
+    return ok(len)
+  }
+}
+
+/** RF64 / BW64: WAV with 64-bit sizes; the real RIFF size is in the 'ds64' chunk. */
+const rf64 = (magic: string): Signature => ({
+  ext: 'wav',
+  magic: ascii(magic),
+  at: 0,
+  maxSize: 64 * GB,
+  probe: (h) => (h.toString('latin1', 8, 16) === 'WAVEds64' ? 'wav' : null),
+  length: async (_r, _s, _max, h) => {
+    const n = u64(h, 20)
+    return n >= 28 ? ok(n + 8) : INVALID
+  }
+})
+const wavRf64 = rf64('RF64')
+const wavBw64 = rf64('BW64')
+
+/** Sony Wave64: GUID-tagged chunks whose 64-bit size includes the 24-byte chunk header. */
+const W64_WAVE = hex('77617665 f3acd311 8cd100c0 4f8edb8a')
+const w64: Signature = {
+  ext: 'w64',
+  magic: hex('72696666 2e91cf11 a5d628db 04c10000'),
+  at: 0,
+  maxSize: 64 * GB,
+  probe: (h) => (h.subarray(24, 40).equals(W64_WAVE) ? 'w64' : null),
+  length: async (_r, _s, _max, h) => {
+    const n = u64(h, 16)
+    return n >= 40 ? ok(n) : INVALID
   }
 }
 
@@ -418,7 +702,49 @@ const ogg: Signature = {
   }
 }
 
-const flac: Signature = { ext: 'flac', magic: ascii('fLaC'), at: 0, maxSize: 2 * GB }
+// FLAC frames carry no length, so FLAC stays open-ended; the probe insists on a STREAMINFO block first.
+const flac: Signature = {
+  ext: 'flac',
+  magic: ascii('fLaC'),
+  at: 0,
+  maxSize: 2 * GB,
+  probe: (h) => ((h[4]! & 0x7f) === 0 && h.readUIntBE(5, 3) === 34 ? 'flac' : null)
+}
+
+// AMR speech (phone voice memos): a text magic, then frames whose size follows from the frame type.
+// A header byte with the quality bit clear (as in zero-filled slack) ends the walk.
+const AMR_NB = [12, 13, 15, 17, 19, 20, 26, 31, 5, -1, -1, -1, -1, -1, -1, 0]
+const AMR_WB = [17, 23, 32, 36, 40, 46, 50, 58, 60, 5, -1, -1, -1, -1, 0, 0]
+
+const amr = (magic: string, sizes: number[]): Signature => ({
+  ext: 'amr',
+  magic: ascii(magic),
+  at: 0,
+  maxSize: 256 * MB,
+  async length(r, start, max) {
+    let p = start + magic.length
+    let frames = 0
+    const limit = start + max
+    while (p < limit) {
+      const buf = await r.read(p, Math.min(64 * KB, limit - p))
+      if (buf.length === 0) break
+      let i = 0
+      while (i < buf.length) {
+        const b = buf[i]!
+        const size = sizes[(b >> 3) & 0x0f]!
+        if (b & 0x83 || !(b & 0x04) || size < 0) return frames > 0 ? ok(p + i - start) : INVALID
+        if (i + 1 + size > buf.length && buf.length === 64 * KB) break // frame straddles the read: reread from it
+        i += 1 + size
+        frames++
+      }
+      if (i === 0) break
+      p += i
+    }
+    return UNKNOWN
+  }
+})
+const amrNb = amr('#!AMR\n', AMR_NB)
+const amrWb = amr('#!AMR-WB\n', AMR_WB)
 
 const midi: Signature = {
   ext: 'mid',
@@ -541,6 +867,40 @@ const flv: Signature = {
   }
 }
 
+/**
+ * MPEG transport stream: fixed-size packets that each start with the sync byte 0x47. Plain TS uses
+ * 188-byte packets; AVCHD/Blu-ray (.mts/.m2ts) prefix each with a 4-byte timestamp (192 bytes).
+ * The probe needs every packet in the first 4 KiB to be in sync; the walk ends where sync is lost.
+ */
+const mpegTs = (stride: number, at: number, ext: string): Signature => ({
+  ext,
+  magic: hex('47'),
+  at,
+  maxSize: 64 * GB,
+  probe(h) {
+    if (h.length < 8 * stride) return null
+    for (let i = at; i < h.length; i += stride) if (h[i] !== 0x47) return null
+    // A run of a single repeated byte is not a stream.
+    for (let i = 1; i < 16; i++) if (h[i] !== h[0]) return ext
+    return null
+  },
+  async length(r, start, max) {
+    const limit = start + max
+    const per = Math.floor(MB / stride)
+    let p = start
+    while (p < limit) {
+      const buf = await r.read(p, Math.min(per * stride, limit - p))
+      const whole = Math.floor(buf.length / stride)
+      for (let k = 0; k < whole; k++) if (buf[k * stride + at] !== 0x47) return ok(p + k * stride - start)
+      if (whole === 0) break
+      p += whole * stride
+    }
+    return UNKNOWN
+  }
+})
+const ts = mpegTs(188, 0, 'ts')
+const m2ts = mpegTs(192, 4, 'mts')
+
 const mpegPs: Signature = {
   ext: 'mpg',
   magic: hex('000001ba'),
@@ -614,11 +974,36 @@ async function zipSubtype(r: Reader, start: number, names: string[]): Promise<st
       if (mt === 'application/vnd.oasis.opendocument.text') return 'odt'
       if (mt === 'application/vnd.oasis.opendocument.spreadsheet') return 'ods'
       if (mt === 'application/vnd.oasis.opendocument.presentation') return 'odp'
+      if (mt === 'application/vnd.oasis.opendocument.graphics') return 'odg'
     }
   }
   if (names.includes('AndroidManifest.xml') && names.includes('classes.dex')) return 'apk'
+  if (names.some((n) => /^Payload\/[^/]+\.app\//.test(n))) return 'ipa'
   if (names.includes('META-INF/MANIFEST.MF')) return 'jar'
   return 'zip'
+}
+
+/**
+ * Checks that the EOCD record at `eocd` belongs to an archive starting at `start`: its central directory
+ * (or the ZIP64 one) must end exactly where the EOCD (or the ZIP64 EOCD record) begins. Returns the
+ * central directory's offset and size, or null.
+ */
+async function zipEocdFits(r: Reader, start: number, eocd: number, e: Buffer): Promise<{ cdOff: number; cdSize: number } | null> {
+  const cdSize = e.readUInt32LE(12)
+  const cdOff = e.readUInt32LE(16)
+  if (cdOff !== 0xffffffff && cdSize !== 0xffffffff && e.readUInt16LE(10) !== 0xffff) {
+    return start + cdOff + cdSize === eocd ? { cdOff, cdSize } : null
+  }
+  if (eocd - 20 < start) return null
+  const loc = await r.read(eocd - 20, 20)
+  if (loc.length < 20 || loc.readUInt32LE(0) !== 0x07064b50) return null
+  const rel = u64(loc, 8)
+  if (rel < 0) return null
+  const z = await r.read(start + rel, 56)
+  if (z.length < 56 || z.readUInt32LE(0) !== 0x06064b50) return null
+  const size64 = u64(z, 40)
+  const off64 = u64(z, 48)
+  return size64 >= 0 && off64 >= 0 && off64 + size64 === rel ? { cdOff: off64, cdSize: size64 } : null
 }
 
 const zip: Signature = {
@@ -631,6 +1016,7 @@ const zip: Signature = {
     const limit = start + max
     let p = start
     let eocd = -1
+    const local: string[] = []
     for (let guard = 0; guard < 2000000; guard++) {
       const h = await r.read(p, 30)
       if (h.length < 30) return UNKNOWN
@@ -638,6 +1024,7 @@ const zip: Signature = {
       if (sig === 0x04034b50) {
         const flags = h.readUInt16LE(6)
         const csize = h.readUInt32LE(18)
+        if (local.length < 5000) local.push((await r.read(p + 30, h.readUInt16LE(26))).toString('utf8'))
         if (flags & 0x08 || csize === 0xffffffff) {
           eocd = await scanFor(r, p + 30, limit, EOCD)
           break
@@ -652,20 +1039,27 @@ const zip: Signature = {
       }
       return p === start ? INVALID : UNKNOWN
     }
-    if (eocd < 0) return UNKNOWN
-    const e = await r.read(eocd, 22)
-    if (e.length < 22) return UNKNOWN
-    const cdSize = e.readUInt32LE(12)
-    const cdOff = e.readUInt32LE(16)
+    // The first EOCD found may belong to a stored ZIP inside this one, or (when this header is a
+    // fragment of an archive whose start is gone) to a later, unrelated archive. Only an EOCD whose
+    // central directory ends right before it is this archive's.
+    let e: Buffer | null = null
+    let fit: { cdOff: number; cdSize: number } | null = null
+    for (let tries = 0; eocd >= 0 && tries < 64; tries++) {
+      e = await r.read(eocd, 22)
+      if (e.length < 22) break
+      fit = await zipEocdFits(r, start, eocd, e)
+      if (fit) break
+      eocd = await scanFor(r, eocd + 4, limit, EOCD)
+    }
+    if (!fit || !e) return { kind: 'unknown', ext: await zipSubtype(r, start, local) }
     const len = eocd + 22 + e.readUInt16LE(20) - start
     if (len > max) return UNKNOWN
-    let names: string[] = []
-    if (cdOff !== 0xffffffff && cdSize < 64 * MB && start + cdOff + cdSize <= eocd) {
-      names = parseCdNames(await r.read(start + cdOff, cdSize))
-    }
+    const names = fit.cdSize < 64 * MB ? parseCdNames(await r.read(start + fit.cdOff, fit.cdSize)) : local
     return ok(len, await zipSubtype(r, start, names))
   }
 }
+
+const MSI_CLSID = guid('000C1084-0000-0000-C000-000000000046')
 
 const ole2: Signature = {
   ext: 'doc',
@@ -708,9 +1102,11 @@ const ole2: Signature = {
     if (len > max) return UNKNOWN
     // Name the file by the streams in its root directory.
     const names: string[] = []
+    let rootClsid: Buffer | null = null
     let s = dirStart
     for (let n = 0; n < 32 && s < fat.length; n++) {
       const d = await r.read(start + (s + 1) * ss, ss)
+      if (n === 0 && d.length >= 96) rootClsid = d.subarray(80, 96) // CLSID of the root entry
       for (let e = 0; e + 128 <= d.length; e += 128) {
         const nl = d.readUInt16LE(e + 64)
         if (nl >= 2 && nl <= 64) names.push(d.toString('utf16le', e, e + nl - 2))
@@ -723,6 +1119,7 @@ const ole2: Signature = {
     else if (names.includes('PowerPoint Document')) ext = 'ppt'
     else if (names.some((n) => n.startsWith('__substg1.0_'))) ext = 'msg'
     else if (names.includes('VisioDocument')) ext = 'vsd'
+    else if (rootClsid?.equals(MSI_CLSID)) ext = 'msi' // MSI stream names are encoded, so go by the CLSID
     return ok(len, ext)
   }
 }
@@ -734,6 +1131,8 @@ const sevenZip: Signature = {
   magic: hex('377abcaf271c'),
   at: 0,
   maxSize: 64 * GB,
+  // The start header (next-header offset, size and CRC) has its own CRC.
+  probe: (h) => (crc32(h.subarray(12, 32)) === h.readUInt32LE(8) ? '7z' : null),
   length: async (_r, _s, max, h) => {
     const off = h.readBigUInt64LE(12)
     const size = h.readBigUInt64LE(20)
@@ -743,17 +1142,174 @@ const sevenZip: Signature = {
   }
 }
 
+/** RAR 5 variable-length integer: 7 bits per byte, low bits first. */
+function rarVint(b: Buffer, p: number): { value: number; len: number } | null {
+  let value = 0
+  for (let i = 0; i < 10 && p + i < b.length; i++) {
+    const c = b[p + i]!
+    value += (c & 0x7f) * 2 ** (7 * i)
+    if (!(c & 0x80)) return Number.isSafeInteger(value) ? { value, len: i + 1 } : null
+  }
+  return null
+}
+
+/** RAR 5: blocks of CRC32, header size, header (type, flags, optional extra/data sizes), data. */
+async function rar5Length(r: Reader, start: number, max: number): Promise<LengthResult> {
+  let p = start + 8
+  for (let guard = 0; guard < 1000000; guard++) {
+    if (p - start >= max) return UNKNOWN
+    const pre = await r.read(p, 7)
+    if (pre.length < 7) return UNKNOWN
+    const hs = rarVint(pre, 4)
+    if (!hs || hs.value < 2 || hs.value > 2 * MB) return guard === 0 ? INVALID : UNKNOWN
+    const head = await r.read(p + 4, hs.len + hs.value)
+    if (head.length < hs.len + hs.value) return UNKNOWN
+    if (crc32(head) !== pre.readUInt32LE(0)) return guard === 0 ? INVALID : UNKNOWN
+    let q = hs.len
+    const type = rarVint(head, q)
+    if (!type) return INVALID
+    q += type.len
+    const flags = rarVint(head, q)
+    if (!flags) return INVALID
+    q += flags.len
+    if (flags.value & 1) {
+      const x = rarVint(head, q)
+      if (!x) return INVALID
+      q += x.len
+    }
+    let data = 0
+    if (flags.value & 2) {
+      const d = rarVint(head, q)
+      if (!d) return INVALID
+      data = d.value
+    }
+    if (guard === 0 && type.value !== 1) return INVALID // the main archive header comes first
+    p += 4 + hs.len + hs.value + data
+    if (type.value === 5) return ok(p - start) // end of archive
+    if (type.value === 4 || type.value < 1 || type.value > 5) return UNKNOWN // 4: the remaining headers are encrypted
+  }
+  return UNKNOWN
+}
+
+/** RAR 1.5-4.x: blocks of CRC16, type, flags, header size, then (for long blocks) a data size. */
+async function rar4Length(r: Reader, start: number, max: number): Promise<LengthResult> {
+  let p = start + 7
+  let files = 0
+  for (let guard = 0; guard < 1000000; guard++) {
+    if (p - start >= max) return UNKNOWN
+    const h = await r.read(p, 7)
+    if (h.length < 7) return UNKNOWN
+    const type = h[2]!
+    const flags = h.readUInt16LE(3)
+    const size = h.readUInt16LE(5)
+    // Archives from before RAR 3 may have no end block: they end where the blocks stop.
+    const stop = (): LengthResult => (files > 0 ? ok(p - start) : guard === 0 ? INVALID : UNKNOWN)
+    if (type < 0x73 || type > 0x7b || size < 7) return stop()
+    const head = await r.read(p, size)
+    if (head.length < size) return UNKNOWN
+    if ((crc32(head.subarray(2)) & 0xffff) !== head.readUInt16LE(0)) return stop()
+    if (guard === 0 && type !== 0x73) return INVALID // the main archive header comes first
+    if (type === 0x73 && flags & 0x0080) return UNKNOWN // encrypted headers
+    let data = 0
+    if (flags & 0x8000 && size >= 11) data = head.readUInt32LE(7)
+    if (type === 0x74 && flags & 0x0100 && size >= 36) data += head.readUInt32LE(32) * 2 ** 32
+    if (type === 0x74) files++
+    p += size + data
+    if (type === 0x7b) return ok(p - start)
+  }
+  return UNKNOWN
+}
+
 const rar: Signature = {
   ext: 'rar',
   magic: hex('526172211a07'),
   at: 0,
   maxSize: 8 * GB,
-  probe: (h) => (h[6] === 0x00 || (h[6] === 0x01 && h[7] === 0x00) ? 'rar' : null)
+  probe: (h) => (h[6] === 0x00 || (h[6] === 0x01 && h[7] === 0x00) ? 'rar' : null),
+  length: (r, start, max, h) => (h[6] === 0x01 ? rar5Length(r, start, max) : rar4Length(r, start, max))
 }
 
-const gzip: Signature = { ext: 'gz', magic: hex('1f8b08'), at: 0, maxSize: 8 * GB, probe: (h) => ((h[3]! & 0xe0) === 0 ? 'gz' : null) }
+// gzip has no stored length (the ISIZE trailer is at the end), so it stays open-ended.
+const gzip: Signature = {
+  ext: 'gz',
+  magic: hex('1f8b08'),
+  at: 0,
+  maxSize: 8 * GB,
+  probe: (h) => ((h[3]! & 0xe0) === 0 && [0, 2, 4].includes(h[8]!) && (h[9]! <= 13 || h[9] === 255) ? 'gz' : null)
+}
 const bzip2: Signature = { ext: 'bz2', magic: ascii('BZh'), at: 0, maxSize: 8 * GB, probe: (h) => (h[3]! >= 0x31 && h[3]! <= 0x39 && h.readUInt32BE(4) === 0x31415926 ? 'bz2' : null) }
-const xz: Signature = { ext: 'xz', magic: hex('fd377a585a00'), at: 0, maxSize: 8 * GB }
+/**
+ * xz: the stream ends with a 12-byte footer (CRC32, backward size, flags, "YZ") at a 4-byte aligned
+ * position. A footer only counts when its CRC is right, its flags repeat the header's, and the
+ * backward size points at an index (which starts with a 0x00 byte).
+ */
+const xz: Signature = {
+  ext: 'xz',
+  magic: hex('fd377a585a00'),
+  at: 0,
+  maxSize: 8 * GB,
+  probe: (h) => (h[6] === 0 && (h[7]! & 0xf0) === 0 && crc32(h.subarray(6, 8)) === h.readUInt32LE(8) ? 'xz' : null),
+  async length(r, start, max, h) {
+    const flags = h.subarray(6, 8)
+    let end = -1
+    await scanEach(r, start + 22, start + max, ascii('YZ'), async (q) => {
+      const f = q - 10
+      if ((f - start) % 4 !== 0) return false
+      const ft = await r.read(f, 12)
+      if (ft.length < 12 || !ft.subarray(8, 10).equals(flags) || crc32(ft.subarray(4, 10)) !== ft.readUInt32LE(0)) return false
+      const idx = f - (ft.readUInt32LE(4) + 1) * 4
+      if (idx < start + 12 || (await byteAt(r, idx)) !== 0) return false
+      end = f + 12
+      return true
+    })
+    return end < 0 ? UNKNOWN : ok(end - start)
+  }
+}
+
+/**
+ * Zstandard: frame header, then blocks with 3-byte headers (last flag, type, size) and an optional
+ * 4-byte checksum. Concatenated frames and skippable frames after the first are included.
+ */
+async function zstdLength(r: Reader, start: number, max: number): Promise<LengthResult> {
+  let p = start
+  let frames = 0
+  const done = (): LengthResult => (frames > 0 ? ok(p - start) : INVALID)
+  for (let guard = 0; guard < 100000; guard++) {
+    if (p - start >= max) return frames > 0 && p - start === max ? ok(p - start) : UNKNOWN
+    const m = await r.read(p, 8)
+    if (m.length < 5) return frames > 0 && m.length < 4 ? ok(p - start) : UNKNOWN
+    const magic = m.readUInt32LE(0)
+    if (frames > 0 && (magic & 0xfffffff0) === 0x184d2a50) {
+      if (m.length < 8) return UNKNOWN
+      p += 8 + m.readUInt32LE(4)
+      continue
+    }
+    if (magic !== 0xfd2fb528) return done()
+    const fhd = m[4]!
+    if (fhd & 0x08) return done() // reserved bit
+    const single = (fhd >> 5) & 1
+    const fcsFlag = fhd >> 6
+    const fcs = fcsFlag === 0 ? single : [0, 2, 4, 8][fcsFlag]!
+    let q = p + 5 + (single ? 0 : 1) + [0, 1, 2, 4][fhd & 3]! + fcs
+    for (;;) {
+      if (q - start > max) return UNKNOWN
+      const bh = await r.read(q, 3)
+      if (bh.length < 3) return UNKNOWN
+      const v = bh.readUIntLE(0, 3)
+      const type = (v >> 1) & 3
+      const size = v >>> 3
+      if (type === 3 || (type !== 1 && size > 128 * KB)) return done()
+      q += 3 + (type === 1 ? 1 : size)
+      if (v & 1) break
+    }
+    if (fhd & 0x04) q += 4
+    p = q
+    frames++
+  }
+  return UNKNOWN
+}
+
+const zstd: Signature = { ext: 'zst', magic: hex('28b52ffd'), at: 0, maxSize: 8 * GB, length: (r, start, max) => zstdLength(r, start, max) }
 
 const cab: Signature = {
   ext: 'cab',
@@ -832,7 +1388,11 @@ const pst: Signature = {
   magic: ascii('!BDN'),
   at: 0,
   maxSize: 64 * GB,
-  probe: (h) => (h.toString('latin1', 8, 10) === 'SM' ? 'pst' : null),
+  // wMagicClient: 'SM' for a PST, 'SO' for an OST (offline cache). Same layout.
+  probe: (h) => {
+    const m = h.toString('latin1', 8, 10)
+    return m === 'SM' ? 'pst' : m === 'SO' ? 'ost' : null
+  },
   length: async (_r, _s, max, h) => {
     const ver = h.readUInt16LE(10)
     const eof = ver >= 23 ? Number(h.readBigUInt64LE(0xb8)) : ver === 14 || ver === 15 ? h.readUInt32LE(0xa8) : 0
@@ -840,13 +1400,492 @@ const pst: Signature = {
   }
 }
 
+// ---------------------------------------------------------------- disk images
+
+/** ISO 9660: the primary volume descriptor at 32 KiB holds the volume size (stored both-endian). */
+const iso9660: Signature = {
+  ext: 'iso',
+  magic: ascii('CD001'),
+  at: 0x8001,
+  maxSize: 64 * GB,
+  async length(r, start) {
+    const d = await r.read(start + 0x8000, 136)
+    if (d.length < 136 || d[0] !== 1 || d[6] !== 1) return INVALID
+    const blocks = d.readUInt32LE(80)
+    const bs = d.readUInt16LE(128)
+    if (blocks !== d.readUInt32BE(84) || bs !== d.readUInt16BE(130) || ![512, 1024, 2048].includes(bs)) return INVALID
+    if (blocks * bs < 0x8800) return INVALID
+    return ok(blocks * bs)
+  }
+}
+
+/**
+ * Dynamic/differencing VHD: a copy of the footer at the start, a dynamic header and a block table.
+ * The file ends with the footer after the last allocated block. (Fixed VHDs only have a footer at
+ * the end, so their start cannot be recognised; a footer with disk type 2 is ignored.)
+ */
+const vhd: Signature = {
+  ext: 'vhd',
+  magic: ascii('conectix'),
+  at: 0,
+  maxSize: 2 * TB,
+  probe: (h) => (h.readUInt32BE(12) === 0x00010000 && [3, 4].includes(h.readUInt32BE(60)) ? 'vhd' : null),
+  async length(r, start, _max, h) {
+    const dyn = u64(h, 16, false)
+    if (dyn < 512 || dyn % 512) return INVALID
+    const d = await r.read(start + dyn, 1024)
+    if (d.length < 1024) return UNKNOWN
+    if (d.toString('latin1', 0, 8) !== 'cxsparse') return INVALID
+    const table = u64(d, 16, false)
+    const entries = d.readUInt32BE(28)
+    const block = d.readUInt32BE(32)
+    if (table < 512 || entries === 0 || entries > 4 * 1024 * 1024 || block < 512 || block & (block - 1)) return INVALID
+    const bitmap = Math.ceil(block / 512 / 8 / 512) * 512
+    let end = Math.max(dyn + 1024, table + Math.ceil((entries * 4) / 512) * 512)
+    const bat = await r.read(start + table, entries * 4)
+    if (bat.length < entries * 4) return UNKNOWN
+    for (let i = 0; i < entries; i++) {
+      const sec = bat.readUInt32BE(i * 4)
+      if (sec !== 0xffffffff) end = Math.max(end, sec * 512 + bitmap + block)
+    }
+    const f = await r.read(start + end, 8)
+    if (f.length === 8 && f.toString('latin1') !== 'conectix') return UNKNOWN
+    return ok(end + 512)
+  }
+}
+
+const VHDX_BAT = guid('2DC27766-F623-4200-9D64-115E9BFD4A08')
+const VHDX_METADATA = guid('8B7CA206-4790-4B9A-B8FE-575F050F886E')
+const VHDX_FILE_PARAMS = guid('CAA16737-FA36-4D43-B3B6-33F0AA44E76B')
+const VHDX_SECTOR_SIZE = guid('8141BF1D-A96F-4709-BA47-F233A8FAAB5F')
+
+/**
+ * VHDX: headers at 64/128 KiB, a region table at 192 KiB (BAT, metadata), and 1 MiB-aligned blocks.
+ * The length is the end of the furthest region, log or allocated block (payload or sector bitmap).
+ */
+const vhdx: Signature = {
+  ext: 'vhdx',
+  magic: ascii('vhdxfile'),
+  at: 0,
+  maxSize: 64 * TB,
+  async length(r, start) {
+    let end = MB
+    let heads = 0
+    for (const at of [64 * KB, 128 * KB]) {
+      const hd = await r.read(start + at, 80)
+      if (hd.length < 80) return UNKNOWN
+      if (hd.toString('latin1', 0, 4) !== 'head') continue
+      heads++
+      const logLen = hd.readUInt32LE(68)
+      const logOff = u64(hd, 72)
+      if (logOff < 0) return INVALID
+      if (logLen) end = Math.max(end, logOff + logLen)
+    }
+    if (heads === 0) return INVALID
+    const rt = await r.read(start + 192 * KB, 64 * KB)
+    if (rt.length < 64 * KB) return UNKNOWN
+    if (rt.toString('latin1', 0, 4) !== 'regi') return INVALID
+    const n = rt.readUInt32LE(8)
+    if (n === 0 || n > 2047) return INVALID
+    let bat = -1
+    let batLen = 0
+    let meta = -1
+    for (let i = 0; i < n; i++) {
+      const e = 16 + i * 32
+      const off = u64(rt, e + 16)
+      const len = rt.readUInt32LE(e + 24)
+      if (off < 0) return INVALID
+      end = Math.max(end, off + len)
+      const g = rt.subarray(e, e + 16)
+      if (g.equals(VHDX_BAT)) [bat, batLen] = [off, len]
+      else if (g.equals(VHDX_METADATA)) meta = off
+    }
+    if (bat < 0 || meta < 0) return INVALID
+    const md = await r.read(start + meta, 64 * KB + 4 * KB)
+    if (md.length < 32) return UNKNOWN
+    if (md.toString('latin1', 0, 8) !== 'metadata') return INVALID
+    let blockSize = 0
+    let sectorSize = 0
+    for (let i = 0; i < md.readUInt16LE(10) && 32 + (i + 1) * 32 <= md.length; i++) {
+      const e = 32 + i * 32
+      const id = md.subarray(e, e + 16)
+      const off = md.readUInt32LE(e + 16)
+      if (off + 4 > md.length) continue
+      if (id.equals(VHDX_FILE_PARAMS)) blockSize = md.readUInt32LE(off)
+      else if (id.equals(VHDX_SECTOR_SIZE)) sectorSize = md.readUInt32LE(off)
+    }
+    if (blockSize < MB || blockSize & (blockSize - 1) || (sectorSize !== 512 && sectorSize !== 4096)) return UNKNOWN
+    if (batLen > 64 * MB) return UNKNOWN
+    // Every `chunkRatio` payload entries are followed by one sector-bitmap entry.
+    const chunkRatio = (2 ** 23 * sectorSize) / blockSize
+    const b = await r.read(start + bat, batLen)
+    if (b.length < batLen) return UNKNOWN
+    for (let i = 0; i + 8 <= b.length; i += 8) {
+      const v = b.readBigUInt64LE(i)
+      const state = Number(v & 7n)
+      if (state !== 6 && state !== 7) continue // fully / partially present
+      const off = Number(v >> 20n) * MB
+      const bitmap = (i / 8 + 1) % (chunkRatio + 1) === 0
+      end = Math.max(end, off + (bitmap ? MB : blockSize))
+    }
+    return ok(end)
+  }
+}
+
+/**
+ * VMDK hosted sparse extent: grain directory -> grain tables -> grains. The length is the end of the
+ * furthest allocated grain or metadata. Stream-optimized (compressed) VMDKs keep their directory at
+ * the end and are left open-ended.
+ */
+const vmdk: Signature = {
+  ext: 'vmdk',
+  magic: ascii('KDMV'),
+  at: 0,
+  maxSize: 64 * TB,
+  probe(h) {
+    const v = h.readUInt32LE(4)
+    return v >= 1 && v <= 3 && h.toString('latin1', 73, 77) === '\n \r\n' ? 'vmdk' : null
+  },
+  async length(r, start, _max, h) {
+    const flags = h.readUInt32LE(8)
+    const cap = u64(h, 12)
+    const grain = u64(h, 20)
+    const descOff = u64(h, 28)
+    const descSize = u64(h, 36)
+    const perGT = h.readUInt32LE(44)
+    const gdOff = u64(h, 56)
+    const over = u64(h, 64)
+    if (cap <= 0 || grain < 1 || grain > 2 ** 20 || perGT < 1 || perGT > 4096 || descOff < 0 || descSize < 0 || over < 0) return INVALID
+    if (flags & 0x10000 || gdOff <= 0) return UNKNOWN
+    const nGT = Math.ceil(cap / (grain * perGT))
+    if (nGT > 4 * 1024 * 1024) return INVALID
+    let end = Math.max(over, descOff + descSize, 1) * 512
+    const gd = await r.read(start + gdOff * 512, nGT * 4)
+    if (gd.length < nGT * 4) return UNKNOWN
+    for (let i = 0; i < nGT; i++) {
+      const gt = gd.readUInt32LE(i * 4)
+      if (gt === 0) continue
+      end = Math.max(end, gt * 512 + perGT * 4)
+      const t = await r.read(start + gt * 512, perGT * 4)
+      if (t.length < perGT * 4) return UNKNOWN
+      for (let k = 0; k < perGT; k++) {
+        const g = t.readUInt32LE(k * 4)
+        if (g > 1) end = Math.max(end, (g + grain) * 512) // 0: unallocated, 1: zeroed grain
+      }
+    }
+    return ok(end)
+  }
+}
+
+/**
+ * QCOW2: every cluster in use has a non-zero reference count, so the file ends after the highest
+ * referenced cluster. (A final compressed cluster may be shorter than a cluster in the real file.)
+ */
+const qcow2: Signature = {
+  ext: 'qcow2',
+  magic: hex('514649fb'),
+  at: 0,
+  maxSize: 64 * TB,
+  probe(h) {
+    const v = h.readUInt32BE(4)
+    const cb = h.readUInt32BE(20)
+    return (v === 2 || v === 3) && cb >= 9 && cb <= 21 ? 'qcow2' : null
+  },
+  async length(r, start, _max, h) {
+    const cs = 2 ** h.readUInt32BE(20)
+    const rtOff = u64(h, 48, false)
+    const rtClusters = h.readUInt32BE(56)
+    const order = h.readUInt32BE(4) === 3 ? h.readUInt32BE(96) : 4
+    if (rtOff <= 0 || rtOff % cs || rtClusters === 0 || rtClusters * cs > 64 * MB || order > 6) return INVALID
+    const bits = 2 ** order
+    const perBlock = (cs * 8) / bits
+    const rt = await r.read(start + rtOff, rtClusters * cs)
+    if (rt.length < rtClusters * cs) return UNKNOWN
+    for (let i = rt.length / 8 - 1; i >= 0; i--) {
+      const blk = u64(rt, i * 8, false)
+      if (blk === 0) continue
+      if (blk < 0 || blk % cs) return INVALID
+      const b = await r.read(start + blk, cs)
+      if (b.length < cs) return UNKNOWN
+      let j = cs - 1
+      while (j >= 0 && b[j] === 0) j--
+      if (j < 0) continue
+      // For sub-byte refcounts take the highest entry the byte could hold (at most a few clusters over).
+      const entry = bits >= 8 ? Math.floor((j * 8) / bits) : Math.floor(((j + 1) * 8 - 1) / bits)
+      return ok((i * perBlock + entry + 1) * cs)
+    }
+    return INVALID
+  }
+}
+
+// ---------------------------------------------------------------- fonts
+
+/** TrueType/OpenType: a table directory whose binary-search fields must match the table count exactly. */
+const sfnt = (magic: Buffer): Signature => ({
+  ext: 'ttf',
+  magic,
+  at: 0,
+  maxSize: 256 * MB,
+  probe(h) {
+    const n = h.readUInt16BE(4)
+    if (n < 1 || n > 200 || 12 + 16 * n > h.length) return null
+    const sel = Math.floor(Math.log2(n))
+    const range = 16 * 2 ** sel
+    if (h.readUInt16BE(6) !== range || h.readUInt16BE(8) !== sel || h.readUInt16BE(10) !== n * 16 - range) return null
+    let prev = ''
+    for (let i = 0; i < n; i++) {
+      const e = 12 + 16 * i
+      const tag = h.toString('latin1', e, e + 4)
+      if (!isPrintable4(h, e) || tag <= prev || h.readUInt32BE(e + 8) < 12 + 16 * n) return null
+      prev = tag
+    }
+    return h.readUInt32BE(0) === 0x4f54544f ? 'otf' : 'ttf'
+  },
+  length: async (_r, _s, _max, h) => {
+    let end = 0
+    for (let i = 0; i < h.readUInt16BE(4); i++) end = Math.max(end, h.readUInt32BE(12 + 16 * i + 8) + h.readUInt32BE(12 + 16 * i + 12))
+    return ok(Math.ceil(end / 4) * 4) // tables are padded to 4 bytes
+  }
+})
+const ttf = sfnt(hex('00010000'))
+const ttfMac = sfnt(ascii('true'))
+const otf = sfnt(ascii('OTTO'))
+
+const SFNT_FLAVORS = [0x00010000, 0x4f54544f, 0x74727565]
+
+/** WOFF / WOFF2 web fonts store the total file length in the header. */
+const woff = (magic: string, ext: string, hdr: number): Signature => ({
+  ext,
+  magic: ascii(magic),
+  at: 0,
+  maxSize: 64 * MB,
+  probe: (h) => (SFNT_FLAVORS.includes(h.readUInt32BE(4)) && h.readUInt16BE(12) > 0 && h.readUInt16BE(14) === 0 ? ext : null),
+  length: async (_r, _s, _max, h) => {
+    const len = h.readUInt32BE(8)
+    return len >= hdr ? ok(len) : INVALID
+  }
+})
+const woff1 = woff('wOFF', 'woff', 44)
+const woff2 = woff('wOF2', 'woff2', 48)
+
+// ---------------------------------------------------------------- logs, executables
+
+/** Windows event log: a 4 KiB file header followed by 64 KiB "ElfChnk" chunks. */
+const evtx: Signature = {
+  ext: 'evtx',
+  magic: ascii('ElfFile\0'),
+  at: 0,
+  maxSize: 4 * GB,
+  probe: (h) => (h.readUInt32LE(32) === 128 && h.readUInt16LE(38) === 3 && h.readUInt16LE(40) === 4096 ? 'evtx' : null),
+  async length(r, start, max) {
+    let n = 0
+    while (4096 + n * 64 * KB < max) {
+      const c = await r.read(start + 4096 + n * 64 * KB, 8)
+      if (c.toString('latin1') !== 'ElfChnk\0') break
+      n++
+    }
+    return n > 0 ? ok(4096 + n * 64 * KB) : INVALID
+  }
+}
+
+/** ELF: the end of the furthest program segment, section or header table. */
+const elf: Signature = {
+  ext: 'elf',
+  magic: hex('7f454c46'),
+  at: 0,
+  maxSize: 4 * GB,
+  probe(h) {
+    if ((h[4] !== 1 && h[4] !== 2) || (h[5] !== 1 && h[5] !== 2) || h[6] !== 1) return null
+    const le = h[5] === 1
+    const b64 = h[4] === 2
+    const type = le ? h.readUInt16LE(16) : h.readUInt16BE(16)
+    if (type < 1 || type > 4 || (le ? h.readUInt32LE(20) : h.readUInt32BE(20)) !== 1) return null
+    const ehsize = le ? h.readUInt16LE(b64 ? 52 : 40) : h.readUInt16BE(b64 ? 52 : 40)
+    return ehsize === (b64 ? 64 : 52) ? 'elf' : null
+  },
+  async length(r, start, _max, h) {
+    const le = h[5] === 1
+    const b64 = h[4] === 2
+    const u16 = (b: Buffer, o: number) => (le ? b.readUInt16LE(o) : b.readUInt16BE(o))
+    const u32 = (b: Buffer, o: number) => (le ? b.readUInt32LE(o) : b.readUInt32BE(o))
+    const word = (b: Buffer, o: number) => (b64 ? u64(b, o, le) : u32(b, o))
+    const phoff = word(h, b64 ? 32 : 28)
+    const shoff = word(h, b64 ? 40 : 32)
+    const base = b64 ? 54 : 42
+    const phentsize = u16(h, base)
+    const phnum = u16(h, base + 2)
+    const shentsize = u16(h, base + 4)
+    let shnum = u16(h, base + 6)
+    if (phoff < 0 || shoff < 0) return INVALID
+    let end = b64 ? 64 : 52
+    let interp = false
+    if (phnum) {
+      if (phentsize !== (b64 ? 56 : 32)) return INVALID
+      const ph = await r.read(start + phoff, phnum * phentsize)
+      if (ph.length < phnum * phentsize) return UNKNOWN
+      for (let i = 0; i < phnum; i++) {
+        const e = i * phentsize
+        const off = word(ph, b64 ? e + 8 : e + 4)
+        const size = word(ph, b64 ? e + 32 : e + 16)
+        if (off < 0 || size < 0) return INVALID
+        if (u32(ph, e) === 3) interp = true // PT_INTERP: a dynamically linked executable
+        if (size) end = Math.max(end, off + size)
+      }
+      end = Math.max(end, phoff + phnum * phentsize)
+    }
+    if (shoff) {
+      if (shentsize !== (b64 ? 64 : 40)) return INVALID
+      if (shnum === 0) {
+        // More than 0xff00 sections: the real count is in section 0's size field.
+        const s0 = await r.read(start + shoff, shentsize)
+        if (s0.length < shentsize) return UNKNOWN
+        shnum = word(s0, b64 ? 32 : 20)
+        if (shnum <= 0 || shnum > 1024 * 1024) return INVALID
+      }
+      const sh = await r.read(start + shoff, shnum * shentsize)
+      if (sh.length < shnum * shentsize) return UNKNOWN
+      for (let i = 0; i < shnum; i++) {
+        const e = i * shentsize
+        const type = u32(sh, e + 4)
+        const off = word(sh, b64 ? e + 24 : e + 16)
+        const size = word(sh, b64 ? e + 32 : e + 20)
+        if (off < 0 || size < 0) return INVALID
+        if (type !== 0 && type !== 8 && size) end = Math.max(end, off + size) // 8: SHT_NOBITS (.bss)
+      }
+      end = Math.max(end, shoff + shnum * shentsize)
+    }
+    const type = u16(h, 16)
+    return ok(end, type === 1 ? 'o' : type === 3 && !interp ? 'so' : 'elf')
+  }
+}
+
+const MACHO_CPUS = new Set([7, 0x01000007, 12, 0x0100000c, 0x0200000c, 18, 0x01000012])
+const MACHO_MAGICS = [0xfeedface, 0xfeedfacf]
+
+/** Mach-O (little-endian, 32/64-bit): the end of the furthest segment or code signature. */
+const macho = (magic: string, b64: boolean): Signature => ({
+  ext: 'macho',
+  magic: hex(magic),
+  at: 0,
+  maxSize: 4 * GB,
+  probe(h) {
+    const ft = h.readUInt32LE(12)
+    const ncmds = h.readUInt32LE(16)
+    if (!MACHO_CPUS.has(h.readUInt32LE(4)) || ft < 1 || ft > 12 || ncmds < 1 || ncmds > 4096 || h.readUInt32LE(20) > 4 * MB) return null
+    return ft === 6 ? 'dylib' : 'macho'
+  },
+  async length(r, start, _max, h) {
+    const ncmds = h.readUInt32LE(16)
+    const size = h.readUInt32LE(20)
+    const hs = b64 ? 32 : 28
+    const cmds = await r.read(start + hs, size)
+    if (cmds.length < size) return UNKNOWN
+    let end = hs + size
+    let p = 0
+    for (let i = 0; i < ncmds; i++) {
+      if (p + 8 > size) return INVALID
+      const cmd = cmds.readUInt32LE(p)
+      const cs = cmds.readUInt32LE(p + 4)
+      if (cs < 8 || p + cs > size) return INVALID
+      let off = 0
+      let len = 0
+      if (cmd === 0x19 && cs >= 72) [off, len] = [u64(cmds, p + 40), u64(cmds, p + 48)] // LC_SEGMENT_64
+      else if (cmd === 0x01 && cs >= 56) [off, len] = [cmds.readUInt32LE(p + 32), cmds.readUInt32LE(p + 36)] // LC_SEGMENT
+      else if (cmd === 0x1d && cs >= 16) [off, len] = [cmds.readUInt32LE(p + 8), cmds.readUInt32LE(p + 12)] // LC_CODE_SIGNATURE
+      if (off < 0 || len < 0) return INVALID
+      if (len) end = Math.max(end, off + len)
+      p += cs
+    }
+    return ok(end, h.readUInt32LE(12) === 6 ? 'dylib' : 'macho')
+  }
+})
+const macho32 = macho('cefaedfe', false)
+const macho64 = macho('cffaedfe', true)
+
+/**
+ * Universal (fat) Mach-O: a big-endian table of per-architecture slices. Java class files share the
+ * 0xCAFEBABE magic but have their version (>= 45) where the slice count would be.
+ */
+const machoFat: Signature = {
+  ext: 'macho',
+  magic: hex('cafebabe'),
+  at: 0,
+  maxSize: 8 * GB,
+  probe(h) {
+    const n = h.readUInt32BE(4)
+    return n >= 1 && n <= 30 && 8 + n * 20 <= h.length ? 'macho' : null
+  },
+  async length(r, start, _max, h) {
+    const n = h.readUInt32BE(4)
+    let end = 8 + n * 20
+    for (let i = 0; i < n; i++) {
+      const e = 8 + i * 20
+      const off = h.readUInt32BE(e + 8)
+      const size = h.readUInt32BE(e + 12)
+      if (!MACHO_CPUS.has(h.readUInt32BE(e)) || h.readUInt32BE(e + 16) > 16 || off < 8 + n * 20 || size === 0) return INVALID
+      const m = await r.read(start + off, 4)
+      if (m.length === 4 && !MACHO_MAGICS.includes(m.readUInt32LE(0)) && !MACHO_MAGICS.includes(m.readUInt32BE(0))) return INVALID
+      end = Math.max(end, off + size)
+    }
+    return ok(end)
+  }
+}
+
+// ---------------------------------------------------------------- text formats
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+/**
+ * SVG: the root element (after an optional BOM, XML declaration, comments and DOCTYPE) must be <svg>
+ * and declare the SVG namespace, which inline SVG in HTML usually does not. Ends at the last </svg>.
+ */
+function svgProbe(h: Buffer): string | null {
+  const s = h.toString('latin1')
+  let i = s.startsWith('\xef\xbb\xbf') ? 3 : 0
+  for (let guard = 0; guard < 64; guard++) {
+    while (i < s.length && ' \t\r\n'.includes(s[i]!)) i++
+    let j = -1
+    if (s.startsWith('<?', i)) j = s.indexOf('?>', i) + 2
+    else if (s.startsWith('<!--', i)) j = s.indexOf('-->', i) + 3
+    else if (s.startsWith('<!DOCTYPE', i)) {
+      const gt = s.indexOf('>', i)
+      const sub = s.indexOf('[', i)
+      j = sub >= 0 && sub < gt ? s.indexOf(']>', sub) + 2 : gt + 1
+    } else break
+    if (j <= i) return null
+    i = j
+  }
+  if (!s.startsWith('<svg', i) || !' \t\r\n>'.includes(s[i + 4] ?? '')) return null
+  const tagEnd = s.indexOf('>', i)
+  return tagEnd >= 0 && s.slice(i, tagEnd).includes(SVG_NS) ? 'svg' : null
+}
+
+const svg = (magic: Buffer): Signature => ({
+  ext: 'svg',
+  magic,
+  at: 0,
+  maxSize: 16 * MB,
+  probe: svgProbe,
+  trim(region) {
+    const i = region.lastIndexOf('</svg>')
+    return i < 0 ? region.length : i + 6
+  }
+})
+const svgXml = svg(ascii('<?xml'))
+const svgBare = svg(ascii('<svg'))
+const svgBomXml = svg(hex('efbbbf3c3f786d6c'))
+const svgBom = svg(hex('efbbbf3c737667'))
+
 export const SIGNATURES: Signature[] = [
-  jpeg, png, gif, bmp, tiffLE, tiffBE, psd,
-  isoMedia, riff, aiff, ebml, asf, flv, mpegPs,
-  mp3, ogg, flac, midi,
+  jpeg, png, gif, bmp, tiffLE, tiffBE, orfLE, orfLE2, orfBE, rw2, raf, psd,
+  isoMedia, movMoov, movMdat, movWide, riff, wavRf64, wavBw64, w64, aiff, ebml, asf, flv, mpegPs, ts, m2ts,
+  mp3, ogg, flac, midi, amrNb, amrWb,
   pdf, rtf, zip, ole2,
-  sevenZip, rar, gzip, bzip2, xz, cab,
-  pe, sqlite, pst
+  sevenZip, rar, gzip, bzip2, xz, zstd, cab,
+  iso9660, vhd, vhdx, vmdk, qcow2,
+  ttf, ttfMac, otf, woff1, woff2,
+  pe, elf, macho32, macho64, machoFat, evtx, sqlite, pst,
+  svgXml, svgBare, svgBomXml, svgBom
 ]
 
 /** Every extension Deep Scan can produce, for the UI. */
@@ -854,5 +1893,7 @@ export const CARVED_EXTENSIONS = [
   'jpg', 'png', 'gif', 'bmp', 'tif', 'cr2', 'psd', 'mp4', 'mov', 'm4a', 'm4v', '3gp', 'heic', 'avif', 'cr3', 'f4v',
   'avi', 'wav', 'webp', 'aif', 'mkv', 'webm', 'wmv', 'wma', 'flv', 'mpg', 'mp3', 'ogg', 'opus', 'ogv', 'oga', 'flac', 'mid',
   'pdf', 'rtf', 'zip', 'docx', 'xlsx', 'pptx', 'vsdx', 'odt', 'ods', 'odp', 'epub', 'apk', 'jar',
-  'doc', 'xls', 'ppt', 'msg', 'vsd', 'ole', '7z', 'rar', 'gz', 'bz2', 'xz', 'cab', 'exe', 'dll', 'sqlite', 'pst'
+  'doc', 'xls', 'ppt', 'msg', 'vsd', 'ole', '7z', 'rar', 'gz', 'bz2', 'xz', 'cab', 'exe', 'dll', 'sqlite', 'pst',
+  'nef', 'arw', 'dng', 'orf', 'rw2', 'raf', 'psb', '3g2', 'ts', 'mts', 'w64', 'amr', 'odg', 'ipa', 'msi', 'ost', 'zst',
+  'iso', 'vhd', 'vhdx', 'vmdk', 'qcow2', 'ttf', 'otf', 'woff', 'woff2', 'evtx', 'elf', 'so', 'o', 'macho', 'dylib', 'svg'
 ]
