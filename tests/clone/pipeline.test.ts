@@ -184,8 +184,11 @@ describe('read-ahead copy pipeline', () => {
     // Every read that was started has finished by the time cloneDevice resolved.
     expect(src.active).toBe(0)
     expect(src.settled).toBe(src.started.length)
-    // The first read is the plan's partition-table probe; then the 5 written chunks and the read-ahead.
-    expect(src.started.slice(1)).toEqual(Array.from({ length: 5 + READ_AHEAD }, (_, i) => i * chunk))
+    // The plan first probes the partition table and file system (small reads near the start); after
+    // those come exactly the 5 written chunks and the read-ahead, and nothing else.
+    const copyReads = Array.from({ length: 5 + READ_AHEAD }, (_, i) => i * chunk)
+    expect(src.started.slice(-copyReads.length)).toEqual(copyReads)
+    expect(src.started.slice(0, -copyReads.length).every((o) => o < chunk)).toBe(true)
     const writes = tgt.writes.length
     await new Promise((r) => setTimeout(r, 30))
     expect(tgt.writes.length).toBe(writes)
