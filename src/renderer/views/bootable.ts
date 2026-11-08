@@ -36,6 +36,8 @@ interface Plan {
   steps: PlanStep[]
   warnings: string[]
   destructive: boolean
+  /** Hash of the previewed script; the build is refused if it would run anything else. */
+  planId: string
 }
 
 interface Progress {
@@ -224,10 +226,10 @@ export function createView(): HTMLElement {
         el('div', { class: 'error-box' }, `Everything on disk ${disk.diskNumber} "${disk.name}" (${disk.letters.map((l) => `${l}:`).join(' ')}, ${formatBytes(disk.size)}) will be erased.`),
         el('label', { class: 'field' }, `Type ${letter} to confirm`, input)
       )
-      start.addEventListener('click', () => void runBuild(() => invoke('bootable:build-usb', letter, disk.diskNumber, input.value, identity(disk))))
+      start.addEventListener('click', () => void runBuild(() => invoke('bootable:build-usb', letter, disk.diskNumber, input.value, identity(disk), p.planId)))
     } else if (target.kind === 'iso' && target.path) {
       const path = target.path
-      start.addEventListener('click', () => void runBuild(() => invoke('bootable:build-iso', path)))
+      start.addEventListener('click', () => void runBuild(() => invoke('bootable:build-iso', path, p.planId)))
     }
     planCard.append(el('div', { class: 'row actions' }, start))
   }

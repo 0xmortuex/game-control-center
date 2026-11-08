@@ -410,6 +410,26 @@ class BackupView {
 
   // ------------------------------------------------------------------ history
 
+  /** Encrypted sets need the password: pruning authenticates the manifests before deleting anything. */
+  private async prune(s: BackupSet, out: HTMLElement, password?: string): Promise<void> {
+    if (s.encryption && password === undefined) {
+      const input = el('input', { type: 'password', placeholder: 'Password of this backup set' })
+      const go = el('button', { class: 'btn small', text: 'Prune' })
+      go.addEventListener('click', () => void this.prune(s, out, input.value))
+      input.addEventListener('keydown', (e) => e.key === 'Enter' && go.click())
+      fill(out, el('label', { class: 'field' }, 'Password (needed to check the backups before deleting old ones)', input), go)
+      input.focus()
+      return
+    }
+    try {
+      const r = await invoke<{ deletedRuns: string[]; removedIncomplete: string[] }>('backup:prune', s.id, password)
+      toast(`Removed ${r.deletedRuns.length} old runs and ${r.removedIncomplete.length} unfinished ones`)
+      await this.showHistory(s)
+    } catch (e) {
+      fill(out, el('div', { class: 'error-box', text: errorText(e) }))
+    }
+  }
+
   private async showHistory(s: BackupSet): Promise<void> {
     this.progress = null
     const body = el('div', {}, el('div', { class: 'hint', text: 'Loading runs…' }))
@@ -421,11 +441,7 @@ class BackupView {
         { class: 'row' },
         btn('Run now', 'primary small', () => this.showRun(s, s.mode)),
         s.retention > 0
-          ? btn(`Prune (keep last ${s.retention} full)`, 'small', async () => {
-              const r = await invoke<{ deletedRuns: string[]; removedIncomplete: string[] }>('backup:prune', s.id)
-              toast(`Removed ${r.deletedRuns.length} old runs and ${r.removedIncomplete.length} unfinished ones`)
-              await this.showHistory(s)
-            })
+          ? btn(`Prune (keep last ${s.retention} full)`, 'small', () => this.prune(s, result))
           : null
       ),
       result,

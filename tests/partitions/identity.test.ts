@@ -126,6 +126,16 @@ describe('apply confirmation (checked in main)', () => {
     expect(s.targets).toEqual(['Disk 1: Disk 1, 1000 GB, D: E: F:'])
     expect(s.action).toMatch(/destructive changes on disk 1/)
     expect(s.warnings.join('\n')).toMatch(/1\. Delete partition 2 \(E:\) on disk 1/)
+    expect(s.consequence).toMatch(/will be lost/)
+  })
+
+  it('also summarizes non-destructive changes, with wording that does not claim data loss', () => {
+    const relabel = planQueue([{ kind: 'label', disk: 1, partition: 2, label: 'Photos' }] as never, fixture())
+    expect(relabel.destructive).toBe(false)
+    const s = destructiveSummary(relabel, fixture())
+    expect(s.targets).toEqual(['Disk 1: Disk 1, 1000 GB, D: E: F:'])
+    expect(s.action).toBe('Apply 1 partition step on disk 1?')
+    expect(s.consequence).toMatch(/No data is deleted/)
   })
 })
 

@@ -10,6 +10,7 @@
 import { app, dialog, shell } from 'electron'
 import { execFile } from 'node:child_process'
 import { access, mkdir, readFile, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { ADK_DOWNLOAD_URL, detectAdk, findNode, type AdkStatus, type NodeRuntime } from '../../../engine/bootable/adk'
 import { buildPlan, parseProgress, usbCandidates, validateIdentity, validateLetter, validatePath, type DiskIdentity, type MediaTarget, type PlanInput, type UsbCandidate } from '../../../engine/bootable/plan'
@@ -162,13 +163,19 @@ export function register(ctx: ModuleContext): void {
     }
   }
 
-  const build = async (target: MediaTarget) => {
+  // The plan id is the hash of the exact elevated script, so a build runs only what was previewed.
+  const planIdOf = (script: string) => createHash('sha256').update(script).digest('hex')
+
+  const build = async (target: MediaTarget, planId: unknown) => {
     if (building) throw new Error('A rescue media build is already running')
     building = true
     let timer: NodeJS.Timeout | undefined
     try {
       // buildPlan checks the USB target against a fresh disk list and the identity the user confirmed.
       const plan = buildPlan(await planInput(target))
+      if (typeof planId !== 'string' || planId !== planIdOf(plan.script)) {
+        throw new Error('The drives or settings changed since you reviewed the plan. Review it again.')
+      }
       if (target.kind === 'usb') {
         // The typed confirmation came from the (untrusted) window; ask again natively.
         const disk = plan.usbDisk!
@@ -232,12 +239,12 @@ export function register(ctx: ModuleContext): void {
     // The preview may be shown before the user has typed the confirmation.
     const forPreview = target.kind === 'usb' ? { ...target, confirm: target.letter } : target
     const plan = buildPlan(await planInput(forPreview))
-    return { steps: plan.steps, warnings: plan.warnings, destructive: plan.destructive }
+    return { steps: plan.steps, warnings: plan.warnings, destructive: plan.destructive, planId: planIdOf(plan.script) }
   })
-  ctx.handle('bootable:build-iso', (path) => build(parseTarget({ kind: 'iso', path: pickedIso.assert(path, 'ISO file location') })))
-  ctx.handle('bootable:build-usb', (letter, diskNumber, confirm, identity) => {
+  ctx.handle('bootable:build-iso', (path, planId) => build(parseTarget({ kind: 'iso', path: pickedIso.assert(path, 'ISO file location') }), planId))
+  ctx.handle('bootable:build-usb', (letter, diskNumber, confirm, identity, planId) => {
     const t = parseTarget({ kind: 'usb', letter, diskNumber, confirm, identity })
     if (t.kind !== 'usb' || validateLetter(t.confirm) !== t.letter) throw new Error(`Type ${String(letter)} to confirm erasing the USB drive`)
-    return build(t)
+    return build(t, planId)
   })
 }

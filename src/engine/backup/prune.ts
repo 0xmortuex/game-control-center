@@ -7,10 +7,18 @@
 import { readdir, rm, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeJsonAtomic } from './config'
-import { listRunFolders, readHeader, readRunIndex, withLock } from './store'
+import { listRunFolders, readHeader, readRunIndex, resolveKey, withLock } from './store'
 import type { ProgressFn, PruneResult } from './types'
 
-export async function pruneSet(setDir: string, keepFull: number, onProgress?: ProgressFn): Promise<PruneResult> {
+export interface PruneOptions {
+  /** Password or saved key of an encrypted set: needed to authenticate the manifests pruning trusts. */
+  password?: string
+  key?: Buffer | null
+  onProgress?: ProgressFn
+}
+
+export async function pruneSet(setDir: string, keepFull: number, opts: PruneOptions = {}): Promise<PruneResult> {
+  const { onProgress } = opts
   if (!Number.isInteger(keepFull) || keepFull < 1) throw new Error('Pruning needs "keep last N full backups" set to 1 or more')
   return withLock(setDir, async () => {
     const folders = await listRunFolders(setDir)
@@ -27,11 +35,13 @@ export async function pruneSet(setDir: string, keepFull: number, onProgress?: Pr
     const drop = complete.filter((id) => id < oldestKept)
 
     // Blobs referenced by any kept run, keyed "run/blob". Earlier pruned holders may also be needed.
-    // Uses the clear blob list, so pruning an encrypted set needs no password. A kept run whose
-    // manifest can't be read stops the prune: deleting blobs it might need would lose data.
+    // For encrypted sets the key authenticates each manifest (HMAC over the blob list), so someone
+    // who can write to the backup drive can't edit the list to make pruning delete needed blobs.
+    // A kept run whose manifest can't be read or verified stops the prune.
     const header = await readHeader(setDir)
+    const key = await resolveKey(header, { password: opts.password, key: opts.key })
     const referenced = new Set<string>()
-    for (const id of kept) for (const b of (await readRunIndex(setDir, id, header, null)).blobs) referenced.add(`${b.run}/${b.blob}`)
+    for (const id of kept) for (const b of (await readRunIndex(setDir, id, header, key)).blobs) referenced.add(`${b.run}/${b.blob}`)
 
     let done = 0
     const holders = [...drop, ...folders.filter((x) => x.state === 'pruned').map((x) => x.id)]

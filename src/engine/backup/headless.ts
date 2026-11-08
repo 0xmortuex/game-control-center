@@ -26,7 +26,7 @@ export async function runBackupHeadless(setId: string, dataDir: string): Promise
     if (cfg.retention > 0) {
       const dir = await findSetDir(cfg.destination, cfg.id)
       if (!dir) throw new Error('The set folder disappeared after the run')
-      const p = await pruneSet(dir, cfg.retention)
+      const p = await pruneSet(dir, cfg.retention, { key })
       pruned = ` pruned=${p.deletedRuns.length}`
     }
     code = r.errors.length ? EXIT.partial : EXIT.ok

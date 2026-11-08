@@ -191,7 +191,7 @@ export function register(ctx: ModuleContext): void {
     const pw = optPassword(password)
     return exclusive(set.id, 'backing up', async (onProgress, signal) => {
       const result = await runBackup(set, { mode: m, password: pw, onProgress, signal })
-      const prune = set.retention > 0 ? await pruneSet(await setDirOf(set), set.retention, onProgress) : null
+      const prune = set.retention > 0 ? await pruneSet(await setDirOf(set), set.retention, { password: pw, onProgress }) : null
       return { result, prune }
     })
   })
@@ -253,11 +253,12 @@ export function register(ctx: ModuleContext): void {
     return exclusive(set.id, 'verifying', (onProgress, signal) => verifyRun(dir, str(runId, 'Run'), { expectEncrypted: set.encryption, password: optPassword(password), onProgress, signal }))
   })
 
-  ctx.handle('backup:prune', async (id: unknown) => {
+  ctx.handle('backup:prune', async (id: unknown, password: unknown) => {
     const set = await setById(id)
     if (set.retention < 1) throw new Error('Set "keep last N full backups" first (0 keeps everything)')
     const dir = await setDirOf(set)
-    return exclusive(set.id, 'pruning', (onProgress) => pruneSet(dir, set.retention, onProgress))
+    const pw = optPassword(password)
+    return exclusive(set.id, 'pruning', (onProgress) => pruneSet(dir, set.retention, { password: pw, onProgress }))
   })
 
   ctx.handle('backup:schedule-set', async (id: unknown, schedule: unknown, password: unknown) => {

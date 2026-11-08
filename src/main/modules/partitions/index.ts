@@ -91,12 +91,8 @@ export function register(ctx: ModuleContext): void {
         if (e instanceof PlanChangedError) last = fresh
         throw e
       }
-      if (plan.destructive) {
-        await confirmDestructive({
-          ...destructiveSummary(plan, fresh.state),
-          consequence: 'Data on the partitions these steps delete, format, merge or convert will be lost. This cannot be undone.'
-        })
-      }
+      // Every elevated change is confirmed natively, with wording that matches what can be lost.
+      await confirmDestructive(destructiveSummary(plan, fresh.state))
       const script = buildScript(plan.steps)
       ctx.send('partitions-progress', { stage: 'running', message: `Running ${plan.steps.length} steps as administrator…` })
       const res = await runElevatedPowerShell(script)

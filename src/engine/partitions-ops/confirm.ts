@@ -82,17 +82,25 @@ export function checkApply(req: unknown, live: LayoutState): Plan {
 }
 
 /** Text for the native confirmation dialog main shows before running a destructive plan. */
-export function destructiveSummary(plan: Plan, live: LayoutState): { action: string; targets: string[]; warnings: string[] } {
-  const targets = plan.destructiveDisks.map((n) => {
+export function destructiveSummary(plan: Plan, live: LayoutState): { action: string; targets: string[]; warnings: string[]; consequence: string } {
+  // Every disk any step touches is listed, not only the ones with destructive steps.
+  const touched = [...new Set(plan.steps.map((s) => s.disk))].sort((a, b) => a - b)
+  const targets = touched.map((n) => {
     const d = live.disks.find((x) => x.number === n)
     if (!d) throw new PlanError(`Disk ${n} does not exist.`)
     const letters = d.partitions.map((p) => p.letter).filter((l): l is string => l !== null)
     return `Disk ${n}: ${d.name}, ${formatSize(d.size)}, ${letters.length ? letters.map((l) => `${l}:`).join(' ') : 'no drive letters'}`
   })
-  const disks = plan.destructiveDisks.join(', ')
+  const n = plan.steps.length
+  const steps = `${n} partition step${n === 1 ? '' : 's'}`
   return {
-    action: `Apply ${plan.steps.length} partition step${plan.steps.length === 1 ? '' : 's'} with destructive changes on disk ${disks}?`,
+    action: plan.destructive
+      ? `Apply ${steps} with destructive changes on disk ${plan.destructiveDisks.join(', ')}?`
+      : `Apply ${steps} on disk ${touched.join(', ')}?`,
     targets,
-    warnings: ['', 'Steps:', ...plan.steps.map((s, i) => `${i + 1}. ${s.description}`), ...(plan.warnings.length ? ['', ...plan.warnings] : [])]
+    warnings: ['', 'Steps:', ...plan.steps.map((s, i) => `${i + 1}. ${s.description}`), ...(plan.warnings.length ? ['', ...plan.warnings] : [])],
+    consequence: plan.destructive
+      ? 'Data on the partitions these steps delete, format, merge or convert will be lost. This cannot be undone.'
+      : 'These steps change the disk layout. No data is deleted, but a failure partway (for example a power cut during a resize) can damage the file system. Back up first.'
   }
 }

@@ -328,3 +328,24 @@ describe('untrusted mtimes and sizes (finding 8)', () => {
     expect(await readdir(join(target, 'docs'))).toEqual([])
   })
 })
+
+describe('pruning an encrypted set trusts only authenticated manifests (Codex review)', () => {
+  it('needs the password, and refuses a blob list edited on the backup drive', async () => {
+    const { cfg, setDir } = await encryptedSet({ 'a.txt': 'one' })
+    for (let i = 0; i < 2; i++) await runBackup(cfg, { mode: 'full', password: 'pw' })
+    const { pruneSet } = await import('../../src/engine/backup/prune')
+    await expect(pruneSet(setDir, 1)).rejects.toThrow(/encrypted: enter its password/)
+
+    // Attacker edits the clear blob list of the newest kept run to drop its references.
+    const runs = (await readdir(setDir)).filter((n) => /-full$/.test(n)).sort()
+    const newest = join(setDir, runs.at(-1)!, 'manifest.json')
+    const outer = JSON.parse(await readFile(newest, 'utf8'))
+    const body = JSON.parse(outer.body)
+    body.blobs = []
+    outer.body = JSON.stringify(body)
+    await writeFile(newest, JSON.stringify(outer))
+    await expect(pruneSet(setDir, 1, { password: 'pw' })).rejects.toThrow(/integrity check/)
+    // Nothing was deleted: every run folder is still there.
+    expect((await readdir(setDir)).filter((n) => /-full$/.test(n))).toHaveLength(runs.length)
+  })
+})

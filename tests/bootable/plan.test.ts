@@ -272,3 +272,18 @@ describe('progress log', () => {
     expect(parseProgress('STEP 16/16 Clean up\nWARN dism stuck\nDONE\n')).toEqual({ step: 16, total: 16, title: 'Clean up', done: true, warnings: ['dism stuck'] })
   })
 })
+
+describe('plan id stability', () => {
+  it('the script (and so the plan id) does not depend on how the confirmation was typed', () => {
+    const a = buildPlan(usbInput({ confirm: 'E' })).script
+    expect(buildPlan(usbInput({ confirm: 'e:' })).script).toBe(a)
+    expect(buildPlan(usbInput({ confirm: ' E ' })).script).toBe(a)
+  })
+
+  it('a different disk identity changes the script', () => {
+    const a = buildPlan(usbInput()).script
+    const other = { ...stickId, uniqueId: stickId.uniqueId + 'X' }
+    const otherStick = { ...stick, uniqueId: other.uniqueId }
+    expect(buildPlan(usbInput({ identity: other, disks: [otherStick] })).script).not.toBe(a)
+  })
+})

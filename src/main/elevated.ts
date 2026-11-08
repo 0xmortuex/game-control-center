@@ -79,8 +79,21 @@ export function buildBootstrap(stagedPath: string, sha256Hex: string, runId: str
     // Owner must be Administrators or SYSTEM; otherwise a normal user created it first and could control it.
     `  $owner = (Get-Acl -LiteralPath $p).GetOwner([Security.Principal.SecurityIdentifier]).Value`,
     `  if ($owner -ne $admins -and $owner -ne $system) { exit ${UNSAFE_FOLDER} }`,
-    `  & icacls.exe $p /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null`,
-    `  if ($LASTEXITCODE -ne 0) { exit ${UNSAFE_FOLDER} }`,
+    // Replace the whole DACL with exactly three entries (SYSTEM full, Administrators full, Users read),
+    // no inheritance: icacls /grant:r would leave any other explicit entries in place.
+    `  $acl = New-Object System.Security.AccessControl.DirectorySecurity`,
+    `  $acl.SetOwner([Security.Principal.SecurityIdentifier]$admins)`,
+    `  $acl.SetAccessRuleProtection($true, $false)`,
+    `  $inh = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'`,
+    `  $none = [System.Security.AccessControl.PropagationFlags]::None`,
+    `  $allow = [System.Security.AccessControl.AccessControlType]::Allow`,
+    `  foreach ($r in @(@($system, 'FullControl'), @($admins, 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {`,
+    `    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule([Security.Principal.SecurityIdentifier]$r[0], [System.Security.AccessControl.FileSystemRights]$r[1], $inh, $none, $allow)))`,
+    `  }`,
+    `  Set-Acl -LiteralPath $p -AclObject $acl`,
+    // Read it back: refuse to run if anything other than those three entries remains.
+    `  $rules = (Get-Acl -LiteralPath $p).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])`,
+    `  foreach ($r in $rules) { if (@($system, $admins, 'S-1-5-32-545') -notcontains $r.IdentityReference.Value -or $r.IsInherited) { exit ${UNSAFE_FOLDER} } }`,
     `}`,
     `$base = Join-Path $env:ProgramData 'DriveKit'`,
     `if (-not (Test-Path -LiteralPath $base)) { New-Item -ItemType Directory -Path $base | Out-Null }`,

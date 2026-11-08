@@ -128,7 +128,7 @@ export function register(ctx: ModuleContext): void {
     return dir
   })
 
-  ctx.handle('transfer:free-space', (dir) => freeBytes(str(dir, 'folder')))
+  ctx.handle('transfer:free-space', (dir) => freeBytes(picked.assert(dir, 'destination folder')))
 
   ctx.handle('transfer:accept', async (dest) => {
     if (!receiver) throw new Error('Not receiving')

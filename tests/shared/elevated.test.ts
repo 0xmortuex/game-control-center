@@ -37,7 +37,11 @@ describe('elevated bootstrap', () => {
   it('works in a fresh admin-locked folder that nobody else could have created', () => {
     expect(boot).toContain(`'run-${ID}'`)
     expect(boot).toMatch(/New-Item -ItemType Directory -Path \$work \| Out-Null/) // no -Force: fails if it already exists
-    expect(boot).toContain('/inheritance:r')
+    // The whole DACL is replaced (not patched with icacls /grant:r), then read back and checked.
+    expect(boot).toContain('SetAccessRuleProtection($true, $false)')
+    expect(boot).toContain('Set-Acl -LiteralPath $p -AclObject $acl')
+    expect(boot).toContain('GetAccessRules($true, $true')
+    expect(boot).not.toContain('icacls')
     expect(boot).toContain("GetOwner([Security.Principal.SecurityIdentifier])")
   })
 
