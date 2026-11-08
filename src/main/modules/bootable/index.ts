@@ -13,6 +13,7 @@ import { access, mkdir, readFile, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { ADK_DOWNLOAD_URL, detectAdk, findNode, type AdkStatus, type NodeRuntime } from '../../../engine/bootable/adk'
+import { installAdk, packagesToInstall } from '../../../engine/bootable/adk-install'
 import { buildPlan, parseProgress, usbCandidates, validateIdentity, validateLetter, validatePath, type DiskIdentity, type MediaTarget, type PlanInput, type UsbCandidate } from '../../../engine/bootable/plan'
 import { confirmDestructive } from '../../confirm'
 import { runElevatedPowerShell } from '../../elevated'
@@ -29,6 +30,7 @@ export interface BootableStatus {
   systemLetter: string
   adkUrl: string
   building: boolean
+  installingAdk: boolean
 }
 
 export interface BootableProgress {
@@ -123,6 +125,7 @@ function parseTarget(raw: unknown): MediaTarget {
 
 export function register(ctx: ModuleContext): void {
   let building = false
+  let installingAdk = false
   // The ISO may only be written where the user chose in the save dialog.
   const pickedIso = new PickedPaths()
   const buildDir = join(ctx.dataDir, 'build')
@@ -139,7 +142,7 @@ export function register(ctx: ModuleContext): void {
       // Shown in the UI; ADK/Node status is still useful without the drive list.
       usbError = (e as Error).message
     }
-    return { adk, node, cli: { path: cli, exists: await exists(cli) }, usb, usbError, systemLetter: systemLetter(), adkUrl: ADK_DOWNLOAD_URL, building }
+    return { adk, node, cli: { path: cli, exists: await exists(cli) }, usb, usbError, systemLetter: systemLetter(), adkUrl: ADK_DOWNLOAD_URL, building, installingAdk }
   }
 
   const planInput = async (target: MediaTarget): Promise<PlanInput> => {
@@ -168,6 +171,7 @@ export function register(ctx: ModuleContext): void {
 
   const build = async (target: MediaTarget, planId: unknown) => {
     if (building) throw new Error('A rescue media build is already running')
+    if (installingAdk) throw new Error('Wait for the ADK installation to finish')
     building = true
     let timer: NodeJS.Timeout | undefined
     try {
@@ -226,6 +230,21 @@ export function register(ctx: ModuleContext): void {
 
   ctx.handle('bootable:status', () => status())
   ctx.handle('bootable:open-adk-page', () => shell.openExternal(ADK_DOWNLOAD_URL))
+  // User-initiated only: downloads the ADK / WinPE add-on from Microsoft with winget. The
+  // installers raise their own UAC prompt; the result is the fresh detection afterwards.
+  ctx.handle('bootable:install-adk', async () => {
+    if (installingAdk) throw new Error('The ADK is already being installed')
+    if (building) throw new Error('Wait for the rescue media build to finish')
+    installingAdk = true
+    try {
+      await installAdk(packagesToInstall(await detectAdk()), (p) => ctx.send('bootable-adk-progress', p))
+      const adk = await detectAdk()
+      if (!adk.deploymentTools || !adk.winpe) throw new Error(`winget reported success, but these are still missing: ${adk.missing.join(', ')}`)
+      return adk
+    } finally {
+      installingAdk = false
+    }
+  })
   ctx.handle('bootable:pick-iso', async () => {
     const win = ctx.window()
     const opts = { title: 'Save rescue ISO as', defaultPath: 'DriveKit-Rescue.iso', filters: [{ name: 'ISO image', extensions: ['iso'] }] }

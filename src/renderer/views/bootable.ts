@@ -24,6 +24,14 @@ interface Status {
   usbError: string | null
   systemLetter: string
   building: boolean
+  installingAdk: boolean
+}
+
+interface AdkInstallProgress {
+  step: number
+  total: number
+  label: string
+  line?: string
 }
 
 interface PlanStep {
@@ -56,6 +64,8 @@ export function createView(): HTMLElement {
   let target: Target = { kind: 'iso', path: null }
   let plan: Plan | null = null
   let running = false
+  let installing = false
+  const installStage = el('div', { class: 'hint' })
 
   const checklist = el('div', { class: 'card' })
   const targetCard = el('div', { class: 'card' })
@@ -96,7 +106,8 @@ export function createView(): HTMLElement {
       'div',
       { class: 'help' },
       el('p', { class: 'hint', text: 'Both downloads are free from Microsoft. In the ADK installer, the "Deployment Tools" feature is enough. Then run the separate "Windows PE add-on" installer.' }),
-      adkLink
+      adkLink,
+      installAdkBlock()
     )
     const missingList = s.adk.missing.length && s.adk.kitsRoot ? el('ul', { class: 'missing-files' }, ...s.adk.missing.map((m) => el('li', { text: m }))) : null
     const recheck = el('button', { class: 'btn small ghost', text: 'Check again' })
@@ -124,6 +135,45 @@ export function createView(): HTMLElement {
       ),
       recheck
     )
+  }
+
+  // ---------------------------------------------------------------- install ADK with winget
+
+  function installAdkBlock(): HTMLElement {
+    const btn = el('button', { class: 'btn small primary', text: installing ? 'Installing…' : 'Install ADK for me', disabled: installing || running })
+    btn.addEventListener('click', () => void installAdk())
+    return el(
+      'div',
+      { class: 'help' },
+      el('p', {
+        class: 'hint',
+        text: 'Or let DriveKit install them with winget. This downloads several GB from Microsoft (only the Deployment Tools and the Windows PE add-on, version 10.1.26100.9457) and can take a long time. Windows asks for administrator permission for each installer. Nothing is downloaded until you click.'
+      }),
+      btn,
+      installStage
+    )
+  }
+
+  onEvent<AdkInstallProgress>('bootable-adk-progress', (p) => {
+    installStage.textContent = `Step ${p.step} of ${p.total}: ${p.label}${p.line ? ` · ${p.line}` : ''}`
+  })
+
+  const installAdk = async () => {
+    installing = true
+    installStage.textContent = 'Starting winget…'
+    renderChecklist()
+    try {
+      await invoke('bootable:install-adk')
+      installStage.textContent = ''
+    } catch (e) {
+      installing = false
+      await refresh()
+      installStage.textContent = ''
+      showError(checklist, e)
+      return
+    }
+    installing = false
+    await refresh()
   }
 
   // ---------------------------------------------------------------- target
@@ -293,6 +343,7 @@ export function createView(): HTMLElement {
     try {
       status = await invoke<Status>('bootable:status')
       running = running || status.building
+      installing = installing || status.installingAdk
       if (target.kind === 'usb' && target.disk && !status.usb.some((d) => d.diskNumber === (target as { disk: UsbCandidate }).disk.diskNumber && d.uniqueId === (target as { disk: UsbCandidate }).disk.uniqueId)) {
         target = { kind: 'usb', disk: null }
         plan = null
