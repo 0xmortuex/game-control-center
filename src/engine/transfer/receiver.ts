@@ -10,6 +10,7 @@ import { newPairingCode, normalizeCode } from './code'
 import { Destination, freeBytes, type OpenedFile } from './dest'
 import { DEFAULT_PORT, MAX_FAILED_ATTEMPTS, parseOffer, type FileProblem, type Offer, type Progress, type ReceiveResult } from './protocol'
 import { deriveKeys, type SessionKeys, helloMessage, IntegrityError, macMatches, newKeyPair, parseHello, RecordSocket, refuse, SecureChannel } from './wire'
+import { APP_LIST_PATH, MAX_APP_LIST_BYTES } from './winget'
 import type { Frame } from '../../shared/frames'
 
 /** Space kept free on the destination drive beyond the offer's size. */
@@ -52,6 +53,8 @@ interface Incoming {
   file: OpenedFile | null
   /** Set when the file can't be saved; its data is then read and dropped. */
   problem: string | null
+  /** The winget app list is also kept in memory, for the new PC's reinstall screen. */
+  keep: Buffer[] | null
 }
 
 export class Receiver {
@@ -311,7 +314,8 @@ export class Receiver {
           committed += size
           // A date the file system can't store (like 1e300) would make utimes throw: don't apply it.
           const mtime = typeof msg.mtime === 'number' && msg.mtime >= MIN_MTIME && msg.mtime <= MAX_MTIME ? msg.mtime : 0
-          cur = { rel, size, got: 0, mtime, badMtime: msg.mtime !== undefined && mtime === 0, hash: createHash('sha256'), file: null, problem: null }
+          const keep = rel === APP_LIST_PATH && size <= MAX_APP_LIST_BYTES && offer.items.some((i) => i.kind === 'apps') ? [] : null
+          cur = { rel, size, got: 0, mtime, badMtime: msg.mtime !== undefined && mtime === 0, hash: createHash('sha256'), file: null, problem: null, keep }
           try {
             cur.file = await dest.create(rel)
           } catch (e) {
@@ -323,6 +327,7 @@ export class Receiver {
           cur.got += chunk.length
           if (cur.got > cur.size) throw new Error(`The old PC sent more data for ${cur.rel} than it announced. The transfer was stopped.`)
           cur.hash.update(chunk)
+          cur.keep?.push(chunk)
           if (cur.file && !cur.problem) {
             try {
               await cur.file.fh.write(chunk)
@@ -358,6 +363,7 @@ export class Receiver {
             }
             res.received++
             if (saved.renamed) res.renamed++
+            if (f.keep) res.appList = Buffer.concat(f.keep).toString('utf8')
             if (f.badMtime) {
               note(`${f.rel}: the old PC sent an impossible date, so the file has today's date`)
             } else if (f.mtime > 0) {

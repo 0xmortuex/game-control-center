@@ -1,9 +1,12 @@
-// What the old PC can send: user folders (and custom folders), browser bookmark files, and the
-// installed-apps report. Scanning measures sizes so the receiver can check its free space.
+// What the old PC can send: user folders (and custom folders), browser bookmark files, the
+// installed-apps report, and the winget app list the new PC can reinstall from (winget.ts).
+// Scanning measures sizes so the receiver can check its free space.
 //
 // Not transferred, on purpose:
 // - Wi-Fi profiles: exporting them includes the network passwords; join the networks again instead.
-// - Programs: see apps.ts (a list for reinstalling is sent instead).
+// - Programs: see apps.ts and winget.ts (lists for reinstalling are sent instead).
+// - App settings folders: the receiver only ever writes into the folder the user chose, never into
+//   another app's AppData, and that guarantee is worth more than copying settings.
 // - Links and junctions inside folders are skipped, not followed: they can loop or point at other
 //   drives, and Documents holds legacy junctions ("My Music"...) that Windows itself denies.
 
@@ -11,6 +14,7 @@ import { lstat, readdir, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { appsReport, type InstalledApp } from './apps'
 import type { SendItem, SourceFile } from './sender'
+import { APP_LIST_PATH, serializeAppList, type AppList } from './winget'
 
 export const KNOWN_FOLDERS = [
   { id: 'desktop', label: 'Desktop' },
@@ -128,6 +132,17 @@ export function appsItem(apps: InstalledApp[], host: string, when = new Date()):
     kind: 'apps',
     label: 'Installed apps list',
     files: [{ rel: `Installed apps/Installed apps on ${host}.txt`, size: data.length, mtime: when.getTime(), data }],
+    bytes: data.length,
+    problems: []
+  }
+}
+
+export function appListItem(list: AppList, when = new Date()): SendItem {
+  const data = Buffer.from(serializeAppList(list), 'utf8')
+  return {
+    kind: 'apps',
+    label: 'Apps to reinstall (winget)',
+    files: [{ rel: APP_LIST_PATH, size: data.length, mtime: when.getTime(), data }],
     bytes: data.length,
     problems: []
   }

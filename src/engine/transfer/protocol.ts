@@ -45,6 +45,8 @@ export interface ReceiveResult {
   notes: string[]
   folder: string | null
   error?: string
+  /** Text of the winget app list (APP_LIST_PATH in an "apps" item), once saved and checksum-verified. */
+  appList?: string
 }
 
 export interface SendResult {
