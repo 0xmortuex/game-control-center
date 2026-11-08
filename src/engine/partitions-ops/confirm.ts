@@ -32,7 +32,7 @@ export function planIdOf(plan: Plan): string {
     if (s.target.partition) parts.set(canonicalJson(s.target.partition), s.target.partition)
   }
   const body = canonicalJson({
-    steps: plan.steps.map((s) => ({ script: s.script, destructive: s.destructive, disk: s.disk })),
+    steps: plan.steps.map((s) => ({ script: s.script, destructive: s.destructive, disk: s.disk, moves: s.moves })),
     disks: [...disks.keys()].sort(),
     partitions: [...parts.keys()].sort()
   })
@@ -82,7 +82,7 @@ export function checkApply(req: unknown, live: LayoutState): Plan {
 }
 
 /** Text for the native confirmation dialog main shows before running a destructive plan. */
-export function destructiveSummary(plan: Plan, live: LayoutState): { action: string; targets: string[]; warnings: string[]; consequence: string } {
+export function destructiveSummary(plan: Plan, live: LayoutState): { action: string; targets: string[]; warnings: string[]; consequence: string; confirmButton?: string } {
   // Every disk any step touches is listed, not only the ones with destructive steps.
   const touched = [...new Set(plan.steps.map((s) => s.disk))].sort((a, b) => a - b)
   const targets = touched.map((n) => {
@@ -93,14 +93,25 @@ export function destructiveSummary(plan: Plan, live: LayoutState): { action: str
   })
   const n = plan.steps.length
   const steps = `${n} partition step${n === 1 ? '' : 's'}`
+  const moves = plan.steps.filter((s) => s.moves)
+  // Destructive steps other than moves: those delete or overwrite data on purpose.
+  const lossy = plan.steps.some((s) => s.destructive && !s.moves)
+  const loss = 'Data on the partitions these steps delete, format, merge or convert will be lost. This cannot be undone.'
+  const moveConsequence =
+    'If a move is interrupted (power cut, crash, disk unplugged), the partition being moved can be left corrupted. DriveKit keeps a journal to resume it, but that is not guaranteed to save the data. Back up the partition before you continue.'
   return {
     action: plan.destructive
       ? `Apply ${steps} with destructive changes on disk ${plan.destructiveDisks.join(', ')}?`
       : `Apply ${steps} on disk ${touched.join(', ')}?`,
     targets,
     warnings: ['', 'Steps:', ...plan.steps.map((s, i) => `${i + 1}. ${s.description}`), ...(plan.warnings.length ? ['', ...plan.warnings] : [])],
-    consequence: plan.destructive
-      ? 'Data on the partitions these steps delete, format, merge or convert will be lost. This cannot be undone.'
-      : 'These steps change the disk layout. No data is deleted, but a failure partway (for example a power cut during a resize) can damage the file system. Back up first.'
+    consequence: moves.length
+      ? lossy
+        ? `${loss} ${moveConsequence}`
+        : moveConsequence
+      : plan.destructive
+        ? loss
+        : 'These steps change the disk layout. No data is deleted, but a failure partway (for example a power cut during a resize) can damage the file system. Back up first.',
+    ...(moves.length && !lossy ? { confirmButton: 'Move partition' } : {})
   }
 }

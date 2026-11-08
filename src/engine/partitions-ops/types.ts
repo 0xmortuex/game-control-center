@@ -48,7 +48,29 @@ export interface DiskState {
   partitions: PartState[]
   /** Set once a queued op makes the predicted layout of this disk uncertain (e.g. a style conversion). */
   locked?: string
+  /** A partition move on this disk that was interrupted and must be resumed before anything else. */
+  interruptedMove?: InterruptedMove
 }
+
+/** What the move journal (in %ProgramData%\DriveKit\moves) says about an interrupted move. */
+export type InterruptedMove =
+  | {
+      /** The journal's start record is complete: the move may have written to the disk. */
+      kind: 'started'
+      partGuid: string | null
+      from: number
+      to: number
+      length: number
+      /** Last stage that was recorded: 'start' when no chunk was begun yet. */
+      stage: 'start' | 'copy' | 'table' | 'done'
+      chunksDone: number
+      chunks: number
+      startedAt: string
+    }
+  /** The run stopped while writing the journal's first record, before anything was written to the disk. */
+  | { kind: 'not-started' }
+  /** The journal could not be read; DriveKit cannot tell how far the move got. */
+  | { kind: 'unreadable'; error: string }
 
 export interface LayoutState {
   disks: DiskState[]
@@ -71,7 +93,8 @@ export type Op =
   | { kind: 'convertNtfs'; disk: number; partition: number }
   | { kind: 'setActive'; disk: number; partition: number }
   | { kind: 'setOnline'; disk: number; online: boolean }
-  | { kind: 'move'; disk: number; partition: number }
+  | { kind: 'move'; disk: number; partition: number; offset: number }
+  | { kind: 'resumeMove'; disk: number }
 
 export type OpKind = Op['kind']
 
@@ -98,6 +121,8 @@ export interface Step {
   /** Exact PowerShell lines for this step (uses the helper functions from buildScript). */
   script: string
   destructive: boolean
+  /** Set on steps that copy a partition's data to a new place: interrupting them can corrupt it. */
+  moves?: boolean
   disk: number
   /** Identity of the disk and partition (if any) this step touches. */
   target: { disk: DiskIdentity; partition: PartIdentity | null }

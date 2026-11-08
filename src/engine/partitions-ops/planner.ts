@@ -11,6 +11,8 @@
 // - Native tools (diskpart, convert.exe, mbr2gpt) run through Invoke-DkNative, which throws on a
 //   non-zero exit code.
 // - Destructive ops refuse the Windows, EFI/system, MSR and recovery partitions.
+// - Moving a partition is the one thing Windows' tools cannot do: its step runs DriveKit's own mover
+//   (src/engine/partitions-ops/move.ts) from the same elevated script, and never on the Windows disk.
 
 import { FILE_SYSTEMS, PlanError, type DiskIdentity, type DiskLayout, type DiskState, type FileSystemName, type LayoutState, type Op, type PartIdentity, type PartState, type Plan, type Segment, type Step } from './types'
 
@@ -29,14 +31,22 @@ export const GUID_MSR = '{e3c9e316-0b5c-4db8-817d-f92df00215ae}'
 export const GUID_RECOVERY = '{de94bba4-06d1-4d40-a16a-bfd50179d6ac}'
 export const GUID_BASIC = '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}'
 
-export const MOVE_UNSUPPORTED =
-  "Moving a partition is not supported. Windows' own tools (Disk Management, diskpart, the Storage cmdlets) cannot move where a partition starts, and DriveKit never rewrites partition tables itself on real disks."
+/** Windows dynamic disk (LDM) metadata and data partitions, and Storage Spaces pool members. */
+export const GUID_LDM_METADATA = '{5808c8aa-7e8f-42e0-85d2-e1e90434cfb3}'
+export const GUID_LDM_DATA = '{af9b60a0-1431-4f62-bc68-3311714a69ad}'
+export const GUID_SPACES = '{e75caf8f-f680-4cee-afa3-b001e56efc2d}'
+
+/** Said wherever a move is planned or confirmed. */
+export const MOVE_RISK =
+  'Moving a partition copies every sector of it to the new place and then rewrites the partition table. If the move is interrupted (power cut, crash, disk unplugged), the partition can be left corrupted. DriveKit keeps a journal so the move can be resumed, but that is not guaranteed to save it. Back up the partition before moving it.'
 
 const LABEL_RE = /^[A-Za-z0-9 _-]{0,32}$/
 const LETTER_RE = /^[D-Z]$/
 const LABEL_MAX: Record<FileSystemName, number> = { NTFS: 32, exFAT: 15, FAT32: 11 }
 const RESIZABLE_FS = ['NTFS', 'REFS']
-const KINDS: readonly string[] = ['create', 'delete', 'format', 'resize', 'letter', 'label', 'split', 'merge', 'convertDisk', 'convertNtfs', 'setActive', 'setOnline', 'move']
+/** File systems Windows reports for volumes it can read; a BitLocker-locked or unformatted partition reports none. */
+const MOVABLE_FS = ['NTFS', 'REFS', 'EXFAT', 'FAT32', 'FAT']
+const KINDS: readonly string[] = ['create', 'delete', 'format', 'resize', 'letter', 'label', 'split', 'merge', 'convertDisk', 'convertNtfs', 'setActive', 'setOnline', 'move', 'resumeMove']
 
 function fail(msg: string): never {
   throw new PlanError(msg)
@@ -223,6 +233,26 @@ const partRef = (disk: DiskState, p: PartState) => {
 }
 const partName = (disk: DiskState, p: PartState) => `partition ${p.number}${p.letter ? ` (${p.letter}:)` : ''} on disk ${disk.number}`
 
+/** Invoke-DkMove (script.ts HELPERS) for a new move, or with -Resume for an interrupted one. */
+function moveCall(disk: DiskState, m: { guid: string | null; from: number; to: number; size: number }, resume: boolean): string {
+  const d = diskIdentity(disk)
+  if (m.guid !== null && !GUID_RE.test(m.guid)) fail(`Unexpected partition GUID ${JSON.stringify(m.guid)}.`)
+  const from = intArg(m.from, 'Offset')
+  const to = intArg(m.to, 'Offset')
+  const size = intArg(m.size, 'Size')
+  const ss = intArg(disk.sectorSize, 'Sector size')
+  return `Invoke-DkMove${resume ? ' -Resume' : ''} -DiskId ${q(d.uniqueId)} -Disk ${d.number} -DiskSize ${d.size} -DiskGuid ${q(d.guid ?? '')} -DiskSignature ${q(sigText(d))} -SectorSize ${ss} -Style ${disk.partitionStyle === 'GPT' ? 'GPT' : 'MBR'} -Guid ${q(m.guid ?? '')} -From ${from} -To ${to} -Size ${size}`
+}
+
+/** Dynamic disks and Storage Spaces pool members keep their own metadata; their partitions are not moved. */
+function refusePooled(disk: DiskState): void {
+  for (const p of disk.partitions) {
+    const g = (p.gptType ?? '').toLowerCase()
+    if (g === GUID_LDM_METADATA || g === GUID_LDM_DATA || p.mbrType === 0x42) fail(`Disk ${disk.number} is a dynamic disk. DriveKit does not move partitions on it.`)
+    if (g === GUID_SPACES) fail(`Disk ${disk.number} is part of a Storage Spaces pool. DriveKit does not move partitions on it.`)
+  }
+}
+
 interface Ctx {
   state: LayoutState
   steps: Step[]
@@ -327,8 +357,10 @@ function apply(ctx: Ctx, op: Record<string, unknown>): void {
   const { state, warnings } = ctx
   const kind = op.kind
   if (typeof kind !== 'string' || !KINDS.includes(kind)) fail(`Unknown operation ${JSON.stringify(kind) ?? String(kind)}.`)
-  if (kind === 'move') fail(MOVE_UNSUPPORTED)
   const disk = findDisk(state, op.disk)
+  // A half-moved partition must not be mounted, resized or deleted: only the resume may touch the disk.
+  if (disk.interruptedMove && kind !== 'resumeMove')
+    fail(`Disk ${disk.number} has an interrupted partition move. Resume it first: nothing else may change this disk until the move is finished.`)
 
   switch (kind as Op['kind']) {
     case 'create': {
@@ -537,6 +569,86 @@ function apply(ctx: Ctx, op: Record<string, unknown>): void {
       step(ctx, disk, `Take disk ${disk.number} ${online ? 'online' : 'offline'}`, [diskRef(disk), `$d | Set-Disk -IsOffline $${!online}`])
       if (!online) warnings.push(`Drives on disk ${disk.number} disappear from Windows while it is offline.`)
       disk.isOffline = !online
+      return
+    }
+    case 'move': {
+      requireUsable(disk, true)
+      if (isSystemDisk(disk, state)) fail(`Refusing to move partitions on disk ${disk.number}: it is the disk Windows runs from.`)
+      refusePooled(disk)
+      const p = findPart(disk, op.partition)
+      refuseProtected(disk, p, state, 'move')
+      if (p.pending) fail(`${partName(disk, p)} is created by this queue; create it where you want it instead of moving it.`)
+      if (!MOVABLE_FS.includes((p.fileSystem ?? '').toUpperCase()))
+        fail(
+          `Windows reports ${p.fileSystem ? `a ${p.fileSystem} file system` : 'no file system'} on ${partName(disk, p)}. DriveKit only moves NTFS, ReFS, exFAT and FAT volumes that Windows can read (a BitLocker-locked or unformatted partition shows none).`
+        )
+      if (disk.partitionStyle === 'MBR' && disk.sectorSize !== 512)
+        fail(`DriveKit only moves partitions on MBR disks with 512-byte sectors; disk ${disk.number} has ${disk.sectorSize}-byte sectors.`)
+      const offset = intArg(op.offset, 'Offset')
+      if (offset % MiB !== 0) fail('The new start must be on a 1 MB boundary.')
+      if (offset === p.offset) fail(`${partName(disk, p)} already starts there.`)
+      if (p.offset % disk.sectorSize !== 0 || p.size % disk.sectorSize !== 0) fail(`${partName(disk, p)} is not aligned to the ${disk.sectorSize}-byte sectors of the disk.`)
+      const { start, end } = usableRange(disk)
+      if (offset < start || offset + p.size > end)
+        fail(`${partName(disk, p)} (${formatSize(p.size)}) does not fit at ${formatSize(offset)}: the usable part of disk ${disk.number} is ${formatSize(start)} to ${formatSize(end)}.`)
+      const clash = disk.partitions.find((x) => x !== p && x.offset < offset + p.size && x.offset + x.size > offset)
+      if (clash) fail(`At ${formatSize(offset)}, ${partName(disk, p)} would overlap ${partName(disk, clash)}. It can only move within the free space next to it.`)
+      ctx.steps.push({
+        description: `Move ${partName(disk, p)} (${formatSize(p.size)}) to start at ${formatSize(offset)} instead of ${formatSize(p.offset)}: DriveKit copies every sector and rewrites the partition table`,
+        script: moveCall(disk, { guid: p.guid, from: p.offset, to: offset, size: p.size }, false),
+        destructive: true,
+        moves: true,
+        disk: disk.number,
+        target: { disk: diskIdentity(disk), partition: partIdentity(disk, p) }
+      })
+      warnings.push(MOVE_RISK)
+      warnings.push(`Moving copies all ${formatSize(p.size)} of ${partName(disk, p)}, not only the used space, and can take a long time.`)
+      warnings.push(`Disk ${disk.number} is taken offline while a partition moves: all its drives disappear until the move finishes, and programs using them lose their open files.`)
+      if (disk.partitionStyle === 'MBR' && p.letter)
+        warnings.push(`On MBR disks Windows recognizes a volume by where it starts, so ${p.letter}: may get a different drive letter after the move. Set it back with Drive letter if it does.`)
+      p.offset = offset
+      disk.partitions.sort((a, b) => a.offset - b.offset)
+      layoutChanged(disk)
+      return
+    }
+    case 'resumeMove': {
+      const m = disk.interruptedMove
+      if (!m) fail(`Disk ${disk.number} has no interrupted partition move to resume.`)
+      if (disk.locked) fail(`Disk ${disk.number} cannot take more queued changes: ${disk.locked}`)
+      if (isSystemDisk(disk, state)) fail(`Refusing to move partitions on disk ${disk.number}: it is the disk Windows runs from.`)
+      if (disk.isReadOnly) fail(`Disk ${disk.number} is read-only; make it writable to resume the move.`)
+      if (m.kind === 'unreadable')
+        fail(
+          `The move journal for disk ${disk.number} could not be read (${m.error}). DriveKit cannot tell how far the move got, so it will not resume it. Leave the disk offline, restore the partition from your backup, then delete the journal in %ProgramData%\\DriveKit\\moves as administrator.`
+        )
+      if (m.kind === 'started') {
+        if (disk.partitionStyle === 'GPT' && m.partGuid === null) fail(`The move journal for disk ${disk.number} names no partition GUID.`)
+        ctx.steps.push({
+          description: `Resume moving the ${formatSize(m.length)} partition on disk ${disk.number} from ${formatSize(m.from)} to ${formatSize(m.to)} (${m.chunksDone} of ${m.chunks} chunks were done)`,
+          script: moveCall(disk, { guid: m.partGuid, from: m.from, to: m.to, size: m.length }, true),
+          destructive: true,
+          moves: true,
+          disk: disk.number,
+          target: { disk: diskIdentity(disk), partition: null }
+        })
+        warnings.push(MOVE_RISK)
+      } else {
+        ctx.steps.push({
+          description: `Clear the interrupted move on disk ${disk.number}: it stopped before writing to the disk, so only its journal is removed and the disk brought back online`,
+          script: moveCall(disk, { guid: null, from: 0, to: 0, size: 0 }, true),
+          destructive: true,
+          moves: true,
+          disk: disk.number,
+          target: { disk: diskIdentity(disk), partition: null }
+        })
+      }
+      if (!disk.isOffline)
+        warnings.push(
+          `Disk ${disk.number} was brought online after the move was interrupted. If Windows wrote to the half-moved partition meanwhile, the resumed move cannot be guaranteed to be correct.`
+        )
+      delete disk.interruptedMove
+      disk.isOffline = false
+      disk.locked = 'its layout after the resumed move is only known after Apply and a refresh.'
       return
     }
   }

@@ -5,7 +5,7 @@
 import {
   FILE_SYSTEMS,
   MiB,
-  MOVE_UNSUPPORTED,
+  MOVE_RISK,
   protection,
   type DiskLayout,
   type DiskState,
@@ -68,7 +68,9 @@ function opText(op: Op): string {
     case 'setOnline':
       return `Take disk ${op.disk} ${op.online ? 'online' : 'offline'}`
     case 'move':
-      return 'Move partition'
+      return `Move${p} on disk ${op.disk} to start at ${formatBytes(op.offset)}`
+    case 'resumeMove':
+      return `Resume the interrupted move on disk ${op.disk}`
   }
 }
 
@@ -194,10 +196,12 @@ class PartitionsView {
 
     const diskBtns = el('div', { class: 'pm-diskbtns' })
     const target = d.partitionStyle === 'GPT' ? 'MBR' : 'GPT'
-    diskBtns.append(
-      this.opButton(`Convert to ${target}`, { kind: 'convertDisk', disk: d.number, to: target }),
-      this.opButton(d.isOffline ? 'Bring online' : 'Take offline', { kind: 'setOnline', disk: d.number, online: d.isOffline })
-    )
+    if (d.interruptedMove) diskBtns.append(this.opButton('Resume move', { kind: 'resumeMove', disk: d.number }, 'btn primary small'))
+    else
+      diskBtns.append(
+        this.opButton(`Convert to ${target}`, { kind: 'convertDisk', disk: d.number, to: target }),
+        this.opButton(d.isOffline ? 'Bring online' : 'Take offline', { kind: 'setOnline', disk: d.number, online: d.isOffline })
+      )
     return el(
       'div',
       { class: 'card pm-disk' },
@@ -212,7 +216,8 @@ class PartitionsView {
           sys ? el('span', { class: 'badge', text: 'Windows' }) : null,
           d.isOffline ? el('span', { class: 'badge', text: 'Offline' }) : null,
           d.isReadOnly ? el('span', { class: 'badge', text: 'Read-only' }) : null,
-          d.locked ? el('span', { class: 'badge', text: 'Pending conversion' }) : null
+          d.locked ? el('span', { class: 'badge', text: 'Pending conversion' }) : null,
+          d.interruptedMove ? el('span', { class: 'badge', text: 'Interrupted move' }) : null
         ),
         diskBtns
       ),
@@ -278,6 +283,7 @@ class PartitionsView {
       btns.append(b)
     }
     show('Resize', (f) => this.resizeForm(f, d, p))
+    show('Move', (f) => this.moveForm(f, layout.find((l) => l.disk.number === d.number)!, p))
     show('Split', (f) => this.splitForm(f, state, d, p))
     show('Merge with next', (f) => this.mergeForm(f, d, p))
     show('Format', (f) => this.formatForm(f, d, p))
@@ -288,10 +294,7 @@ class PartitionsView {
       this.opButton('Convert to NTFS', { kind: 'convertNtfs', disk: d.number, partition: p.number }),
       this.opButton('Set active', { kind: 'setActive', disk: d.number, partition: p.number })
     )
-    const move = el('button', { class: 'btn small', text: 'Move', disabled: true, title: MOVE_UNSUPPORTED })
-    btns.append(move)
     box.insertBefore(btns, form)
-    box.append(el('p', { class: 'hint pm-move', text: `Move: ${MOVE_UNSUPPORTED}` }))
     this.ui.actions.replaceChildren(box)
   }
 
@@ -374,6 +377,34 @@ class PartitionsView {
       this.field('New size (MB)', sz)
     )
     this.submit(f, 'Add to queue', () => ({ kind: 'resize', disk: d.number, partition: p.number, size: this.mb(sz) }))
+  }
+
+  private moveForm(f: HTMLElement, l: DiskLayout, p: PartState): void {
+    // The free space directly before and after the partition (segments are 1 MiB aligned).
+    const i = l.segments.findIndex((s) => s.kind === 'partition' && s.part.number === p.number)
+    const before = l.segments[i - 1]
+    const after = l.segments[i + 1]
+    const leftmost = before?.kind === 'free' ? before.offset : null
+    const rightmost = after?.kind === 'free' ? Math.floor((after.offset + after.size - p.size) / MiB) * MiB : null
+    const start = el('input', { type: 'number', min: 1, step: 1, value: Math.floor(p.offset / MiB) })
+    const btns = el('div', { class: 'pm-btns' })
+    const preset = (text: string, offset: number) => {
+      const b = el('button', { class: 'btn small', text })
+      b.addEventListener('click', () => (start.value = String(offset / MiB)))
+      btns.append(b)
+    }
+    if (leftmost !== null) preset(`To the start of the ${formatBytes(before!.kind === 'free' ? before!.size : 0)} free before it`, leftmost)
+    if (rightmost !== null && rightmost > p.offset) preset(`To the end of the ${formatBytes(after!.kind === 'free' ? after!.size : 0)} free after it`, rightmost)
+    f.append(
+      el('div', { class: 'warn-box pm-note', text: MOVE_RISK }),
+      el('p', {
+        class: 'hint',
+        text: `Starts at ${formatBytes(p.offset)} now. It can only move within free space next to it. To grow it to the left, queue Move left and then Resize; to shrink it from the left, queue Resize and then Move right.`
+      }),
+      leftmost === null && rightmost === null ? el('p', { class: 'hint', text: 'There is no free space next to this partition.' }) : btns,
+      this.field('New start (MB from the start of the disk)', start)
+    )
+    this.submit(f, 'Add to queue', () => ({ kind: 'move', disk: l.disk.number, partition: p.number, offset: this.mb(start) }))
   }
 
   private splitForm(f: HTMLElement, state: LayoutState, d: DiskState, p: PartState): void {

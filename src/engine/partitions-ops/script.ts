@@ -47,15 +47,107 @@ function Invoke-DkDiskpart([string[]]$Lines) {
   } finally {
     Remove-Item -LiteralPath $f -Force
   }
+}
+function Invoke-DkMove([string]$DiskId, [int]$Disk, [UInt64]$DiskSize, [string]$DiskGuid, [string]$DiskSignature, [int]$SectorSize, [string]$Style, [string]$Guid, [UInt64]$From, [UInt64]$To, [UInt64]$Size, [switch]$Resume) {
+  if (-not $DkMover) { throw 'DriveKit did not give this script its partition mover; refusing to move a partition.' }
+  if (-not $DkWork -or -not (Test-Path -LiteralPath $DkWork -PathType Container)) { throw 'The protected work folder is missing; refusing to move a partition.' }
+  $d = Get-DkDisk -UniqueId $DiskId -Number $Disk -Size $DiskSize -Guid $DiskGuid -Signature $DiskSignature
+  if ($d.IsSystem -or $d.IsBoot) { throw "Disk $Disk is the system or boot disk; DriveKit never moves partitions on it." }
+  if ($d.IsReadOnly) { throw "Disk $Disk is read-only." }
+  if ([int]$d.LogicalSectorSize -ne $SectorSize) { throw "Disk $Disk has $($d.LogicalSectorSize)-byte sectors, expected $SectorSize; the disks changed since the plan was made." }
+  if ([string]$d.PartitionStyle -ne $Style) { throw "Disk $Disk is $($d.PartitionStyle), expected $Style; the disks changed since the plan was made." }
+  # The journal sits next to the run folders, inside the folder the runner locked to Administrators,
+  # and must be on another disk than the one being changed.
+  $moves = Join-Path (Split-Path -Parent $DkWork) 'moves'
+  if (-not (Test-Path -LiteralPath $moves -PathType Container)) { New-Item -ItemType Directory -Path $moves | Out-Null }
+  $owner = (Get-Acl -LiteralPath $moves).GetOwner([Security.Principal.SecurityIdentifier]).Value
+  if ($owner -ne 'S-1-5-32-544' -and $owner -ne 'S-1-5-18') { throw "$moves is not owned by Administrators; refusing to keep a move journal there." }
+  $jp = @(Get-Partition -DriveLetter ([string](Get-Item -LiteralPath $moves).PSDrive.Name))
+  if ($jp.Count -ne 1 -or $jp[0].DiskNumber -eq $d.Number) { throw "The move journal folder $moves is on disk $Disk itself (or on an unknown disk); refusing to move." }
+  if ($Resume) {
+    if (-not $d.IsOffline) { Set-Disk -Number $d.Number -IsOffline $true }
+  } else {
+    if ($d.IsOffline) { throw "Disk $Disk is offline, but the plan expected it online; the disks changed since the plan was made." }
+    $p = Get-DkPart -DiskId $DiskId -Disk $Disk -DiskSize $DiskSize -DiskGuid $DiskGuid -DiskSignature $DiskSignature -Guid $Guid -Offset $From -Size $Size
+    foreach ($x in @(Get-Partition -DiskNumber $d.Number)) {
+      $t = ([string]$x.GptType).ToLowerInvariant()
+      if (@('{5808c8aa-7e8f-42e0-85d2-e1e90434cfb3}', '{af9b60a0-1431-4f62-bc68-3311714a69ad}', '{e75caf8f-f680-4cee-afa3-b001e56efc2d}') -contains $t -or [int]$x.MbrType -eq 0x42) { throw "Disk $Disk is a dynamic disk or part of a Storage Spaces pool; DriveKit does not move partitions on it." }
+    }
+    $v = @($p | Get-Volume)
+    if ($v.Count -ne 1 -or -not $v[0].Path) { throw "Windows shows no volume on the partition at offset $From of disk $Disk; refusing to move it." }
+    # BitLocker: only "no BitLocker on this Windows" (no WMI namespace) may skip the check; the mover
+    # also checks the volume header on the raw disk.
+    $bl = $null
+    try { $bl = @(Get-CimInstance -Namespace 'root/CIMV2/Security/MicrosoftVolumeEncryption' -ClassName Win32_EncryptableVolume -ErrorAction Stop) }
+    catch [Microsoft.Management.Infrastructure.CimException] { if ([string]$_.Exception.NativeErrorCode -ne 'InvalidNamespace') { throw } }
+    foreach ($e in @($bl | Where-Object { $_ -and [string]$_.DeviceID -eq [string]$v[0].Path })) {
+      $cs = Invoke-CimMethod -InputObject $e -MethodName GetConversionStatus
+      if ($cs.ReturnValue -ne 0) { throw "Could not read the BitLocker state of the partition (code $($cs.ReturnValue)); refusing to move it." }
+      if ($cs.ConversionStatus -ne 0) { throw "The partition at offset $From of disk $Disk is encrypted with BitLocker. Turn BitLocker off (fully decrypt it) before moving it." }
+    }
+    # Offline: every volume on the disk is dismounted and none can mount while the data is moved,
+    # and the disk stays offline after a crash (Windows keeps this setting across restarts).
+    Set-Disk -Number $d.Number -IsOffline $true
+  }
+  $id = [guid]::NewGuid().ToString()
+  $job = Join-Path $DkWork ('move-' + $id + '.json')
+  $res = Join-Path $DkWork ('move-' + $id + '.result.json')
+  $spec = [ordered]@{ version = 1; mode = $(if ($Resume) { 'resume' } else { 'start' }); disk = [ordered]@{ number = [int]$d.Number; uniqueId = $DiskId; size = $DiskSize; sectorSize = $SectorSize; guid = $DiskGuid; signature = $DiskSignature }; style = $Style; partGuid = $Guid; from = $From; to = $To; length = $Size }
+  ConvertTo-Json -InputObject $spec -Depth 4 -Compress | Set-Content -Encoding UTF8 -LiteralPath $job
+  $line = (@($DkMover.Args) + @('--drivekit-move-worker', $job) | ForEach-Object { '"' + $_ + '"' }) -join ' '
+  $proc = Start-Process -FilePath $DkMover.Exe -ArgumentList $line -Wait -PassThru -WindowStyle Hidden
+  if (-not (Test-Path -LiteralPath $res -PathType Leaf)) { throw "The partition mover stopped without reporting a result (exit code $($proc.ExitCode)). Disk $Disk stays offline so Windows does not mount a half-moved partition; open Partition Manager to resume the move." }
+  $r = Get-Content -Raw -Encoding UTF8 -LiteralPath $res | ConvertFrom-Json
+  if (-not $r.ok) {
+    if (-not $r.touched) {
+      Set-Disk -Number $d.Number -IsOffline $false
+      throw "$([string]$r.error) Nothing on disk $Disk was changed."
+    }
+    throw "$([string]$r.error) Disk $Disk stays offline so Windows does not mount the half-moved partition; open Partition Manager to resume the move."
+  }
+  if ($r.warning) { Write-Output ([string]$r.warning) }
+  Set-Disk -Number $d.Number -IsOffline $false
+  Update-Disk -Number $d.Number
+  if ($r.moved) {
+    # Windows can take a moment to list the partitions of a disk that just came online.
+    for ($i = 0; $i -lt 20 -and @(Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Where-Object { [UInt64]$_.Offset -eq $To }).Count -ne 1; $i++) { Start-Sleep -Milliseconds 500 }
+    Get-DkPart -DiskId $DiskId -Disk $Disk -DiskSize $DiskSize -DiskGuid $DiskGuid -DiskSignature $DiskSignature -Guid $Guid -Offset $To -Size $Size | Out-Null
+    Write-Output "The partition on disk $Disk now starts at byte $To."
+  } else {
+    Write-Output "The interrupted move on disk $Disk had not written anything; its journal was removed."
+  }
 }`
 
 const MARK = '##DK-STEP'
 
-/** One script for the whole queue. Steps run in order; the first error stops the rest. */
-export function buildScript(steps: Step[]): string {
+/** How the elevated script starts DriveKit's partition mover: the app's exe plus its leading arguments. */
+export interface MoverCommand {
+  exe: string
+  /** Arguments before the worker flag (the app folder when running unpackaged). */
+  args: string[]
+}
+
+// Each value is wrapped in "..." on the Start-Process command line, so it may not contain a quote
+// or end in a backslash (which would escape the closing quote).
+const MOVER_ARG_RE = /^[^"\x00-\x1f]*[^"\\\x00-\x1f]$/
+
+function moverLine(m: MoverCommand): string {
+  if (!/^[A-Za-z]:\\/.test(m.exe) || !MOVER_ARG_RE.test(m.exe)) throw new Error(`Unexpected DriveKit executable path ${JSON.stringify(m.exe)}.`)
+  for (const a of m.args) if (!MOVER_ARG_RE.test(a)) throw new Error(`Unexpected DriveKit argument ${JSON.stringify(a)}.`)
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`
+  return `$DkMover = @{ Exe = ${q(m.exe)}; Args = @(${m.args.map(q).join(', ')}) }`
+}
+
+/**
+ * One script for the whole queue. Steps run in order; the first error stops the rest. A plan that
+ * moves a partition needs `mover`: the elevated script starts DriveKit itself to copy the data.
+ */
+export function buildScript(steps: Step[], opts: { mover?: MoverCommand } = {}): string {
   if (steps.length === 0) throw new Error('There is nothing to apply.')
   const body = steps.map((s, i) => [`Write-Output '${MARK} ${i + 1} BEGIN'`, s.script, `Write-Output '${MARK} ${i + 1} DONE'`].join('\n'))
-  return [HELPERS, ...body].join('\n')
+  const moves = steps.some((s) => s.moves)
+  if (moves && !opts.mover) throw new Error('This plan moves a partition, but DriveKit did not say how to start its mover.')
+  return [HELPERS, ...(moves ? [moverLine(opts.mover!)] : []), ...body].join('\n')
 }
 
 export interface RunReport {

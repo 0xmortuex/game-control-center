@@ -11,6 +11,7 @@ import { PickedPaths } from './picked'
 import { launchHelper } from './launcher'
 import { openImageSource, windowsSourceDeps } from './modules/backup/image-source'
 import { runCloneWorker } from './modules/clone/worker'
+import { MOVE_WORKER_FLAG, runMoveWorker } from './modules/partitions/mover'
 import type { RunResult } from './modules/repair/protocol'
 import { startJob } from './modules/repair/runner'
 import { registerModules } from './modules/registry'
@@ -27,6 +28,10 @@ if (process.argv.includes('--drivekit-helper')) {
   // Elevated disk writer for Clone & Migrate: one job over an authenticated pipe, then exit.
   app.disableHardwareAcceleration()
   runCloneWorker(process.argv, (code) => app.exit(code))
+} else if (process.argv.includes(MOVE_WORKER_FLAG)) {
+  // Partition mover, started by the Partition Manager's elevated script: one job file, then exit.
+  app.disableHardwareAcceleration()
+  runMoveWorker(process.argv, (code) => app.exit(code))
 } else if (backupAt !== -1) {
   // Scheduled backup (started by Windows Task Scheduler): run one set, log, exit. No window.
   app.disableHardwareAcceleration()

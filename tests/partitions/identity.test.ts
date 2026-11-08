@@ -12,8 +12,9 @@ const disk = (s: LayoutState, n: number) => s.disks.find((d) => d.number === n)!
 
 /** Parses PowerShell source with the real parser (never runs it) and returns the error messages. */
 function parseErrors(src: string): string[] {
-  const check = `$e = $null; [void][Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${encodeCommand(src)}')), [ref]$null, [ref]$e); $e | ForEach-Object { $_.Message }`
-  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', check], { encoding: 'utf8' })
+  // The source goes in on stdin (as base64): whole scripts are longer than a Windows command line.
+  const check = `$e = $null; [void][Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())), [ref]$null, [ref]$e); $e | ForEach-Object { $_.Message }`
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', check], { encoding: 'utf8', input: encodeCommand(src) })
   return out.split(/\r?\n/).filter(Boolean)
 }
 

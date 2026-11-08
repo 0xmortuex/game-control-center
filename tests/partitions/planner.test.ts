@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GiB, MiB, MOVE_UNSUPPORTED, PlanError, layoutOf, plan, planQueue, segments, type LayoutState, type Op } from '../../src/engine/partitions-ops'
+import { GiB, MiB, PlanError, layoutOf, plan, planQueue, segments, type LayoutState, type Op } from '../../src/engine/partitions-ops'
 import { fixture, partGuid, uniqueIdOf } from './fixture'
 
 const disk = (s: LayoutState, n: number) => s.disks.find((d) => d.number === n)!
@@ -453,9 +453,8 @@ describe('active and online', () => {
 })
 
 describe('queue', () => {
-  it('reports move as unsupported with the reason', () => {
-    rejects([{ kind: 'move', disk: 1, partition: 1 }], /Moving a partition is not supported/)
-    expect(MOVE_UNSUPPORTED).toMatch(/cannot move/)
+  it('needs a new start offset to move (the move rules are in move-plan.test.ts)', () => {
+    rejects([{ kind: 'move', disk: 1, partition: 1 }], /Offset must be a whole number/)
   })
 
   it('validates the queue shape and prefixes errors with the operation number', () => {
