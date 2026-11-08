@@ -138,4 +138,29 @@ describe('frames', () => {
     b.writeUInt32LE(0xffffffff, 0)
     expect(() => new FrameDecoder().push(b)).toThrow(/exceeds/)
   })
+
+  it('decodes big frames that arrive in many small pipe-sized pieces', () => {
+    const bin = Buffer.alloc(4 * 1024 * 1024 + 17)
+    for (let i = 0; i < bin.length; i++) bin[i] = (i * 31 + 7) & 0xff
+    const wire = Buffer.concat([encodeFrame({ id: 1 }, bin), encodeFrame({ id: 2 }), encodeFrame({ id: 3 }, bin.subarray(5, 70_000))])
+    const d = new FrameDecoder()
+    const got = []
+    for (let i = 0; i < wire.length; i += 65_536) got.push(...d.push(wire.subarray(i, i + 65_536)))
+    expect(got.map((f) => f.msg)).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }])
+    expect(got[0]!.bin!.equals(bin)).toBe(true)
+    expect(got[1]!.bin).toBeUndefined()
+    expect(got[2]!.bin!.equals(bin.subarray(5, 70_000))).toBe(true)
+  })
+
+  it('rejects an oversized binary length as soon as the header is in, before the payload', () => {
+    const json = Buffer.from('{"id":1}')
+    const head = Buffer.alloc(4)
+    head.writeUInt32LE(json.length)
+    const binHead = Buffer.alloc(4)
+    binHead.writeUInt32LE(64 * 1024 * 1024 + 1)
+    const d = new FrameDecoder()
+    expect(d.push(head)).toEqual([])
+    expect(d.push(json.subarray(0, 3))).toEqual([])
+    expect(() => d.push(Buffer.concat([json.subarray(3), binHead]))).toThrow(/binary length .* exceeds/)
+  })
 })
