@@ -350,6 +350,7 @@ function tiffSig(magic: string, le: boolean, ext: string): Signature {
     at: 0,
     maxSize: TIFF_MAX,
     async length(r, start, _max, h) {
+      if (h.length < 16) return INVALID // cut-off header (the CR2 raw IFD pointer is at 12)
       const roots = [le ? h.readUInt32LE(4) : h.readUInt32BE(4)]
       const cr2 = le && h.toString('latin1', 8, 10) === 'CR'
       if (cr2) roots.push(h.readUInt32LE(12)) // the raw IFD
@@ -381,7 +382,7 @@ const raf: Signature = {
   magic: ascii('FUJIFILMCCD-RAW '),
   at: 0,
   maxSize: GB,
-  probe: (h) => (/^\d{4}$/.test(h.toString('latin1', 16, 20)) ? 'raf' : null),
+  probe: (h) => (h.length >= 0x6c && /^\d{4}$/.test(h.toString('latin1', 16, 20)) ? 'raf' : null),
   length: async (_r, _s, _max, h) => {
     if (h.readUInt32BE(0x54) < 0x5c || h.readUInt32BE(0x58) === 0) return INVALID
     let end = 0x6c
@@ -401,6 +402,7 @@ const psd: Signature = {
   at: 0,
   maxSize: 8 * GB,
   probe(h) {
+    if (h.length < 26) return null
     const ver = h.readUInt16BE(4)
     if ((ver !== 1 && ver !== 2) || h.readUIntBE(6, 6) !== 0) return null
     const ch = h.readUInt16BE(12)
@@ -563,7 +565,7 @@ const rf64 = (magic: string): Signature => ({
   magic: ascii(magic),
   at: 0,
   maxSize: 64 * GB,
-  probe: (h) => (h.toString('latin1', 8, 16) === 'WAVEds64' ? 'wav' : null),
+  probe: (h) => (h.length >= 28 && h.toString('latin1', 8, 16) === 'WAVEds64' ? 'wav' : null),
   length: async (_r, _s, _max, h) => {
     const n = u64(h, 20)
     return n >= 28 ? ok(n + 8) : INVALID
@@ -639,7 +641,7 @@ const mp3: Signature = {
   at: 0,
   maxSize: 512 * MB,
   probe(h) {
-    if (h[3]! < 2 || h[3]! > 4) return null
+    if (h.length < 10 || h[3]! < 2 || h[3]! > 4) return null
     for (let i = 6; i < 10; i++) if (h[i]! & 0x80) return null
     return 'mp3'
   },
@@ -708,7 +710,7 @@ const flac: Signature = {
   magic: ascii('fLaC'),
   at: 0,
   maxSize: 2 * GB,
-  probe: (h) => ((h[4]! & 0x7f) === 0 && h.readUIntBE(5, 3) === 34 ? 'flac' : null)
+  probe: (h) => (h.length >= 8 && (h[4]! & 0x7f) === 0 && h.readUIntBE(5, 3) === 34 ? 'flac' : null)
 }
 
 // AMR speech (phone voice memos): a text magic, then frames whose size follows from the frame type.
@@ -751,7 +753,7 @@ const midi: Signature = {
   magic: ascii('MThd'),
   at: 0,
   maxSize: 64 * MB,
-  probe: (h) => (h.readUInt32BE(4) === 6 ? 'mid' : null),
+  probe: (h) => (h.length >= 14 && h.readUInt32BE(4) === 6 ? 'mid' : null),
   async length(r, start, max, h) {
     const tracks = h.readUInt16BE(10)
     let p = start + 14
@@ -1011,7 +1013,7 @@ const zip: Signature = {
   magic: hex('504b0304'),
   at: 0,
   maxSize: 16 * GB,
-  probe: (h) => (h.readUInt16LE(4) <= 63 && h.readUInt16LE(26) > 0 ? 'zip' : null),
+  probe: (h) => (h.length >= 30 && h.readUInt16LE(4) <= 63 && h.readUInt16LE(26) > 0 ? 'zip' : null),
   async length(r, start, max) {
     const limit = start + max
     let p = start
@@ -1067,6 +1069,7 @@ const ole2: Signature = {
   at: 0,
   maxSize: 2 * GB,
   async length(r, start, max, h) {
+    if (h.length < 512) return INVALID // cut-off header (the DIFAT array runs to byte 512)
     const shift = h.readUInt16LE(30)
     if (shift !== 9 && shift !== 12) return INVALID
     const ss = 1 << shift
@@ -1132,7 +1135,7 @@ const sevenZip: Signature = {
   at: 0,
   maxSize: 64 * GB,
   // The start header (next-header offset, size and CRC) has its own CRC.
-  probe: (h) => (crc32(h.subarray(12, 32)) === h.readUInt32LE(8) ? '7z' : null),
+  probe: (h) => (h.length >= 32 && crc32(h.subarray(12, 32)) === h.readUInt32LE(8) ? '7z' : null),
   length: async (_r, _s, max, h) => {
     const off = h.readBigUInt64LE(12)
     const size = h.readBigUInt64LE(20)
@@ -1237,7 +1240,7 @@ const gzip: Signature = {
   maxSize: 8 * GB,
   probe: (h) => ((h[3]! & 0xe0) === 0 && [0, 2, 4].includes(h[8]!) && (h[9]! <= 13 || h[9] === 255) ? 'gz' : null)
 }
-const bzip2: Signature = { ext: 'bz2', magic: ascii('BZh'), at: 0, maxSize: 8 * GB, probe: (h) => (h[3]! >= 0x31 && h[3]! <= 0x39 && h.readUInt32BE(4) === 0x31415926 ? 'bz2' : null) }
+const bzip2: Signature = { ext: 'bz2', magic: ascii('BZh'), at: 0, maxSize: 8 * GB, probe: (h) => (h.length >= 8 && h[3]! >= 0x31 && h[3]! <= 0x39 && h.readUInt32BE(4) === 0x31415926 ? 'bz2' : null) }
 /**
  * xz: the stream ends with a 12-byte footer (CRC32, backward size, flags, "YZ") at a 4-byte aligned
  * position. A footer only counts when its CRC is right, its flags repeat the header's, and the
@@ -1248,7 +1251,7 @@ const xz: Signature = {
   magic: hex('fd377a585a00'),
   at: 0,
   maxSize: 8 * GB,
-  probe: (h) => (h[6] === 0 && (h[7]! & 0xf0) === 0 && crc32(h.subarray(6, 8)) === h.readUInt32LE(8) ? 'xz' : null),
+  probe: (h) => (h.length >= 12 && h[6] === 0 && (h[7]! & 0xf0) === 0 && crc32(h.subarray(6, 8)) === h.readUInt32LE(8) ? 'xz' : null),
   async length(r, start, max, h) {
     const flags = h.subarray(6, 8)
     let end = -1
@@ -1316,7 +1319,7 @@ const cab: Signature = {
   magic: ascii('MSCF'),
   at: 0,
   maxSize: 4 * GB,
-  probe: (h) => (h.readUInt32LE(4) === 0 && h[24] === 3 && h[25] === 1 ? 'cab' : null),
+  probe: (h) => (h.length >= 36 && h.readUInt32LE(4) === 0 && h[24] === 3 && h[25] === 1 ? 'cab' : null),
   length: async (_r, _s, max, h) => {
     const len = h.readUInt32LE(8)
     return len > 36 && len <= max ? ok(len) : INVALID
@@ -1373,6 +1376,7 @@ const sqlite: Signature = {
   at: 0,
   maxSize: 64 * GB,
   length: async (_r, _s, max, h) => {
+    if (h.length < 32) return INVALID // cut-off header
     let page = h.readUInt16BE(16)
     if (page === 1) page = 65536
     if (page < 512 || (page & (page - 1)) !== 0) return INVALID
@@ -1390,6 +1394,7 @@ const pst: Signature = {
   maxSize: 64 * GB,
   // wMagicClient: 'SM' for a PST, 'SO' for an OST (offline cache). Same layout.
   probe: (h) => {
+    if (h.length < 0xc0) return null // the end-of-file field of a Unicode PST is at 0xb8
     const m = h.toString('latin1', 8, 10)
     return m === 'SM' ? 'pst' : m === 'SO' ? 'ost' : null
   },
@@ -1429,7 +1434,7 @@ const vhd: Signature = {
   magic: ascii('conectix'),
   at: 0,
   maxSize: 2 * TB,
-  probe: (h) => (h.readUInt32BE(12) === 0x00010000 && [3, 4].includes(h.readUInt32BE(60)) ? 'vhd' : null),
+  probe: (h) => (h.length >= 64 && h.readUInt32BE(12) === 0x00010000 && [3, 4].includes(h.readUInt32BE(60)) ? 'vhd' : null),
   async length(r, start, _max, h) {
     const dyn = u64(h, 16, false)
     if (dyn < 512 || dyn % 512) return INVALID
@@ -1543,6 +1548,7 @@ const vmdk: Signature = {
   at: 0,
   maxSize: 64 * TB,
   probe(h) {
+    if (h.length < 77) return null
     const v = h.readUInt32LE(4)
     return v >= 1 && v <= 3 && h.toString('latin1', 73, 77) === '\n \r\n' ? 'vmdk' : null
   },
@@ -1587,8 +1593,10 @@ const qcow2: Signature = {
   at: 0,
   maxSize: 64 * TB,
   probe(h) {
+    if (h.length < 72) return null // version 2 header
     const v = h.readUInt32BE(4)
     const cb = h.readUInt32BE(20)
+    if (v === 3 && h.length < 100) return null // version 3 adds the refcount order at 96
     return (v === 2 || v === 3) && cb >= 9 && cb <= 21 ? 'qcow2' : null
   },
   async length(r, start, _max, h) {
@@ -1627,6 +1635,7 @@ const sfnt = (magic: Buffer): Signature => ({
   at: 0,
   maxSize: 256 * MB,
   probe(h) {
+    if (h.length < 12) return null
     const n = h.readUInt16BE(4)
     if (n < 1 || n > 200 || 12 + 16 * n > h.length) return null
     const sel = Math.floor(Math.log2(n))
@@ -1659,7 +1668,7 @@ const woff = (magic: string, ext: string, hdr: number): Signature => ({
   magic: ascii(magic),
   at: 0,
   maxSize: 64 * MB,
-  probe: (h) => (SFNT_FLAVORS.includes(h.readUInt32BE(4)) && h.readUInt16BE(12) > 0 && h.readUInt16BE(14) === 0 ? ext : null),
+  probe: (h) => (h.length >= 16 && SFNT_FLAVORS.includes(h.readUInt32BE(4)) && h.readUInt16BE(12) > 0 && h.readUInt16BE(14) === 0 ? ext : null),
   length: async (_r, _s, _max, h) => {
     const len = h.readUInt32BE(8)
     return len >= hdr ? ok(len) : INVALID
@@ -1676,7 +1685,7 @@ const evtx: Signature = {
   magic: ascii('ElfFile\0'),
   at: 0,
   maxSize: 4 * GB,
-  probe: (h) => (h.readUInt32LE(32) === 128 && h.readUInt16LE(38) === 3 && h.readUInt16LE(40) === 4096 ? 'evtx' : null),
+  probe: (h) => (h.length >= 42 && h.readUInt32LE(32) === 128 && h.readUInt16LE(38) === 3 && h.readUInt16LE(40) === 4096 ? 'evtx' : null),
   async length(r, start, max) {
     let n = 0
     while (4096 + n * 64 * KB < max) {
@@ -1698,6 +1707,7 @@ const elf: Signature = {
     if ((h[4] !== 1 && h[4] !== 2) || (h[5] !== 1 && h[5] !== 2) || h[6] !== 1) return null
     const le = h[5] === 1
     const b64 = h[4] === 2
+    if (h.length < (b64 ? 64 : 52)) return null
     const type = le ? h.readUInt16LE(16) : h.readUInt16BE(16)
     if (type < 1 || type > 4 || (le ? h.readUInt32LE(20) : h.readUInt32BE(20)) !== 1) return null
     const ehsize = le ? h.readUInt16LE(b64 ? 52 : 40) : h.readUInt16BE(b64 ? 52 : 40)
@@ -1769,6 +1779,7 @@ const macho = (magic: string, b64: boolean): Signature => ({
   at: 0,
   maxSize: 4 * GB,
   probe(h) {
+    if (h.length < 24) return null
     const ft = h.readUInt32LE(12)
     const ncmds = h.readUInt32LE(16)
     if (!MACHO_CPUS.has(h.readUInt32LE(4)) || ft < 1 || ft > 12 || ncmds < 1 || ncmds > 4096 || h.readUInt32LE(20) > 4 * MB) return null
@@ -1812,6 +1823,7 @@ const machoFat: Signature = {
   at: 0,
   maxSize: 8 * GB,
   probe(h) {
+    if (h.length < 8) return null
     const n = h.readUInt32BE(4)
     return n >= 1 && n <= 30 && 8 + n * 20 <= h.length ? 'macho' : null
   },

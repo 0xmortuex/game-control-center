@@ -64,6 +64,8 @@ class SlowSource implements BlockDevice {
   active = 0
   maxActive = 0
   started: number[] = []
+  /** Length of each read in `started`, same order. */
+  lengths: number[] = []
   settled = 0
   delay: (offset: number) => number = () => 3
   fail = new Map<number, Error>()
@@ -81,6 +83,7 @@ class SlowSource implements BlockDevice {
     this.active++
     this.maxActive = Math.max(this.maxActive, this.active)
     this.started.push(offset)
+    this.lengths.push(length)
     try {
       await new Promise((r) => setTimeout(r, this.delay(offset)))
       const err = this.fail.get(offset)
@@ -188,7 +191,13 @@ describe('read-ahead copy pipeline', () => {
     // those come exactly the 5 written chunks and the read-ahead, and nothing else.
     const copyReads = Array.from({ length: 5 + READ_AHEAD }, (_, i) => i * chunk)
     expect(src.started.slice(-copyReads.length)).toEqual(copyReads)
-    expect(src.started.slice(0, -copyReads.length).every((o) => o < chunk)).toBe(true)
+    // The probes must be small reads near the start, not a large read that just happens to begin there.
+    const probes = src.started.slice(0, -copyReads.length).map((o, i) => [o, src.lengths[i]!] as const)
+    expect(probes.length).toBeGreaterThan(0)
+    for (const [o, len] of probes) {
+      expect(o).toBeLessThan(chunk)
+      expect(len).toBeLessThanOrEqual(64 * 1024)
+    }
     const writes = tgt.writes.length
     await new Promise((r) => setTimeout(r, 30))
     expect(tgt.writes.length).toBe(writes)
