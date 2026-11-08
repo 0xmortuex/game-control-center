@@ -1628,12 +1628,33 @@ const qcow2: Signature = {
 
 // ---------------------------------------------------------------- fonts
 
+const SFNT_MAX = 256 * MB
+
+/** The OpenType checksum of a table (big-endian words, tail zero-padded), read 1 MiB at a time. Null if the data runs out. */
+async function sfntChecksum(r: Reader, at: number, len: number): Promise<number | null> {
+  let sum = 0
+  for (let done = 0; done < len; ) {
+    const want = Math.min(len - done, MB)
+    const t = await r.read(at + done, want)
+    if (t.length < want) return null
+    const whole = want & ~3
+    for (let j = 0; j < whole; j += 4) sum = (sum + t.readUInt32BE(j)) >>> 0
+    if (whole < want) {
+      const tail = Buffer.alloc(4)
+      t.copy(tail, 0, whole, want)
+      sum = (sum + tail.readUInt32BE(0)) >>> 0
+    }
+    done += want
+  }
+  return sum
+}
+
 /** TrueType/OpenType: a table directory whose binary-search fields must match the table count exactly. */
 const sfnt = (magic: Buffer): Signature => ({
   ext: 'ttf',
   magic,
   at: 0,
-  maxSize: 256 * MB,
+  maxSize: SFNT_MAX,
   probe(h) {
     if (h.length < 12) return null
     const n = h.readUInt16BE(4)
@@ -1651,25 +1672,34 @@ const sfnt = (magic: Buffer): Signature => ({
     return h.readUInt32BE(0) === 0x4f54544f ? 'otf' : 'ttf'
   },
   length: async (r, start, max, h) => {
+    const count = h.readUInt16BE(4)
     let end = 0
-    for (let i = 0; i < h.readUInt16BE(4); i++) {
+    let total = 0
+    for (let i = 0; i < count; i++) {
       const e = 12 + 16 * i
       const off = h.readUInt32BE(e + 8)
       const len = h.readUInt32BE(e + 12)
       end = Math.max(end, off + len)
-      if (off + len > max) return UNKNOWN
+      total += len
+    }
+    // Checked before any table is read. A font that claims more than the format allows is not a font, and
+    // tables that together exceed it overlap, which also caps how much one candidate can make us read.
+    if (end > SFNT_MAX || total > SFNT_MAX) return INVALID
+    // Runs past the end of the device: incomplete, not bogus.
+    if (end > max) return UNKNOWN
+    for (let i = 0; i < count; i++) {
+      const e = 12 + 16 * i
+      const off = h.readUInt32BE(e + 8)
+      const len = h.readUInt32BE(e + 12)
       // A table whose checksum fails means the font is fragmented (or damaged), so the range it claims
-      // holds other files' data: leave the end open rather than skip over them. 'head' is excluded by
-      // the format, since its checksumAdjustment field changes the sum.
-      if (h.toString('latin1', e, e + 4) === 'head') continue
-      const t = await r.read(start + off, len)
-      if (t.length < len) return UNKNOWN
-      let sum = 0
-      for (let j = 0; j + 4 <= len; j += 4) sum = (sum + t.readUInt32BE(j)) >>> 0
-      if (len % 4) {
-        const tail = Buffer.alloc(4)
-        t.copy(tail, 0, len & ~3, len)
-        sum = (sum + tail.readUInt32BE(0)) >>> 0
+      // holds other files' data: leave the end open rather than skip over them.
+      let sum = await sfntChecksum(r, start + off, len)
+      if (sum === null) return UNKNOWN
+      // 'head' is summed as if its checksumAdjustment field were zero.
+      if (len >= 12 && h.toString('latin1', e, e + 4) === 'head') {
+        const adjustment = await r.read(start + off + 8, 4)
+        if (adjustment.length < 4) return UNKNOWN
+        sum = (sum - adjustment.readUInt32BE(0)) >>> 0
       }
       if (sum !== h.readUInt32BE(e + 4)) return UNKNOWN
     }
@@ -1760,9 +1790,9 @@ const elf: Signature = {
         const size = word(ph, b64 ? e + 32 : e + 16)
         if (off < 0 || size < 0) return INVALID
         const ptype = u32(ph, e)
-        // Standard segment types run 0-8; 0x60000000 and up are OS- and processor-specific (GNU, ARM...).
+        // Standard segment types run 0-7; 0x60000000 and up are OS- and processor-specific (GNU, ARM...).
         // Anything else means these bytes are not a program header table.
-        if (ptype > 8 && ptype < 0x60000000) return INVALID
+        if (ptype > 7 && ptype < 0x60000000) return INVALID
         if (ptype === 1) load = true
         if (ptype === 3) interp = true // PT_INTERP: a dynamically linked executable
         if (size) end = Math.max(end, off + size)
@@ -1771,31 +1801,26 @@ const elf: Signature = {
     }
     if (shoff) {
       if (shentsize !== (b64 ? 64 : 40)) return INVALID
+      // A real section table starts with the all-zero SHT_NULL entry, and its name table is a SHT_STRTAB.
+      // When the file is fragmented the table's bytes belong to something else and their offsets are
+      // garbage (one claimed 4 GB on a real card and hid thousands of files). The program headers still
+      // give the intended size, but a fragmented file is not contiguous, so that range holds other files'
+      // data: leave the end open (it runs to the next header found) rather than skip over everything inside.
+      const noSections = (): LengthResult => (load ? { kind: 'unknown', ext: u16(h, 16) === 3 && !interp ? 'so' : 'elf' } : INVALID)
+      const s0 = await r.read(start + shoff, shentsize)
+      if (s0.length < shentsize) return noSections()
+      if (u32(s0, 4) !== 0 || word(s0, b64 ? 24 : 16) !== 0 || word(s0, 8) !== 0) return noSections()
       if (shnum === 0) {
         // More than 0xff00 sections: the real count is in section 0's size field.
-        const s0 = await r.read(start + shoff, shentsize)
-        if (s0.length < shentsize) return UNKNOWN
         shnum = word(s0, b64 ? 32 : 20)
-        if (shnum <= 0 || shnum > 1024 * 1024) return INVALID
+        if (shnum <= 0 || shnum > 1024 * 1024) return noSections()
       }
       const sh = await r.read(start + shoff, shnum * shentsize)
-      if (sh.length < shnum * shentsize) return UNKNOWN
-      // A real section table starts with the all-zero SHT_NULL entry, and its name table (e_shstrndx,
-      // unless 0 = none or 0xffff = stored elsewhere) is a SHT_STRTAB. When the file is fragmented the
-      // table's bytes belong to something else and their offsets are garbage (one claimed 4 GB on a real
-      // card and hid thousands of files). The program headers still give the intended size, but a
-      // fragmented file is not contiguous, so that range holds other files' data: leave the end open
-      // (it runs to the next header found) rather than skip over everything inside it.
+      if (sh.length < shnum * shentsize) return noSections()
+      // e_shstrndx: 0 = no name table; 0xffff = the real index is in section 0's sh_link.
       const shstrndx = u16(h, base + 8)
-      const sectionsReal =
-        u32(sh, 4) === 0 &&
-        word(sh, b64 ? 24 : 16) === 0 &&
-        word(sh, 8) === 0 &&
-        (shstrndx === 0 || shstrndx === 0xffff || (shstrndx < shnum && u32(sh, shstrndx * shentsize + 4) === 3))
-      if (!sectionsReal) {
-        if (!load) return INVALID
-        return { kind: 'unknown', ext: u16(h, 16) === 3 && !interp ? 'so' : 'elf' }
-      }
+      const nameTable = shstrndx === 0xffff ? u32(sh, b64 ? 40 : 24) : shstrndx
+      if (shstrndx !== 0 && (nameTable >= shnum || u32(sh, nameTable * shentsize + 4) !== 3)) return noSections()
       for (let i = 0; i < shnum; i++) {
         const e = i * shentsize
         const type = u32(sh, e + 4)

@@ -104,6 +104,21 @@ describe('Deep Scan carver', () => {
     expect(hits).toEqual([])
   })
 
+  it('stops at the next candidate when cancelled partway through a chunk', async () => {
+    const ctrl = new AbortController()
+    const png = samplePng()
+    const found: number[] = []
+    const res = await carve(new BufferDevice(layout(0x10000, [[0, png], [0x1000, png], [0x2000, png]])), {
+      signal: ctrl.signal,
+      onFound: (h) => {
+        found.push(h.offset)
+        ctrl.abort()
+      }
+    })
+    expect(res).toEqual({ cancelled: true, count: 1 })
+    expect(found).toEqual([0])
+  })
+
   it('stops when cancelled', async () => {
     const ctrl = new AbortController()
     ctrl.abort()

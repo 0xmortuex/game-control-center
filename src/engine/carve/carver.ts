@@ -110,6 +110,11 @@ export async function carve(dev: BlockDevice, opts: CarveOptions): Promise<{ can
       const abs = pos + o
       if (abs < skipUntil) continue
       for (const sig of candidates(idx, buf, o)) {
+        // A length parser can read a lot, so a chunk full of candidates must not delay a cancel.
+        if (opts.signal?.aborted) {
+          await closePending(abs, false)
+          return { cancelled: true, count }
+        }
         const head = o + HEAD <= buf.length ? buf.subarray(o, o + HEAD) : await reader.read(abs, HEAD)
         const ext0 = sig.probe ? sig.probe(head) : sig.ext
         if (!ext0) continue

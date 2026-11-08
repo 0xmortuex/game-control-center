@@ -633,6 +633,7 @@ function sfnt(magic: string): Buffer {
     // The table checksum: big-endian 32-bit words, the last one padded with zeros.
     const t = Buffer.alloc(Math.ceil(len / 4) * 4)
     b.copy(t, 0, off, off + len)
+    if (tag === 'head') t.writeUInt32BE(0, 8) // checksumAdjustment counts as zero
     let sum = 0
     for (let j = 0; j < t.length; j += 4) sum = (sum + t.readUInt32BE(j)) >>> 0
     b.writeUInt32BE(sum, 12 + 16 * i + 4)
@@ -705,14 +706,32 @@ describe('Deep Scan: fonts', () => {
   it('does not let a fragmented font hide the files after it', async () => {
     // A real SD card held fonts whose tables were scattered: the directory claimed megabytes that
     // were really other files. A failed table checksum leaves the end open, so the PNG is found.
-    const font = sfnt('\0\x01\0\0')
-    font[62] = font[62]! ^ 0xff // inside the cmap table
     const png = samplePng()
-    const hits = await run(layout(OFF + 0x400 + png.length + 0x1000, [[OFF, font], [OFF + 0x400, png]]))
-    expect(hits.map((h) => [h.offset, h.length, h.ext])).toEqual([
-      [OFF, 0x400, 'ttf'],
-      [OFF + 0x400, png.length, 'png']
-    ])
+    const scan = (font: Buffer) => run(layout(OFF + 0x400 + png.length + 0x1000, [[OFF, font], [OFF + 0x400, png]]))
+    // Each font's directory claims a table reaching past the PNG; the stored checksums don't match it.
+    for (const entry of [0, 1]) { // cmap, then head (which is checked too)
+      const font = sfnt('\0\x01\0\0')
+      font.writeUInt32BE(0x1000, 12 + 16 * entry + 12)
+      expect((await scan(font)).map((h) => [h.offset, h.length, h.ext])).toEqual([
+        [OFF, 0x400, 'ttf'],
+        [OFF + 0x400, png.length, 'png']
+      ])
+    }
+  })
+
+  it('rejects a font claiming more than the format allows, but keeps one cut off by the device', async () => {
+    const MB = 1024 * 1024
+    const tooBig = sfnt('\0\x01\0\0')
+    tooBig.writeUInt32BE(257 * MB, 12 + 12)
+    expect(await scanOne(tooBig)).toEqual([])
+    // The tables overlap: each fits, together they claim 300 MiB.
+    const overlapping = sfnt('\0\x01\0\0')
+    for (const entry of [0, 1, 2]) overlapping.writeUInt32BE(100 * MB, 12 + 16 * entry + 12)
+    expect(await scanOne(overlapping)).toEqual([])
+    // Within the format's limit, but the device ends first.
+    const cutOff = sfnt('\0\x01\0\0')
+    cutOff.writeUInt32BE(MB, 12 + 12)
+    expect((await scanOne(cutOff)).map((h) => [h.offset, h.ext, h.truncated])).toEqual([[OFF, 'ttf', true]])
   })
 
   it('takes WOFF and WOFF2 lengths from the header', async () => {
@@ -765,6 +784,54 @@ describe('Deep Scan: logs and executables', () => {
       [OFF, 0x400, 'so'],
       [OFF + 0x400, png.length, 'png']
     ])
+  })
+
+  it('checks the section table even when the name table index or section count is stored in section 0', async () => {
+    const png = samplePng()
+    const SH = 0x300
+    const scan = (elf: Buffer) => run(layout(OFF + 0x400 + png.length + 0x1000, [[OFF, elf], [OFF + 0x400, png]]))
+    const fragmented = [[OFF, 0x400, 'so'], [OFF + 0x400, png.length, 'png']]
+    const shape = (h: CarvedHit[]) => h.map((x) => [x.offset, x.length, x.ext])
+
+    // e_shstrndx = SHN_XINDEX with section 2 as a genuine string table: a whole file.
+    const xindex = (link: number) => {
+      const b = elf64(3, false)
+      b.writeUInt16LE(0xffff, 62)
+      b.writeUInt32LE(link, SH + 40)
+      b.writeUInt32LE(3, 0x380 + 4)
+      b.writeBigUInt64LE(0x10n, 0x380 + 32)
+      return b
+    }
+    await expectFile(xindex(2), 'so')
+    // sh_link naming a non-string-table section, or one past the end, is not a real table.
+    expect(shape(await scan(xindex(1)))).toEqual(fragmented)
+    expect(shape(await scan(xindex(99)))).toEqual(fragmented)
+
+    // e_shnum = 0: the count comes from section 0's size.
+    const extended = (count: bigint) => {
+      const b = elf64(3, false)
+      b.writeUInt16LE(0, 60)
+      b.writeBigUInt64LE(count, SH + 32)
+      return b
+    }
+    await expectFile(extended(3n), 'so')
+    // A bad count keeps the file open-ended instead of dropping it.
+    expect(shape(await scan(extended(0n)))).toEqual(fragmented)
+    expect(shape(await scan(extended(1n << 40n)))).toEqual(fragmented)
+    // Entry 0 is checked before its count is believed.
+    const junk = extended(3n)
+    junk.writeUInt32LE(5, SH + 4)
+    expect(shape(await scan(junk))).toEqual(fragmented)
+  })
+
+  it('keeps the file type of an ELF whose section table is past the device end, and rejects one with no segments', async () => {
+    const b = elf64(3, false)
+    b.writeBigUInt64LE(0x100000n, 40) // e_shoff beyond the end of the image
+    expect((await scanOne(b)).map((h) => [h.offset, h.ext])).toEqual([[OFF, 'so']])
+    const noLoad = elf64(3, false)
+    noLoad.writeBigUInt64LE(0x100000n, 40)
+    noLoad.writeUInt32LE(4, 64) // PT_NOTE instead of PT_LOAD
+    expect(await scanOne(noLoad)).toEqual([])
   })
 
   it('rejects an ELF header whose program header table holds impossible segment types', async () => {
