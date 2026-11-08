@@ -72,13 +72,13 @@ const EXT_CATEGORY: Record<string, Category> = {}
 function add(c: Category, exts: string): void {
   for (const e of exts.split(' ')) EXT_CATEGORY[e] = c
 }
-add('image', 'jpg jpeg png gif bmp webp tif tiff cr2 cr3 nef arw dng heic heif avif psd ico svg raw orf rw2')
+add('image', 'jpg jpeg png gif bmp webp tif tiff cr2 cr3 nef arw dng heic heif avif psd psb ico svg raw orf rw2 raf')
 add('video', 'mp4 m4v mov avi mkv webm wmv flv f4v mpg mpeg 3gp 3g2 ogv mts m2ts ts')
-add('audio', 'mp3 wav ogg oga opus flac m4a aac wma mid midi aif aiff amr')
-add('document', 'pdf doc docx xls xlsx ppt pptx odt ods odp rtf txt csv epub vsdx md html htm xml json')
-add('archive', 'zip 7z rar gz tgz bz2 xz tar cab iso jar apk')
+add('audio', 'mp3 wav w64 ogg oga opus flac m4a aac wma mid midi aif aiff amr')
+add('document', 'pdf doc docx xls xlsx ppt pptx odt ods odp odg rtf txt csv epub vsdx md html htm xml json')
+add('archive', 'zip 7z rar gz tgz bz2 xz zst tar cab iso jar apk ipa vhd vhdx vmdk qcow2')
 add('database', 'sqlite db mdb accdb')
-add('executable', 'exe dll sys msi')
+add('executable', 'exe dll sys msi elf so o macho dylib')
 add('email', 'pst ost msg eml')
 
 export function categoryOf(ext: string): Category {
