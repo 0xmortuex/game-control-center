@@ -610,6 +610,16 @@ export interface ImageRestoreResult {
   source: ImageSourceInfo
 }
 
+/** Closes the reader after the work failed; a close failure is added to the original error, never replaces it. */
+async function closeAfterFailure(reader: { close(): Promise<void> }, e: unknown): Promise<never> {
+  try {
+    await reader.close()
+  } catch (closeErr) {
+    throw new Error(`${(e as Error).message}. Also could not close the backup packs: ${(closeErr as Error).message}`)
+  }
+  throw e
+}
+
 async function restoreInto(setDir: string, m: ImageManifest, key: Buffer | null, target: WritableDevice, opts: ImageRestoreOptions): Promise<ImageRestoreResult> {
   const c = m.content
   if (target.size !== c.size) throw new Error(`The target is ${target.size} bytes but the image is ${c.size} bytes`)
@@ -631,9 +641,10 @@ async function restoreInto(setDir: string, m: ImageManifest, key: Buffer | null,
       }
       opts.onProgress?.({ phase: 'restoring', done: i * c.blockSize + data.length, total: c.size, bytes: written })
     }
-  } finally {
-    await reader.close()
+  } catch (e) {
+    await closeAfterFailure(reader, e)
   }
+  await reader.close()
   await target.flush()
   const sha = whole.digest('hex')
   if (sha !== c.sha256) throw new Error('The rebuilt image does not match the SHA-256 recorded when it was backed up (damaged or tampered)')
@@ -800,9 +811,10 @@ export async function verifyImageSet(
       result.blocks++
       if (problem) for (const u of list) result.damaged.push({ run: u.m.runId, block: u.i, pack: k.split('@')[0]!, problem })
     }
-  } finally {
-    await reader.close()
+  } catch (e) {
+    await closeAfterFailure(reader, e)
   }
+  await reader.close()
   opts.onProgress?.({ phase: 'verifying', done: total, total, bytes: 0 })
   return result
 }
