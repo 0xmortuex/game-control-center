@@ -66,8 +66,8 @@ export class BootSectorFinder {
 interface Probe {
   kind: FsKind
   size: number
-  /** Bytes from the primary boot sector to its backup copy; 0 when there is none. */
-  backupDelta: number
+  /** Where a backup copy of the boot sector may sit, in bytes after the primary. Empty when there is none. */
+  backupDeltas: number[]
   /** Boot sector bytes a backup must share with its primary. */
   key: string
   fat?: FatGeometry
@@ -76,17 +76,23 @@ interface Probe {
 
 function probe(b: Buffer): Probe {
   const ntfs = parseNtfsBoot(b)
-  if (ntfs) return { kind: 'ntfs', size: ntfs.totalSectors * ntfs.bps, backupDelta: ntfs.totalSectors * ntfs.bps, key: b.toString('hex', 11, 80), ntfs }
+  if (ntfs) {
+    // The backup sits just past the volume, or in the partition's last sector (up to a cluster later).
+    const size = ntfs.totalSectors * ntfs.bps
+    const backupDeltas: number[] = []
+    for (let d = 0; d < Math.min(ntfs.clusterSize, 64 * 1024); d += ntfs.bps) backupDeltas.push(size + d)
+    return { kind: 'ntfs', size, backupDeltas, key: b.toString('hex', 11, 80), ntfs }
+  }
   const ex = parseExfatBoot(b)
   if (ex) {
     // VolumeFlags and PercentInUse (106..112) change in use, so only the fields before them are compared.
-    return { kind: 'exfat', size: Number(b.readBigUInt64LE(72)) * ex.bps, backupDelta: 12 * ex.bps, key: b.toString('hex', 64, 106) }
+    return { kind: 'exfat', size: Number(b.readBigUInt64LE(72)) * ex.bps, backupDeltas: [12 * ex.bps], key: b.toString('hex', 64, 106) }
   }
   const fat = parseFatBoot(b)
   if (!fat) throw new Error('Not a boot sector')
   const bk = fat.type === 32 ? b.readUInt16LE(50) : 0
-  const backupDelta = bk > 0 && bk < fat.reserved ? bk * fat.bps : 0
-  return { kind: `fat${fat.type}`, size: fat.totalSectors * fat.bps, backupDelta, key: b.toString('hex', 11, fat.type === 32 ? 90 : 62), fat }
+  const backupDeltas = bk > 0 && bk < fat.reserved ? [bk * fat.bps] : []
+  return { kind: `fat${fat.type}`, size: fat.totalSectors * fat.bps, backupDeltas, key: b.toString('hex', 11, fat.type === 32 ? 90 : 62), fat }
 }
 
 async function readU32(dev: BlockDevice, offset: number): Promise<number | null> {
@@ -226,16 +232,27 @@ export async function resolveLostVolumes(dev: BlockDevice, candidates: BootCandi
     const p = probe(c.boot)
     let start = c.offset
     let bootCopy: number | undefined
-    const partner = p.backupDelta ? byOffset.get(c.offset + p.backupDelta) : undefined
-    const pp = partner && probe(partner.boot)
-    if (partner && pp && pp.kind === p.kind && pp.key === p.key) {
-      used.add(partner.offset)
-    } else if (p.backupDelta && c.offset >= p.backupDelta) {
+    let hasBackup = false
+    for (const d of p.backupDeltas) {
+      const q = byOffset.get(c.offset + d)
+      const qp = q && probe(q.boot)
+      if (q && qp && qp.kind === p.kind && qp.key === p.key) {
+        used.add(q.offset)
+        hasBackup = true
+      }
+    }
+    if (!hasBackup && p.backupDeltas.length) {
       // No copy where the backup would be: this may be the backup of a primary that was overwritten.
-      const fits = c.offset + p.size <= dev.size
-      if (!(fits && (await metadataPlausible(dev, c.offset, p, c.boot))) && (await metadataPlausible(dev, c.offset - p.backupDelta, p, c.boot))) {
-        start = c.offset - p.backupDelta
-        bootCopy = p.backupDelta
+      const origins = p.backupDeltas.map((d) => c.offset - d).filter((o) => o >= 0)
+      // The backup of a partition the table lists is not a lost volume.
+      if (origins.some((o) => skip.has(o))) continue
+      if (!(c.offset + p.size <= dev.size && (await metadataPlausible(dev, c.offset, p, c.boot)))) {
+        for (const o of origins) {
+          if (!(await metadataPlausible(dev, o, p, c.boot))) continue
+          start = o
+          bootCopy = c.offset - o
+          break
+        }
       }
     }
     if (start + p.size > dev.size || skip.has(start) || starts.has(start)) continue

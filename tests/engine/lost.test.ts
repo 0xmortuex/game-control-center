@@ -190,10 +190,21 @@ describe('lost partition search', () => {
     boot.writeBigUInt64LE(4n, 48)
     boot[510] = 0x55
     boot[511] = 0xaa
-    const d = disk(LOST + (total + 1) * 512)
+    const d = disk(LOST + (total + 8) * 512)
     boot.copy(d, LOST)
     boot.copy(d, LOST + total * 512)
+    // Some formatters put the backup in the partition's last sector instead, up to a cluster later.
+    boot.copy(d, LOST + (total + 7) * 512)
     expect(await findLostVolumes(new BufferDevice(d), { exclude: [PART] })).toEqual([{ offset: LOST, size: total * 512, kind: 'ntfs' }])
+  })
+
+  it('does not report the surviving backup boot sector of a listed partition', async () => {
+    const { f } = lostFat32()
+    pattern(512, 3).copy(f.img, 0)
+    pattern(512, 4).copy(f.img, 32 * 512) // the FAT is gone too, so only the listed start can claim the backup
+    const d = disk(LOST + f.img.length)
+    f.img.copy(d, LOST)
+    expect(await findLostVolumes(new BufferDevice(d), { exclude: [PART, LOST] })).toEqual([])
   })
 
   it('collects the same boot sectors during the Deep Scan pass', async () => {
