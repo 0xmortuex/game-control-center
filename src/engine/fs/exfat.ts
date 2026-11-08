@@ -159,8 +159,10 @@ export async function scanExfat(dev: BlockDevice, opts: QuickScanOptions): Promi
         const cl = clustersFor(e, deleted)
         if (!cl) continue
         cl.forEach((c) => visited.add(c))
-        const sub = parseExfatDir(await readClusters(cl))
-        queue.push({ entries: sub.entries, path: joinPath(q.path, e.name), deleted })
+        const raw = await readClusters(cl)
+        const path = joinPath(q.path, e.name)
+        if (opts.checkDir && !opts.checkDir(path, raw)) continue
+        queue.push({ entries: parseExfatDir(raw).entries, path, deleted })
         continue
       }
       if (!deleted && !opts.includeExisting) continue

@@ -74,6 +74,8 @@ export interface LostVolume {
   bootCopy?: number
   /** Structures that failed their checks. When set, Quick Scan cannot trust this volume. */
   damaged?: string[]
+  /** Paths of folders whose entries failed their checks. Quick Scan leaves out everything in and below them. */
+  damagedFolders?: string[]
 }
 
 export interface DeviceLayout {

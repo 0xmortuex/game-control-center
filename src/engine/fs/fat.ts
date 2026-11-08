@@ -303,7 +303,8 @@ export async function scanFat(dev: BlockDevice, opts: QuickScanOptions): Promise
       }
       if (!clusters.length) continue
     }
-    handle(parseFatDir(await readClusters(clusters), g.type === 32), q.path, q.deleted)
+    const raw = await readClusters(clusters)
+    if (!opts.checkDir || opts.checkDir(q.path, raw)) handle(parseFatDir(raw, g.type === 32), q.path, q.deleted)
     dirsDone++
     opts.onProgress?.(dirsDone, dirsDone + queue.length)
   }
