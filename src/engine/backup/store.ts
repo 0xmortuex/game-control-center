@@ -16,6 +16,8 @@
 //   anything from body is used whenever the key is available.
 // Whether a set is encrypted is decided by the app's own settings (sets.json), never by set.json
 // alone: callers pass the expected state and a disagreement is refused (see openSet).
+// Disk image runs (image.ts) use the same outer format with kind: "image"; readRunIndex, listRuns
+// and pruning handle both kinds, readManifest refuses image runs.
 
 import { randomBytes } from 'node:crypto'
 import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
@@ -217,7 +219,9 @@ export interface RunIndex {
   blobs: BlobRef[]
 }
 
-interface SealedBody {
+export interface SealedBody {
+  /** "image" for disk image runs; absent for file runs. */
+  kind?: string
   setId: string
   runId: string
   mode: BackupMode
@@ -249,7 +253,7 @@ function summarize(m: Pick<Manifest, 'runId' | 'files' | 'errors'>): Summary {
   }
 }
 
-function checkRunFields(o: Record<string, unknown>, setId: string, runId: string): void {
+export function checkRunFields(o: Record<string, unknown>, setId: string, runId: string): void {
   if (o.runId !== runId || !isMode(o.mode)) throw new Error(`Manifest of run ${runId} has an unknown format`)
   if (o.setId !== setId) throw new Error(`Manifest of run ${runId} belongs to a different backup set`)
   if (o.base !== null && (typeof o.base !== 'string' || !RUN_ID_RE.test(o.base))) throw new Error(`Manifest of run ${runId} has an invalid base run`)
@@ -263,7 +267,7 @@ function checkContent(o: Record<string, unknown>, runId: string): void {
   for (const k of ['errors', 'skipped', 'notes']) if (!Array.isArray(o[k])) o[k] = []
 }
 
-async function readManifestJson(setDir: string, runId: string): Promise<Record<string, unknown>> {
+export async function readManifestJson(setDir: string, runId: string): Promise<Record<string, unknown>> {
   if (!RUN_ID_RE.test(runId)) throw new Error(`Invalid run id ${runId}`)
   let raw: unknown
   try {
@@ -276,8 +280,15 @@ async function readManifestJson(setDir: string, runId: string): Promise<Record<s
   return raw as Record<string, unknown>
 }
 
+/** Summary and blob list, the parts of a run index that are readable without the password. */
+export function checkIndexFields(b: Record<string, unknown>, runId: string): void {
+  const s = b.summary as Record<string, unknown> | undefined
+  if (!s || !['files', 'totalBytes', 'stored', 'storedBytes', 'errors'].every((k) => count(s[k]))) throw new Error(`Manifest of run ${runId} has an invalid summary`)
+  if (!Array.isArray(b.blobs) || b.blobs.length > MAX_FILES || !b.blobs.every(validBlobRef)) throw new Error(`Manifest of run ${runId} has invalid blob entries`)
+}
+
 /** Parses the clear body of an encrypted manifest; checks its MAC first when the key is given. */
-function readSealedBody(outer: Record<string, unknown>, header: SetHeader, runId: string, key: Buffer | null): SealedBody {
+export function readSealedBody(outer: Record<string, unknown>, header: SetHeader, runId: string, key: Buffer | null): SealedBody {
   if (outer.format !== 2 || outer.encrypted !== true || typeof outer.body !== 'string' || typeof outer.mac !== 'string' || !HEX64.test(outer.mac))
     throw new Error(`Manifest of run ${runId} is not an encrypted manifest although the set is encrypted: it may have been replaced`)
   if (key && !hmacMatches(key, outer.body, outer.mac)) throw new Error(`Manifest of run ${runId} failed its integrity check (damaged or tampered)`)
@@ -290,9 +301,7 @@ function readSealedBody(outer: Record<string, unknown>, header: SetHeader, runId
   if (!body || typeof body !== 'object') throw new Error(`Manifest of run ${runId} is damaged`)
   const b = body as Record<string, unknown>
   checkRunFields(b, header.id, runId)
-  const s = b.summary as Record<string, unknown> | undefined
-  if (!s || !['files', 'totalBytes', 'stored', 'storedBytes', 'errors'].every((k) => count(s[k]))) throw new Error(`Manifest of run ${runId} has an invalid summary`)
-  if (!Array.isArray(b.blobs) || b.blobs.length > MAX_FILES || !b.blobs.every(validBlobRef)) throw new Error(`Manifest of run ${runId} has invalid blob entries`)
+  checkIndexFields(b, runId)
   if (typeof b.sealed !== 'string') throw new Error(`Manifest of run ${runId} has no encrypted part`)
   return b as unknown as SealedBody
 }
@@ -324,7 +333,11 @@ export async function writeManifest(setDir: string, header: SetHeader, manifest:
  */
 export async function readManifest(setDir: string, runId: string, header: SetHeader, key: Buffer | null): Promise<Manifest> {
   const outer = await readManifestJson(setDir, runId)
+  const notImage = (kind: unknown) => {
+    if (kind === 'image') throw new Error(`Run ${runId} is a disk image run, not a file backup`)
+  }
   if (!header.encryption) {
+    notImage(outer.kind)
     if (outer.encrypted === true) throw new Error(`Manifest of run ${runId} is encrypted although the set is not`)
     if (outer.format !== 1 && outer.format !== 2) throw new Error(`Manifest of run ${runId} has an unknown format`)
     checkRunFields(outer, header.id, runId)
@@ -333,6 +346,7 @@ export async function readManifest(setDir: string, runId: string, header: SetHea
   }
   if (!key) throw new Error('This backup set is encrypted: enter its password')
   const body = readSealedBody(outer, header, runId, key)
+  notImage(body.kind)
   let inner: unknown
   try {
     inner = JSON.parse(openText(key, sealAad(header.id, runId), body.sealed))
@@ -372,6 +386,14 @@ export async function readManifest(setDir: string, runId: string, header: SetHea
  */
 export async function readRunIndex(setDir: string, runId: string, header: SetHeader, key: Buffer | null): Promise<RunIndex> {
   if (!header.encryption) {
+    const outer = await readManifestJson(setDir, runId)
+    if (outer.kind === 'image') {
+      if (outer.encrypted === true) throw new Error(`Manifest of run ${runId} is encrypted although the set is not`)
+      checkRunFields(outer, header.id, runId)
+      checkIndexFields(outer, runId)
+      const o = outer as unknown as RunIndex
+      return { runId, mode: o.mode, base: o.base, startedAt: o.startedAt, finishedAt: o.finishedAt, summary: o.summary, blobs: o.blobs }
+    }
     const m = await readManifest(setDir, runId, header, null)
     return { runId, mode: m.mode, base: m.base, startedAt: m.startedAt, finishedAt: m.finishedAt, summary: summarize(m), blobs: uniqueBlobs(m.files) }
   }

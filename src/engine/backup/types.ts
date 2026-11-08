@@ -11,10 +11,24 @@ export type Schedule =
   | { kind: 'weekly'; days: Weekday[]; time: string; mode?: BackupMode }
   | { kind: 'onlogon'; mode?: BackupMode }
 
+/** What a disk image set backs up: a whole disk or one partition of it. */
+export interface ImageSourceSpec {
+  disk: number
+  /** Partition number on the disk, or null for the whole disk. */
+  partition: number | null
+  /** Get-Disk UniqueId when the set was created: a run refuses a disk with another ID. */
+  uniqueId: string
+  /** Shown in the UI, e.g. "Disk 1: Samsung SSD (500 GB) - Partition 2, D:". */
+  description: string
+}
+
 /** A backup set as stored in dataDir/sets.json. The password is never part of it. */
 export interface BackupSetConfig {
   id: string
   name: string
+  /** "image": a block-level image of a disk or partition (sources and excludes are empty). Absent: folders. */
+  kind?: 'image'
+  image?: ImageSourceSpec
   sources: string[]
   destination: string
   mode: BackupMode

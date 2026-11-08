@@ -11,7 +11,11 @@ import { createReadStream } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'
 import { PassThrough, Transform, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { createGunzip, createGzip } from 'node:zlib'
+import { promisify } from 'node:util'
+import { createGunzip, createGzip, gunzip, gzip } from 'node:zlib'
+
+const gzipAsync = promisify(gzip)
+const gunzipAsync = promisify(gunzip)
 
 const MAGIC_V1 = Buffer.from('DKB1', 'ascii')
 const MAGIC = Buffer.from('DKB2', 'ascii')
@@ -251,6 +255,69 @@ export async function decodeBlob(blobPath: string, out: Writable, key: Buffer | 
     throw e
   }
   return { sha256: hash.digest('hex'), size: count.n }
+}
+
+/**
+ * In-memory form of the same blob format, used for disk image blocks (stored back to back in pack
+ * files, see image.ts). Same magic, flags, AES-256-GCM, AAD and binding as encodeFile. Compression
+ * is kept only when it makes the block smaller; the flag records which was used.
+ */
+export async function encodeRecord(data: Buffer, opts: { gzip: boolean; key: Buffer | null; bind: string }): Promise<Buffer> {
+  let body = data
+  let gz = false
+  if (opts.gzip) {
+    const packed = await gzipAsync(data, { level: 6 })
+    if (packed.length < data.length) {
+      body = packed
+      gz = true
+    }
+  }
+  const flags = (gz ? FLAG_GZ : 0) | (opts.key ? FLAG_ENC : 0)
+  const header = Buffer.from([...MAGIC, flags])
+  if (!opts.key) return Buffer.concat([header, body])
+  const iv = randomBytes(IV_LEN)
+  const c = createCipheriv('aes-256-gcm', opts.key, iv)
+  c.setAAD(blobAad(flags, opts.bind))
+  const enc = Buffer.concat([c.update(body), c.final()])
+  return Buffer.concat([header, iv, enc, c.getAuthTag()])
+}
+
+/**
+ * Decodes a record written by encodeRecord. `size` is the exact number of bytes it must decode to.
+ * As with decodeBlob, callers still compare the content hash with the (authenticated) index.
+ */
+export async function decodeRecord(rec: Buffer, key: Buffer | null, opts: { bind: string; size: number }): Promise<Buffer> {
+  const head = MAGIC.length + 1
+  if (rec.length < head) throw new Error('Stored data is truncated')
+  if (!rec.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('Stored data has an unknown format')
+  const flags = rec[MAGIC.length]!
+  if (flags & ~(FLAG_GZ | FLAG_ENC)) throw new Error('Stored data has unknown flags')
+  let body: Buffer
+  if (flags & FLAG_ENC) {
+    if (!key) throw new Error('This data is encrypted and no password was given')
+    if (rec.length < head + IV_LEN + TAG_LEN) throw new Error('Stored data is truncated')
+    const d = createDecipheriv('aes-256-gcm', key, rec.subarray(head, head + IV_LEN))
+    d.setAAD(blobAad(flags, opts.bind))
+    d.setAuthTag(rec.subarray(rec.length - TAG_LEN))
+    try {
+      body = Buffer.concat([d.update(rec.subarray(head + IV_LEN, rec.length - TAG_LEN)), d.final()])
+    } catch {
+      throw new Error('Stored data failed its integrity check (damaged, tampered or moved)')
+    }
+  } else {
+    if (key) throw new Error('Stored data is not encrypted although the set is: it may have been replaced')
+    body = rec.subarray(head)
+  }
+  let out = body
+  if (flags & FLAG_GZ) {
+    try {
+      out = await gunzipAsync(body, { maxOutputLength: Math.max(1, opts.size) })
+    } catch (e) {
+      throw new Error(`Stored data is damaged: ${(e as Error).message}`)
+    }
+  }
+  if (out.length !== opts.size) throw new Error(`Stored data decodes to ${out.length} bytes, expected ${opts.size} (damaged or tampered)`)
+  return out
 }
 
 function emptyStream(): PassThrough {

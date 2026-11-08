@@ -46,7 +46,7 @@ export function sourceKeys(sources: string[]): { key: string; path: string }[] {
   })
 }
 
-function stamp(d: Date): string {
+export function stamp(d: Date): string {
   const p = (n: number, w = 2) => String(n).padStart(w, '0')
   return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}T${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}${p(d.getUTCMilliseconds(), 3)}Z`
 }
@@ -105,6 +105,7 @@ function lc(p: string): string {
 }
 
 export async function runBackup(cfg: BackupSetConfig, opts: RunOptions): Promise<RunResult> {
+  if (cfg.kind === 'image') throw new Error(`"${cfg.name}" is a disk image set; it is backed up with runImageBackup`)
   const { dir: setDir, header } = await ensureSetDir(cfg)
   const key = await resolveKey(header, { password: opts.password, key: opts.key })
   return withLock(setDir, async () => {
