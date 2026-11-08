@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { carve, type CarvedHit } from '../../src/engine/carve/carver'
-import { mpegFrameLength } from '../../src/engine/carve/signatures'
+import { mpegFrameLength, type Signature } from '../../src/engine/carve/signatures'
 import { BufferDevice } from '../../src/engine/device'
 import { layout, sampleDocx, sampleGif, sampleJpeg, samplePdf, samplePng, sampleSqlite } from '../util/images'
 
@@ -109,6 +109,35 @@ describe('Deep Scan carver', () => {
     ctrl.abort()
     const res = await carve(new BufferDevice(layout(0x10000, [[0, samplePng()]])), { onFound: () => {}, signal: ctrl.signal })
     expect(res).toEqual({ cancelled: true, count: 0 })
+  })
+
+  it('passes chunks inside a measured file to onChunk, and skips reading them only without the hook', async () => {
+    const MiB = 1024 * 1024
+    // One 20 MiB "file" at 0 covers the whole 8 MiB chunk in the middle of a 24 MiB device.
+    const sig: Signature = { ext: 'big', magic: Buffer.from('BIGFILE!', 'latin1'), at: 0, maxSize: 64 * MiB, length: async () => ({ kind: 'ok', len: 20 * MiB }) }
+    const img = Buffer.alloc(24 * MiB)
+    sig.magic.copy(img, 0)
+    const reads: number[] = []
+    const dev = new BufferDevice(img)
+    const read = dev.read.bind(dev)
+    dev.read = async (offset, length) => {
+      if (length >= MiB) reads.push(offset)
+      return read(offset, length)
+    }
+    const chunks: [number, number][] = []
+    const hits: CarvedHit[] = []
+    await carve(dev, { signatures: [sig], onFound: (h) => hits.push(h), onChunk: (pos, _buf, lim) => chunks.push([pos, lim]) })
+    expect(chunks).toEqual([
+      [0, 8 * MiB],
+      [8 * MiB, 8 * MiB],
+      [16 * MiB, 8 * MiB]
+    ])
+    expect(hits.map((h) => [h.offset, h.length])).toEqual([[0, 20 * MiB]])
+
+    // Without the hook the covered chunk is still skipped unread.
+    reads.length = 0
+    await carve(dev, { signatures: [sig], onFound: () => {} })
+    expect(reads).toEqual([0, 16 * MiB])
   })
 
   it('computes MPEG audio frame lengths', () => {

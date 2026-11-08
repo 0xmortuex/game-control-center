@@ -3,8 +3,9 @@ import { carve } from '../../src/engine/carve/carver'
 import { BufferDevice, SliceDevice } from '../../src/engine/device'
 import { quickScan } from '../../src/engine/fs/detect'
 import { BootCopyDevice, BootSectorFinder, fatDirentValid, findLostVolumes, resolveLostVolumes } from '../../src/engine/fs/lost'
+import { parseFatBoot } from '../../src/engine/fs/fat'
 import type { FileEntry } from '../../src/shared/types'
-import { dirent, exfatBitmapEntry, exfatFileSet, makeExfat, makeFat, pattern } from '../util/images'
+import { dirent, dotEntries, exfatBitmapEntry, exfatFileSet, makeExfat, makeFat, pattern } from '../util/images'
 
 const MiB = 1024 * 1024
 const PART = 1 * MiB
@@ -205,6 +206,56 @@ describe('lost partition search', () => {
     const d = disk(LOST + f.img.length)
     f.img.copy(d, LOST)
     expect(await findLostVolumes(new BufferDevice(d), { exclude: [PART, LOST] })).toEqual([])
+  })
+
+  it('does not accept a FAT volume whose FAT cannot address its clusters', async () => {
+    const f = makeFat(16)
+    f.img.writeUInt16LE(1, 22) // one FAT sector holds 256 entries, far fewer than this volume's clusters
+    const d = disk(LOST + f.img.length)
+    f.img.copy(d, LOST)
+    expect(await findLostVolumes(new BufferDevice(d), { exclude: [PART] })).toEqual([])
+    // Only the lost partition search is this strict: a listed partition with this boot sector still reads.
+    expect(parseFatBoot(f.img)).not.toBeNull()
+  })
+
+  it('does not accept an exFAT volume whose geometry does not fit together', async () => {
+    const broken: [string, (b: Buffer) => void][] = [
+      ['zero length', (b) => b.writeBigUInt64LE(0n, 72)],
+      ['heap past the end of the volume', (b) => b.writeUInt32LE(5000, 92)],
+      ['FAT too short for the clusters', (b) => b.writeUInt32LE(1, 84)],
+      ['FAT overlapping the heap', (b) => b.writeUInt32LE(28, 88)]
+    ]
+    for (const [what, mutate] of broken) {
+      const x = makeExfat()
+      Buffer.concat([exfatBitmapEntry(), Buffer.from([0x82, ...Buffer.alloc(31)])]).copy(x.img, x.clusterOffset(4))
+      mutate(x.img)
+      const d = disk(LOST + x.img.length)
+      x.img.copy(d, LOST)
+      expect(await findLostVolumes(new BufferDevice(d), { exclude: [PART] }), what).toEqual([])
+    }
+  })
+
+  it('lists damaged subfolders of a lost volume so Quick Scan can leave them out', async () => {
+    const { f } = lostFat32()
+    f.writeRoot([
+      ...dirent('CASTLE.BMP', { cluster: 3, size: 3000, longName: 'castlevania.bmp' }),
+      ...dirent('DOCS', { cluster: 30, dir: true }),
+      ...dirent('JUNK', { cluster: 40, dir: true })
+    ])
+    f.setFat(30, 0x0fffffff)
+    f.setFat(40, 0x0fffffff)
+    f.writeDir(30, [...dotEntries(30, 0), ...dirent('README.TXT', { cluster: 31, size: 5 })])
+    // An overwritten folder: one entry still parses, the next holds a ':' no FAT driver writes.
+    const bad = dirent('BADXNAME.BIN', { cluster: 50, size: 5 })[0]!
+    bad[3] = 0x3a
+    f.writeDir(40, [...dotEntries(40, 0), ...dirent('GOOD.TXT', { cluster: 41, size: 5 }), bad])
+    const d = disk(LOST + f.img.length)
+    f.img.copy(d, LOST)
+    const dev = new BufferDevice(d)
+    expect(await findLostVolumes(dev, { exclude: [PART] })).toEqual([{ offset: LOST, size: f.img.length, kind: 'fat32', label: 'SDCARD', damagedFolders: ['JUNK'] }])
+    // What Quick Scan alone would report from it: the junk name the folder list lets the caller drop.
+    const files = await names(new SliceDevice(dev, LOST, f.img.length))
+    expect(files.map((x) => `${x.dir}/${x.name}`)).toEqual(['/castlevania.bmp', 'DOCS/README.TXT', 'JUNK/GOOD.TXT', 'JUNK/BAD:NAME.BIN'])
   })
 
   it('collects the same boot sectors during the Deep Scan pass', async () => {

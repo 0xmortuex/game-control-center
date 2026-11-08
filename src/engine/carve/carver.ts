@@ -19,7 +19,8 @@ export interface CarveOptions {
   /**
    * Sees each chunk as it is read: `buf` holds the bytes from `pos`, and its first `lim` bytes are
    * new (the rest overlaps the next chunk). Lets other searches share this pass over the device.
-   * Chunks lying wholly inside a file that was already measured are not read, so not passed.
+   * Every chunk is passed, including ones lying wholly inside a file that was already measured
+   * (those are read only because this hook is set; they are not searched for headers).
    */
   onChunk?(pos: number, buf: Buffer, lim: number): void
 }
@@ -93,12 +94,18 @@ export async function carve(dev: BlockDevice, opts: CarveOptions): Promise<{ can
       return { cancelled: true, count }
     }
     const lim = Math.min(CHUNK, end - pos)
-    if (skipUntil >= pos + lim) {
+    const covered = skipUntil >= pos + lim
+    if (covered && !opts.onChunk) {
       opts.onProgress?.(pos + lim, end)
       continue
     }
     const buf = await dev.read(pos, Math.min(CHUNK + maxAt + 16, end - pos))
     opts.onChunk?.(pos, buf, lim)
+    // The chunk lies inside a file that was already measured: the hook saw it, nothing to search.
+    if (covered) {
+      opts.onProgress?.(pos + lim, end)
+      continue
+    }
     for (let o = 0; o < lim; o += step) {
       const abs = pos + o
       if (abs < skipUntil) continue

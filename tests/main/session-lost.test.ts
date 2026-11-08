@@ -30,8 +30,14 @@ beforeAll(async () => {
   note.copy(lost.img, lost.clusterOffset(10))
   lost.writeRoot([
     ...dirent('LOGO.PNG', { cluster: 3, size: png.length, longName: 'Castle logo.png' }),
-    ...dirent('NOTES.BIN', { cluster: 10, size: note.length, deleted: true })
+    ...dirent('NOTES.BIN', { cluster: 10, size: note.length, deleted: true }),
+    ...dirent('JUNK', { cluster: 20, dir: true })
   ])
+  // A subfolder that was overwritten: its entries would read as junk names.
+  lost.setFat(20, 0xffff)
+  const bad = dirent('BADXNAME.BIN', { cluster: 30, size: 5 })[0]!
+  bad[3] = 0x3a
+  lost.writeDir(20, [...dirent('GOOD.TXT', { cluster: 31, size: 5 }), bad])
 
   // Another lost volume whose root directory was overwritten.
   const junk = makeFat(16)
@@ -77,7 +83,7 @@ describe('lost partitions in a whole-disk scan', () => {
     const id = s.startScan({ sourceId: src.id, offset: 0, size: src.size, quick: true, deep: true })
     const done = await waitDone(s, id)
     expect(done.errors).toEqual([])
-    expect(done.notes).toEqual(['Lost FAT16 at 24 MB: root directory damaged, so only Deep Scan covers it.'])
+    expect(done.notes).toEqual(['Lost FAT16 at 12 MB: 1 damaged folder skipped (JUNK).', 'Lost FAT16 at 24 MB: root directory damaged, so only Deep Scan covers it.'])
     const rows = s.query(id, { sort: { key: 'name', dir: 'asc' } }, 0, 100).rows
     // Existing files count on a lost volume: Windows can't open it.
     expect(rows.filter((r) => r.volume === 'Lost partition at 12 MB').map((r) => [r.name, r.status])).toEqual([

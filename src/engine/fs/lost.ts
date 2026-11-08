@@ -5,12 +5,14 @@
 // A sector only counts when it is a fully valid boot sector (the same checks readLayout uses),
 // the volume fits on the device, and a backup boot sector is folded into its primary. Each
 // volume's FAT and root directory are then checked, so a volume whose metadata was overwritten
-// is reported as damaged instead of flooding the results with junk names.
+// is reported as damaged instead of flooding the results with junk names. Folders below the root
+// are checked the same way, and damaged ones are listed so Quick Scan's results from them are dropped.
 
 import type { FsKind, LostVolume } from '../../shared/types'
-import type { BlockDevice } from '../device'
-import { parseExfatBoot } from './exfat'
-import { parseFatBoot, type FatGeometry } from './fat'
+import { SliceDevice, type BlockDevice } from '../device'
+import type { QuickScanOptions, QuickScanSummary } from './common'
+import { parseExfatBoot, scanExfat, type ExfatGeometry } from './exfat'
+import { parseFatBoot, scanFat, type FatGeometry } from './fat'
 
 const SECTOR = 512
 const CHUNK = 8 * 1024 * 1024
@@ -44,9 +46,35 @@ function parseNtfsBoot(b: Buffer): NtfsBoot | null {
   return { bps, clusterSize, totalSectors, mftLcn }
 }
 
+// The shared parsers stay permissive on purpose: a partition the table lists is read even when its
+// geometry is slightly off, since Quick Scan copes with a short FAT. A lost volume has nothing but
+// its boot sector vouching for it, so it must also be self-consistent.
+
+/** A FAT boot sector whose FATs are big enough to hold an entry for every cluster. */
+function lostFatBoot(b: Buffer): FatGeometry | null {
+  const g = parseFatBoot(b)
+  if (!g) return null
+  const fatBytes = Math.ceil(((g.clusterCount + 2) * (g.type === 12 ? 3 : g.type === 16 ? 4 : 8)) / 2)
+  return g.fatSize * g.bps >= fatBytes ? g : null
+}
+
+/** An exFAT boot sector whose FAT and cluster heap lie inside the volume and agree on the cluster count. */
+function lostExfatBoot(b: Buffer): ExfatGeometry | null {
+  const g = parseExfatBoot(b)
+  if (!g) return null
+  const volBytes = Number(b.readBigUInt64LE(72)) * g.bps
+  const nfats = b[110]!
+  if (volBytes === 0 || !Number.isSafeInteger(volBytes) || (nfats !== 1 && nfats !== 2)) return null
+  // The spec puts the FAT at sector 24 or later, the heap after every FAT, and the heap inside the volume.
+  if (g.fatOffset < 24 * g.bps || g.fatLength < (g.clusterCount + 2) * 4) return null
+  if (g.fatOffset + nfats * g.fatLength > g.heapOffset) return null
+  if (g.clusterCount === 0 || g.heapOffset + g.clusterCount * g.clusterSize > volBytes) return null
+  return g
+}
+
 /** True for a sector Quick Scan or the lost partition search can make sense of. */
 function isBootSector(b: Buffer): boolean {
-  return parseNtfsBoot(b) !== null || parseExfatBoot(b) !== null || parseFatBoot(b) !== null
+  return parseNtfsBoot(b) !== null || lostExfatBoot(b) !== null || lostFatBoot(b) !== null
 }
 
 /** Collects sectors that are valid FAT, exFAT or NTFS boot sectors. Feed it a device's bytes chunk by chunk. */
@@ -83,12 +111,12 @@ function probe(b: Buffer): Probe {
     for (let d = 0; d < Math.min(ntfs.clusterSize, 64 * 1024); d += ntfs.bps) backupDeltas.push(size + d)
     return { kind: 'ntfs', size, backupDeltas, key: b.toString('hex', 11, 80), ntfs }
   }
-  const ex = parseExfatBoot(b)
+  const ex = lostExfatBoot(b)
   if (ex) {
     // VolumeFlags and PercentInUse (106..112) change in use, so only the fields before them are compared.
     return { kind: 'exfat', size: Number(b.readBigUInt64LE(72)) * ex.bps, backupDeltas: [12 * ex.bps], key: b.toString('hex', 64, 106) }
   }
-  const fat = parseFatBoot(b)
+  const fat = lostFatBoot(b)
   if (!fat) throw new Error('Not a boot sector')
   const bk = fat.type === 32 ? b.readUInt16LE(50) : 0
   const backupDeltas = bk > 0 && bk < fat.reserved ? [bk * fat.bps] : []
@@ -106,7 +134,7 @@ async function metadataPlausible(dev: BlockDevice, start: number, p: Probe, boot
     const b = await dev.read(start + p.ntfs.mftLcn * p.ntfs.clusterSize, 4)
     return b.toString('latin1') === 'FILE'
   }
-  if (p.kind === 'exfat') return (await readU32(dev, start + parseExfatBoot(boot)!.fatOffset)) === 0xfffffff8
+  if (p.kind === 'exfat') return (await readU32(dev, start + lostExfatBoot(boot)!.fatOffset)) === 0xfffffff8
   const g = p.fat!
   const v = await readU32(dev, start + g.reserved * g.bps)
   if (v === null) return false
@@ -155,6 +183,61 @@ export function fatDirentValid(e: Buffer): boolean {
   return true
 }
 
+/** Every entry of a FAT directory, up to its end marker, passes fatDirentValid. */
+function fatDirValid(raw: Buffer): boolean {
+  for (let off = 0; off + 32 <= raw.length; off += 32) {
+    if (raw[off] === 0x00) break
+    if (!fatDirentValid(raw.subarray(off, off + 32))) return false
+  }
+  return true
+}
+
+const EXFAT_IN_USE = new Set([0x81, 0x82, 0x83, 0x85, 0xa0, 0xa1, 0xa2, 0xc0, 0xc1])
+
+/** Every in-use entry of an exFAT directory, up to its end marker, has a defined type. */
+function exfatDirValid(raw: Buffer): boolean {
+  for (let off = 0; off + 32 <= raw.length; off += 32) {
+    const t = raw[off]!
+    if (t === 0x00) break
+    if (t & 0x80 && !EXFAT_IN_USE.has(t)) return false
+  }
+  return true
+}
+
+/**
+ * Walks the volume's folders the way Quick Scan will and records the ones whose entries fail the
+ * directory checks, so Quick Scan's results from them (and below them) can be left out. Quick Scan
+ * names folders by path, so a damaged folder whose path a good folder shares makes the whole folder
+ * tree untrustworthy: that is reported as damage instead.
+ */
+async function checkFolders(
+  vol: BlockDevice,
+  scan: (dev: BlockDevice, opts: QuickScanOptions) => Promise<QuickScanSummary>,
+  valid: (raw: Buffer) => boolean,
+  damaged: string[],
+  out: LostVolume
+): Promise<void> {
+  const bad: string[] = []
+  const good: string[] = []
+  try {
+    await scan(vol, {
+      includeExisting: true,
+      onFound: () => {},
+      checkDir: (path, raw) => {
+        const ok = valid(raw)
+        ;(ok ? good : bad).push(path)
+        return ok
+      }
+    })
+  } catch (e) {
+    damaged.push(`folder tree (${(e as Error).message})`)
+    return
+  }
+  // Folders below a damaged one are not walked, so a good path at or under a damaged one is a clash.
+  if (bad.some((d) => good.some((g) => g === d || g.startsWith(`${d}/`)))) damaged.push('folder tree')
+  else if (bad.length) out.damagedFolders = bad
+}
+
 function fatLabel(b: Buffer, type: number): string | undefined {
   const at = type === 32 ? 64 : 36
   if (b[at + 2] !== 0x29) return undefined
@@ -172,24 +255,15 @@ async function checkFat(dev: BlockDevice, start: number, p: Probe, boot: Buffer,
   } else {
     root = await dev.read(start + (g.reserved + g.nfats * g.fatSize) * g.bps, g.rootEntries * 32)
   }
-  let rootOk = root !== null
-  for (let off = 0; root && off + 32 <= root.length; off += 32) {
-    if (root[off] === 0x00) break
-    if (!fatDirentValid(root.subarray(off, off + 32))) {
-      rootOk = false
-      break
-    }
-  }
-  if (!rootOk) damaged.push('root directory')
+  if (!(root !== null && fatDirValid(root))) damaged.push('root directory')
+  if (!damaged.length) await checkFolders(new BootCopyDevice(new SliceDevice(dev, start, p.size), boot), scanFat, fatDirValid, damaged, out)
   const label = fatLabel(boot, g.type)
   if (label) out.label = label
   if (damaged.length) out.damaged = damaged
 }
 
-const EXFAT_IN_USE = new Set([0x81, 0x82, 0x83, 0x85, 0xa0, 0xa1, 0xa2, 0xc0, 0xc1])
-
 async function checkExfat(dev: BlockDevice, start: number, p: Probe, boot: Buffer, out: LostVolume): Promise<void> {
-  const g = parseExfatBoot(boot)!
+  const g = lostExfatBoot(boot)!
   const damaged: string[] = []
   if (!(await metadataPlausible(dev, start, p, boot))) damaged.push('file allocation table')
   // The root directory always holds the allocation bitmap and up-case table entries.
@@ -212,6 +286,7 @@ async function checkExfat(dev: BlockDevice, start: number, p: Probe, boot: Buffe
     ok = ok && bitmap && upcase
   }
   if (!ok) damaged.push('root directory')
+  if (!damaged.length) await checkFolders(new BootCopyDevice(new SliceDevice(dev, start, p.size), boot), scanExfat, exfatDirValid, damaged, out)
   if (damaged.length) out.damaged = damaged
 }
 

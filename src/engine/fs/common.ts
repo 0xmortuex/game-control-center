@@ -6,6 +6,11 @@ export interface QuickScanOptions {
   signal?: AbortSignal
   onFound(f: FileEntry): void
   onProgress?(done: number, total: number): void
+  /**
+   * FAT and exFAT: sees the raw entries of each folder below the root before they are read.
+   * Returning false skips the folder: none of its entries are reported and its subfolders are not walked.
+   */
+  checkDir?(path: string, raw: Buffer): boolean
 }
 
 export interface QuickScanSummary {

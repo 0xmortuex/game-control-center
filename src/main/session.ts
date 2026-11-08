@@ -82,6 +82,8 @@ interface Stage {
   /** Lost volume read through its backup boot sector. */
   bootCopy?: number
   includeExisting?: boolean
+  /** Damaged folders of a lost volume: files in and below them are left out. */
+  skipDirs?: string[]
 }
 
 /** Where on the disk a lost volume starts, e.g. "14 MB". */
@@ -205,8 +207,10 @@ export class Session extends EventEmitter {
           else {
             const label = `Lost partition at ${diskPosition(v.offset)}${v.label ? ` (${v.label})` : ''}`
             // Windows can't open a lost partition, so its existing files are as lost as the deleted ones.
-            stages.push({ name: `Quick Scan, ${label}`, mode: 'quick', offset: v.offset, size: v.size, volume: label, bootCopy: v.bootCopy, includeExisting: true })
+            stages.push({ name: `Quick Scan, ${label}`, mode: 'quick', offset: v.offset, size: v.size, volume: label, bootCopy: v.bootCopy, includeExisting: true, skipDirs: v.damagedFolders })
             lostScanned = true
+            const n = v.damagedFolders?.length ?? 0
+            if (n) notes.push(`${where}: ${n} damaged folder${n === 1 ? '' : 's'} skipped (${v.damagedFolders!.join(', ')}).`)
           }
         }
       } catch (e) {
@@ -231,6 +235,7 @@ export class Session extends EventEmitter {
         if (helperScanId === null) return void early.push(['found', m])
         if (m.scanId !== helperScanId) return
         for (const f of m.files) {
+          if (st.skipDirs?.some((d) => f.dir === d || f.dir.startsWith(`${d}/`))) continue
           const first = f.extents[0]?.offset
           if (st.mode === 'quick' && first !== undefined && first >= 0) quickStarts.add(first)
           // Deep Scan finds many files Quick Scan already named; keep the named copy.
