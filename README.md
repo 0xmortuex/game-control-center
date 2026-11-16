@@ -26,6 +26,21 @@ The overlay window itself: ![Overlay](docs/screenshots/overlay-window.png)
 
 The screenshots were taken in **safe mode** (see below), so no admin helper is connected and nothing on the PC was changed. The data in them is real, read from this PC: the running Roblox, the winws that the "Zapret Roblox Bypass" task had already started, ping times, and CPU/GPU load.
 
+## Three apps in this repository
+
+This repository holds three separate Windows apps side by side. Each one is built and tested on its own; they do not share code.
+
+| App | Folder | What it is |
+|---|---|---|
+| **Game Control Center** | repository root (`src/`, `tests/`, `scripts/`, `resources/`) | The app this README describes. Electron + React + TypeScript. |
+| **Nexus** | [`nexus/`](nexus/README.md) | Process optimizer: per-process rules, ProBalance, watchdogs, power plan automation, Game Mode, tweaks with undo and the Sentinel security module. C#/.NET 8 (`nexus/Nexus.sln`). |
+| **DriveKit** | [`drivekit/`](drivekit/README.md) | Disk toolkit: data recovery, file repair, backup, partitions, cloning, rescue media, PC transfer and NAS/RAID. Electron + TypeScript. |
+
+- Every command in the rest of this README is run at the repository root and only concerns Game Control Center.
+- **Nexus:** `cd nexus`, then `dotnet build Nexus.sln -c Release` and `dotnet test Nexus.sln -c Release` (.NET 8 SDK, see `nexus/global.json`).
+- **DriveKit** is its own pnpm project with its own lockfile, not a workspace package of the root: `cd drivekit`, then `pnpm install --ignore-workspace`, `pnpm typecheck` and `pnpm test`. Without `--ignore-workspace`, pnpm installs the root project instead and DriveKit gets no `node_modules`.
+- Nexus and DriveKit were imported with their full history (`git subtree add`, no squash) from `0xmortuex/Nexus` and `0xmortuex/drivekit`. Their GitHub workflows (`nexus/.github/workflows`, `drivekit/.github/workflows`) do not run from a subfolder.
+
 ## Commands
 
 | Command | What it does |
