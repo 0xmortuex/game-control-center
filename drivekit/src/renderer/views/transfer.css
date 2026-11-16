@@ -1,0 +1,128 @@
+/* PC Transfer */
+
+.transfer .tx-roles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.transfer .tx-role {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.transfer .tx-role:hover {
+  border-color: var(--accent-2);
+}
+
+.transfer .tx-role strong {
+  font-size: 15px;
+}
+
+.transfer .tx-role .hint {
+  margin: 0;
+}
+
+.transfer .tx-list {
+  margin: 8px 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+
+.transfer .tx-note {
+  margin-top: 12px;
+}
+
+.transfer .tx-code {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 30px;
+  letter-spacing: 3px;
+  color: var(--accent);
+  margin: 4px 0 14px;
+  user-select: all;
+}
+
+.transfer .tx-addr {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 10px;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 16px;
+  user-select: all;
+}
+
+.transfer .tx-code-input {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.transfer .tx-h {
+  font-size: 14px;
+  margin: 22px 0 8px;
+}
+
+.transfer .tx-checks {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.transfer .tx-checks small {
+  word-break: break-all;
+}
+
+.transfer .tx-add {
+  margin-top: 8px;
+}
+
+.transfer .tx-custom {
+  grid-column: 1 / -1;
+}
+
+.transfer .tx-path {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.transfer .tx-total td {
+  font-weight: 600;
+}
+
+.transfer .tx-actions {
+  margin-top: 12px;
+}
+
+.transfer .tx-bar {
+  margin: 8px 0;
+}
+
+.transfer .tx-current {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.transfer .tx-problems {
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.transfer .tx-problems ul {
+  max-height: 220px;
+  overflow: auto;
+  padding-left: 18px;
+}
+
+.transfer label.field .row {
+  color: var(--text);
+}
