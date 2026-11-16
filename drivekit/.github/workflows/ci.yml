@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Unit and integration tests
+        run: pnpm test
+      - name: Check Electron dist exists
+        shell: pwsh
+        run: if (-not (Test-Path node_modules/electron/dist/electron.exe)) { throw 'node_modules/electron/dist/electron.exe missing (Electron postinstall did not run)' }
+      - name: Package unpacked app (release/win-unpacked)
+        run: pnpm dist:dir
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Check packaged exe exists
+        shell: pwsh
+        run: if (-not (Test-Path release/win-unpacked/DriveKit.exe)) { throw 'release/win-unpacked/DriveKit.exe missing' }
+      - name: End-to-end smoke (built + packaged app)
+        run: pnpm smoke

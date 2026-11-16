@@ -1,0 +1,38 @@
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{0A1B2C3D-1111-2222-3333-444455556666}
+    DisplayName    REG_SZ    7-Zip 24.08 (x64)
+    DisplayVersion    REG_SZ    24.08
+    Publisher    REG_SZ    Igor Pavlov
+    InstallDate    REG_SZ    20250114
+    NoModify    REG_DWORD    0x1
+    EstimatedSize    REG_DWORD    0x1a2b
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AddressBook
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{HIDDEN-RUNTIME}
+    DisplayName    REG_SZ    Some Hidden Runtime Component
+    DisplayVersion    REG_SZ    1.0
+    SystemComponent    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\KB5034441
+    DisplayName    REG_SZ    Security Update for Windows (KB5034441)
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{OFFICE-UPDATE}
+    DisplayName    REG_SZ    Update for Office
+    ParentKeyName    REG_SZ    OFFICE16
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{HOTFIX}
+    DisplayName    REG_SZ    Hotfix thing
+    ReleaseType    REG_SZ    Hotfix
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Mozilla Firefox 131.0 (x64 en-US)
+    Comments    REG_SZ
+    DisplayName    REG_SZ    Mozilla Firefox (x64 en-US)
+    DisplayVersion    REG_SZ    131.0
+    Publisher    REG_SZ    Mozilla
+    Display Icon Extra    REG_EXPAND_SZ    %ProgramFiles%\Mozilla Firefox\firefox.exe,0
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Bürotools
+    DisplayName    REG_SZ    Bürotools Masaüstü
+    DisplayVersion    REG_SZ    2.1
+    Publisher    REG_SZ    Örnek Yazılım
