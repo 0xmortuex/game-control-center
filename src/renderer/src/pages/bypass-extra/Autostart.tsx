@@ -90,6 +90,9 @@ export function Autostart({ overview, reload }: { overview: ZapretOverview | nul
       <Notice tone="info" title="How the sign-in start behaves">
         The task starts winws through the helper without opening the app, and the helper stays alive as winws's owner (a second winws is never started). Because of that, the app shows it as "running outside the app" and its Stop button cannot stop it: turn autostart off and sign out, or end the task in Task Scheduler.
       </Notice>
+      <Notice tone="info" title="Only need it for Roblox?">
+        Leave sign-in start off and start the Roblox profile yourself when you play. Check the Hostlists tab: a Roblox list that holds Discord can break Discord screen sharing.
+      </Notice>
       {overview && overview.bundle.record && !overview.bundle.settingsPointsHere && (
         <Notice tone="warn" title="Import first, then set up the helper again">
           The helper pins the Zapret folder it was set up with. Import into the app, then use "Set up admin helper again" so the sign-in start uses the app's copy.

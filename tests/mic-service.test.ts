@@ -1,7 +1,9 @@
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { engineHashWarning, findMicConflicts, hashFileSha256, KNOWN_ENGINE_SHA256, locateEngine } from '../src/main/mic/discovery'
+import type { EngineChild, LaunchSpec } from '../src/main/mic/engine-manager'
 import { MicService, type MicServiceDeps } from '../src/main/mic/service'
 import { buildMicTrayItems, micTrayLabel, type MicTrayState } from '../src/main/mic/tray-items'
 import type { MicMeters, MicSnapshot } from '../src/shared/mic'
@@ -228,6 +230,39 @@ describe('service with the fake engine', () => {
     on.s.saveApp({ startProcessing: true })
     on.s.autoStart()
     await waitFor(() => on.s.snapshot().status.running, 5000, 'running')
+  })
+
+  // The fake engine with --input-after: the headset microphone is not there at first (its dongle is elsewhere).
+  const pluggedInLater = (ms: number) => (spec: LaunchSpec): EngineChild =>
+    spawn(spec.command, [spec.args[0] as string, '--input-after', String(ms), ...spec.args.slice(1)], {
+      shell: false,
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: spec.env
+    }) as unknown as EngineChild
+
+  it('autoStart waits for a microphone that is plugged in later and starts when it is there', async () => {
+    const { s, logs } = service({ spawn: pluggedInLater(1500), autoStartRetryMs: 100 })
+    s.saveApp({ startProcessing: true })
+    s.autoStart()
+    await waitFor(() => logs.some((l) => l.includes('not plugged in yet')), 5000, 'the wait for the microphone')
+    expect(s.snapshot().status.running).toBe(false)
+    expect(s.snapshot().status.error).toContain('not found among input devices')
+    await waitFor(() => s.snapshot().status.running, 8000, 'running once the microphone is there')
+    await waitFor(() => s.snapshot().status.error === null, 3000, 'the error to clear')
+    expect(logs.filter((l) => l.includes('not plugged in yet'))).toHaveLength(1) // said once, not on every look
+    expect(logs.some((l) => l.includes('the devices are there now'))).toBe(true)
+  })
+
+  it('Stop ends the wait for a microphone that is not there', async () => {
+    const { s, logs } = service({ spawn: pluggedInLater(800), autoStartRetryMs: 100 })
+    s.saveApp({ startProcessing: true })
+    s.autoStart()
+    await waitFor(() => logs.some((l) => l.includes('not plugged in yet')), 5000, 'the wait for the microphone')
+    await s.stop()
+    await new Promise((r) => setTimeout(r, 1500)) // well past the moment the microphone appears
+    expect(s.snapshot().status.running).toBe(false)
+    expect(logs.some((l) => l.includes('the devices are there now'))).toBe(false)
   })
 
   it('refuses a script engine outside safe mode', async () => {

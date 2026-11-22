@@ -6,6 +6,8 @@
 //   --settings PATH        file read at start, written on stop / save / quit (like the real one)
 //   --no-ids               never echo the request id (the older, type-matched style)
 //   --no-cable             the device list has no "CABLE Input"
+//   --input-after MS       the headset microphone is plugged in MS ms after the start; like the real engine,
+//                          it is only seen from the next "devices" with refresh:true on
 //   --no-hello             never answer hello (a silent engine)
 //   --hello-delay MS       answer hello only after MS ms (a one-file exe that unpacks itself on start)
 //   --protocol N          say protocol N in hello
@@ -47,6 +49,11 @@ const INPUTS = ['[Windows WASAPI] Mikrofon (SteelSeries Arctis Nova 5)', '[Windo
 const OUTPUTS = flag('no-cable')
   ? ['[Windows WASAPI] Kopfhoerer (SteelSeries Arctis Nova 5)', '[Windows WASAPI] Speakers (Fake)']
   : ['[Windows WASAPI] CABLE Input (VB-Audio Virtual Cable)', '[Windows WASAPI] Kopfhoerer (SteelSeries Arctis Nova 5)', '[Windows WASAPI] Speakers (Fake)']
+
+// The inputs the engine knows about right now (all of them, unless --input-after holds the headset back).
+const inputAfter = value('input-after')
+const startedAt = Date.now()
+let seenInputs = inputAfter === undefined ? INPUTS : INPUTS.slice(1)
 
 const settingsPath = value('settings')
 const s = {
@@ -135,7 +142,8 @@ function handle(msg) {
       if (flag('secret-stderr')) process.stderr.write('connecting with token=abcdef0123456789abcdef0123456789abcdef and Bearer sk-live-ABCDEFGHIJKLMNOPQRSTUV\n')
       return
     case 'devices':
-      emit({ event: 'devices', inputs: INPUTS, outputs: OUTPUTS, defaults: { input: INPUTS[0], output: OUTPUTS[0], monitor: s.monitor_name } }, id)
+      if (msg.refresh === true && inputAfter !== undefined && Date.now() - startedAt >= Number(inputAfter)) seenInputs = INPUTS
+      emit({ event: 'devices', inputs: seenInputs, outputs: OUTPUTS, defaults: { input: INPUTS[0], output: OUTPUTS[0], monitor: s.monitor_name } }, id)
       return
     case 'get':
       emit({ event: 'settings', settings: s }, id)
@@ -201,9 +209,9 @@ function handle(msg) {
         process.exit(2)
       }
       if (running) return err('already running', id)
-      if (!INPUTS.includes(s.input_name) || !OUTPUTS.includes(s.output_name)) {
+      if (!seenInputs.includes(s.input_name) || !OUTPUTS.includes(s.output_name)) {
         // As the real engine: a `state` that says why, then the `error`. Nothing is substituted.
-        const which = !INPUTS.includes(s.input_name) ? `input_name '${s.input_name}' not found among input devices` : `output_name '${s.output_name}' not found among output devices`
+        const which = !seenInputs.includes(s.input_name) ? `input_name '${s.input_name}' not found among input devices` : `output_name '${s.output_name}' not found among output devices`
         emit({ event: 'state', running: false, error: which, preset: s.preset, monitor: false }, id)
         return err(which, id)
       }

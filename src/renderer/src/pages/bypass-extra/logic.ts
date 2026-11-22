@@ -13,6 +13,7 @@ import type {
   LegacyItem,
   PlanFileState
 } from '../../../../shared/zapret'
+import { ROBLOX_REQUIRED_HOSTS } from '../../../../shared/zapret'
 import type { BypassStatus, HelperState } from '../../../../shared/types'
 
 export function formatBytes(n: number): string {
@@ -113,6 +114,16 @@ export function describeEdit(r: HostlistEditResult): string[] {
 
 export function isRobloxProfile(profileId: string | null, profileName: string | undefined): boolean {
   return profileId === 'roblox' || /roblox/i.test(profileName ?? '')
+}
+
+/** Hosts in a Roblox profile's list that the Roblox preset does not need (a host under roblox.com or rbxcdn.com is fine). */
+export function nonRobloxHosts(hosts: readonly string[]): string[] {
+  return hosts.filter((h) => !ROBLOX_REQUIRED_HOSTS.some((r) => h === r || h.endsWith(`.${r}`)))
+}
+
+/** Whether any of these hosts is Discord's (its screen share breaks when winws touches it). */
+export function hasDiscordHosts(hosts: readonly string[]): boolean {
+  return hosts.some((h) => /(^|\.)(discord(app)?\.(com|net|gg|media)|discord\.gg)$/.test(h))
 }
 
 /** The "Restart bypass" button: only meaningful while the app's own bypass runs. */
