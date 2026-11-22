@@ -56,6 +56,8 @@ export interface MicServiceDeps {
   manager?: Partial<Omit<EngineManagerOptions, 'launch' | 'log' | 'spawn'>>
   /** The tray should rebuild its menu. */
   trayChanged?: () => void
+  /** How often the start at app start looks again for a device that was not there. Default 5 s. */
+  autoStartRetryMs?: number
 }
 
 const SCRIPT_ENGINE = /\.(mjs|cjs|js)$/i
@@ -73,6 +75,10 @@ export class MicService {
   private hashing: string | null = null
   /** The "duck while a sound plays" ramp, when the Audio hub connected one. */
   private ducker: MicDucker | null = null
+  /** Set while the start at app start waits for a device that was not there (see autoStart). */
+  private autoStartWaiting = false
+  private autoStartTimer: NodeJS.Timeout | null = null
+  private autoStartWaitLogged = false
 
   constructor(private readonly deps: MicServiceDeps) {
     this.engineSettingsPath = path.join(deps.dataDir, MIC_ENGINE_FILE)
@@ -239,6 +245,7 @@ export class MicService {
   }
 
   async stop(): Promise<void> {
+    this.cancelAutoStartWait() // an explicit Stop also ends the wait for a device at app start
     await this.manager.stop()
     this.store.flush()
   }
@@ -387,13 +394,70 @@ export class MicService {
 
   // ---- lifecycle -------------------------------------------------------------
 
-  /** At app start, when the option is on. Failures are shown on the page; they never stop the app. */
+  /**
+   * At app start, when the option is on. Failures are shown on the page; they never stop the app.
+   * When the start fails because the microphone or the cable is not plugged in yet (a wireless
+   * dongle that is still elsewhere), the service keeps looking and starts once they are there.
+   */
   autoStart(): void {
     if (!this.store.get().app.startProcessing) return
-    void this.start().catch((e: unknown) => this.reportBackground('Start microphone processing at startup', e))
+    void this.start().catch((e: unknown) => {
+      this.reportBackground('Start microphone processing at startup', e)
+      this.autoStartWaiting = true
+      this.scheduleAutoStartCheck()
+    })
+  }
+
+  private scheduleAutoStartCheck(): void {
+    this.autoStartTimer = setTimeout(() => {
+      this.autoStartTimer = null
+      void this.startWhenDevicesAppear().catch((e: unknown) => {
+        this.autoStartWaiting = false
+        this.reportBackground('Start microphone processing at startup', e)
+      })
+    }, this.deps.autoStartRetryMs ?? 5000)
+    this.autoStartTimer.unref()
+  }
+
+  private cancelAutoStartWait(): void {
+    this.autoStartWaiting = false
+    if (this.autoStartTimer) clearTimeout(this.autoStartTimer)
+    this.autoStartTimer = null
+  }
+
+  /**
+   * One look for the devices the failed start at app start named. Still missing: look again later.
+   * All there: start, once; a failure then is not a missing device, so it is reported and the wait ends.
+   */
+  private async startWhenDevicesAppear(): Promise<void> {
+    const m = this.manager.status()
+    // started by hand meanwhile, or the engine itself is not up: nothing left to wait for
+    if (m.running || m.phase !== 'ready') {
+      this.autoStartWaiting = false
+      return
+    }
+    // refresh: the engine only sees devices that existed when it last looked
+    const devices = await this.manager.devicesList(true)
+    if (!this.autoStartWaiting) return // Stop or a shutdown came while the engine answered
+    const { input_name, output_name } = this.store.get().settings
+    const missing: string[] = []
+    if (input_name !== null && !devices.inputs.includes(input_name)) missing.push(input_name)
+    if (output_name !== null && !devices.outputs.includes(output_name)) missing.push(output_name)
+    if (missing.length > 0) {
+      if (!this.autoStartWaitLogged) {
+        this.autoStartWaitLogged = true
+        this.deps.log(`mic: not plugged in yet: ${missing.join('; ')}. Microphone processing starts when it is there.`)
+      }
+      this.scheduleAutoStartCheck()
+      return
+    }
+    this.autoStartWaiting = false
+    await this.start()
+    this.deps.log('mic: the devices are there now; microphone processing started')
   }
 
   async shutdown(): Promise<string[]> {
+    this.cancelAutoStartWait()
     this.store.flush()
     return this.manager.shutdown()
   }
