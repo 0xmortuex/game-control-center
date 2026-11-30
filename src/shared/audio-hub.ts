@@ -4,19 +4,14 @@
  * routing, volume normalising). No Electron, no audio here.
  */
 import type { SoundRoute, SoundsSettings } from './sounds'
+import type { Translate } from './i18n'
 
 // ---- tabs and page ids ------------------------------------------------------------------
 
 export const AUDIO_TABS = ['microphone', 'soundboard', 'mixer', 'routing', 'hotkeys'] as const
 export type AudioTab = (typeof AUDIO_TABS)[number]
 
-export const AUDIO_TAB_LABELS: Record<AudioTab, string> = {
-  microphone: 'Microphone',
-  soundboard: 'Soundboard',
-  mixer: 'App volumes',
-  routing: 'Routing and devices',
-  hotkeys: 'Hotkeys'
-}
+// The tab names are the catalog keys audio.tab.<id>.
 
 export const AUDIO_PAGE = 'audio' as const
 
@@ -73,23 +68,23 @@ const WASAPI_PREFIX = /^\s*\[[^\]]*\]\s*/
  * soundboard resolved. Names differ in style between the two ("[Windows WASAPI] CABLE Input (...)"
  * vs "CABLE Input (...)"), so the prefix and the case are ignored.
  */
-export function compareCablePaths(micOutputName: string | null, soundsCableLabel: string | null): CablePathCheck {
+export function compareCablePaths(micOutputName: string | null, soundsCableLabel: string | null, t: Translate): CablePathCheck {
   if (micOutputName === null || micOutputName === '') {
-    return { ok: true, kind: 'note', message: 'Your voice is sent to the engine’s default output. Choose the virtual cable under Send your voice to so the call hears you.' }
+    return { ok: true, kind: 'note', message: t('audio.cable.noMicOutput') }
   }
   if (soundsCableLabel === null) {
-    return { ok: true, kind: 'note', message: 'The soundboard has no cable output right now, so sounds are not sent to the call.' }
+    return { ok: true, kind: 'note', message: t('audio.cable.noSoundsCable') }
   }
   const norm = (s: string): string => s.replace(WASAPI_PREFIX, '').trim().toLowerCase().replace(/\s+/g, ' ')
   const a = norm(micOutputName)
   const b = norm(soundsCableLabel)
-  if (a === b) return { ok: true, kind: 'same', message: `Your voice and your sounds both go to ${b === '' ? 'the same device' : soundsCableLabel.replace(WASAPI_PREFIX, '').trim()}, so the call hears them mixed.` }
+  if (a === b) return { ok: true, kind: 'same', message: t('audio.cable.same', { device: b === '' ? t('audio.cable.sameDevice') : soundsCableLabel.replace(WASAPI_PREFIX, '').trim() }) }
   const cable = (s: string): boolean => s.includes('cable input') || s.includes('vb-audio virtual cable')
-  if (cable(a) && cable(b)) return { ok: true, kind: 'same', message: 'Your voice and your sounds go to virtual cable devices, so the call hears them mixed.' }
+  if (cable(a) && cable(b)) return { ok: true, kind: 'same', message: t('audio.cable.bothCables') }
   return {
     ok: false,
     kind: 'different',
-    message: `Your voice goes to "${micOutputName.replace(WASAPI_PREFIX, '').trim()}" but your sounds go to "${soundsCableLabel.replace(WASAPI_PREFIX, '').trim()}". The call can only listen to one microphone, so it will not hear both. Pick the same cable for both.`
+    message: t('audio.cable.different', { mic: micOutputName.replace(WASAPI_PREFIX, '').trim(), sounds: soundsCableLabel.replace(WASAPI_PREFIX, '').trim() })
   }
 }
 

@@ -7,6 +7,10 @@
 import { z } from 'zod'
 import type { BoostPlan, RestoreResult } from '../../shared/types'
 import type { ChangeRecorder } from '../restore/types' // restore
+import { t } from '../i18n'
+
+// The change journal's `target`, `before` and `after` stay English: undo finds an entry by its target,
+// so it must not change with the language. `what` and `note` are for people and are translated.
 
 export const priorityLevels = ['idle', 'belowNormal', 'normal', 'aboveNormal', 'high'] as const
 export type PriorityLevel = (typeof priorityLevels)[number]
@@ -64,34 +68,34 @@ export async function executeBoost(
     let jid = '' // restore
     try {
       // restore: begin
-      jid = rec?.begin({ source: 'boost', what: `Switched the power plan to ${plan.powerPlan.toName}`, target: 'power plan', before: plan.powerPlan.fromName, after: plan.powerPlan.toName, reversible: 'yes', ref: { gameId: plan.gameId } }) ?? ''
+      jid = rec?.begin({ source: 'boost', what: t('boost.journal.powerPlan', { plan: plan.powerPlan.toName }), target: 'power plan', before: plan.powerPlan.fromName, after: plan.powerPlan.toName, reversible: 'yes', ref: { gameId: plan.gameId } }) ?? ''
       // restore: end
       await ops.setPowerPlan(plan.powerPlan.toGuid)
       session.previousPowerPlan = { guid: plan.powerPlan.fromGuid, name: plan.powerPlan.fromName }
       if (jid) rec?.applied(jid) // restore
     } catch (err) {
       if (jid) rec?.failed(jid, message(err)) // restore
-      session.errors.push(`Power plan: ${message(err)}`)
+      session.errors.push(t('boost.error.powerPlan', { error: message(err) }))
     }
     persist(session)
   }
 
   if (plan.priority) {
     for (const pid of plan.priority.pids) {
-      const target = plan.priority.targets?.find((t) => t.pid === pid)
+      const target = plan.priority.targets?.find((x) => x.pid === pid)
       const exeName = target?.name ?? plan.gameExe // the listed program, or the program it started that plays
       let jid = '' // restore
       try {
         const previous = ops.getPriority(pid)
         // restore: begin
-        jid = rec?.begin({ source: 'boost', what: `Raised the priority of ${exeName}`, target: `priority of ${plan.gameName} (PID ${pid})`, before: previous, after: plan.priority.to, reversible: 'yes', ref: { gameId: plan.gameId } }) ?? ''
+        jid = rec?.begin({ source: 'boost', what: t('boost.journal.priority', { exe: exeName }), target: `priority of ${plan.gameName} (PID ${pid})`, before: previous, after: plan.priority.to, reversible: 'yes', ref: { gameId: plan.gameId } }) ?? ''
         // restore: end
         await ops.setPriority(pid, plan.priority.to)
         session.priorities.push({ pid, previous })
         if (jid) rec?.applied(jid) // restore
       } catch (err) {
         if (jid) rec?.failed(jid, message(err)) // restore
-        session.errors.push(`Priority of ${exeName} (PID ${pid}): ${message(err)}`)
+        session.errors.push(t('boost.error.priority', { exe: exeName, pid: String(pid), error: message(err) }))
       }
     }
     persist(session)
@@ -102,14 +106,14 @@ export async function executeBoost(
       let jid = '' // restore
       try {
         // restore: begin
-        jid = rec?.begin({ source: 'boost', what: `Paused ${app.name}`, target: `${app.name} (PID ${pid}) paused`, before: 'running', after: 'paused', reversible: 'yes', ref: { gameId: plan.gameId } }) ?? ''
+        jid = rec?.begin({ source: 'boost', what: t('boost.journal.paused', { app: app.name }), target: `${app.name} (PID ${pid}) paused`, before: 'running', after: 'paused', reversible: 'yes', ref: { gameId: plan.gameId } }) ?? ''
         // restore: end
         ops.suspendProcess(pid)
         session.suspended.push({ name: app.name, pid })
         if (jid) rec?.applied(jid) // restore
       } catch (err) {
         if (jid) rec?.failed(jid, message(err)) // restore
-        session.errors.push(`Suspend ${app.name} (PID ${pid}): ${message(err)}`)
+        session.errors.push(t('boost.error.suspend', { app: app.name, pid: String(pid), error: message(err) }))
       }
       persist(session)
     }
@@ -120,7 +124,7 @@ export async function executeBoost(
     try {
       paths = await ops.getProcessPaths(plan.close.flatMap((a) => a.pids))
     } catch (err) {
-      session.errors.push(`Could not read app paths (closed apps cannot be relaunched): ${message(err)}`)
+      session.errors.push(t('boost.error.paths', { error: message(err) }))
     }
     for (const app of plan.close) {
       const path = app.pids.map((p) => paths.get(p) ?? null).find((p) => p !== null) ?? null
@@ -131,17 +135,17 @@ export async function executeBoost(
         jid =
           rec?.begin({
             source: 'boost',
-            what: `Closed ${app.name}`,
+            what: t('boost.journal.closed', { app: app.name }),
             target: `${app.name} closed`,
             before: 'running',
             after: 'closed',
             reversible: plan.relaunchClosed ? 'partly' : 'no',
             persistent: !plan.relaunchClosed,
-            note: plan.relaunchClosed ? 'It is started again after the game, but anything unsaved in it was lost.' : 'The app cannot reopen it for you; start it yourself.',
+            note: plan.relaunchClosed ? t('boost.journal.closedRelaunch') : t('boost.journal.closedNoRelaunch'),
             ref: { gameId: plan.gameId }
           }) ?? ''
       } catch (err) {
-        session.errors.push(`Close ${app.name}: the change journal could not be written, so it was not closed (${message(err)})`)
+        session.errors.push(t('boost.error.journal', { app: app.name, error: message(err) }))
         continue
       }
       // restore: end
@@ -153,11 +157,11 @@ export async function executeBoost(
         }
       }
       if (failures.length < app.pids.length) session.closed.push({ name: app.name, path })
-      if (failures.length > 0) session.errors.push(`Close ${app.name}: ${failures.join('; ')}`)
+      if (failures.length > 0) session.errors.push(t('boost.error.close', { app: app.name, failures: failures.join('; ') }))
       // restore: begin
       if (jid) {
         if (failures.length === app.pids.length) rec?.failed(jid, failures.join('; '))
-        else rec?.applied(jid, failures.length > 0 ? `Closed, but not every process: ${failures.join('; ')}` : undefined)
+        else rec?.applied(jid, failures.length > 0 ? t('boost.journal.closedPartly', { failures: failures.join('; ') }) : undefined)
       }
       // restore: end
       persist(session)
@@ -176,8 +180,8 @@ export async function restoreBoost(session: BoostSession, ops: BoostOps, rec?: C
 
   for (const s of session.suspended) {
     if (!ops.isAlive(s.pid)) {
-      rec?.reverted('boost', `${s.name} (PID ${s.pid}) paused`, { ok: true, note: 'The program was no longer running.' }) // restore
-      notes.push(`${s.name} (PID ${s.pid}) is no longer running; nothing to resume.`)
+      rec?.reverted('boost', `${s.name} (PID ${s.pid}) paused`, { ok: true, note: t('boost.journal.noLongerRunning') }) // restore
+      notes.push(t('boost.note.notRunning', { app: s.name, pid: String(s.pid) }))
       continue
     }
     try {
@@ -185,14 +189,14 @@ export async function restoreBoost(session: BoostSession, ops: BoostOps, rec?: C
       rec?.reverted('boost', `${s.name} (PID ${s.pid}) paused`, { ok: true }) // restore
     } catch (err) {
       rec?.reverted('boost', `${s.name} (PID ${s.pid}) paused`, { ok: false, error: message(err) }) // restore
-      errors.push(`Resume ${s.name} (PID ${s.pid}): ${message(err)}`)
+      errors.push(t('boost.error.resume', { app: s.name, pid: String(s.pid), error: message(err) }))
     }
   }
 
   for (const p of session.priorities) {
     const priorityTarget = `priority of ${session.gameName} (PID ${p.pid})` // restore
     if (!ops.isAlive(p.pid)) {
-      rec?.reverted('boost', priorityTarget, { ok: true, note: 'The game had already exited.' }) // restore
+      rec?.reverted('boost', priorityTarget, { ok: true, note: t('boost.journal.gameExited') }) // restore
       continue // game has exited: nothing to put back
     }
     try {
@@ -200,7 +204,7 @@ export async function restoreBoost(session: BoostSession, ops: BoostOps, rec?: C
       rec?.reverted('boost', priorityTarget, { ok: true }) // restore
     } catch (err) {
       rec?.reverted('boost', priorityTarget, { ok: false, error: message(err) }) // restore
-      errors.push(`Priority of PID ${p.pid}: ${message(err)}`)
+      errors.push(t('boost.error.restorePriority', { pid: String(p.pid), error: message(err) }))
     }
   }
 
@@ -210,22 +214,22 @@ export async function restoreBoost(session: BoostSession, ops: BoostOps, rec?: C
       rec?.reverted('boost', 'power plan', { ok: true }) // restore
     } catch (err) {
       rec?.reverted('boost', 'power plan', { ok: false, error: message(err) }) // restore
-      errors.push(`Power plan back to ${session.previousPowerPlan.name}: ${message(err)}`)
+      errors.push(t('boost.error.restorePower', { plan: session.previousPowerPlan.name, error: message(err) }))
     }
   }
 
   if (session.relaunchClosed) {
     for (const c of session.closed) {
       if (!c.path) {
-        errors.push(`Cannot relaunch ${c.name}: its file path was not known when it was closed.`)
+        errors.push(t('boost.error.noPath', { app: c.name }))
         continue
       }
       try {
         await ops.launch(c.path)
-        rec?.reverted('boost', `${c.name} closed`, { ok: true, note: 'Started again; anything unsaved before it was closed is gone.' }) // restore
+        rec?.reverted('boost', `${c.name} closed`, { ok: true, note: t('boost.journal.relaunched') }) // restore
       } catch (err) {
         rec?.reverted('boost', `${c.name} closed`, { ok: false, error: message(err) }) // restore
-        errors.push(`Relaunch ${c.name}: ${message(err)}`)
+        errors.push(t('boost.error.relaunch', { app: c.name, error: message(err) }))
       }
     }
   }

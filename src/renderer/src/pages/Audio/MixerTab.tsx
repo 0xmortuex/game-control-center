@@ -4,6 +4,7 @@ import type { MixerApp, MixerRuleEntry, MixerSnapshot, MixerRestoreOutcome } fro
 import { errorMessage, invoke } from '../../api'
 import { Badge, Button, Card, Notice, Spinner } from '../../components/ui'
 import { useApp } from '../../state'
+import { useI18n, useT } from '../../i18n'
 
 // mixer: begin
 type Run = <T>(label: string, action: () => Promise<T>, okText?: string) => Promise<T | undefined>
@@ -12,6 +13,7 @@ const POLL_MS = 4000
 
 /** One program: a volume slider and a mute button. The change is sent when the slider is let go. */
 function AppRow({ app, onSet }: { app: MixerApp; onSet: (exe: string, change: { volume?: number; muted?: boolean }) => void }): ReactNode {
+  const { t, fmt } = useI18n()
   const [value, setValue] = useState(app.volume)
   const dragging = useRef(false)
   useEffect(() => {
@@ -29,9 +31,9 @@ function AppRow({ app, onSet }: { app: MixerApp; onSet: (exe: string, change: { 
         <strong>{app.name}</strong>
         <span className="small muted"> {app.exe !== 'systemsounds' ? app.exe : ''}</span>
         <span className="mixer-badges">
-          <Badge tone={app.playing ? 'ok' : 'default'}>{app.playing ? 'Playing' : 'Quiet'}</Badge>
-          {app.sessions > 1 && <Badge>{app.sessions} streams</Badge>}
-          {app.changed && <Badge tone="accent">Changed by this app</Badge>}
+          <Badge tone={app.playing ? 'ok' : 'default'}>{app.playing ? t('audio.mixer.playing') : t('audio.mixer.quiet')}</Badge>
+          {app.sessions > 1 && <Badge>{t('audio.mixer.streams', { count: app.sessions })}</Badge>}
+          {app.changed && <Badge tone="accent">{t('audio.mixer.changed')}</Badge>}
         </span>
       </div>
       {locked ? (
@@ -47,7 +49,7 @@ function AppRow({ app, onSet }: { app: MixerApp; onSet: (exe: string, change: { 
             max={100}
             step={1}
             value={value}
-            aria-label={`Volume of ${app.name}`}
+            aria-label={t('audio.mixer.volumeOf', { app: app.name })}
             onPointerDown={() => {
               dragging.current = true
             }}
@@ -58,9 +60,9 @@ function AppRow({ app, onSet }: { app: MixerApp; onSet: (exe: string, change: { 
               if (dragging.current) commit()
             }}
           />
-          <span className="mixer-pct small">{value}%</span>
+          <span className="mixer-pct small">{fmt.percent(value)}</span>
           <Button size="small" variant={app.muted ? 'primary' : 'default'} icon={app.muted ? VolumeX : Volume2} onClick={() => onSet(app.exe, { muted: !app.muted })} aria-pressed={app.muted}>
-            {app.muted ? 'Muted' : 'Mute'}
+            {app.muted ? t('audio.mixer.muted') : t('audio.mixer.mute')}
           </Button>
         </div>
       )}
@@ -82,6 +84,7 @@ function RuleEditor({
   apps: MixerApp[]
   onSave: (gameId: string, entries: MixerRuleEntry[] | null) => void
 }): ReactNode {
+  const { t, fmt } = useI18n()
   const [rows, setRows] = useState<MixerRuleEntry[]>(saved)
   const [adding, setAdding] = useState('')
   const dirty = JSON.stringify(rows) !== JSON.stringify(saved)
@@ -96,16 +99,16 @@ function RuleEditor({
     <div className="mixer-rule">
       <div className="mixer-rule-head">
         <strong>{gameName}</strong>
-        {saved.length > 0 ? <Badge tone="ok">Rule on</Badge> : <span className="small muted">No rule: nothing changes when it starts</span>}
+        {saved.length > 0 ? <Badge tone="ok">{t('audio.mixer.ruleOn')}</Badge> : <span className="small muted">{t('audio.mixer.noRule')}</span>}
       </div>
       {rows.map((r, i) => (
         <div key={r.app} className="mixer-rule-line">
           <span className="mixer-rule-app">{r.app}</span>
           <label className="small">
-            Volume{' '}
+            {t('audio.mixer.volume')}{' '}
             <select
               className="input"
-              aria-label={`Volume for ${r.app}`}
+              aria-label={t('audio.mixer.volumeFor', { app: r.app })}
               value={r.volume === undefined ? '' : String(r.volume)}
               onChange={(e) => {
                 const { volume: _v, ...rest } = r
@@ -113,19 +116,19 @@ function RuleEditor({
                 setRows(rows.map((x, j) => (j === i ? (e.target.value === '' ? rest : { ...rest, volume: Number(e.target.value) }) : x)))
               }}
             >
-              <option value="">Leave as it is</option>
+              <option value="">{t('audio.mixer.leave')}</option>
               {[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((n) => (
                 <option key={n} value={n}>
-                  {n}%
+                  {fmt.percent(n)}
                 </option>
               ))}
             </select>
           </label>
           <label className="small">
-            Mute{' '}
+            {t('audio.mixer.muteLabel')}{' '}
             <select
               className="input"
-              aria-label={`Mute for ${r.app}`}
+              aria-label={t('audio.mixer.muteFor', { app: r.app })}
               value={r.mute === undefined ? '' : r.mute ? 'mute' : 'unmute'}
               onChange={(e) => {
                 const { mute: _m, ...rest } = r
@@ -133,21 +136,21 @@ function RuleEditor({
                 setRows(rows.map((x, j) => (j === i ? (e.target.value === '' ? rest : { ...rest, mute: e.target.value === 'mute' }) : x)))
               }}
             >
-              <option value="">Leave as it is</option>
-              <option value="mute">Mute it</option>
-              <option value="unmute">Make sure it is not muted</option>
+              <option value="">{t('audio.mixer.leave')}</option>
+              <option value="mute">{t('audio.mixer.muteIt')}</option>
+              <option value="unmute">{t('audio.mixer.unmute')}</option>
             </select>
           </label>
-          <Button size="small" variant="ghost" icon={Trash2} iconOnly aria-label={`Remove ${r.app} from the rule`} onClick={() => setRows(rows.filter((_, j) => j !== i))} />
-          {r.volume === undefined && r.mute === undefined && <span className="small muted">Choose a volume or a mute, or remove this line.</span>}
+          <Button size="small" variant="ghost" icon={Trash2} iconOnly aria-label={t('audio.mixer.removeFromRule', { app: r.app })} onClick={() => setRows(rows.filter((_, j) => j !== i))} />
+          {r.volume === undefined && r.mute === undefined && <span className="small muted">{t('audio.mixer.chooseOne')}</span>}
         </div>
       ))}
       <div className="mixer-rule-add">
         <input
           className="input"
           list={listId}
-          placeholder="Program name, such as discord.exe"
-          aria-label={`Add a program to the rule for ${gameName}`}
+          placeholder={t('audio.mixer.programPlaceholder')}
+          aria-label={t('audio.mixer.addTo', { game: gameName })}
           value={adding}
           onChange={(e) => setAdding(e.target.value)}
           onKeyDown={(e) => {
@@ -164,10 +167,10 @@ function RuleEditor({
             ))}
         </datalist>
         <Button size="small" icon={Plus} onClick={add} disabled={adding.trim() === ''}>
-          Add program
+          {t('audio.mixer.addProgram')}
         </Button>
         <Button size="small" variant="primary" disabled={!dirty || rows.some((r) => r.volume === undefined && r.mute === undefined)} onClick={() => onSave(gameId, rows.length === 0 ? null : rows)}>
-          Save rule
+          {t('audio.mixer.saveRule')}
         </Button>
       </div>
     </div>
@@ -177,6 +180,7 @@ function RuleEditor({
 /** The Audio page's App volumes tab: every app making sound with a slider and mute, and a rule per game. */
 export function MixerTab({ run }: { run: Run }): ReactNode {
   const { data } = useApp()
+  const t = useT()
   const [snap, setSnap] = useState<MixerSnapshot | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [last, setLast] = useState<MixerRestoreOutcome | null>(null)
@@ -197,21 +201,21 @@ export function MixerTab({ run }: { run: Run }): ReactNode {
 
   useEffect(() => {
     void refresh()
-    const t = setInterval(() => void refresh(), POLL_MS)
-    return () => clearInterval(t)
+    const timer = setInterval(() => void refresh(), POLL_MS)
+    return () => clearInterval(timer)
   }, [refresh])
 
   if (error !== null && snap === null) {
     return (
-      <Notice tone="danger" title="App volumes could not load">
+      <Notice tone="danger" title={t('audio.mixer.loadError')}>
         {error}
       </Notice>
     )
   }
-  if (snap === null) return <Spinner label="Reading the apps that make sound" />
+  if (snap === null) return <Spinner label={t('audio.mixer.loading')} />
 
   const set = (exe: string, change: { volume?: number; muted?: boolean }): void => {
-    void run('App volume', () => invoke('mixer:setApp', { exe, ...change })).then((s) => {
+    void run(t('audio.mixer.setRun'), () => invoke('mixer:setApp', { exe, ...change })).then((s) => {
       if (s) setSnap(s)
       else void refresh()
     })
@@ -220,38 +224,37 @@ export function MixerTab({ run }: { run: Run }): ReactNode {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <p className="small muted" style={{ margin: 0 }}>
-        Each app that is making sound, with its own volume. This only moves an app's own slider, the same one Windows' Volume Mixer has: your main volume, your playback device and the Windows system
-        sounds are never touched. Nothing changes by itself: a game changes volumes only if you make a rule for it below.
+        {t('audio.mixer.intro')}
       </p>
       {snap.safeMode && (
-        <Notice tone="info" title="Safe mode">
-          The list is read from Windows, but no volume is changed while safe mode is on (unless a test file stands in for Windows).
+        <Notice tone="info" title={t('audio.mixer.safeMode')}>
+          {t('audio.mixer.safeModeBody')}
         </Notice>
       )}
       {!snap.supported && (
-        <Notice tone="warn" title="Not available on this PC">
-          {snap.problem} Nothing was changed.
+        <Notice tone="warn" title={t('audio.mixer.unsupported')}>
+          {t('audio.mixer.unsupportedBody', { problem: snap.problem ?? '' })}
         </Notice>
       )}
       {snap.supported && snap.problem !== null && (
-        <Notice tone="danger" title="App volumes are paused">
+        <Notice tone="danger" title={t('audio.mixer.paused')}>
           {snap.problem}
         </Notice>
       )}
       {error !== null && (
-        <Notice tone="warn" title="Could not refresh the list">
+        <Notice tone="warn" title={t('audio.mixer.refreshError')}>
           {error}
         </Notice>
       )}
       {snap.activeGames.length > 0 && (
-        <Notice tone="info" title="A game rule is in effect">
-          {snap.activeGames.join(', ')} changed some volumes. They go back exactly as they were when the game closes, when this app quits, or at the next start if it crashed.
+        <Notice tone="info" title={t('audio.mixer.ruleActive')}>
+          {t('audio.mixer.ruleActiveBody', { games: snap.activeGames.join(', ') })}
         </Notice>
       )}
 
       {snap.supported && (
         <Card
-          title="Apps making sound"
+          title={t('audio.mixer.appsTitle')}
           icon={Volume2}
           actions={
             <Button
@@ -259,7 +262,7 @@ export function MixerTab({ run }: { run: Run }): ReactNode {
               icon={RotateCcw}
               disabled={snap.changedCount === 0}
               onClick={() =>
-                void run('Restore my volumes', () => invoke('mixer:restoreAll'), 'Volumes put back').then((r) => {
+                void run(t('audio.mixer.restoreRun'), () => invoke('mixer:restoreAll'), t('audio.mixer.restoreDone')).then((r) => {
                   if (r) {
                     setLast(r)
                     setSnap(r.snapshot)
@@ -267,13 +270,13 @@ export function MixerTab({ run }: { run: Run }): ReactNode {
                 })
               }
             >
-              Restore my volumes{snap.changedCount > 0 ? ` (${snap.changedCount})` : ''}
+              {snap.changedCount > 0 ? t('audio.mixer.restoreCount', { count: snap.changedCount }) : t('audio.mixer.restore')}
             </Button>
           }
         >
           {snap.apps.length === 0 ? (
             <p className="small muted" style={{ margin: 0 }}>
-              No app has an open audio stream right now. Start some music or a call and it appears here.
+              {t('audio.mixer.noApps')}
             </p>
           ) : (
             <div className="stack mixer-list">
@@ -284,22 +287,22 @@ export function MixerTab({ run }: { run: Run }): ReactNode {
           )}
           {last !== null && (
             <p className="small muted" style={{ marginBottom: 0 }}>
-              Put back {last.restored} app{last.restored === 1 ? '' : 's'}
-              {last.gone > 0 ? `; ${last.gone} had already closed` : ''}
-              {last.problems.length > 0 ? `. Could not put back: ${last.problems.join('; ')}` : '.'}
+              {(() => {
+                const text = last.gone > 0 ? t('audio.mixer.putBackGone', { count: last.restored, gone: String(last.gone) }) : t('audio.mixer.putBack', { count: last.restored })
+                return last.problems.length > 0 ? t('audio.mixer.putBackProblems', { text, problems: last.problems.join('; ') }) : t('audio.mixer.putBackEnd', { text })
+              })()}
             </p>
           )}
         </Card>
       )}
 
-      <Card title="A rule per game" icon={Gamepad2}>
+      <Card title={t('audio.mixer.ruleTitle')} icon={Gamepad2}>
         <p className="small muted" style={{ marginTop: 0 }}>
-          Choose what happens to other apps while a game runs, for example Discord at 60% and the browser muted. It is applied when GCC sees the game start, apps that open later get it too,
-          and every volume goes back exactly as it was when the game exits. Every change is also listed in History.
+          {t('audio.mixer.ruleIntro')}
         </p>
         {data.games.length === 0 ? (
           <p className="small muted" style={{ margin: 0 }}>
-            You have no games yet. Add a game on the Games page, then make its rule here.
+            {t('audio.mixer.noGames')}
           </p>
         ) : (
           <div className="stack">
@@ -310,7 +313,7 @@ export function MixerTab({ run }: { run: Run }): ReactNode {
                   gameName={g.name}
                   saved={snap.rules[g.id]?.entries ?? []}
                   apps={snap.apps}
-                  onSave={(id, entries) => void run('Save the volume rule', () => invoke('mixer:saveRule', { gameId: id, entries })).then((s) => s && setSnap(s))}
+                  onSave={(id, entries) => void run(t('audio.mixer.saveRuleRun'), () => invoke('mixer:saveRule', { gameId: id, entries })).then((s) => s && setSnap(s))}
                 />
               </div>
             ))}

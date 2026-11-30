@@ -2,11 +2,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { i18nFor } from '../src/shared/i18n'
 import { createDefaultMixerFile, groupSessions, mixerFileSchema, type MixerSession } from '../src/shared/mixer'
 import type { MixerBackend, MixerSetRequest } from '../src/main/mixer/backend'
 import { MixerService } from '../src/main/mixer/service'
 import { MixerStore, parseMixerFile } from '../src/main/mixer/store'
 import type { ChangeInput, ChangeRecorder } from '../src/main/restore/types'
+
+const en = i18nFor('en')
 
 class FakeBackend implements MixerBackend {
   sessions: MixerSession[] = []
@@ -375,7 +378,7 @@ describe('the file', () => {
       ],
       new Set(['2']),
       null
-    )
+    , en.t)
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ exe: 'chrome.exe', volume: 80, playing: true, sessions: 2, changed: true })
   })

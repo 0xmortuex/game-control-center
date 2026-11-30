@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { i18nFor } from '../src/shared/i18n'
 import { AUDIO_TABS, compareCablePaths, normaliseVolume, resolveAudioPage, routeSettings } from '../src/shared/audio-hub'
 import { planOutputs, type OutputDevice } from '../src/shared/sound-devices'
 import { createDefaultSoundsFile, soundsFileSchema, soundsSettingsPatchSchema } from '../src/shared/sounds'
@@ -10,6 +11,8 @@ import type { AppStatus } from '../src/shared/types'
 import { SoundsService, type SoundsDeps, type SoundsEngine } from '../src/main/sounds/service'
 import type { Registrar } from '../src/main/sounds/hotkeys'
 import { legacyDefaultData } from './legacy-data'
+
+const en = i18nFor('en')
 
 const DEVICES: OutputDevice[] = [
   { deviceId: 'default', label: 'Default - Headphones (Arctis)' },
@@ -94,20 +97,20 @@ describe('per-sound routing', () => {
 
 describe('one cable, two writers', () => {
   it('the same cable in two spellings is fine', () => {
-    expect(compareCablePaths('[Windows WASAPI] CABLE Input (VB-Audio Virtual Cable)', 'CABLE Input (VB-Audio Virtual Cable)').ok).toBe(true)
+    expect(compareCablePaths('[Windows WASAPI] CABLE Input (VB-Audio Virtual Cable)', 'CABLE Input (VB-Audio Virtual Cable)', en.t).ok).toBe(true)
   })
   it('two different devices are flagged with both names', () => {
-    const r = compareCablePaths('[Windows WASAPI] CABLE Input (VB-Audio Virtual Cable)', 'Speakers (Realtek)')
+    const r = compareCablePaths('[Windows WASAPI] CABLE Input (VB-Audio Virtual Cable)', 'Speakers (Realtek)', en.t)
     expect(r.ok).toBe(false)
     expect(r.message).toContain('CABLE Input (VB-Audio Virtual Cable)')
     expect(r.message).toContain('Speakers (Realtek)')
   })
   it('two virtual cables of the same family are accepted', () => {
-    expect(compareCablePaths('CABLE Input (VB-Audio Virtual Cable)', 'CABLE-A Input (VB-Audio Virtual Cable)').ok).toBe(true)
+    expect(compareCablePaths('CABLE Input (VB-Audio Virtual Cable)', 'CABLE-A Input (VB-Audio Virtual Cable)', en.t).ok).toBe(true)
   })
   it('an unset engine output or a missing cable output is a note, not an error', () => {
-    expect(compareCablePaths(null, 'CABLE Input (VB-Audio Virtual Cable)').ok).toBe(true)
-    expect(compareCablePaths('CABLE Input (VB-Audio Virtual Cable)', null).ok).toBe(true)
+    expect(compareCablePaths(null, 'CABLE Input (VB-Audio Virtual Cable)', en.t).ok).toBe(true)
+    expect(compareCablePaths('CABLE Input (VB-Audio Virtual Cable)', null, en.t).ok).toBe(true)
   })
 })
 

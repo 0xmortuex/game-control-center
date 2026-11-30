@@ -6,11 +6,12 @@
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { Ban, ChevronDown, ChevronRight, CircleCheck, Circle, ListChecks, WandSparkles } from 'lucide-react'
-import { PRESETS, tweakDef } from '../../../shared/boost2'
+import { PRESETS } from '../../../shared/boost2'
 import type { BoostConfig, GameProfile } from '../../../shared/schemas'
 import { invoke } from '../api'
 import { useGuide } from '../hooks'
 import { useApp } from '../state'
+import { useT } from '../i18n'
 import { AsyncButton, Badge, Button, Card, CheckRow, Modal } from '../components/ui'
 import type { AdvancedModel } from './Boost2'
 import { deriveGuideSteps, GUIDE_TARGETS, nextStep, recommendedSummary, type GuideStep, type StepAction, type StepStatus } from './guide-logic'
@@ -24,7 +25,6 @@ function jumpTo(id: string): void {
   el.focus({ preventScroll: true })
 }
 
-const STATUS_LABEL: Record<StepStatus, string> = { done: 'Done', todo: 'Not yet', blocked: 'Blocked' }
 const STATUS_TONE: Record<StepStatus, 'ok' | 'default' | 'warn'> = { done: 'ok', todo: 'default', blocked: 'warn' }
 
 function StepIcon({ status }: { status: StepStatus }): ReactNode {
@@ -33,15 +33,16 @@ function StepIcon({ status }: { status: StepStatus }): ReactNode {
 }
 
 function RecommendedDialog({ game, autoNow, onClose, onConfirm }: { game: GameProfile; autoNow: boolean; onClose: () => void; onConfirm: (auto: boolean) => Promise<void> }): ReactNode {
+  const t = useT()
   const [auto, setAuto] = useState(autoNow)
   const safe = PRESETS.find((p) => p.id === 'safe')
   return (
     <Modal
-      title={`Recommended setup for ${game.name}`}
+      title={t('boost.guide.dialogTitle', { game: game.name })}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('boost.guide.cancel')}</Button>
           <AsyncButton
             variant="primary"
             icon={WandSparkles}
@@ -50,24 +51,24 @@ function RecommendedDialog({ game, autoNow, onClose, onConfirm }: { game: GamePr
               onClose()
             }}
           >
-            Set it up
+            {t('boost.guide.setUp')}
           </AsyncButton>
         </>
       }
     >
       <div className="stack">
         <p className="muted small" style={{ margin: 0 }}>
-          This sets up the safest useful boost in one go. Nothing is applied to the game until you press Apply now. You can change every choice afterwards.
+          {t('boost.guide.dialogIntro')}
         </p>
         <ul className="small">
           <li>
-            Advanced boost: the {safe?.title ?? 'Safe'} preset ({safe?.tweaks.map((t) => tweakDef(t).title).join(', ')}).
+            {t('boost.guide.dialogAdvanced', { preset: t('tune.preset.safe.title'), tweaks: (safe?.tweaks ?? []).map((id) => t(`tune.tweak.${id}.title`)).join(', ') })}
           </li>
-          <li>Boost this game: switched on for {game.exe}.</li>
+          <li>{t('boost.guide.dialogEnable', { exe: game.exe })}</li>
         </ul>
         <CheckRow
-          label="Apply when the game starts, without asking"
-          desc={`Off is the safe choice: you press Apply now yourself. Tick this only if you want ${game.name} boosted by itself every time it starts.`}
+          label={t('boost.guide.dialogAuto')}
+          desc={t('boost.guide.dialogAutoDesc', { game: game.name })}
           checked={auto}
           onChange={setAuto}
         />
@@ -89,6 +90,7 @@ export function BoostGuide({
   saveBoost: (boost: BoostConfig) => Promise<void>
 }): ReactNode {
   const { status, run } = useApp()
+  const t = useT()
   const guide = useGuide()
   const [dialog, setDialog] = useState(false)
   const [done, setDone] = useState<string[] | null>(null)
@@ -116,12 +118,12 @@ export function BoostGuide({
         autoOn: snap.config.auto,
         overlayOn: status.overlay.visible,
         compareRuns: cmp ? { off: cmp.runs.filter((r) => !r.boostOn).length, on: cmp.runs.filter((r) => r.boostOn).length } : null
-      })
+      }, t)
     : null
   const next = steps ? nextStep(steps) : null
 
   const toggle = (): void => {
-    void run('Remember the checklist', () => guide.update({ boostGuideOpen: !open }))
+    void run(t('boost.guide.rememberRun'), () => guide.update({ boostGuideOpen: !open }))
   }
 
   const act = async (a: StepAction): Promise<void> => {
@@ -140,7 +142,7 @@ export function BoostGuide({
         await model.apply()
         return
       case 'overlay':
-        await run('Turn the overlay on', () => invoke('overlay:toggle'))
+        await run(t('boost.guide.overlayRun'), () => invoke('overlay:toggle'))
         return
       case 'scroll':
         jumpTo(a.target)
@@ -151,33 +153,36 @@ export function BoostGuide({
   const recommended = async (auto: boolean): Promise<void> => {
     // The same two saves the page makes by hand: the game's basic boost switch, then the advanced preset.
     if (!game.boost.enabled) await saveBoost({ ...game.boost, enabled: true })
-    const r = await run('Recommended setup', () => invoke('boost2:setConfig', game.id, { preset: 'safe', auto }))
+    const r = await run(t('boost.guide.recommendedRun'), () => invoke('boost2:setConfig', game.id, { preset: 'safe', auto }))
     if (!r) return
     model.snap.set(r)
     model.setPlan(null)
     setDone(
-      recommendedSummary({
-        gameName: game.name,
-        presetTitle: PRESETS.find((p) => p.id === 'safe')?.title ?? 'Safe',
-        tweakTitles: r.config.tweaks.map((t) => tweakDef(t).title),
-        boostEnabled: true,
-        auto: r.config.auto
-      })
+      recommendedSummary(
+        {
+          gameName: game.name,
+          presetTitle: t('tune.preset.safe.title'),
+          tweakTitles: r.config.tweaks.map((id) => t(`tune.tweak.${id}.title`)),
+          boostEnabled: true,
+          auto: r.config.auto
+        },
+        t
+      )
     )
   }
 
   return (
     <Card
-      title="How to use this page"
+      title={t('boost.guide.title')}
       icon={ListChecks}
       className="guide-card"
       actions={
         <>
           <Button size="small" variant="primary" icon={WandSparkles} onClick={() => setDialog(true)} disabled={snap === null}>
-            Recommended setup
+            {t('boost.guide.recommended')}
           </Button>
           <Button size="small" variant="ghost" icon={open ? ChevronDown : ChevronRight} aria-expanded={open} aria-controls="boost-guide-body" onClick={toggle}>
-            {open ? 'Hide steps' : 'Show steps'}
+            {open ? t('boost.guide.hide') : t('boost.guide.show')}
           </Button>
         </>
       }
@@ -185,7 +190,7 @@ export function BoostGuide({
       <div id="boost-guide-body" className="stack">
         {done && (
           <div className="guide-done" role="status">
-            <strong>Recommended setup is done for {game.name}.</strong>
+            <strong>{t('boost.guide.doneFor', { game: game.name })}</strong>
             <ul className="small">
               {done.map((l) => (
                 <li key={l}>{l}</li>
@@ -195,17 +200,17 @@ export function BoostGuide({
         )}
         {!open && (
           <p className="muted small" style={{ margin: 0 }}>
-            {steps === null ? 'Reading the state of this game.' : next ? `Next: ${next.title}. ${next.reason ?? next.text}` : 'All five steps are done.'}
+            {steps === null ? t('boost.guide.reading') : next ? t('boost.guide.next', { title: next.title, detail: next.reason ?? next.text }) : t('boost.guide.allDone')}
           </p>
         )}
         {open && (
           <>
             <p className="muted small" style={{ margin: 0 }}>
-              The first two cards below are the basic boost (close or freeze apps, raise priority). These five steps set up the Advanced boost further down. Nothing changes until step 4.
+              {t('boost.guide.intro')}
             </p>
             {steps === null ? (
               <p className="muted small" style={{ margin: 0 }}>
-                Reading the state of this game.
+                {t('boost.guide.reading')}
               </p>
             ) : (
               <ol className="guide-steps">
@@ -215,7 +220,7 @@ export function BoostGuide({
                     <div className="guide-step-body">
                       <div className="row wrap" style={{ gap: 8 }}>
                         <strong>{s.title}</strong>
-                        <Badge tone={STATUS_TONE[s.status]}>{STATUS_LABEL[s.status]}</Badge>
+                        <Badge tone={STATUS_TONE[s.status]}>{t(`boost.guide.status.${s.status}`)}</Badge>
                       </div>
                       <div className="small muted">{s.text}</div>
                       {s.reason && <div className="small guide-reason">{s.reason}</div>}

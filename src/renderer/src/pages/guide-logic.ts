@@ -1,8 +1,10 @@
 /**
  * The words and the state of the Game boost "How to use this page" list and of the status banner.
  * Pure functions of what the page already knows, so the wording can be tested without a window.
+ * The texts come from the "boost" catalog through the translator the caller passes.
  */
-import { PRESETS, tweakDef, type PresetId, type TweakId } from '../../../shared/boost2'
+import { tweakDef, type PresetId, type TweakId } from '../../../shared/boost2'
+import type { Translate } from '../../../shared/i18n'
 
 export type StepStatus = 'done' | 'todo' | 'blocked'
 export type StepId = 'pick' | 'preset' | 'preview' | 'apply' | 'compare'
@@ -59,140 +61,149 @@ export interface GuideInput {
   compareRuns: { off: number; on: number } | null
 }
 
-const PRESET_TITLE = (id: PresetId): string => PRESETS.find((p) => p.id === id)?.title ?? id
 
-export function deriveGuideSteps(i: GuideInput): GuideStep[] {
+/** Join whole sentences with a space, skipping empty ones. */
+const sentences = (...parts: string[]): string => parts.filter((p) => p !== '').join(' ')
+
+export function deriveGuideSteps(i: GuideInput, t: Translate): GuideStep[] {
   const steps: GuideStep[] = []
   const noTweaks = i.tweaks.length === 0
-  const needHelper = i.tweaks.filter((t) => tweakDef(t).needsHelper).length
+  const needHelper = i.tweaks.filter((tw) => tweakDef(tw).needsHelper).length
   const allNeedHelper = !noTweaks && needHelper === i.tweaks.length
+  const game = i.gameName
 
   // 1. Pick the game
   steps.push({
     id: 'pick',
-    title: 'Pick the game',
+    title: t('boost.step.pick.title'),
     status: i.boostEnabled ? 'done' : 'todo',
     text: i.boostEnabled
-      ? `${i.gameName} is selected and its boost is on.${i.gameCount > 1 ? ' Use the game buttons at the top to pick another.' : ''}`
-      : `${i.gameName} is selected, but its boost is switched off.`,
+      ? i.gameCount > 1
+        ? t('boost.step.pick.onMany', { game })
+        : t('boost.step.pick.on', { game })
+      : t('boost.step.pick.off', { game }),
     reason: null,
     action: i.boostEnabled
       ? i.gameCount > 1
-        ? { kind: 'scroll', label: 'Change game', target: GUIDE_TARGETS.game }
+        ? { kind: 'scroll', label: t('boost.step.pick.change'), target: GUIDE_TARGETS.game }
         : null
-      : { kind: 'enable', label: `Switch on boost for ${i.gameName}` }
+      : { kind: 'enable', label: t('boost.step.pick.enable', { game }) }
   })
 
   // 2. Choose a preset
   steps.push({
     id: 'preset',
-    title: 'Choose a preset',
+    title: t('boost.step.preset.title'),
     status: noTweaks ? 'todo' : 'done',
     text: noTweaks
-      ? 'Safe changes only your power setting and the game. Competitive adds your background apps. Everything situational turns on every tweak that has some evidence.'
+      ? t('boost.step.preset.none')
       : i.matchedPreset
-        ? `The ${PRESET_TITLE(i.matchedPreset)} preset is on (${i.tweaks.length} tweak${i.tweaks.length === 1 ? '' : 's'}).`
-        : `A custom mix is on (${i.tweaks.length} tweak${i.tweaks.length === 1 ? '' : 's'}).`,
+        ? t('boost.step.preset.on', { preset: t(`tune.preset.${i.matchedPreset}.title`), count: i.tweaks.length })
+        : t('boost.step.preset.custom', { count: i.tweaks.length }),
     reason: null,
-    action: noTweaks ? { kind: 'safePreset', label: 'Use the Safe preset' } : { kind: 'scroll', label: 'Show the presets', target: GUIDE_TARGETS.presets }
+    action: noTweaks
+      ? { kind: 'safePreset', label: t('boost.step.preset.useSafe') }
+      : { kind: 'scroll', label: t('boost.step.preset.show'), target: GUIDE_TARGETS.presets }
   })
 
   // 3. Preview
   steps.push({
     id: 'preview',
-    title: 'Preview what will change',
+    title: t('boost.step.preview.title'),
     status: noTweaks ? 'blocked' : i.previewed ? 'done' : 'todo',
-    text: i.previewed ? 'You looked at the preview. Nothing has changed yet.' : 'The preview lists every change before it happens. Nothing changes yet.',
-    reason: noTweaks ? 'Choose a preset first, so there is something to preview.' : null,
-    action: noTweaks ? null : { kind: 'preview', label: i.previewed ? 'Preview again' : 'Preview' }
+    text: i.previewed ? t('boost.step.preview.done') : t('boost.step.preview.todo'),
+    reason: noTweaks ? t('boost.step.preview.reason') : null,
+    action: noTweaks ? null : { kind: 'preview', label: i.previewed ? t('boost.step.preview.again') : t('boost.step.preview.action') }
   })
 
   // 4. Start the game, then apply
+  const applyTitle = t('boost.step.apply.title')
   let apply: GuideStep
   if (i.appliedHere) {
-    apply = { id: 'apply', title: 'Start the game, then apply', status: 'done', text: `Applied now to ${i.gameName}. It is put back when the game exits.`, reason: null, action: null }
+    apply = { id: 'apply', title: applyTitle, status: 'done', text: t('boost.step.apply.appliedHere', { game }), reason: null, action: null }
   } else if (noTweaks) {
-    apply = { id: 'apply', title: 'Start the game, then apply', status: 'blocked', text: 'Apply puts your chosen tweaks to work while the game runs.', reason: 'Choose a preset first.', action: null }
+    apply = { id: 'apply', title: applyTitle, status: 'blocked', text: t('boost.step.apply.what'), reason: t('boost.step.apply.reasonPreset'), action: null }
   } else if (i.appliedElsewhere) {
     apply = {
       id: 'apply',
-      title: 'Start the game, then apply',
+      title: applyTitle,
       status: 'blocked',
-      text: 'Only one game is boosted at a time.',
-      reason: `The boost is applied to ${i.appliedElsewhere} right now. It is put back when that game exits.`,
+      text: t('boost.step.apply.oneGame'),
+      reason: t('boost.step.apply.reasonElsewhere', { game: i.appliedElsewhere }),
       action: null
     }
   } else if (allNeedHelper && !i.helperConnected) {
     apply = {
       id: 'apply',
-      title: 'Start the game, then apply',
+      title: applyTitle,
       status: 'blocked',
-      text: 'Apply puts your chosen tweaks to work while the game runs.',
-      reason: 'The admin helper is not connected, and every tweak you chose needs it. Set it up in Settings.',
+      text: t('boost.step.apply.what'),
+      reason: t('boost.step.apply.reasonHelper'),
       action: null
     }
   } else if (!i.gameRunning && i.autoOn) {
-    apply = { id: 'apply', title: 'Start the game, then apply', status: 'done', text: `Set to apply by itself when ${i.gameName} starts.`, reason: null, action: null }
+    apply = { id: 'apply', title: applyTitle, status: 'done', text: t('boost.step.apply.auto', { game }), reason: null, action: null }
   } else if (!i.gameRunning) {
     apply = {
       id: 'apply',
-      title: 'Start the game, then apply',
+      title: applyTitle,
       status: 'blocked',
-      text: 'Start the game, then press Apply now. Or switch on "Apply when the game starts" and just play.',
-      reason: `${i.gameName} is not running.`,
-      action: { kind: 'scroll', label: 'Show the auto-apply switch', target: GUIDE_TARGETS.auto }
+      text: t('boost.step.apply.start'),
+      reason: t('boost.step.apply.notRunning', { game }),
+      action: { kind: 'scroll', label: t('boost.step.apply.showAuto'), target: GUIDE_TARGETS.auto }
     }
   } else {
-    const helperNote = !i.helperConnected && needHelper > 0 ? ` ${needHelper} of your tweaks need the admin helper, which is not connected; they will be skipped.` : ''
+    const helperNote = !i.helperConnected && needHelper > 0 ? t('boost.step.apply.helperNote', { count: needHelper }) : ''
     apply = {
       id: 'apply',
-      title: 'Start the game, then apply',
+      title: applyTitle,
       status: 'todo',
-      text: `${i.gameName} is running. Press Apply now.${helperNote}`,
+      text: sentences(t('boost.step.apply.running', { game }), helperNote),
       reason: null,
-      action: { kind: 'apply', label: 'Apply now' }
+      action: { kind: 'apply', label: t('boost.step.apply.action') }
     }
   }
   steps.push(apply)
 
   // 5. Compare
+  const compareTitle = t('boost.step.compare.title')
   const done = i.compareRuns !== null && i.compareRuns.off > 0 && i.compareRuns.on > 0
   let compare: GuideStep
   if (done) {
     compare = {
       id: 'compare',
-      title: 'Check it helped',
+      title: compareTitle,
       status: 'done',
-      text: 'You have runs with the boost off and on. The comparison is in the Compare card.',
+      text: t('boost.step.compare.done'),
       reason: null,
-      action: { kind: 'scroll', label: 'Show the comparison', target: GUIDE_TARGETS.compare }
+      action: { kind: 'scroll', label: t('boost.step.compare.showComparison'), target: GUIDE_TARGETS.compare }
     }
   } else if (!i.overlayOn) {
     compare = {
       id: 'compare',
-      title: 'Check it helped',
+      title: compareTitle,
       status: 'blocked',
-      text: 'Compare measures the game once with the boost off and once with it on.',
-      reason: 'The overlay is off, and Compare needs its readings. Turn it on first.',
-      action: { kind: 'overlay', label: 'Turn the overlay on' }
+      text: t('boost.step.compare.what'),
+      reason: t('boost.step.compare.reasonOverlay'),
+      action: { kind: 'overlay', label: t('boost.step.compare.overlayOn') }
     }
   } else if (!i.gameRunning) {
     compare = {
       id: 'compare',
-      title: 'Check it helped',
+      title: compareTitle,
       status: 'blocked',
-      text: 'Compare measures the game once with the boost off and once with it on.',
-      reason: `${i.gameName} is not running. Start it first.`,
-      action: { kind: 'scroll', label: 'Show Compare', target: GUIDE_TARGETS.compare }
+      text: t('boost.step.compare.what'),
+      reason: t('boost.step.compare.reasonNotRunning', { game }),
+      action: { kind: 'scroll', label: t('boost.step.compare.show'), target: GUIDE_TARGETS.compare }
     }
   } else {
     compare = {
       id: 'compare',
-      title: 'Check it helped',
+      title: compareTitle,
       status: 'todo',
-      text: 'Measure once with the boost off and once with it on, in the same place in the game.',
+      text: t('boost.step.compare.todo'),
       reason: null,
-      action: { kind: 'scroll', label: 'Go to Compare', target: GUIDE_TARGETS.compare }
+      action: { kind: 'scroll', label: t('boost.step.compare.go'), target: GUIDE_TARGETS.compare }
     }
   }
   steps.push(compare)
@@ -223,72 +234,85 @@ export interface Banner {
   body: string
 }
 
-const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
-
-export function advancedBanner(i: BannerInput): Banner {
-  const sel = i.selectedName
-  const selState = i.selectedRunning ? 'running' : 'not running'
+export function advancedBanner(i: BannerInput, t: Translate): Banner {
+  const selected = i.selectedName
+  const state = i.selectedRunning ? t('boost.banner.running') : t('boost.banner.notRunning')
   const s = i.session
   if (s) {
-    const same = s.gameName === sel
-    const problems = s.errors.length > 0 ? ` Problems: ${s.errors.join('; ')}` : ''
+    const same = s.gameName === selected
+    const problems = s.errors.length > 0 ? t('boost.banner.problems', { errors: s.errors.join('; ') }) : ''
     const tone = s.errors.length > 0 ? 'warn' : 'ok'
+    const count = s.itemCount
+    const game = s.gameName
     if (s.persistentOnly) {
-      const body = `${plural(s.itemCount, 'change')} recorded (the fullscreen flag; it applies the next time the game starts). Use "Restore everything now" to undo it.${problems}`
       return {
         tone,
-        title: same ? `Left on for ${s.gameName} until you undo it.` : `Left on for ${s.gameName} until you undo it. You are editing ${sel} (${selState}).`,
-        body
+        title: same ? t('boost.banner.leftOn', { game }) : t('boost.banner.leftOnEditing', { game, selected, state }),
+        body: sentences(t('boost.banner.persistBody', { count }), problems)
       }
     }
     const running = i.runningNames.some((n) => n.toLowerCase() === s.gameName.toLowerCase())
-    const there = running ? 'running' : 'exited, being put back'
+    const there = running ? t('boost.banner.running') : t('boost.banner.exited')
     if (same) {
       return {
         tone,
-        title: `Applied now to ${s.gameName} (${there}).`,
-        body: `${plural(s.itemCount, 'change')} recorded; they are put back when the game exits.${problems}`
+        title: t('boost.banner.applied', { game, there }),
+        body: sentences(t('boost.banner.appliedBody', { count }), problems)
       }
     }
     return {
       tone,
-      title: `Applied now to ${s.gameName} (${there}). You are editing ${sel} (${selState}).`,
-      body: `${plural(s.itemCount, 'change')} recorded for ${s.gameName}; they are put back when it exits. Only one game is boosted at a time, so ${sel} has to wait until then.${problems}`
+      title: t('boost.banner.appliedEditing', { game, there, selected, state }),
+      body: sentences(t('boost.banner.appliedEditingBody', { count, game, selected }), problems)
     }
   }
-  const lastLine = i.last ? ` Last restore (${i.last.gameName}): ${[...i.last.errors, ...i.last.notes].join(' ') || 'everything was put back.'}` : ''
+  let lastLine = ''
+  if (i.last) {
+    const details = [...i.last.errors, ...i.last.notes].join(' ')
+    lastLine = details ? t('boost.banner.lastRestore', { game: i.last.gameName, details }) : t('boost.banner.lastRestoreClean', { game: i.last.gameName })
+  }
   if (i.selectedRunning) {
     return {
       tone: 'info',
-      title: `Nothing is applied yet. ${sel} is running.`,
-      body: (i.tweakCount === 0 ? 'Choose a preset, then press Apply now.' : 'Press Apply now to use the tweaks you chose.') + lastLine
+      title: t('boost.banner.idleRunning', { selected }),
+      body: sentences(i.tweakCount === 0 ? t('boost.banner.idleRunningNoPreset') : t('boost.banner.idleRunningPress'), lastLine)
     }
   }
   let what: string
-  if (i.tweakCount === 0) what = 'Choose a preset, then start the game.'
-  else if (i.autoOn) what = `Start ${sel}; the boost applies by itself when it starts.`
-  else what = `Start ${sel}, then press Apply now. Or switch on "Apply when the game starts" and just play.`
-  return { tone: 'info', title: `Nothing is applied. ${sel} is not running.`, body: what + lastLine }
+  if (i.tweakCount === 0) what = t('boost.banner.idleNoPreset')
+  else if (i.autoOn) what = t('boost.banner.idleAuto', { selected })
+  else what = t('boost.banner.idleStart', { selected })
+  return { tone: 'info', title: t('boost.banner.idle', { selected }), body: sentences(what, lastLine) }
 }
 
 // ---- the preview ---------------------------------------------------------------------------------------------
 
-/** True when most of the "Left alone" list is "already set the good way", so the page can say why. */
+/**
+ * True when most of the "Left alone" list is "already set the good way", so the page can say why.
+ * The reasons are built in the active language, so the Turkish "zaten" counts as well as "already".
+ */
 export function showAlreadyOnHint(skipped: readonly { reason: string }[]): boolean {
   if (skipped.length < 3) return false
-  const already = skipped.filter((s) => /\balready\b/i.test(s.reason)).length
+  const already = skipped.filter((s) => /\balready\b|(^|\s)zaten(\s|$)/i.test(s.reason)).length
   return already >= 2 && already * 2 >= skipped.length
 }
 
-export const ALREADY_ON_HINT = 'Why do most rows say "already on"? Your Windows already has these set the good way, so there is nothing to change.'
+/** Why most rows of the "Left alone" list say "already on". */
+export function alreadyOnHint(t: Translate): string {
+  return t('boost.alreadyOnHint')
+}
 
 // ---- recommended setup ---------------------------------------------------------------------------------------
 
 /** What "Recommended setup" set, as lines for the page. */
-export function recommendedSummary(r: { gameName: string; presetTitle: string; tweakTitles: readonly string[]; boostEnabled: boolean; auto: boolean }): string[] {
+export function recommendedSummary(
+  r: { gameName: string; presetTitle: string; tweakTitles: readonly string[]; boostEnabled: boolean; auto: boolean },
+  t: Translate
+): string[] {
+  const game = r.gameName
   return [
-    `${r.presetTitle} preset: ${r.tweakTitles.join(', ')}.`,
-    `Boost this game: ${r.boostEnabled ? 'on' : 'off'} for ${r.gameName}.`,
-    r.auto ? `Apply when the game starts: on. ${r.gameName} is boosted by itself next time it starts.` : 'Apply when the game starts: off. You press Apply now yourself.'
+    t('boost.summary.preset', { preset: r.presetTitle, tweaks: r.tweakTitles.join(', ') }),
+    r.boostEnabled ? t('boost.summary.enabledOn', { game }) : t('boost.summary.enabledOff', { game }),
+    r.auto ? t('boost.summary.autoOn', { game }) : t('boost.summary.autoOff')
   ]
 }

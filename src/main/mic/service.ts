@@ -33,6 +33,7 @@ import type { EngineClamp } from './protocol'
 import { MicStore, readMicboostSettings, writeEngineSettingsFile, type ParsedImport } from './mic-store'
 import { buildMicTrayItems, type MicTrayActions } from './tray-items'
 import type { MenuItemConstructorOptions } from 'electron'
+import { t } from '../i18n'
 
 export interface MicServiceDeps {
   dataDir: string
@@ -62,12 +63,19 @@ export interface MicServiceDeps {
 
 const SCRIPT_ENGINE = /\.(mjs|cjs|js)$/i
 
+/** Start refused because another micboost process holds the cable. Recognised by its class, never by its (translated) text. */
+export class MicConflictError extends Error {
+  override name = 'MicConflictError'
+}
+
 export class MicService {
   readonly store: MicStore
   readonly manager: EngineManager
   readonly engineSettingsPath: string
   private conflict: MicConflict | null = null
   private serviceError: string | null = null
+  /** The service error is about a conflict (directly or from a background start), so a cleared conflict clears it. */
+  private serviceErrorIsConflict = false
   private clamped: EngineClamp[] = []
   private subscribed = false
   private conflictCheckedOnce = false
@@ -117,7 +125,7 @@ export class MicService {
     const m = this.manager.status()
     const engine = this.locate()
     const settingNote =
-      engine.tried[0]?.source === 'setting' && !engine.tried[0].exists ? `The engine file you chose does not exist: ${engine.tried[0].path}` : null
+      engine.tried[0]?.source === 'setting' && !engine.tried[0].exists ? t('mic.error.engineFileMissing', { path: engine.tried[0].path }) : null
     return {
       phase: m.phase,
       running: m.running,
@@ -201,7 +209,7 @@ export class MicService {
     // Safe mode never opens a real audio device: the engine's own synthetic microphone is used.
     if (this.deps.safeMode) env['MICBOOST_FAKE_AUDIO'] = '1'
     if (SCRIPT_ENGINE.test(loc.path)) {
-      if (!this.deps.safeMode) throw new Error(`${loc.path} is a script. Only an engine .exe can run outside safe mode.`)
+      if (!this.deps.safeMode) throw new Error(t('mic.error.script', { path: loc.path }))
       env['ELECTRON_RUN_AS_NODE'] = '1'
       return { command: this.deps.execPath, args: [loc.path, ...args], env }
     }
@@ -215,10 +223,12 @@ export class MicService {
     if (c.processes.length > 0) c = await this.checkConflict(true)
     if (c.processes.length > 0 && !this.deps.safeMode) {
       this.serviceError = describeConflict(c)
+      this.serviceErrorIsConflict = true
       this.push()
-      throw new Error(this.serviceError)
+      throw new MicConflictError(this.serviceError)
     }
     this.serviceError = null
+    this.serviceErrorIsConflict = false
   }
 
   async checkConflict(withPaths = true): Promise<MicConflict> {
@@ -231,7 +241,10 @@ export class MicService {
     })
     this.conflict = c
     this.conflictCheckedOnce = true
-    if (c.processes.length === 0 && this.serviceError !== null && this.serviceError.includes('is already running')) this.serviceError = null
+    if (c.processes.length === 0 && this.serviceError !== null && this.serviceErrorIsConflict) {
+      this.serviceError = null
+      this.serviceErrorIsConflict = false
+    }
     this.push()
     return c
   }
@@ -295,7 +308,7 @@ export class MicService {
   }
 
   async monitor(on: boolean): Promise<void> {
-    if (on && !this.manager.status().running) throw new Error('Start the microphone first: "Hear yourself" plays the running stream.')
+    if (on && !this.manager.status().running) throw new Error(t('mic.error.startFirst'))
     await this.manager.monitor(on)
   }
 
@@ -346,7 +359,7 @@ export class MicService {
       this.manager.off('meters', onMeters)
       if (!wasRunning) await this.stop().catch((err: unknown) => this.deps.log(`mic: could not stop the microphone after the test: ${(err as Error).message}`))
     }
-    return analyseMicTest(frames)
+    return analyseMicTest(frames, t)
   }
 
   async importFrom(file: string | null): Promise<MicImportResult> {
@@ -379,16 +392,18 @@ export class MicService {
 
   trayItems(): MenuItemConstructorOptions[] {
     const actions: MicTrayActions = {
-      start: () => void this.start().catch((e: unknown) => this.reportBackground('Start microphone', e)),
-      stop: () => void this.stop().catch((e: unknown) => this.reportBackground('Stop microphone', e)),
-      setPreset: (name) => void this.setPreset(name).catch((e: unknown) => this.reportBackground('Microphone preset', e))
+      start: () => void this.start().catch((e: unknown) => this.reportBackground('start', e)),
+      stop: () => void this.stop().catch((e: unknown) => this.reportBackground('stop', e)),
+      setPreset: (name) => void this.setPreset(name).catch((e: unknown) => this.reportBackground('preset', e))
     }
     return buildMicTrayItems({ status: this.status(), preset: this.store.get().settings.preset }, actions)
   }
 
-  private reportBackground(what: string, err: unknown): void {
-    this.serviceError = `${what}: ${(err as Error).message}`
-    this.deps.log(`mic: ${this.serviceError}`)
+  private reportBackground(what: 'start' | 'stop' | 'preset' | 'autoStart', err: unknown): void {
+    const message = (err as Error).message
+    this.serviceError = t('mic.error.background', { action: t(`mic.action.${what}`), message })
+    this.serviceErrorIsConflict = err instanceof MicConflictError
+    this.deps.log(`mic: ${what} failed: ${message}`)
     this.push()
   }
 
@@ -402,7 +417,7 @@ export class MicService {
   autoStart(): void {
     if (!this.store.get().app.startProcessing) return
     void this.start().catch((e: unknown) => {
-      this.reportBackground('Start microphone processing at startup', e)
+      this.reportBackground('autoStart', e)
       this.autoStartWaiting = true
       this.scheduleAutoStartCheck()
     })
@@ -413,7 +428,7 @@ export class MicService {
       this.autoStartTimer = null
       void this.startWhenDevicesAppear().catch((e: unknown) => {
         this.autoStartWaiting = false
-        this.reportBackground('Start microphone processing at startup', e)
+        this.reportBackground('autoStart', e)
       })
     }, this.deps.autoStartRetryMs ?? 5000)
     this.autoStartTimer.unref()
@@ -464,7 +479,7 @@ export class MicService {
 }
 
 function engineNotFoundMessage(loc: { tried: { path: string }[] }): string {
-  return `The microphone engine (micboost-engine.exe) was not found. Looked in: ${loc.tried.map((t) => t.path).join('; ')}. Choose the file under Engine below.`
+  return t('mic.error.engineNotFound', { paths: loc.tried.map((tried) => tried.path).join('; ') })
 }
 
 /** The keys of a settings object the engine accepts in "set" (names only when they are real strings). */

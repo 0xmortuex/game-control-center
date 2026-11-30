@@ -21,6 +21,9 @@ import {
   micSettingsPatchSchema
 } from '../src/shared/mic'
 import { tempDir } from './fixtures/mic-helpers'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en').t
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'micboost-settings.json')
 const dirs: string[] = []
@@ -203,18 +206,18 @@ describe('echo warnings from the saved devices', () => {
   const mic = '[Windows WASAPI] Mikrofon (SteelSeries Arctis Nova 5)'
   const phones = '[Windows WASAPI] Kulaklıklar (SteelSeries Arctis Nova 5)'
   it('says nothing for a normal set-up', () => {
-    expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: phones }, true)).toEqual([])
-    expect(micEchoWarnings({ input_name: null, output_name: null, monitor_name: null }, true)).toEqual([])
+    expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: phones }, true, en)).toEqual([])
+    expect(micEchoWarnings({ input_name: null, output_name: null, monitor_name: null }, true, en)).toEqual([])
   })
   it('warns when the microphone is the cable the engine writes to', () => {
-    const w = micEchoWarnings({ input_name: cableOut, output_name: cableIn, monitor_name: phones }, false)
+    const w = micEchoWarnings({ input_name: cableOut, output_name: cableIn, monitor_name: phones }, false, en)
     expect(w.map((x) => x.title)).toEqual(['The microphone is the cable itself'])
     // CABLE Output as the input alone is not a loop: the engine may be processing another app's sound.
-    expect(micEchoWarnings({ input_name: cableOut, output_name: phones, monitor_name: phones }, false)).toEqual([])
+    expect(micEchoWarnings({ input_name: cableOut, output_name: phones, monitor_name: phones }, false, en)).toEqual([])
   })
   it('warns only while Hear yourself is on and points at the cable', () => {
-    expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: cableIn }, true).map((x) => x.title)).toEqual(['Hear yourself plays into the cable'])
-    expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: cableIn }, false)).toEqual([])
+    expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: cableIn }, true, en).map((x) => x.title)).toEqual(['Hear yourself plays into the cable'])
+    expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: cableIn }, false, en)).toEqual([])
   })
 })
 

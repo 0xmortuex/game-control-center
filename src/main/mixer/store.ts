@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import { createDefaultMixerFile, MIXER_FILE_VERSION, mixerFileSchema, type MixerFile } from '../../shared/mixer'
 import { writeJsonFile } from '../json-file'
+import { t } from '../i18n'
 
 export class MixerFileError extends Error {
   override name = 'MixerFileError'
@@ -19,20 +20,20 @@ export const MIXER_MIGRATIONS: Record<number, (raw: unknown) => unknown> = {}
 
 export function parseMixerFile(raw: unknown): MixerFile {
   const v = typeof raw === 'object' && raw !== null ? (raw as { version?: unknown }).version : undefined
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) throw new MixerFileError('it has no valid "version" number')
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) throw new MixerFileError(t('audio.mixer.file.noVersion'))
   if (v > MIXER_FILE_VERSION) {
-    throw new MixerFileError(`it was written by a newer version of this app (file version ${v}, this app reads up to ${MIXER_FILE_VERSION}); update the app instead of editing the file`)
+    throw new MixerFileError(t('audio.mixer.file.newer', { version: String(v), max: String(MIXER_FILE_VERSION) }))
   }
   let current: unknown = raw
   for (let at = v; at < MIXER_FILE_VERSION; at++) {
     const step = MIXER_MIGRATIONS[at]
-    if (!step) throw new MixerFileError(`there is no upgrade from file version ${at}`)
+    if (!step) throw new MixerFileError(t('audio.mixer.file.noUpgrade', { version: String(at) }))
     current = step(current)
   }
   const parsed = mixerFileSchema.safeParse(current)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
-    throw new MixerFileError(issue ? `${issue.path.join('.') || '(root)'}: ${issue.message}` : 'it does not match the expected format')
+    throw new MixerFileError(issue ? `${issue.path.join('.') || '(root)'}: ${issue.message}` : t('audio.mixer.file.format'))
   }
   return parsed.data
 }
@@ -53,19 +54,19 @@ export class MixerStore {
       text = fs.readFileSync(filePath, 'utf8')
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return new MixerStore(filePath, createDefaultMixerFile(), null)
-      return new MixerStore(filePath, createDefaultMixerFile(), `${filePath} could not be read: ${(err as Error).message}`)
+      return new MixerStore(filePath, createDefaultMixerFile(), t('audio.mixer.file.unreadable', { file: filePath, error: (err as Error).message }))
     }
     let raw: unknown
     try {
       raw = JSON.parse(text)
     } catch (err) {
-      return new MixerStore(filePath, createDefaultMixerFile(), `${filePath} is not valid JSON (${(err as Error).message})`)
+      return new MixerStore(filePath, createDefaultMixerFile(), t('audio.mixer.file.notJson', { file: filePath, error: (err as Error).message }))
     }
     try {
       return new MixerStore(filePath, parseMixerFile(raw), null)
     } catch (err) {
       if (!(err instanceof MixerFileError)) throw err
-      return new MixerStore(filePath, createDefaultMixerFile(), `${filePath} is not usable: ${err.message}`)
+      return new MixerStore(filePath, createDefaultMixerFile(), t('audio.mixer.file.notUsable', { file: filePath, error: err.message }))
     }
   }
 
@@ -80,7 +81,7 @@ export class MixerStore {
 
   /** Apply a change, validate the result, write it atomically. Raises for a bad result or an unreadable file. */
   update(change: (f: MixerFile) => MixerFile): MixerFile {
-    if (this.broken) throw new Error(`${this.broken}. It was left as it is; fix or move that file, then restart.`)
+    if (this.broken) throw new Error(t('audio.mixer.file.broken', { error: this.broken }))
     const next = mixerFileSchema.parse(change(structuredClone(this.data)))
     writeJsonFile(this.filePath, next)
     this.data = next

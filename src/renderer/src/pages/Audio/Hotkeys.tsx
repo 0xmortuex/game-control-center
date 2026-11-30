@@ -4,6 +4,7 @@ import type { SoundsSnapshot } from '../../../../shared/sounds'
 import { invoke } from '../../api'
 import { Button, Card, Field, HotkeyInput, Notice } from '../../components/ui'
 import { useQuickState } from '../../hooks'
+import { useT } from '../../i18n'
 import { SoundHotkeysCard, useSoundSettings } from '../Sounds/Outputs'
 
 type Run = <T>(label: string, action: () => Promise<T>, okText?: string) => Promise<T | undefined>
@@ -15,6 +16,7 @@ type Run = <T>(label: string, action: () => Promise<T>, okText?: string) => Prom
  * process checks; the message comes back as the error).
  */
 export function HotkeysTab({ sounds, onSounds, run }: { sounds: SoundsSnapshot; onSounds: (s: SoundsSnapshot) => void; run: Run }): ReactNode {
+  const t = useT()
   const save = useSoundSettings(onSounds, run)
   const quick = useQuickState()
   const [query, setQuery] = useState('')
@@ -29,36 +31,36 @@ export function HotkeysTab({ sounds, onSounds, run }: { sounds: SoundsSnapshot; 
   const micProblem = quick.state?.problems['mic'] ?? null
 
   const setSound = (id: string, hotkey: string | null): void => {
-    void run('Sound hotkey', () => invoke('sounds:update', id, { hotkey })).then((n) => n && onSounds(n))
+    void run(t('audio.hotkeys.soundRun'), () => invoke('sounds:update', id, { hotkey })).then((n) => n && onSounds(n))
   }
   const setCategory = (id: string, patch: { nextHotkey: string | null } | { randomHotkey: string | null }): void => {
-    void run('Category hotkey', () => invoke('sounds:categoryUpdate', id, patch)).then((n) => n && onSounds(n))
+    void run(t('audio.hotkeys.categoryRun'), () => invoke('sounds:categoryUpdate', id, patch)).then((n) => n && onSounds(n))
   }
 
   return (
     <div className="stack" style={{ gap: 16 }}>
       <SoundHotkeysCard snap={sounds} save={save} />
 
-      <Card title="Microphone hotkey" icon={Mic}>
-        {quick.error && <Notice tone="danger">Quick action hotkeys could not load: {quick.error}</Notice>}
-        <Field label="Microphone start / stop" hint="One key that starts the microphone when it is off and stops it when it is on. It is a switch, not push-to-talk: Windows reports a key press, not a release.">
+      <Card title={t('audio.hotkeys.micTitle')} icon={Mic}>
+        {quick.error && <Notice tone="danger">{t('audio.hotkeys.quickError', { error: quick.error })}</Notice>}
+        <Field label={t('audio.hotkeys.micField')} hint={t('audio.hotkeys.micHint')}>
           <div className="row" style={{ gap: 8 }}>
             <div style={{ flex: 1 }}>
               <HotkeyInput
-                label="Microphone start or stop hotkey"
+                label={t('audio.hotkeys.micInput')}
                 value={micKey ?? ''}
-                emptyText="No hotkey (click to set)"
-                onChange={(a) => void run('Save hotkey', () => invoke('quick:setHotkey', 'mic', a))}
+                emptyText={t('audio.hotkeys.empty')}
+                onChange={(a) => void run(t('audio.hotkeys.saveRun'), () => invoke('quick:setHotkey', 'mic', a))}
               />
             </div>
-            <Button size="small" variant="ghost" disabled={micKey === null} onClick={() => void run('Clear hotkey', () => invoke('quick:setHotkey', 'mic', null))}>
-              Clear
+            <Button size="small" variant="ghost" disabled={micKey === null} onClick={() => void run(t('audio.hotkeys.clearRun'), () => invoke('quick:setHotkey', 'mic', null))}>
+              {t('audio.hotkeys.clear')}
             </Button>
           </div>
         </Field>
         {micProblem && micKey !== null && (
           <div style={{ marginTop: 10 }}>
-            <Notice tone="warn" title="This hotkey is not active">
+            <Notice tone="warn" title={t('audio.hotkeys.notActive')}>
               {micProblem}
             </Notice>
           </div>
@@ -66,29 +68,29 @@ export function HotkeysTab({ sounds, onSounds, run }: { sounds: SoundsSnapshot; 
       </Card>
 
       {file.categories.length > 0 && (
-        <Card title="Category hotkeys" icon={Keyboard}>
+        <Card title={t('audio.hotkeys.categoryTitle')} icon={Keyboard}>
           <div className="audio-keylist">
             {file.categories.map((c) => (
               <div key={c.id} className="stack tight" style={{ padding: '6px 0' }}>
                 <strong>{c.name}</strong>
                 <div className="grid cols-2">
-                  <Field label="Play next">
+                  <Field label={t('audio.hotkeys.playNext')}>
                     <div className="row" style={{ gap: 6 }}>
                       <div style={{ flex: 1 }}>
-                        <HotkeyInput value={c.nextHotkey ?? 'None'} label={`${c.name}: play next hotkey`} onChange={(a) => setCategory(c.id, { nextHotkey: a })} />
+                        <HotkeyInput value={c.nextHotkey ?? t('audio.hotkeys.none')} label={t('audio.hotkeys.playNextInput', { name: c.name })} onChange={(a) => setCategory(c.id, { nextHotkey: a })} />
                       </div>
                       <Button size="small" variant="ghost" disabled={c.nextHotkey === null} onClick={() => setCategory(c.id, { nextHotkey: null })}>
-                        Clear
+                        {t('audio.hotkeys.clear')}
                       </Button>
                     </div>
                   </Field>
-                  <Field label="Play random">
+                  <Field label={t('audio.hotkeys.playRandom')}>
                     <div className="row" style={{ gap: 6 }}>
                       <div style={{ flex: 1 }}>
-                        <HotkeyInput value={c.randomHotkey ?? 'None'} label={`${c.name}: play random hotkey`} onChange={(a) => setCategory(c.id, { randomHotkey: a })} />
+                        <HotkeyInput value={c.randomHotkey ?? t('audio.hotkeys.none')} label={t('audio.hotkeys.playRandomInput', { name: c.name })} onChange={(a) => setCategory(c.id, { randomHotkey: a })} />
                       </div>
                       <Button size="small" variant="ghost" disabled={c.randomHotkey === null} onClick={() => setCategory(c.id, { randomHotkey: null })}>
-                        Clear
+                        {t('audio.hotkeys.clear')}
                       </Button>
                     </div>
                   </Field>
@@ -106,24 +108,24 @@ export function HotkeysTab({ sounds, onSounds, run }: { sounds: SoundsSnapshot; 
         </Card>
       )}
 
-      <Card title="Hotkey per sound" icon={Keyboard}>
+      <Card title={t('audio.hotkeys.perSoundTitle')} icon={Keyboard}>
         <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
           <div className="lib-search" style={{ flex: '1 1 180px', maxWidth: 320 }}>
             <Search size={16} aria-hidden="true" />
-            <input className="input" type="search" role="searchbox" aria-label="Search sounds" placeholder="Search sounds" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input className="input" type="search" role="searchbox" aria-label={t('audio.hotkeys.search')} placeholder={t('audio.hotkeys.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
           <label className="row small" style={{ gap: 6 }}>
             <input type="checkbox" checked={onlyKeyed} onChange={(e) => setOnlyKeyed(e.target.checked)} />
-            Only sounds that have a hotkey
+            {t('audio.hotkeys.onlyKeyed')}
           </label>
         </div>
         {file.sounds.length === 0 ? (
           <p className="small muted" style={{ margin: 0 }}>
-            No sounds yet. Add some on the Soundboard tab.
+            {t('audio.hotkeys.noSounds')}
           </p>
         ) : shown.length === 0 ? (
           <p className="small muted" style={{ margin: 0 }}>
-            No sound matches.
+            {t('audio.hotkeys.noMatch')}
           </p>
         ) : (
           <div className="audio-keylist">
@@ -132,9 +134,9 @@ export function HotkeysTab({ sounds, onSounds, run }: { sounds: SoundsSnapshot; 
               return (
                 <div key={s.id} className="audio-keyrow">
                   <span>{s.name}</span>
-                  <HotkeyInput value={s.hotkey ?? 'None'} label={`Hotkey for ${s.name}`} onChange={(a) => setSound(s.id, a)} />
+                  <HotkeyInput value={s.hotkey ?? t('audio.hotkeys.none')} label={t('audio.hotkeys.soundInput', { name: s.name })} onChange={(a) => setSound(s.id, a)} />
                   <Button size="small" variant="ghost" disabled={s.hotkey === null} onClick={() => setSound(s.id, null)}>
-                    Clear
+                    {t('audio.hotkeys.clear')}
                   </Button>
                   {problem && s.hotkey !== null && sounds.hotkeysActive && (
                     <span className="small" style={{ gridColumn: '1 / -1', color: 'var(--warn)' }}>

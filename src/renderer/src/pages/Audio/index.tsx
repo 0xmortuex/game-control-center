@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { CircleHelp, X } from 'lucide-react'
-import { AUDIO_TAB_LABELS, AUDIO_TABS, type AudioTab } from '../../../../shared/audio-hub'
+import { AUDIO_TABS, type AudioTab } from '../../../../shared/audio-hub'
 import { invoke } from '../../api'
 import { Button, Notice, PageHead, Segmented, Spinner } from '../../components/ui'
 import { useApp } from '../../state'
+import { useT } from '../../i18n'
 import { MicPanel, MicSystemNotice, useMicSnapshot } from '../Microphone'
 import '../Microphone.css'
 import { Soundboard } from '../Sounds/Soundboard'
@@ -25,6 +26,7 @@ import { RoutingTab } from './Routing'
  */
 export function AudioPage(): ReactNode {
   const { run, audioTab, setAudioTab } = useApp()
+  const t = useT()
   const mic = useMicSnapshot()
   const sounds = useSounds()
   const [hideGuide, setHideGuide] = useState(guideDismissed())
@@ -33,8 +35,8 @@ export function AudioPage(): ReactNode {
   if (mic.loadError) {
     return (
       <div className="page">
-        <PageHead title="Audio" />
-        <Notice tone="danger" title="The Audio page could not load">
+        <PageHead title={t('audio.page.title')} />
+        <Notice tone="danger" title={t('audio.page.loadError')}>
           {mic.loadError}
         </Notice>
       </div>
@@ -43,13 +45,13 @@ export function AudioPage(): ReactNode {
   if (!mic.snap || !sounds.snap) {
     return (
       <div className="page">
-        <PageHead title="Audio" />
+        <PageHead title={t('audio.page.title')} />
         {sounds.loadError ? (
-          <Notice tone="danger" title="The soundboard could not load">
+          <Notice tone="danger" title={t('audio.page.soundsLoadError')}>
             {sounds.loadError}
           </Notice>
         ) : (
-          <Spinner label="Loading audio" />
+          <Spinner label={t('audio.page.loading')} />
         )}
       </div>
     )
@@ -60,8 +62,8 @@ export function AudioPage(): ReactNode {
   return (
     <div className="page">
       <PageHead
-        title="Audio"
-        sub="Your microphone and your soundboard in one place: clean up your voice, play sounds into the call, and see where everything goes."
+        title={t('audio.page.title')}
+        sub={t('audio.page.sub')}
         actions={
           hideGuide ? (
             <Button
@@ -73,7 +75,7 @@ export function AudioPage(): ReactNode {
                 setHideGuide(false)
               }}
             >
-              How this works
+              {t('audio.page.howItWorks')}
             </Button>
           ) : undefined
         }
@@ -90,11 +92,11 @@ export function AudioPage(): ReactNode {
 
       {ss.loadError && (
         <div style={{ marginBottom: 16 }}>
-          <Notice tone="danger" title="sounds.json could not be read">
-            {ss.loadError} It was not changed. Until you choose below, nothing about sounds can be saved.
+          <Notice tone="danger" title={t('audio.page.soundsFileError')}>
+            {t('audio.page.soundsFileErrorBody', { error: ss.loadError })}
             <div style={{ marginTop: 8 }}>
-              <Button size="small" variant="danger" onClick={() => void run('Start fresh', () => invoke('sounds:resetBroken')).then((s) => s && sounds.setSnap(s))}>
-                Keep a copy and start fresh
+              <Button size="small" variant="danger" onClick={() => void run(t('audio.page.startFreshRun'), () => invoke('sounds:resetBroken')).then((s) => s && sounds.setSnap(s))}>
+                {t('audio.page.startFresh')}
               </Button>
             </div>
           </Notice>
@@ -102,11 +104,11 @@ export function AudioPage(): ReactNode {
       )}
       {sounds.problems.map((p) => (
         <div key={p.id} style={{ marginBottom: 12 }}>
-          <Notice tone="danger" title="A sound action failed in the background">
+          <Notice tone="danger" title={t('audio.page.problemTitle')}>
             {p.message}
             <div style={{ marginTop: 6 }}>
               <Button size="small" variant="ghost" icon={X} onClick={() => sounds.dismissProblem(p.id)}>
-                Dismiss
+                {t('common.dismiss')}
               </Button>
             </div>
           </Notice>
@@ -114,14 +116,14 @@ export function AudioPage(): ReactNode {
       ))}
       {ss.safeMode && (
         <div style={{ marginBottom: 16 }}>
-          <Notice tone="info" title="Safe mode">
-            Hotkeys are not registered and Soundpad is not contacted. Sounds still play on the devices you choose.
+          <Notice tone="info" title={t('audio.page.safeMode')}>
+            {t('audio.page.safeModeBody')}
           </Notice>
         </div>
       )}
 
       <div className="audio-tabs">
-        <Segmented<AudioTab> label="Audio sections" value={audioTab} onChange={setAudioTab} options={AUDIO_TABS.map((t) => ({ value: t, label: AUDIO_TAB_LABELS[t] }))} />
+        <Segmented<AudioTab> label={t('audio.page.sections')} value={audioTab} onChange={setAudioTab} options={AUDIO_TABS.map((id) => ({ value: id, label: t(`audio.tab.${id}`) }))} />
       </div>
 
       {audioTab === 'microphone' && (
@@ -136,16 +138,15 @@ export function AudioPage(): ReactNode {
       {audioTab === 'soundboard' && (
         <div className="stack" style={{ gap: 16 }}>
           <p className="small muted" style={{ margin: 0 }}>
-            Sounds play on your microphone cable, so the call hears them together with your voice, and on your headphones, so you hear them too. Each sound can go to both, to
-            you only, or to the call only. Your sounds are your own files; nothing is downloaded or searched for.
+            {t('audio.page.soundboardIntro')}
           </p>
           <Segmented<'board' | 'soundpad'>
-            label="Soundboard sections"
+            label={t('audio.page.soundboardSections')}
             value={soundpad ? 'soundpad' : 'board'}
             onChange={(v) => setSoundpad(v === 'soundpad')}
             options={[
-              { value: 'board', label: 'Your sounds' },
-              { value: 'soundpad', label: 'Soundpad bridge' }
+              { value: 'board', label: t('audio.page.yourSounds') },
+              { value: 'soundpad', label: t('audio.page.soundpadBridge') }
             ]}
           />
           {soundpad ? <SoundpadPanel run={run} /> : <Soundboard snap={ss} onSnapshot={sounds.setSnap} run={run} />}

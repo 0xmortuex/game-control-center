@@ -19,13 +19,12 @@ import {
   type MetricComparison,
   type TweakId
 } from '../../shared/boost2'
+import { fmt, t } from '../i18n'
 
 export const MIN_BLOCKS = 6
 export const MIN_RELATIVE_DIFF = 0.02
 export const MIN_FPS_DIFF = 1
 
-export const CAVEAT =
-  'Frame rates move from run to run (the scene you are in, background tasks, temperature). Two runs can differ by several percent with nothing changed. Repeat each side at least twice in the same place and read small differences as noise.'
 
 export interface Reading {
   fpsAvg: number | null
@@ -35,14 +34,8 @@ export interface Reading {
   gpuLoad: number | null
 }
 
-const METRIC_TITLE: Record<CompareMetric, string> = {
-  fpsAvg: 'Average FPS',
-  fps1Low: '1% low FPS',
-  fps01Low: '0.1% low FPS',
-  cpuLoad: 'CPU load',
-  gpuLoad: 'GPU load'
-}
-export const metricTitle = (m: CompareMetric): string => METRIC_TITLE[m]
+/** A metric's name in the active language (catalog keys tune.cmp.metric.<metric>). */
+export const metricTitle = (m: CompareMetric): string => t(`tune.cmp.metric.${m}`)
 const isFps = (m: CompareMetric): boolean => m === 'fpsAvg' || m === 'fps1Low' || m === 'fps01Low'
 
 // ---- recorder ----------------------------------------------------------------------------------
@@ -87,7 +80,7 @@ export class CompareRecorder {
   }
 
   start(cfg: RecorderStart): void {
-    if (this.cfg) throw new Error('A measurement is already running; stop it first.')
+    if (this.cfg) throw new Error(t('tune.cmp.alreadyRunning'))
     this.cfg = cfg
     this.readings = []
     this.startedAtMs = this.now()
@@ -97,18 +90,18 @@ export class CompareRecorder {
   /** boostOn is what the app is doing right now; a change during the run throws the run away. */
   push(r: Reading, boostOn: boolean): PushResult {
     const cfg = this.cfg
-    if (!cfg) return { state: 'discarded', reason: 'No measurement is running.' }
+    if (!cfg) return { state: 'discarded', reason: t('tune.cmp.notRunning') }
     if (boostOn !== cfg.boostOn) {
       this.cfg = null
-      return { state: 'discarded', reason: 'The boost was switched on or off during the measurement, so the run was thrown away: it would not be a fair "on" or "off" sample.' }
+      return { state: 'discarded', reason: t('tune.cmp.switched') }
     }
-    const t = this.now()
+    const nowMs = this.now()
     const hasAny = r.fpsAvg !== null || r.fps1Low !== null || r.fps01Low !== null || r.cpuLoad !== null || r.gpuLoad !== null
-    if (hasAny && t - this.lastMs >= 900) {
+    if (hasAny && nowMs - this.lastMs >= 900) {
       this.readings.push(r)
-      this.lastMs = t
+      this.lastMs = nowMs
     }
-    if (t - this.startedAtMs >= cfg.seconds * 1000) return { state: 'finished', run: this.finish() }
+    if (nowMs - this.startedAtMs >= cfg.seconds * 1000) return { state: 'finished', run: this.finish() }
     return { state: 'recording' }
   }
 
@@ -193,6 +186,12 @@ export function welchDiff(a: readonly number[], b: readonly number[]): { diff: n
 }
 
 const round = (n: number, d = 1): number => Math.round(n * 10 ** d) / 10 ** d
+/** A number as the texts show it: at most one decimal, no grouping ("61.5" / "61,5"). */
+const num = (n: number): string => fmt().number(round(n) || 0, { maximumFractionDigits: 1, useGrouping: false })
+/** With a sign for zero and up, like "+1.5" and "-2". */
+const signed = (n: number): string => `${n >= 0 ? '+' : ''}${num(n)}`
+/** A 0-100 value as a percentage ("45%" / "%45"). */
+const pctOf = (n: number): string => fmt().number((round(n) || 0) / 100, { style: 'percent', maximumFractionDigits: 1, useGrouping: false })
 
 function compareMetric(metric: CompareMetric, runsA: readonly CompareRun[], runsB: readonly CompareRun[]): MetricComparison {
   const blocksA = runsA.flatMap((r) => r.blocks[metric])
@@ -207,19 +206,17 @@ function compareMetric(metric: CompareMetric, runsA: readonly CompareRun[], runs
   })
   const a = arm(blocksA, secA, runsA)
   const b = arm(blocksB, secB, runsB)
-  const title = METRIC_TITLE[metric]
+  const title = metricTitle(metric)
   const base = { metric, a, b, diff: null, diffPercent: null, ci95: null } as const
   if (secA === 0 && secB === 0) {
-    const text = isFps(metric)
-      ? `${title}: no readings yet. There is no FPS source for these runs (turn the stats overlay on for the game; FPS needs PresentMon and the admin helper).`
-      : `${title}: no readings yet.`
+    const text = isFps(metric) ? t('tune.cmp.noReadingsFps', { title }) : t('tune.cmp.noReadings', { title })
     return { ...base, verdict: 'no-data', text }
   }
   if (blocksA.length < MIN_BLOCKS || blocksB.length < MIN_BLOCKS) {
     return {
       ...base,
       verdict: 'not-enough-data',
-      text: `${title}: not enough data to say anything. Each side needs at least ${MIN_BLOCKS * BLOCK_SECONDS} seconds of readings (now: boost off ${secA} s, boost on ${secB} s).`
+      text: t('tune.cmp.notEnough', { title, seconds: String(MIN_BLOCKS * BLOCK_SECONDS), secA: String(secA), secB: String(secB) })
     }
   }
   const { diff, ci } = welchDiff(blocksA, blocksB)
@@ -229,16 +226,18 @@ function compareMetric(metric: CompareMetric, runsA: readonly CompareRun[], runs
   const bigEnough = Math.abs(diff) >= MIN_RELATIVE_DIFF * Math.abs(meanA) && (!isFps(metric) || Math.abs(diff) >= MIN_FPS_DIFF)
   let verdict: CompareVerdict = 'no-clear-difference'
   if (excludesZero && bigEnough) verdict = diff > 0 === isFps(metric) ? 'better' : 'worse'
-  const unit = isFps(metric) ? 'fps' : 'points'
-  const sizes = `boost off ${a.blocks} blocks (${secA} s), boost on ${b.blocks} blocks (${secB} s)`
-  const range = `95% range ${round(ci[0])} to ${round(ci[1])} ${unit}`
+  const sizes = t('tune.cmp.sizes', { blocksA: String(a.blocks), secA: String(secA), blocksB: String(b.blocks), secB: String(secB) })
+  const range = t('tune.cmp.range', { lo: num(ci[0]), hi: num(ci[1]) }) // only used for the FPS metrics
   let text: string
   if (!isFps(metric)) {
-    text = `${title}: ${round(a.mean as number)}% off, ${round(b.mean as number)}% on (${diff >= 0 ? '+' : ''}${round(diff)} ${unit}); information only, a lower load is not "better" by itself. ${sizes}.`
+    text = t('tune.cmp.load', { title, a: pctOf(a.mean as number), b: pctOf(b.mean as number), diff: signed(diff), sizes })
   } else if (verdict === 'no-clear-difference') {
-    text = `${title}: ${round(meanA)} off, ${round(b.mean as number)} on (${diff >= 0 ? '+' : ''}${round(diff)} ${unit}, ${range}). No clear difference: it is within the noise. ${sizes}.`
+    text = t('tune.cmp.noClear', { title, a: num(meanA), b: num(b.mean as number), diff: signed(diff), range, sizes })
   } else {
-    text = `${title}: ${round(meanA)} off, ${round(b.mean as number)} on (${diff >= 0 ? '+' : ''}${round(diff)} ${unit}, ${pct === null ? '' : `${diff >= 0 ? '+' : ''}${round(pct)}%, `}${range}). ${verdict === 'better' ? 'Higher with the boost on' : 'Lower with the boost on'} in these runs. ${sizes}.`
+    const shared = { title, a: num(meanA), b: num(b.mean as number), diff: signed(diff), range, sizes }
+    const pctText = pct === null ? null : `${diff >= 0 ? '+' : ''}${pctOf(pct)}`
+    if (verdict === 'better') text = pctText === null ? t('tune.cmp.betterNoPct', shared) : t('tune.cmp.better', { ...shared, pct: pctText })
+    else text = pctText === null ? t('tune.cmp.worseNoPct', shared) : t('tune.cmp.worse', { ...shared, pct: pctText })
   }
   return { ...base, diff: round(diff, 2), diffPercent: pct === null ? null : round(pct, 1), ci95: [round(ci[0], 2), round(ci[1], 2)], verdict, text }
 }
@@ -252,6 +251,6 @@ export function compareRuns(gameId: string, runs: readonly CompareRun[]): Compar
     runsA: off.length,
     runsB: on.length,
     metrics: COMPARE_METRICS.map((m) => compareMetric(m, off, on)),
-    caveat: CAVEAT
+    caveat: t('tune.cmp.caveat')
   }
 }

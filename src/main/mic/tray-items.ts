@@ -1,6 +1,7 @@
 /** The microphone entries of the tray menu: a status line, Start/Stop, and a preset submenu. Pure, so it is unit tested. */
 import type { MenuItemConstructorOptions } from 'electron'
-import { MIC_PRESET_NAMES, type MicPresetName, type MicStatus } from '../../shared/mic'
+import { MIC_PRESET_NAMES, micPresetLabel, type MicPresetName, type MicStatus } from '../../shared/mic'
+import { t } from '../i18n'
 
 export interface MicTrayState {
   status: Pick<MicStatus, 'phase' | 'running' | 'conflict' | 'safeMode' | 'engine' | 'error'>
@@ -17,21 +18,21 @@ export function micTrayLabel(s: MicTrayState): string {
   const { status } = s
   switch (status.phase) {
     case 'starting':
-      return 'Microphone: starting'
+      return t('mic.tray.starting')
     case 'restarting':
-      return 'Microphone: restarting after a problem'
+      return t('mic.tray.restarting')
     case 'stopping':
-      return 'Microphone: stopping'
+      return t('mic.tray.stopping')
     case 'failed':
-      return 'Microphone: engine failed (open the app)'
+      return t('mic.tray.failed')
     case 'idle':
     case 'ready':
       break
   }
-  if (status.running) return `Microphone: processing (${s.preset})`
-  if (status.conflict && status.conflict.processes.length > 0 && !status.safeMode) return 'Microphone: micboost.exe is running'
-  if (status.engine.path === null) return 'Microphone: engine not found'
-  return 'Microphone: off'
+  if (status.running) return t('mic.tray.processing', { preset: micPresetLabel(s.preset, t) })
+  if (status.conflict && status.conflict.processes.length > 0 && !status.safeMode) return t('mic.tray.conflict')
+  if (status.engine.path === null) return t('mic.tray.noEngine')
+  return t('mic.tray.off')
 }
 
 export function buildMicTrayItems(s: MicTrayState, a: MicTrayActions): MenuItemConstructorOptions[] {
@@ -42,12 +43,12 @@ export function buildMicTrayItems(s: MicTrayState, a: MicTrayActions): MenuItemC
   const items: MenuItemConstructorOptions[] = [
     { label: micTrayLabel(s), enabled: false },
     status.running
-      ? { label: 'Stop microphone processing', enabled: status.phase === 'ready', click: a.stop }
-      : { label: 'Start microphone processing', enabled: canStart, click: a.start },
+      ? { label: t('mic.tray.stop'), enabled: status.phase === 'ready', click: a.stop }
+      : { label: t('mic.tray.start'), enabled: canStart, click: a.start },
     {
-      label: 'Microphone preset',
+      label: t('mic.tray.preset'),
       submenu: MIC_PRESET_NAMES.map<MenuItemConstructorOptions>((name) => ({
-        label: name,
+        label: micPresetLabel(name, t),
         type: 'radio',
         checked: s.preset === name,
         enabled: !busy,

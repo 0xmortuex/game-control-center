@@ -32,6 +32,7 @@ import {
 import type { AdvancedOps } from './executor'
 import { analyzeTopology, parseCpuSetBuffer, parsePowerQuery, parseRegQuery, type HybridInfo, type ProcRow, type RegRead } from './logic'
 import type { PriorityLevel } from '../boost/executor'
+import { t } from '../i18n'
 
 export interface PrivilegedAdvancedOps {
   setThrottle(pid: number, controlMask: number, stateMask: number): Promise<void>
@@ -192,10 +193,21 @@ export async function readProcessRows(): Promise<ProcRow[]> {
   return result
 }
 
-const OVERLAY_NAMES: Record<string, string> = {
-  'ded574b5-45a0-4f42-8737-46345c09c238': 'Best performance',
-  '3af9b8d9-7c97-431d-ad78-34a8bfea439f': 'Better performance (the Windows 11 "Balanced" overlay)',
-  '961cc777-2547-4f9d-8174-7d86181b8a7a': 'Best power efficiency'
+/** The Windows 11 power mode overlays, by GUID. The GUID decides; the name is only for the page. */
+const OVERLAY_MODES: Record<string, 'best' | 'better' | 'efficiency'> = {
+  'ded574b5-45a0-4f42-8737-46345c09c238': 'best',
+  '3af9b8d9-7c97-431d-ad78-34a8bfea439f': 'better',
+  '961cc777-2547-4f9d-8174-7d86181b8a7a': 'efficiency'
+}
+
+/** The "Windows power mode" row's value and state from the ActiveOverlayAcPowerScheme value. "on" means Best performance, recognised by its GUID. */
+export function powerModeInfo(mode: RegRead | { error: string }): { value: string; state: 'on' | 'off' | 'unknown' } {
+  if ('error' in mode) return { value: t('tune.info.couldNotRead', { error: mode.error }), state: 'unknown' }
+  if (!mode.present) return { value: t('tune.info.mode.notSet'), state: 'unknown' }
+  const raw = String(mode.data)
+  const known = OVERLAY_MODES[raw.toLowerCase()]
+  if (known === undefined) return { value: raw, state: 'off' }
+  return { value: t(`tune.info.mode.${known}`), state: known === 'best' ? 'on' : 'off' }
 }
 
 export function createRealReader(): AdvancedReader {
@@ -207,7 +219,7 @@ export function createRealReader(): AdvancedReader {
         const { buffer, length } = readSystemCpuSets()
         return analyzeTopology(parseCpuSetBuffer(buffer, length))
       } catch (err) {
-        return analyzeTopology(null, `The core types could not be read (${(err as Error).message}).`)
+        return analyzeTopology(null, t('tune.topo.unreadableWhy', { error: (err as Error).message }))
       }
     },
     info: async (hybrid) => {
@@ -222,41 +234,48 @@ export function createRealReader(): AdvancedReader {
       const hags = await safe('HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers', 'HwSchMode')
       rows.push({
         id: 'hags',
-        title: 'Hardware-accelerated GPU scheduling',
-        value: 'error' in hags ? `could not be read (${hags.error})` : !hags.present ? 'not set (the driver decides)' : hags.data === 2 ? 'on' : hags.data === 1 ? 'off' : `unknown value ${String(hags.data)}`,
+        title: t('tune.info.hags.title'),
+        value:
+          'error' in hags
+            ? t('tune.info.couldNotRead', { error: hags.error })
+            : !hags.present
+              ? t('tune.info.hags.notSet')
+              : hags.data === 2
+                ? t('tune.info.on')
+                : hags.data === 1
+                  ? t('tune.info.off')
+                  : t('tune.info.hags.unknown', { value: String(hags.data) }),
         state: 'error' in hags || !hags.present ? 'unknown' : hags.data === 2 ? 'on' : 'off',
-        advice: 'Changes how the GPU queues work. It can lower latency and is required for some frame generation features; on some PCs it costs a little. Turn it on or off in Settings > System > Display > Graphics and measure with the Compare panel. This app never changes it.'
+        advice: t('tune.info.hags.advice')
       })
       const hvci = await safe('HKLM\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity', 'Enabled')
       rows.push({
         id: 'memoryIntegrity',
-        title: 'Memory integrity (core isolation)',
-        value: 'error' in hvci ? `could not be read (${hvci.error})` : !hvci.present ? 'not configured (off)' : hvci.data === 1 ? 'on' : 'off',
+        title: t('tune.info.hvci.title'),
+        value: 'error' in hvci ? t('tune.info.couldNotRead', { error: hvci.error }) : !hvci.present ? t('tune.info.hvci.notConfigured') : hvci.data === 1 ? t('tune.info.on') : t('tune.info.off'),
         state: 'error' in hvci ? 'unknown' : hvci.present && hvci.data === 1 ? 'on' : 'off',
-        advice: 'A Windows security feature. It can cost a few percent in some CPU-bound games, and none in most. It protects against driver-level malware, so the trade is yours; this app never changes it.'
+        advice: t('tune.info.hvci.advice')
       })
       const mode = await safe('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes', 'ActiveOverlayAcPowerScheme')
-      const modeName = 'error' in mode ? null : mode.present ? (OVERLAY_NAMES[String(mode.data).toLowerCase()] ?? String(mode.data)) : null
       rows.push({
         id: 'powerMode',
-        title: 'Windows power mode (plugged in)',
-        value: 'error' in mode ? `could not be read (${mode.error})` : modeName ?? 'not set (Windows default)',
-        state: modeName === null ? 'unknown' : /Best performance/.test(modeName) ? 'on' : 'off',
-        advice: 'Windows 11\'s Settings > System > Power > Power mode. "Best performance" removes most of the throttling that the power-plan tweaks above also address. This app never changes it.'
+        title: t('tune.info.mode.title'),
+        ...powerModeInfo(mode),
+        advice: t('tune.info.mode.advice')
       })
       rows.push({
         id: 'cpuTopology',
-        title: 'CPU cores',
+        title: t('tune.info.cpu.title'),
         value: hybrid.note,
         state: hybrid.hybrid ? 'on' : 'unknown',
-        advice: 'Only a hybrid CPU (performance + efficiency cores) can use the "prefer performance cores" tweak.'
+        advice: t('tune.info.cpu.advice')
       })
       rows.push({
         id: 'windowsBuild',
-        title: 'Windows version',
+        title: t('tune.info.build.title'),
         value: os.release(),
         state: 'unknown',
-        advice: 'Since Windows 10 version 2004 a timer-resolution request only counts for the process that makes it.'
+        advice: t('tune.info.build.advice')
       })
       return rows
     }

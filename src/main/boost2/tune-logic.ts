@@ -24,6 +24,7 @@ import {
   type SessionStat
 } from '../../shared/autotune'
 import { MIN_FPS_DIFF, MIN_RELATIVE_DIFF, mean, tCritical95, variance, type Reading } from './compare'
+import { fmt, t } from '../i18n'
 
 // ---- schedule ------------------------------------------------------------------------------------
 
@@ -222,7 +223,8 @@ function measure(metric: Metric, on: Arm, off: Arm): MetricResult | null {
   }
 }
 
-const sizes = (on: Arm, off: Arm): string => `${on.sessions.length} sessions on, ${off.sessions.length} off`
+const sizes = (on: Arm, off: Arm): string => t('tune.decide.sizes', { on: String(on.sessions.length), off: String(off.sessions.length) })
+const metricName = (m: 'fps1Low' | 'fpsAvg'): string => (m === 'fps1Low' ? t('tune.effect.metric.fps1Low') : t('tune.effect.metric.fpsAvg'))
 
 /**
  * keep     the 95% interval of (on minus off) is above zero, the gain is at least 2% and 1 fps on the
@@ -242,8 +244,8 @@ export function decide(on: Arm, off: Arm, o: DecideOptions): Decision {
   const enough = n >= MIN_SESSIONS_PER_ARM && (blocksOk(m1) || blocksOk(m2))
   const atMax = on.sessions.length >= o.maxSessionsPerArm && off.sessions.length >= o.maxSessionsPerArm
   if (!enough || !primary) {
-    if (atMax) return { state: 'inconclusive', reason: `Not enough usable data after ${sizes(on, off)}: leave it off.`, effect: primary?.effect ?? null }
-    return { state: 'continue', reason: `Needs at least ${MIN_SESSIONS_PER_ARM} sessions and ${o.minBlocks} blocks per side (now ${sizes(on, off)}).`, effect: primary?.effect ?? null }
+    if (atMax) return { state: 'inconclusive', reason: t('tune.decide.noData', { sizes: sizes(on, off) }), effect: primary?.effect ?? null }
+    return { state: 'continue', reason: t('tune.decide.needs', { sessions: String(MIN_SESSIONS_PER_ARM), blocks: String(o.minBlocks), sizes: sizes(on, off) }), effect: primary?.effect ?? null }
   }
   const qualifies = (m: MetricResult | null): boolean => m !== null && blocksOk(m) && m.effect.ci95[0] > 0 && m.lower99 > 0 && m.effect.diff >= m.threshold
   const regressed = (m: MetricResult | null): boolean => m !== null && m.effect.diff < -REGRESSION_TOLERANCE * Math.abs(m.base)
@@ -253,11 +255,11 @@ export function decide(on: Arm, off: Arm, o: DecideOptions): Decision {
     if (regressed(other)) {
       return {
         state: 'drop',
-        reason: `It raised ${win.effect.metric === 'fps1Low' ? '1% low' : 'average FPS'} but lowered the other number by more than ${REGRESSION_TOLERANCE * 100}%, so it is not kept (${sizes(on, off)}).`,
+        reason: t('tune.decide.regressed', { metric: metricName(win.effect.metric), pct: fmt().percent(REGRESSION_TOLERANCE * 100), sizes: sizes(on, off) }),
         effect: win.effect
       }
     }
-    return { state: 'keep', reason: 'The gain is clear and above the 2% and 1 fps floor.', effect: win.effect }
+    return { state: 'keep', reason: t('tune.decide.keep'), effect: win.effect }
   }
   // A gain worth having is ruled out for every number we have: the upper end of the interval is below the floor.
   const measured = [m1, m2].filter((m): m is MetricResult => m !== null && blocksOk(m))
@@ -268,13 +270,13 @@ export function decide(on: Arm, off: Arm, o: DecideOptions): Decision {
     return {
       state: 'drop',
       reason: worse
-        ? `It made ${p.effect.metric === 'fps1Low' ? '1% low' : 'average FPS'} worse in these sessions (${sizes(on, off)}): turned off for this game.`
-        : `No clear difference: the data rules out a gain of ${round(p.threshold)} fps or more (${sizes(on, off)}): turned off for this game.`,
+        ? t('tune.decide.worse', { metric: metricName(p.effect.metric), sizes: sizes(on, off) })
+        : t('tune.decide.noClear', { fps: fmt().number(round(p.threshold), { maximumFractionDigits: 1, useGrouping: false }), sizes: sizes(on, off) }),
       effect: p.effect
     }
   }
   if (atMax) {
-    return { state: 'inconclusive', reason: `Still no clear answer after ${sizes(on, off)} (the maximum): leave it off.`, effect: primary.effect }
+    return { state: 'inconclusive', reason: t('tune.decide.maxReached', { sizes: sizes(on, off) }), effect: primary.effect }
   }
-  return { state: 'continue', reason: `The range is still too wide to say (${sizes(on, off)}).`, effect: primary.effect }
+  return { state: 'continue', reason: t('tune.decide.tooWide', { sizes: sizes(on, off) }), effect: primary.effect }
 }

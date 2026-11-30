@@ -9,6 +9,7 @@
  */
 import fs from 'node:fs'
 import { runFile } from '../exec'
+import { t } from '../i18n'
 import type { MixerSession } from '../../shared/mixer'
 
 export interface MixerSetRequest {
@@ -202,7 +203,7 @@ export class PowerShellMixerBackend implements MixerBackend {
   constructor(private readonly timeoutMs = 25000) {}
 
   async check(): Promise<void> {
-    if (process.platform !== 'win32') throw new Error('App volumes are only available on Windows.')
+    if (process.platform !== 'win32') throw new Error(t('audio.mixer.err.windowsOnly'))
     await this.list()
   }
 
@@ -212,9 +213,9 @@ export class PowerShellMixerBackend implements MixerBackend {
     try {
       raw = JSON.parse(out.trim() === '' ? '[]' : out.trim())
     } catch (err) {
-      throw new Error(`Windows answered, but not in a form the mixer understands (${(err as Error).message}).`, { cause: err })
+      throw new Error(t('audio.mixer.err.badAnswer', { error: (err as Error).message }), { cause: err })
     }
-    if (!Array.isArray(raw)) throw new Error('Windows answered, but not with a list of apps.')
+    if (!Array.isArray(raw)) throw new Error(t('audio.mixer.err.notList'))
     const sessions: MixerSession[] = []
     for (const r of raw as Record<string, unknown>[]) {
       if (typeof r['id'] !== 'string' || typeof r['volume'] !== 'number' || typeof r['muted'] !== 'boolean') continue
@@ -236,7 +237,7 @@ export class PowerShellMixerBackend implements MixerBackend {
     if (req.volume !== undefined && !(req.volume >= 0 && req.volume <= 1)) throw new Error('A volume must be between 0 and 1.')
     const out = await this.run(script('set', { id, volume: req.volume ?? null, muted: req.muted ?? null }))
     const m = /"found"\s*:\s*(true|false)/.exec(out)
-    if (!m) throw new Error(`Windows did not confirm the change (${out.trim().slice(0, 120) || 'no answer'}).`)
+    if (!m) throw new Error(t('audio.mixer.err.notConfirmed', { answer: out.trim().slice(0, 120) || t('audio.mixer.err.noAnswer') }))
     return m[1] === 'true'
   }
 
@@ -246,7 +247,7 @@ export class PowerShellMixerBackend implements MixerBackend {
       return stdout
     } catch (err) {
       // The ExecError message carries the exit code and what PowerShell wrote to stderr.
-      throw new Error(`Could not read or change app volumes: ${(err as Error).message.split('[').pop()?.replace(/\]$/, '') ?? (err as Error).message}`, { cause: err })
+      throw new Error(t('audio.mixer.err.run', { error: (err as Error).message.split('[').pop()?.replace(/\]$/, '') ?? (err as Error).message }), { cause: err })
     }
   }
 }

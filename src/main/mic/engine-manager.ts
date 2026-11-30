@@ -14,6 +14,7 @@ import { StringDecoder } from 'node:string_decoder'
 import type { Readable, Writable } from 'node:stream'
 import { MIC_PROTOCOL, type MicDevices, type MicEnginePhase, type MicMeters, type MicSettings } from '../../shared/mic'
 import { assertSendableSettings, maskSecrets, parseEngineLine, type EngineClamp, type EngineCommand, type EngineEvent } from './protocol'
+import { t } from '../i18n'
 
 /** What the manager needs from a child process (a ChildProcess satisfies it). */
 export interface EngineChild {
@@ -123,6 +124,8 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
   private wantRunning = false
   private expectedExit = false
   private fatalSeen: string | null = null
+  /** The "stopped, restarting" text set by the watchdog. A clean restart clears the error only while it is still this text (compared as the same text, so it works in every language). */
+  private restartNotice: string | null = null
   private lastEventAt = 0
   private starting: Promise<void> | null = null
   private restartTimer: NodeJS.Timeout | null = null
@@ -179,8 +182,8 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
   /** Spawn the engine and complete the handshake. Safe to call again: one process, one handshake. */
   ensure(): Promise<void> {
     if (this.phase === 'ready' || (this.phase === 'starting' && this.starting)) return this.starting ?? Promise.resolve()
-    if (this.phase === 'stopping') return Promise.reject(new Error('the engine is shutting down'))
-    if (this.phase === 'restarting') return Promise.reject(new Error('the engine is restarting after a crash; try again in a moment'))
+    if (this.phase === 'stopping') return Promise.reject(new Error(t('mic.error.shuttingDown')))
+    if (this.phase === 'restarting') return Promise.reject(new Error(t('mic.error.restartingNow')))
     if (this.starting) return this.starting
     // A new explicit request after a failure starts counting again.
     this.restarts = 0
@@ -226,7 +229,7 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
     try {
       const reply = await this.request({ cmd: 'start' })
       // A start that failed at the sound card answers `state` (running:false, error) before its `error`.
-      if (reply.event === 'state' && !reply.running) throw new Error(reply.error ?? 'The microphone did not start.')
+      if (reply.event === 'state' && !reply.running) throw new Error(reply.error ?? t('mic.error.didNotStart'))
     } catch (err) {
       this.wantRunning = false
       throw err
@@ -280,9 +283,9 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
       this.opts.log(`mic engine: pid ${child.pid ?? '?'} did not quit in ${this.opts.quitGraceMs} ms; terminating it`)
       this.forceEnd(child)
       if (!(await this.raceExit(exited, 3000))) {
-        problems.push(`The microphone engine (PID ${child.pid ?? '?'}) did not stop.`)
+        problems.push(t('mic.error.didNotStop', { pid: String(child.pid ?? '?') }))
       } else {
-        problems.push('The microphone engine did not quit by itself and was terminated.')
+        problems.push(t('mic.error.terminated'))
       }
     }
     this.child = null
@@ -307,7 +310,7 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
     try {
       child = this.opts.spawn(spec)
     } catch (err) {
-      this.error = `The engine could not be started: ${(err as Error).message}`
+      this.error = t('mic.error.couldNotStart', { message: (err as Error).message })
       this.setPhase('idle')
       throw new Error(this.error, { cause: err })
     }
@@ -324,7 +327,7 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
       this.version = hello.version
       this.audioBackend = hello.audioBackend
       if (hello.protocol !== MIC_PROTOCOL) {
-        throw new Error(`The engine speaks protocol ${hello.protocol}; this app speaks protocol ${MIC_PROTOCOL}. Update one of them.`)
+        throw new Error(t('mic.error.protocol', { engine: String(hello.protocol), app: String(MIC_PROTOCOL) }))
       }
     } catch (err) {
       const message = (err as Error).message
@@ -346,7 +349,7 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
         await this.request({ cmd: 'start' })
       } catch (err) {
         this.wantRunning = false
-        this.error = `The microphone could not be restarted: ${(err as Error).message}`
+        this.error = t('mic.error.couldNotRestart', { message: (err as Error).message })
         this.scheduleStatus()
       }
     }
@@ -494,17 +497,17 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
 
   private request(cmd: EngineCommand, timeoutMs: number = this.opts.requestTimeoutMs): Promise<EngineEvent> {
     const child = this.child
-    if (!child || !child.stdin || child.stdin.destroyed) return Promise.reject(new Error('The microphone engine is not running.'))
+    if (!child || !child.stdin || child.stdin.destroyed) return Promise.reject(new Error(t('mic.error.notRunning')))
     return new Promise<EngineEvent>((resolve, reject) => {
       const id = ++this.seq
       const timer = setTimeout(() => {
-        if (this.pending.delete(id)) reject(new Error(`The engine did not answer "${cmd.cmd}" within ${timeoutMs} ms.`))
+        if (this.pending.delete(id)) reject(new Error(t('mic.error.noAnswer', { cmd: cmd.cmd, ms: String(timeoutMs) })))
       }, timeoutMs)
       this.pending.set(id, { id, cmd: cmd.cmd, expects: EXPECTS[cmd.cmd], resolve, reject, timer })
       if (!this.writeLine({ ...cmd, id })) {
         this.pending.delete(id)
         clearTimeout(timer)
-        reject(new Error('The microphone engine is not running.'))
+        reject(new Error(t('mic.error.notRunning')))
       }
     })
   }
@@ -523,8 +526,10 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
     this.child = null
     this.clearTimers()
     this.flushMetersNow(false)
+    // `why` goes to the log (English); `whyText` is shown to the user in the active language.
     const why = spawnError ?? (signal ? `signal ${signal}` : `exit code ${code ?? '?'}`)
-    for (const p of [...this.pending.values()]) this.settle(p, undefined, new Error(`The microphone engine stopped (${why}).`))
+    const whyText = spawnError ?? (signal ? t('mic.error.whySignal', { signal }) : t('mic.error.whyExitCode', { code: String(code ?? '?') }))
+    for (const p of [...this.pending.values()]) this.settle(p, undefined, new Error(t('mic.error.stopped', { why: whyText })))
     this.running = false
     this.monitoring = false
     for (const w of this.exitWaiters.splice(0)) w()
@@ -541,14 +546,15 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
     }
     const limit = this.opts.backoffMs.length
     if (this.restarts >= limit) {
-      this.error = `The microphone engine stopped ${limit + 1} times in a row (last: ${why}). It was not restarted again.`
+      this.error = t('mic.error.gaveUp', { times: String(limit + 1), why: whyText })
       this.wantRunning = false
       this.setPhase('failed')
       return
     }
     const delay = this.opts.backoffMs[this.restarts] ?? 1000
     this.restarts += 1
-    this.error = `The microphone engine stopped (${why}). Restarting (${this.restarts} of ${limit}).`
+    this.error = t('mic.error.restarting', { why: whyText, attempt: String(this.restarts), limit: String(limit) })
+    this.restartNotice = this.error
     this.setPhase('restarting')
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null
@@ -556,7 +562,8 @@ export class EngineManager extends EventEmitter<EngineManagerEvents> {
       this.starting = this.spawnAndHandshake()
         .then(() => {
           // A restart that came up clean has no error to show.
-          if (this.error?.startsWith('The microphone engine stopped')) this.error = null
+          if (this.error !== null && this.error === this.restartNotice) this.error = null
+          this.restartNotice = null
           this.scheduleStatus()
         })
         .catch((err: unknown) => {

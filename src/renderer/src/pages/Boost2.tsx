@@ -8,10 +8,8 @@ import { Eye, Gauge, Rocket, Timer, Trash2, Undo2 } from 'lucide-react'
 import { Term } from '../components/Term'
 import {
   BACKGROUND_ALLOW_LIST,
-  EVIDENCE_LABEL,
   PRESETS,
   TWEAKS,
-  tweakDef,
   type AdvancedPlan,
   type Boost2Snapshot,
   type CompareSnapshot,
@@ -21,8 +19,10 @@ import {
 } from '../../../shared/boost2'
 import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
+import { useI18n, useT } from '../i18n'
+import type { Formatter, Translate } from '../../../shared/i18n'
 import { AsyncButton, Badge, Button, Card, CheckRow, Notice, Segmented, Switch, SwitchRow } from '../components/ui'
-import { advancedBanner, ALREADY_ON_HINT, GUIDE_TARGETS, showAlreadyOnHint } from './guide-logic'
+import { advancedBanner, alreadyOnHint, GUIDE_TARGETS, showAlreadyOnHint } from './guide-logic'
 import { CoachExplain } from '../components/CoachExplain' // coach
 import { boostFailureSubject } from '../../../shared/coach-subjects' // coach
 
@@ -52,8 +52,8 @@ export function useSnapshot<T>(load: () => Promise<T>, intervalMs: number, key: 
   useEffect(() => {
     if (key === '') return
     void reload()
-    const t = setInterval(() => void reload(), intervalMs)
-    return () => clearInterval(t)
+    const timer = setInterval(() => void reload(), intervalMs)
+    return () => clearInterval(timer)
   }, [reload, intervalMs, key])
   return { value, error, reload, set: setValue }
 }
@@ -72,6 +72,7 @@ export interface AdvancedModel {
 
 export function useAdvancedModel(gameId: string): AdvancedModel {
   const { run } = useApp()
+  const t = useT()
   const snap = useSnapshot<Boost2Snapshot>(() => invoke('boost2:state', gameId), 4000, gameId)
   const compare = useSnapshot<CompareSnapshot>(() => invoke('boost2:compare', gameId), 2000, gameId)
   const [plan, setPlan] = useState<AdvancedPlan | null>(null)
@@ -83,18 +84,18 @@ export function useAdvancedModel(gameId: string): AdvancedModel {
     plan,
     setPlan,
     setPreset: async (preset) => {
-      const r = await run('Apply preset', () => invoke('boost2:setConfig', gameId, { preset }))
+      const r = await run(t('tune.ui.applyPreset'), () => invoke('boost2:setConfig', gameId, { preset }))
       if (r) {
         setSnap(r)
         setPlan(null)
       }
     },
     preview: async () => {
-      const p = await run('Preview advanced boost', () => invoke('boost2:preview', gameId))
+      const p = await run(t('tune.ui.previewRun'), () => invoke('boost2:preview', gameId))
       if (p) setPlan(p)
     },
     apply: async () => {
-      const r = await run('Apply advanced boost', () => invoke('boost2:apply', gameId), 'Advanced boost applied')
+      const r = await run(t('tune.ui.applyRun'), () => invoke('boost2:apply', gameId), t('tune.ui.applyDone'))
       if (r) {
         setSnap(r)
         setPlan(null)
@@ -104,17 +105,18 @@ export function useAdvancedModel(gameId: string): AdvancedModel {
 }
 
 function PlanList({ plan }: { plan: AdvancedPlan }): ReactNode {
+  const t = useT()
   return (
-    <div className="plan-section" id={GUIDE_TARGETS.plan} tabIndex={-1} aria-label="Advanced boost preview">
-      {plan.steps.length === 0 && <Notice tone="info">Right now the advanced boost would change nothing.</Notice>}
+    <div className="plan-section" id={GUIDE_TARGETS.plan} tabIndex={-1} aria-label={t('tune.ui.planAria')}>
+      {plan.steps.length === 0 && <Notice tone="info">{t('tune.ui.planNothing')}</Notice>}
       {plan.steps.length > 0 && (
         <>
-          <h3>Will change</h3>
+          <h3>{t('tune.ui.willChange')}</h3>
           <ul>
             {plan.steps.map((s, i) => (
               <li key={`${s.tweak}-${i}`} className="small">
-                <strong>{tweakDef(s.tweak).title}:</strong> {s.text}
-                {s.persistent && <span className="faint"> (stays until you undo it)</span>}
+                <strong>{t('tune.ui.titleWith', { title: t(`tune.tweak.${s.tweak}.title`) })}</strong> {s.text}
+                {s.persistent && <span className="faint"> {t('tune.ui.staysUntilUndo')}</span>}
               </li>
             ))}
           </ul>
@@ -122,12 +124,12 @@ function PlanList({ plan }: { plan: AdvancedPlan }): ReactNode {
       )}
       {plan.skipped.length > 0 && (
         <>
-          <h3>Left alone</h3>
-          {showAlreadyOnHint(plan.skipped) && <p className="small muted already-on-hint">{ALREADY_ON_HINT}</p>}
+          <h3>{t('tune.ui.leftAlone')}</h3>
+          {showAlreadyOnHint(plan.skipped) && <p className="small muted already-on-hint">{alreadyOnHint(t)}</p>}
           <ul>
             {plan.skipped.map((s, i) => (
               <li key={`${s.tweak}-${i}`} className="small">
-                <strong>{tweakDef(s.tweak).title}:</strong> {s.reason}
+                <strong>{t('tune.ui.titleWith', { title: t(`tune.tweak.${s.tweak}.title`) })}</strong> {s.reason}
               </li>
             ))}
           </ul>
@@ -135,7 +137,7 @@ function PlanList({ plan }: { plan: AdvancedPlan }): ReactNode {
       )}
       {plan.warnings.length > 0 && (
         <>
-          <h3>Notes</h3>
+          <h3>{t('tune.ui.notes')}</h3>
           <ul>
             {plan.warnings.map((w, i) => (
               <li key={i} className="small">
@@ -149,22 +151,30 @@ function PlanList({ plan }: { plan: AdvancedPlan }): ReactNode {
   )
 }
 
-function fmtDuration(s: number): string {
-  return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60 ? `${s % 60} s` : ''}`.trim() : `${s} s`
+function fmtDuration(s: number, t: Translate): string {
+  if (s < 60) return t('tune.ui.sec', { sec: String(s) })
+  const min = String(Math.floor(s / 60))
+  return s % 60 ? t('tune.ui.minSec', { min, sec: String(s % 60) }) : t('tune.ui.min', { min })
+}
+
+/** A run's start, date and time in the active language. */
+function runTime(iso: string, fmt: Formatter): string {
+  return fmt.date(Date.parse(iso), { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })
 }
 
 function MetricLine({ m }: { m: MetricComparison }): ReactNode {
+  const t = useT()
   const tone = m.verdict === 'better' ? 'ok' : m.verdict === 'worse' ? 'danger' : 'default'
   const label =
     m.verdict === 'better'
-      ? 'Higher with boost'
+      ? t('tune.ui.verdict.better')
       : m.verdict === 'worse'
-        ? 'Lower with boost'
+        ? t('tune.ui.verdict.worse')
         : m.verdict === 'no-clear-difference'
-          ? 'No clear difference'
+          ? t('tune.ui.verdict.noClear')
           : m.verdict === 'not-enough-data'
-            ? 'Not enough data'
-            : 'No data'
+            ? t('tune.ui.verdict.notEnough')
+            : t('tune.ui.verdict.noData')
   const fps = m.metric === 'fpsAvg' || m.metric === 'fps1Low' || m.metric === 'fps01Low'
   return (
     <li className="compare-line">
@@ -175,35 +185,35 @@ function MetricLine({ m }: { m: MetricComparison }): ReactNode {
 
 function ComparePanel({ gameId, gameRunning, handle }: { gameId: string; gameRunning: boolean; handle: SnapshotHandle<CompareSnapshot> }): ReactNode {
   const { run } = useApp()
+  const { t, fmt } = useI18n()
   const [seconds, setSeconds] = useState<'60' | '120' | '300'>('120')
   const { value, error, reload, set } = handle
   if (error && !value) return <Notice tone="danger">{error}</Notice>
-  if (!value) return <p className="muted">Reading the measurements</p>
+  if (!value) return <p className="muted">{t('tune.ui.readingCompare')}</p>
   const rec = value.recording
   const result = value.result
   const mine = rec.recording && rec.gameId === gameId
   return (
     <div className="stack">
       <p className="muted small" style={{ margin: 0 }}>
-        Measure the game once with the boost off and once with it on, in the same place, and compare. A run is recorded from the stats overlay&apos;s readings, so turn the overlay on for the game first. Whether a run counts as
-        &quot;on&quot; or &quot;off&quot; is read from the app at the time, not from what you click.
+        {t('tune.ui.compareIntro')}
       </p>
       {value.loadError && <Notice tone="danger">{value.loadError}</Notice>}
       <div className="row between wrap">
         <div className="row">
           <Segmented
-            label="Measure for"
+            label={t('tune.ui.measureFor')}
             value={seconds}
             onChange={setSeconds}
             options={[
-              { value: '60', label: '1 min' },
-              { value: '120', label: '2 min' },
-              { value: '300', label: '5 min' }
+              { value: '60', label: t('tune.ui.min', { min: '1' }) },
+              { value: '120', label: t('tune.ui.min', { min: '2' }) },
+              { value: '300', label: t('tune.ui.min', { min: '5' }) }
             ]}
           />
           {mine ? (
             <AsyncButton icon={Timer} onRun={async () => set(await invoke('boost2:compareStop', gameId))}>
-              Stop and keep
+              {t('tune.ui.stopKeep')}
             </AsyncButton>
           ) : (
             <AsyncButton
@@ -211,56 +221,61 @@ function ComparePanel({ gameId, gameRunning, handle }: { gameId: string; gameRun
               icon={Gauge}
               disabled={!gameRunning || rec.recording}
               onRun={async () => {
-                const r = await run('Start measuring', () => invoke('boost2:compareStart', gameId, Number(seconds)))
+                const r = await run(t('tune.ui.startMeasuring'), () => invoke('boost2:compareStart', gameId, Number(seconds)))
                 if (r) set(r)
               }}
             >
-              Start measuring
+              {t('tune.ui.startMeasuring')}
             </AsyncButton>
           )}
         </div>
-        {!gameRunning && !mine && <span className="faint small">Start the game first.</span>}
+        {!gameRunning && !mine && <span className="faint small">{t('tune.ui.startGameFirst')}</span>}
       </div>
       {rec.recording && (
-        <Notice tone={rec.problem ? 'warn' : 'info'} title={`Measuring ${rec.gameName ?? 'the game'} with the boost ${rec.boostOn ? 'ON' : 'OFF'}`}>
-          {fmtDuration(Math.min(rec.elapsedSeconds, rec.targetSeconds))} of {fmtDuration(rec.targetSeconds)}; {rec.readings} readings so far ({rec.fpsReadings} with FPS).
+        <Notice tone={rec.problem ? 'warn' : 'info'} title={rec.boostOn ? t('tune.ui.measuringOn', { game: rec.gameName ?? t('tune.ui.theGame') }) : t('tune.ui.measuringOff', { game: rec.gameName ?? t('tune.ui.theGame') })}>
+          {t('tune.ui.measuringBody', {
+            elapsed: fmtDuration(Math.min(rec.elapsedSeconds, rec.targetSeconds), t),
+            target: fmtDuration(rec.targetSeconds, t),
+            readings: fmt.number(rec.readings),
+            fps: fmt.number(rec.fpsReadings)
+          })}
           {rec.problem ? ` ${rec.problem}` : ''}
         </Notice>
       )}
       {!rec.recording && rec.problem && <Notice tone="warn">{rec.problem}</Notice>}
 
       {value.runs.length > 0 ? (
-        <table className="table" aria-label="Recorded runs">
+        <table className="table" aria-label={t('tune.ui.runsAria')}>
           <thead>
             <tr>
-              <th>When</th>
-              <th>Boost</th>
-              <th>Length</th>
-              <th>Avg FPS</th>
+              <th>{t('tune.ui.col.when')}</th>
+              <th>{t('tune.ui.col.boost')}</th>
+              <th>{t('tune.ui.col.length')}</th>
+              <th>{t('tune.ui.col.avgFps')}</th>
               <th>
-                <Term id="low1">1% low</Term>
+                <Term id="low1">{t('tune.ui.col.low1')}</Term>
               </th>
               <th>
-                <Term id="low01">0.1% low</Term>
+                <Term id="low01">{t('tune.ui.col.low01')}</Term>
               </th>
-              <th>CPU</th>
-              <th>GPU</th>
+              <th>{t('tune.ui.col.cpu')}</th>
+              <th>{t('tune.ui.col.gpu')}</th>
               <th>
-                <span className="sr-only">Delete</span>
+                <span className="sr-only">{t('tune.ui.col.delete')}</span>
               </th>
             </tr>
           </thead>
           <tbody>
             {value.runs.map((r) => {
-              const avg = (xs: number[]): string => (xs.length > 0 ? (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(1) : 'n/a')
+              const avg = (xs: number[]): string => (xs.length > 0 ? fmt.number(xs.reduce((a, b) => a + b, 0) / xs.length, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : t('tune.ui.na'))
               return (
                 <tr key={r.id}>
-                  <td>{new Date(r.startedAt).toLocaleString()}</td>
+                  <td>{runTime(r.startedAt, fmt)}</td>
                   <td>
-                    <Badge tone={r.boostOn ? 'ok' : 'default'}>{r.boostOn ? 'On' : 'Off'}</Badge>
+                    <Badge tone={r.boostOn ? 'ok' : 'default'}>{r.boostOn ? t('tune.ui.on') : t('tune.ui.off')}</Badge>
                   </td>
-                  <td>{fmtDuration(r.seconds)}</td>
-                  <td>{r.fpsSource ? avg(r.blocks.fpsAvg) : 'no FPS'}</td>
+                  <td>{fmtDuration(r.seconds, t)}</td>
+                  <td>{r.fpsSource ? avg(r.blocks.fpsAvg) : t('tune.ui.noFps')}</td>
                   <td>{avg(r.blocks.fps1Low)}</td>
                   <td>{avg(r.blocks.fps01Low)}</td>
                   <td>{avg(r.blocks.cpuLoad)}</td>
@@ -271,8 +286,8 @@ function ComparePanel({ gameId, gameRunning, handle }: { gameId: string; gameRun
                       variant="ghost"
                       iconOnly
                       icon={Trash2}
-                      aria-label={`Delete the run from ${new Date(r.startedAt).toLocaleString()}`}
-                      onClick={() => void run('Delete run', () => invoke('boost2:compareDelete', gameId, r.id)).then((v) => v && set(v))}
+                      aria-label={t('tune.ui.deleteRunAria', { when: runTime(r.startedAt, fmt) })}
+                      onClick={() => void run(t('tune.ui.deleteRun'), () => invoke('boost2:compareDelete', gameId, r.id)).then((v) => v && set(v))}
                     />
                   </td>
                 </tr>
@@ -282,18 +297,18 @@ function ComparePanel({ gameId, gameRunning, handle }: { gameId: string; gameRun
         </table>
       ) : (
         <p className="muted small" style={{ margin: 0 }}>
-          No runs yet.
+          {t('tune.ui.noRuns')}
         </p>
       )}
 
       {result && (
         <div className="stack tight">
-          <h3 style={{ margin: 0 }}>Comparison</h3>
+          <h3 style={{ margin: 0 }}>{t('tune.ui.comparison')}</h3>
           <p className="small muted" style={{ margin: 0 }}>
-            Boost off: {result.runsA} run{result.runsA === 1 ? '' : 's'}. Boost on: {result.runsB} run{result.runsB === 1 ? '' : 's'}.
+            {t('tune.ui.runCounts', { count: result.runsA, on: t('tune.ui.runsOn', { count: result.runsB }) })}
           </p>
           {result.runsA === 0 || result.runsB === 0 ? (
-            <Notice tone="info">You need at least one run with the boost off and one with it on before there is anything to compare.</Notice>
+            <Notice tone="info">{t('tune.ui.needBoth')}</Notice>
           ) : (
             <ul className="plain-list">
               {result.metrics.map((m) => (
@@ -304,8 +319,8 @@ function ComparePanel({ gameId, gameRunning, handle }: { gameId: string; gameRun
           <Notice tone="info">{result.caveat}</Notice>
           {value.runs.length > 0 && (
             <div>
-              <Button size="small" variant="ghost" onClick={() => void run('Clear runs', () => invoke('boost2:compareClear', gameId)).then((v) => v && set(v))}>
-                Clear this game&apos;s runs
+              <Button size="small" variant="ghost" onClick={() => void run(t('tune.ui.clearRuns'), () => invoke('boost2:compareClear', gameId)).then((v) => v && set(v))}>
+                {t('tune.ui.clearRunsButton')}
               </Button>
             </div>
           )}
@@ -313,7 +328,7 @@ function ComparePanel({ gameId, gameRunning, handle }: { gameId: string; gameRun
       )}
       <div className="row">
         <Button size="small" variant="ghost" onClick={() => void reload()}>
-          Refresh
+          {t('tune.ui.refresh')}
         </Button>
       </div>
     </div>
@@ -322,15 +337,16 @@ function ComparePanel({ gameId, gameRunning, handle }: { gameId: string; gameRun
 
 export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gameName: string; model: AdvancedModel }): ReactNode {
   const { run, status } = useApp()
+  const t = useT()
   const { value: snap, error, reload, set } = model.snap
   const { plan, setPlan, setPreset, preview, apply } = model
 
-  if (error && !snap) return <Notice tone="danger" title="Advanced boost could not be read">{error}</Notice>
-  if (!snap || snap.gameId !== gameId) return <p className="muted">Reading the advanced boost</p>
+  if (error && !snap) return <Notice tone="danger" title={t('tune.ui.readError')}>{error}</Notice>
+  if (!snap || snap.gameId !== gameId) return <p className="muted">{t('tune.ui.reading')}</p>
 
   const on = new Set<TweakId>(snap.config.tweaks)
   const setTweaks = async (tweaks: TweakId[]): Promise<void> => {
-    const r = await run('Save advanced boost', () => invoke('boost2:setConfig', gameId, { tweaks }))
+    const r = await run(t('tune.ui.saveRun'), () => invoke('boost2:setConfig', gameId, { tweaks }))
     if (r) {
       set(r)
       setPlan(null)
@@ -347,15 +363,14 @@ export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gam
     session: sess ? { gameName: sess.gameName, persistentOnly: sess.persistentOnly, itemCount: sess.itemCount, errors: sess.errors } : null,
     runningNames: status.runningGames.map((g) => g.name),
     last: snap.last
-  })
+  }, t)
 
   return (
     <div className="stack">
-      <Card title={`Advanced boost for ${gameName}`} icon={Rocket}>
+      <Card title={t('tune.ui.cardTitle', { game: gameName })} icon={Rocket}>
         <div className="stack">
           <p className="muted" style={{ margin: 0 }}>
-            Extra tweaks on top of the basic boost above (priority and power plan are there, so they are not repeated). Each one shows how good the evidence for it is. Everything is read back first, put back when the game exits, and put back at the next start
-            if the app crashed.
+            {t('tune.ui.intro')}
           </p>
           {snap.loadError && <Notice tone="danger">{snap.loadError}</Notice>}
           <Notice tone={banner.tone} title={banner.title}>
@@ -366,79 +381,80 @@ export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gam
             const problems = sess && sess.errors.length > 0 ? sess.errors : (snap.last?.errors ?? [])
             return problems.length > 0 ? (
               <div>
-                <CoachExplain subject={boostFailureSubject(sess?.gameName ?? snap.last?.gameName ?? null, problems)} label="Explain this problem" />
+                <CoachExplain subject={boostFailureSubject(sess?.gameName ?? snap.last?.gameName ?? null, problems)} label={t('tune.ui.explain')} />
               </div>
             ) : null
           })()}
           {/* coach: end */}
           {sess && (sess.notes?.length ?? 0) > 0 && (
-            <Notice tone="info" title="Skipped on purpose">
+            <Notice tone="info" title={t('tune.ui.skippedTitle')}>
               {(sess.notes ?? []).join(' ')}
             </Notice>
           )}
           {!snap.helperConnected && (
-            <Notice tone="warn" title="The admin helper is not connected">
-              Tweaks marked &quot;needs helper&quot; will fail until it is (Settings). The registry tweaks do not need it.
+            <Notice tone="warn" title={t('tune.ui.helperTitle')}>
+              {t('tune.ui.helperBody')}
             </Notice>
           )}
 
           <div className="row wrap" id={GUIDE_TARGETS.presets} tabIndex={-1}>
-            <span className="small muted">Presets</span>
+            <span className="small muted">{t('tune.ui.presets')}</span>
             {PRESETS.map((p) => (
-              <Button key={p.id} size="small" variant={snap.matchedPreset === p.id ? 'primary' : 'default'} title={p.desc} onClick={() => void setPreset(p.id)}>
-                {p.title}
+              <Button key={p.id} size="small" variant={snap.matchedPreset === p.id ? 'primary' : 'default'} title={t(`tune.preset.${p.id}.desc`)} onClick={() => void setPreset(p.id)}>
+                {t(`tune.preset.${p.id}.title`)}
               </Button>
             ))}
-            <Badge tone={snap.matchedPreset ? 'accent' : 'default'}>{snap.matchedPreset ? `Preset: ${PRESETS.find((p) => p.id === snap.matchedPreset)?.title}` : snap.config.tweaks.length === 0 ? 'Nothing switched on' : 'Custom mix'}</Badge>
+            <Badge tone={snap.matchedPreset ? 'accent' : 'default'}>{snap.matchedPreset ? t('tune.ui.presetBadge', { preset: t(`tune.preset.${snap.matchedPreset}.title`) }) : snap.config.tweaks.length === 0 ? t('tune.ui.nothingOn') : t('tune.ui.customMix')}</Badge>
           </div>
 
-          <table className="table" aria-label="Advanced boost tweaks">
+          <table className="table" aria-label={t('tune.ui.tweaksAria')}>
             <thead>
               <tr>
-                <th>Tweak</th>
-                <th>Evidence</th>
-                <th>Now / was</th>
-                <th>On</th>
+                <th>{t('tune.ui.col.tweak')}</th>
+                <th>{t('tune.ui.col.evidence')}</th>
+                <th>{t('tune.ui.col.nowWas')}</th>
+                <th>{t('tune.ui.col.on')}</th>
               </tr>
             </thead>
             <tbody>
-              {TWEAKS.map((t) => {
-                const row = snap.rows.find((r) => r.tweak === t.id)
+              {TWEAKS.map((tw) => {
+                const row = snap.rows.find((r) => r.tweak === tw.id)
+                const title = t(`tune.tweak.${tw.id}.title`)
                 return (
-                  <tr key={t.id}>
+                  <tr key={tw.id}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{t.title}</div>
-                      <div className="small muted">{t.summary}</div>
+                      <div style={{ fontWeight: 600 }}>{title}</div>
+                      <div className="small muted">{t(`tune.tweak.${tw.id}.summary`)}</div>
                       <details className="tweak-details">
-                        <summary aria-label={`Details for ${t.title}`}>Details</summary>
-                        <div className="small muted">{t.what}</div>
-                        <div className="small faint">{t.evidenceNote}</div>
-                        <div className="small faint">Undo: {t.undo}</div>
-                        {t.needsHelper && <div className="small faint">Needs the admin helper.</div>}
+                        <summary aria-label={t('tune.ui.detailsFor', { tweak: title })}>{t('tune.ui.details')}</summary>
+                        <div className="small muted">{t(`tune.tweak.${tw.id}.what`)}</div>
+                        <div className="small faint">{t(`tune.tweak.${tw.id}.evidenceNote`)}</div>
+                        <div className="small faint">{t('tune.ui.undo', { text: t(`tune.tweak.${tw.id}.undo`) })}</div>
+                        {tw.needsHelper && <div className="small faint">{t('tune.ui.needsHelper')}</div>}
                       </details>
                     </td>
                     <td>
-                      <Badge tone={EVIDENCE_TONE[t.evidence]}>{EVIDENCE_LABEL[t.evidence]}</Badge>
+                      <Badge tone={EVIDENCE_TONE[tw.evidence]}>{t(`tune.evidence.${tw.evidence}`)}</Badge>
                     </td>
                     <td className="small">
                       {row?.applied ? (
                         <span>
-                          was {row.applied.before}
+                          {t('tune.ui.was', { value: row.applied.before })}
                           <br />
-                          now {row.applied.after}
-                          {row.applied.persistent && <span className="faint"> (stays)</span>}
+                          {t('tune.ui.now', { value: row.applied.after })}
+                          {row.applied.persistent && <span className="faint"> {t('tune.ui.stays')}</span>}
                         </span>
                       ) : row?.unavailable ? (
-                        <span className="faint">Not available: {row.unavailable}</span>
+                        <span className="faint">{t('tune.ui.notAvailable', { reason: row.unavailable })}</span>
                       ) : (
                         <span>{row?.current ?? '-'}</span>
                       )}
                     </td>
                     <td>
                       <Switch
-                        label={`Use: ${t.title}`}
-                        checked={on.has(t.id)}
-                        onChange={(v) => void setTweaks(v ? [...snap.config.tweaks, t.id] : snap.config.tweaks.filter((x) => x !== t.id))}
+                        label={t('tune.ui.use', { tweak: title })}
+                        checked={on.has(tw.id)}
+                        onChange={(v) => void setTweaks(v ? [...snap.config.tweaks, tw.id] : snap.config.tweaks.filter((x) => x !== tw.id))}
                       />
                     </td>
                   </tr>
@@ -450,7 +466,7 @@ export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gam
           {bgOn && (
             <div className="stack tight">
               <span className="small muted" style={{ fontWeight: 600 }}>
-                Background apps this may touch (only programs from this fixed list; the game&apos;s own tree, security and anti-cheat processes are never touched)
+                {t('tune.ui.bgTitle')}
               </span>
               <div className="check-grid">
                 {BACKGROUND_ALLOW_LIST.map((name) => (
@@ -458,11 +474,11 @@ export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gam
                     key={name}
                     mono
                     label={name}
-                    desc={running.has(name) ? 'running now' : 'not running'}
+                    desc={running.has(name) ? t('tune.ui.runningNow') : t('tune.ui.notRunning')}
                     checked={snap.config.backgroundApps.includes(name)}
                     onChange={(v) => {
                       const next = v ? [...snap.config.backgroundApps, name] : snap.config.backgroundApps.filter((n) => n !== name)
-                      void run('Save background apps', () => invoke('boost2:setConfig', gameId, { backgroundApps: next })).then((r) => r && set(r))
+                      void run(t('tune.ui.saveBg'), () => invoke('boost2:setConfig', gameId, { backgroundApps: next })).then((r) => r && set(r))
                     }}
                   />
                 ))}
@@ -472,54 +488,54 @@ export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gam
 
           <div id={GUIDE_TARGETS.auto} tabIndex={-1}>
             <SwitchRow
-              title="Apply when the game starts, without asking"
-              desc="Off by default. Look at a preview first."
+              title={t('tune.ui.autoTitle')}
+              desc={t('tune.ui.autoDesc')}
               checked={snap.config.auto}
               disabled={snap.config.tweaks.length === 0}
-              onChange={(v) => void run('Save advanced boost', () => invoke('boost2:setConfig', gameId, { auto: v })).then((r) => r && set(r))}
+              onChange={(v) => void run(t('tune.ui.saveRun'), () => invoke('boost2:setConfig', gameId, { auto: v })).then((r) => r && set(r))}
             />
           </div>
 
           <div className="btn-row" id={GUIDE_TARGETS.preview} tabIndex={-1}>
             <AsyncButton icon={Eye} onRun={preview}>
-              Preview
+              {t('tune.ui.preview')}
             </AsyncButton>
             <AsyncButton variant="primary" icon={Rocket} disabled={!snap.gameRunning || snap.config.tweaks.length === 0 || (sess?.active ?? false)} onRun={apply}>
-              Apply now
+              {t('tune.ui.applyNow')}
             </AsyncButton>
             <AsyncButton
               icon={Undo2}
               disabled={!sess}
               onRun={async () => {
-                await run('Restore everything', () => invoke('boost2:restore'), 'Advanced boost restored')
+                await run(t('tune.ui.restoreRun'), () => invoke('boost2:restore'), t('tune.ui.restoreDone'))
                 await reload()
               }}
             >
-              Restore everything now
+              {t('tune.ui.restoreNow')}
             </AsyncButton>
           </div>
-          {!snap.gameRunning && <p className="faint small" style={{ margin: 0 }}>{gameName} is not running, so there is nothing to apply the boost to yet.</p>}
+          {!snap.gameRunning && <p className="faint small" style={{ margin: 0 }}>{t('tune.ui.gameNotRunning', { game: gameName })}</p>}
           {plan && <PlanList plan={plan} />}
         </div>
       </Card>
 
       <div id={GUIDE_TARGETS.compare} tabIndex={-1}>
-        <Card title="Compare: did it help?" icon={Gauge}>
+        <Card title={t('tune.ui.compareTitle')} icon={Gauge}>
           <ComparePanel gameId={gameId} gameRunning={snap.gameRunning} handle={model.compare} />
         </Card>
       </div>
 
-      <Card title="Read-only information">
+      <Card title={t('tune.ui.infoTitle')}>
         <div className="stack">
           <p className="muted small" style={{ margin: 0 }}>
-            These are read from Windows and never changed by this app. They matter for the same goal, so the trade-off is explained.
+            {t('tune.ui.infoIntro')}
           </p>
-          <table className="table" aria-label="Windows settings that matter for games">
+          <table className="table" aria-label={t('tune.ui.infoAria')}>
             <thead>
               <tr>
-                <th>Setting</th>
-                <th>Now</th>
-                <th>What it means</th>
+                <th>{t('tune.ui.col.setting')}</th>
+                <th>{t('tune.ui.col.now')}</th>
+                <th>{t('tune.ui.col.meaning')}</th>
               </tr>
             </thead>
             <tbody>

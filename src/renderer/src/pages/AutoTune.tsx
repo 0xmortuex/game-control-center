@@ -9,15 +9,18 @@ import { Check, FlaskConical, Hourglass, Minus, RotateCcw, X } from 'lucide-reac
 import type { TuneGamePatch, TuneRow, TuneSnapshot } from '../../../shared/autotune'
 import { invoke } from '../api'
 import { useApp } from '../state'
+import { useI18n } from '../i18n'
+import type { Formatter } from '../../../shared/i18n'
 import { AsyncButton, Badge, Button, Card, Modal, Notice, Segmented, SwitchRow } from '../components/ui'
 import { useSnapshot } from './Boost2'
 
-const STATE_BADGE: Record<TuneRow['state'], { tone: 'ok' | 'warn' | 'danger' | 'default' | 'accent'; label: string }> = {
-  keeping: { tone: 'ok', label: 'Keeping' },
-  dropped: { tone: 'default', label: 'Dropped' },
-  testing: { tone: 'accent', label: 'Testing' },
-  inconclusive: { tone: 'warn', label: 'Inconclusive' },
-  unavailable: { tone: 'default', label: 'Not testable' }
+// The labels are the catalog keys tune.card.state.<state>.
+const STATE_TONE: Record<TuneRow['state'], 'ok' | 'warn' | 'danger' | 'default' | 'accent'> = {
+  keeping: 'ok',
+  dropped: 'default',
+  testing: 'accent',
+  inconclusive: 'warn',
+  unavailable: 'default'
 }
 
 function StateIcon({ state }: { state: TuneRow['state'] }): ReactNode {
@@ -25,22 +28,23 @@ function StateIcon({ state }: { state: TuneRow['state'] }): ReactNode {
   return <Icon size={14} aria-hidden="true" />
 }
 
-function fmtWhen(iso: string): string {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString()
+function fmtWhen(iso: string, fmt: Formatter): string {
+  const at = Date.parse(iso)
+  return Number.isNaN(at) ? iso : fmt.date(at, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })
 }
 
 export function AutoTuneCard({ gameId, gameName }: { gameId: string; gameName: string }): ReactNode {
   const { run } = useApp()
+  const { t, fmt } = useI18n()
   const { value, error, reload, set } = useSnapshot<TuneSnapshot>(() => invoke('tune:state', gameId), 3000, gameId)
   const [confirmReset, setConfirmReset] = useState(false)
   const [showAllLog, setShowAllLog] = useState(false)
 
-  if (error && !value) return <Notice tone="danger" title="Auto-tune could not be read">{error}</Notice>
-  if (!value || value.gameId !== gameId) return <p className="muted">Reading Auto-tune</p>
+  if (error && !value) return <Notice tone="danger" title={t('tune.card.readError')}>{error}</Notice>
+  if (!value || value.gameId !== gameId) return <p className="muted">{t('tune.card.reading')}</p>
   const s = value
   const save = async (patch: TuneGamePatch): Promise<void> => {
-    const r = await run('Save Auto-tune', () => invoke('tune:setGame', gameId, patch))
+    const r = await run(t('tune.card.save'), () => invoke('tune:setGame', gameId, patch))
     if (r) set(r)
   }
   const log = [...s.log].reverse()
@@ -49,95 +53,93 @@ export function AutoTuneCard({ gameId, gameName }: { gameId: string; gameName: s
   const canApply = s.kept.length > 0
 
   return (
-    <Card title={`Auto-tune for ${gameName}`} icon={FlaskConical}>
+    <Card title={t('tune.card.title', { game: gameName })} icon={FlaskConical}>
       <div className="stack" id="autotune">
         <p className="muted" style={{ margin: 0 }}>
-          Instead of guessing which tweaks help, let GCC measure it on this game. When this is on, it alternates one tweak on and off between your normal play sessions and keeps only what clearly helps. It changes nothing while the game is not running and never
-          touches security features.
+          {t('tune.card.intro')}
         </p>
         {s.loadError && <Notice tone="danger">{s.loadError}</Notice>}
 
         <SwitchRow
-          title={`Auto-tune ${gameName}`}
-          desc="Off by default, and only for games you turn it on for. While it is on, it decides what the advanced boost applies when this game starts (your own list in the card above is left alone)."
+          title={t('tune.card.switch', { game: gameName })}
+          desc={t('tune.card.switchDesc')}
           checked={s.enabled}
           onChange={(v) => void save({ enabled: v })}
         />
         <SwitchRow
-          title="Pause auto-tuning (all games)"
-          desc="No trials anywhere while this is on. What was already kept is still applied."
+          title={t('tune.card.pause')}
+          desc={t('tune.card.pauseDesc')}
           checked={s.paused}
-          onChange={(v) => void run('Pause auto-tuning', () => invoke('tune:pause', v)).then(() => reload())}
+          onChange={(v) => void run(t('tune.card.pauseRun'), () => invoke('tune:pause', v)).then(() => reload())}
         />
 
         <div className="row wrap">
           <Badge tone={s.done ? 'ok' : s.enabled && !s.paused ? 'accent' : 'default'}>{s.stateLabel}</Badge>
-          {s.enabled && !s.fpsReady && <Badge tone="warn">Overlay off: no FPS reading</Badge>}
+          {s.enabled && !s.fpsReady && <Badge tone="warn">{t('tune.card.overlayOff')}</Badge>}
           <Segmented
-            label="How to test"
+            label={t('tune.card.howToTest')}
             value={s.mode}
             onChange={(mode) => void save({ mode })}
             options={[
-              { value: 'single', label: 'One tweak at a time' },
-              { value: 'fast', label: 'Fast: whole Safe preset' }
+              { value: 'single', label: t('tune.card.modeSingle') },
+              { value: 'fast', label: t('tune.card.modeFast') }
             ]}
           />
         </div>
         {s.enabled && !s.fpsReady && (
-          <Notice tone="warn" title="No trial without an FPS reading">
-            Auto-tune measures with the stats overlay&apos;s readings. Turn the overlay on for this game, or no session is measured (what was already kept is still applied).
+          <Notice tone="warn" title={t('tune.card.noFpsTitle')}>
+            {t('tune.card.noFpsBody')}
           </Notice>
         )}
 
         {cur && (
-          <Notice tone={cur.note ? 'warn' : 'info'} title={cur.title && cur.arm ? `This session: ${cur.title} is ${cur.arm === 'on' ? 'ON' : 'OFF'}` : 'This session is not a trial'}>
+          <Notice tone={cur.note ? 'warn' : 'info'} title={cur.title && cur.arm ? (cur.arm === 'on' ? t('tune.card.sessionOn', { unit: cur.title }) : t('tune.card.sessionOff', { unit: cur.title })) : t('tune.card.notTrial')}>
             {cur.arm
-              ? `${cur.warmupLeft > 0 ? `Warm-up: ${cur.warmupLeft} s left before anything is counted. ` : ''}${cur.blocks} usable 10-second blocks so far.`
-              : 'Nothing is being measured in this session.'}
+              ? `${cur.warmupLeft > 0 ? `${t('tune.card.warmup', { seconds: fmt.number(cur.warmupLeft) })} ` : ''}${t('tune.card.blocksSoFar', { blocks: fmt.number(cur.blocks) })}`
+              : t('tune.card.nothingMeasured')}
             {cur.note ? ` ${cur.note}` : ''}
           </Notice>
         )}
 
-        <table className="table" aria-label="Auto-tune results">
+        <table className="table" aria-label={t('tune.card.resultsAria')}>
           <thead>
             <tr>
-              <th>Tweak</th>
-              <th>Result</th>
-              <th>Sessions on / off</th>
+              <th>{t('tune.card.col.tweak')}</th>
+              <th>{t('tune.card.col.result')}</th>
+              <th>{t('tune.card.col.sessions')}</th>
               <th>
-                <span className="sr-only">Your decision</span>
+                <span className="sr-only">{t('tune.card.col.decision')}</span>
               </th>
             </tr>
           </thead>
           <tbody>
             {s.rows.map((r) => {
-              const b = STATE_BADGE[r.state]
               return (
                 <tr key={r.unit}>
                   <td>
                     <div style={{ fontWeight: 600 }}>{r.title}</div>
-                    {r.tweaks.length > 1 && <div className="small muted">{r.tweaks.length} tweaks together</div>}
+                    {r.tweaks.length > 1 && <div className="small muted">{t('tune.card.together', { count: r.tweaks.length })}</div>}
                   </td>
                   <td>
                     <div className="row wrap">
                       <StateIcon state={r.state} />
-                      <Badge tone={b.tone}>{b.label}</Badge>
+                      <Badge tone={STATE_TONE[r.state]}>{t(`tune.card.state.${r.state}`)}</Badge>
                     </div>
                     <div className="small muted">{r.text}</div>
                   </td>
                   <td className="small">
                     {r.sessionsOn} / {r.sessionsOff}
                     <div className="faint">
-                      {r.blocksOn} / {r.blocksOff} blocks
+                      {t('tune.card.blocks', { on: String(r.blocksOn), off: String(r.blocksOff) })}
                     </div>
                   </td>
                   <td>
                     <div className="btn-row">
-                      <Button size="small" variant={r.overridden === 'keep' ? 'primary' : 'default'} aria-label={`Always keep ${r.title}`} onClick={() => void run('Save choice', () => invoke('tune:override', gameId, r.unit, r.overridden === 'keep' ? 'auto' : 'keep')).then((v) => v && set(v))}>
-                        Keep
+                      <Button size="small" variant={r.overridden === 'keep' ? 'primary' : 'default'} aria-label={t('tune.card.keepAria', { unit: r.title })} onClick={() => void run(t('tune.card.saveChoice'), () => invoke('tune:override', gameId, r.unit, r.overridden === 'keep' ? 'auto' : 'keep')).then((v) => v && set(v))}>
+                        {t('tune.card.keep')}
                       </Button>
-                      <Button size="small" variant={r.overridden === 'drop' ? 'primary' : 'default'} aria-label={`Always keep ${r.title} off`} onClick={() => void run('Save choice', () => invoke('tune:override', gameId, r.unit, r.overridden === 'drop' ? 'auto' : 'drop')).then((v) => v && set(v))}>
-                        Off
+                      <Button size="small" variant={r.overridden === 'drop' ? 'primary' : 'default'} aria-label={t('tune.card.offAria', { unit: r.title })} onClick={() => void run(t('tune.card.saveChoice'), () => invoke('tune:override', gameId, r.unit, r.overridden === 'drop' ? 'auto' : 'drop')).then((v) => v && set(v))}>
+                        {t('tune.card.off')}
                       </Button>
                     </div>
                   </td>
@@ -153,29 +155,29 @@ export function AutoTuneCard({ gameId, gameName }: { gameId: string; gameName: s
             icon={Check}
             disabled={!canApply}
             onRun={async () => {
-              const r = await run('Apply what Auto-tune learned', () => invoke('tune:applyLearned', gameId), 'Applied what it learned')
+              const r = await run(t('tune.card.applyRun'), () => invoke('tune:applyLearned', gameId), t('tune.card.applyDone'))
               if (r) set(r)
             }}
           >
-            Apply what it learned now
+            {t('tune.card.apply')}
           </AsyncButton>
           <Button icon={RotateCcw} onClick={() => setConfirmReset(true)}>
-            Reset learned settings for this game
+            {t('tune.card.reset')}
           </Button>
         </div>
-        {!canApply && <p className="faint small" style={{ margin: 0 }}>Nothing has been kept yet.</p>}
+        {!canApply && <p className="faint small" style={{ margin: 0 }}>{t('tune.card.nothingKept')}</p>}
 
         <div className="stack tight">
-          <h3 style={{ margin: 0 }}>What it did and why</h3>
+          <h3 style={{ margin: 0 }}>{t('tune.card.logTitle')}</h3>
           {log.length === 0 ? (
             <p className="muted small" style={{ margin: 0 }}>
-              Nothing yet. Entries appear here after each play session.
+              {t('tune.card.logEmpty')}
             </p>
           ) : (
-            <ul className="plain-list" aria-label="What Auto-tune did and why">
+            <ul className="plain-list" aria-label={t('tune.card.logAria')}>
               {shownLog.map((l, i) => (
                 <li key={`${l.at}-${i}`} className="small">
-                  <span className="faint">{fmtWhen(l.at)}</span> {l.text}
+                  <span className="faint">{fmtWhen(l.at, fmt)}</span> {l.text}
                 </li>
               ))}
             </ul>
@@ -183,19 +185,19 @@ export function AutoTuneCard({ gameId, gameName }: { gameId: string; gameName: s
           {log.length > 8 && (
             <div>
               <Button size="small" variant="ghost" onClick={() => setShowAllLog((v) => !v)}>
-                {showAllLog ? 'Show fewer' : `Show all ${log.length}`}
+                {showAllLog ? t('tune.card.showFewer') : t('tune.card.showAll', { count: log.length })}
               </Button>
             </div>
           )}
-          {s.wasted > 0 && <p className="faint small" style={{ margin: 0 }}>{s.wasted} play session{s.wasted === 1 ? '' : 's'} could not be used (too short, menus, or no FPS readings).</p>}
+          {s.wasted > 0 && <p className="faint small" style={{ margin: 0 }}>{t('tune.card.wasted', { count: s.wasted })}</p>}
         </div>
 
         <details className="tweak-details">
-          <summary>How trials work, and how sure they can be</summary>
+          <summary>{t('tune.card.howTitle')}</summary>
           <div className="stack tight">
             <p className="small muted" style={{ margin: 0 }}>{s.explanation}</p>
             <p className="small muted" style={{ margin: 0 }}>
-              Needs at least 3 sessions and {s.minBlocks} blocks on each side, and stops after {s.maxSessionsPerArm} sessions per side.
+              {t('tune.card.needs', { blocks: String(s.minBlocks), max: String(s.maxSessionsPerArm) })}
             </p>
             <Notice tone="info">{s.caveat}</Notice>
           </div>
@@ -203,26 +205,26 @@ export function AutoTuneCard({ gameId, gameName }: { gameId: string; gameName: s
       </div>
       {confirmReset && (
         <Modal
-          title="Reset what Auto-tune learned?"
+          title={t('tune.card.resetTitle')}
           onClose={() => setConfirmReset(false)}
           footer={
             <>
-              <Button onClick={() => setConfirmReset(false)}>Cancel</Button>
+              <Button onClick={() => setConfirmReset(false)}>{t('tune.card.cancel')}</Button>
               <AsyncButton
                 variant="primary"
                 onRun={async () => {
-                  const r = await run('Reset Auto-tune', () => invoke('tune:reset', gameId), 'Learned settings reset')
+                  const r = await run(t('tune.card.resetRun'), () => invoke('tune:reset', gameId), t('tune.card.resetDone'))
                   if (r) set(r)
                   setConfirmReset(false)
                 }}
               >
-                Reset
+                {t('tune.card.resetButton')}
               </AsyncButton>
             </>
           }
         >
           <p style={{ margin: 0 }}>
-            This forgets every measurement and decision for {gameName} and starts testing again from the next play session. Your own choices in the advanced boost card are not changed.
+            {t('tune.card.resetBody', { game: gameName })}
           </p>
         </Modal>
       )}

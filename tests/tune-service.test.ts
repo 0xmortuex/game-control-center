@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { AUTOTUNE_FILE, AUTOTUNE_VERSION, autotuneFileSchema, effectLabel, type TuneSnapshot } from '../src/shared/autotune'
 import { BOOST2_SESSION_FILE } from '../src/shared/boost2'
+import { i18nFor } from '../src/shared/i18n'
 import { DATA_FILES, DATA_FILE_NAMES, dataFileSpec, inspectDataFile } from '../src/main/doctor/data-files'
 import { AdvancedBoostService, type MetricsLike } from '../src/main/boost2/service'
 import { AUTOTUNE_SPEC, AutoTuneService } from '../src/main/boost2/tune-service'
@@ -529,9 +530,10 @@ describe('the file', () => {
 describe('numbers never come without their sample sizes', () => {
   it('a percentage is refused when the sizes are missing or zero', () => {
     const e = { metric: 'fps1Low' as const, diff: 4, diffPercent: 5, ci95: [1, 7] as [number, number], sessionsOn: 4, sessionsOff: 4, blocksOn: 120, blocksOff: 118 }
-    expect(effectLabel(e)).toMatch(/\+5% 1% low .* 4 sessions \/ 120 blocks on, 4 sessions \/ 118 blocks off/)
-    expect(effectLabel({ ...e, sessionsOn: 0 })).toMatch(/no number shown/)
-    expect(effectLabel({ ...e, blocksOff: Number.NaN })).not.toMatch(/%/)
-    expect(effectLabel(null)).toBe('no measurement yet')
+    const { t, fmt } = i18nFor('en')
+    expect(effectLabel(e, t, fmt)).toMatch(/\+5% 1% low .* 4 sessions \/ 120 blocks on, 4 sessions \/ 118 blocks off/)
+    expect(effectLabel({ ...e, sessionsOn: 0 }, t, fmt)).toMatch(/no number shown/)
+    expect(effectLabel({ ...e, blocksOff: Number.NaN }, t, fmt)).not.toMatch(/%/)
+    expect(effectLabel(null, t, fmt)).toBe('no measurement yet')
   })
 })

@@ -9,6 +9,7 @@ import { ExecError, runFile } from '../exec'
 import { getProcessPaths } from '../processes/list'
 import { resumeProcess, suspendProcess } from '../native/win32'
 import type { BoostOps, PriorityLevel } from './executor'
+import { t } from '../i18n'
 
 export interface PrivilegedOps {
   setPriority(pid: number, level: PriorityLevel): Promise<void>
@@ -66,7 +67,7 @@ export async function closeProcessByPid(pid: number, graceMs = 5000): Promise<vo
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ESRCH') throw err
   }
-  if (!(await waitForExit(pid, 3000))) throw new Error(`PID ${pid} is still running after being terminated`)
+  if (!(await waitForExit(pid, 3000))) throw new Error(t('boost.error.stillRunning', { pid: String(pid) }))
 }
 
 export function launchDetached(exePath: string): Promise<void> {

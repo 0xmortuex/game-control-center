@@ -3,7 +3,12 @@
  * the tweaks are applied to, because they are often not the same one.
  */
 import { describe, expect, it } from 'vitest'
-import { advancedBanner, ALREADY_ON_HINT, showAlreadyOnHint, type BannerInput } from '../src/renderer/src/pages/guide-logic'
+import { i18nFor } from '../src/shared/i18n'
+import { advancedBanner as bannerWith, alreadyOnHint, showAlreadyOnHint, type BannerInput } from '../src/renderer/src/pages/guide-logic'
+
+const { t } = i18nFor('en')
+const advancedBanner = (i: BannerInput) => bannerWith(i, t)
+const ALREADY_ON_HINT = alreadyOnHint(t)
 
 const base: BannerInput = {
   selectedName: 'Arc Raiders',

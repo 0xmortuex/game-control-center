@@ -3,6 +3,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EngineManager, type EngineManagerOptions } from '../src/main/mic/engine-manager'
 import type { MicMeters } from '../src/shared/mic'
+import { setMainLanguage } from '../src/main/i18n'
 import { FAKE_ENGINE, FAST, fakeSpawn, isAlive, tempDir, waitFor } from './fixtures/mic-helpers'
 
 const managers: EngineManager[] = []
@@ -199,6 +200,23 @@ describe('watchdog', () => {
     await waitFor(() => m.status().phase === 'ready' && pids.length === 2, 5000, 'restart')
     expect(m.status().restarts).toBe(1)
     expect(m.status().error).toBeNull()
+  })
+
+  it('a clean restart clears the "restarting" message in Turkish too (not recognised by its text)', async () => {
+    setMainLanguage('tr')
+    try {
+      const dir = tempDir()
+      dirs.push(dir)
+      const counter = path.join(dir, 'counter')
+      const { m, pids } = make(['--crash-first', '1', '--counter', counter])
+      await expect(m.start()).rejects.toThrow()
+      await waitFor(() => m.status().phase === 'restarting' || pids.length === 2, 5000, 'restarting')
+      if (m.status().phase === 'restarting') expect(m.status().error).toContain('Yeniden başlatılıyor')
+      await waitFor(() => m.status().phase === 'ready' && pids.length === 2, 5000, 'restart')
+      expect(m.status().error).toBeNull()
+    } finally {
+      setMainLanguage('en')
+    }
   })
 
   it('gives up after three restarts and reports it', async () => {
