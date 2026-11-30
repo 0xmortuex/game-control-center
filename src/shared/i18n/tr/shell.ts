@@ -1,0 +1,42 @@
+/** Turkish texts of the "shell" area: exactly the keys of ../en/shell.ts. Style guide and glossary: docs/I18N.md. */
+import type { AreaTranslation } from '../types'
+import type { shell as en } from '../en/shell'
+
+export const shell = {
+  skipToPage: 'Sayfaya atla',
+  safeModeBadge: 'Güvenli mod: sistemde değişiklik yapılmaz',
+  quickFind: 'Hızlı bul (Ctrl+K)',
+  tourLabel: 'Başlangıç turunu göster',
+  tourTitle: 'Başlangıç turu',
+  minimize: 'Simge durumuna küçült',
+  maximize: 'Ekranı kapla veya önceki boyutuna getir',
+  closeLabel: 'Sistem tepsisine küçült',
+  closeTitle: 'Sistem tepsisine küçült (uygulama çalışmaya devam eder)',
+  sidebarLabel: 'Ana menü',
+  active: 'Etkin',
+  activeSr: '(etkin)',
+  favourites: 'Sık kullanılanlar',
+  favouriteAdd: '{page} sayfasını sık kullanılanlara ekle',
+  favouriteRemove: '{page} sayfasını sık kullanılanlardan kaldır',
+  more: 'Diğer',
+  moreActive: 'Diğer altındaki bir özellik açık',
+  moreActiveSr: '(Diğer altındaki bir özellik açık)',
+  moreTools: 'Diğer araçlar',
+  adminHelper: 'Yönetici yardımcısı',
+  setUpOnce: 'Bir kez kur',
+  'nav.dashboard': 'Genel bakış',
+  'nav.games': 'Oyunlar',
+  'nav.library': 'Kitaplık',
+  'nav.bypass': 'Bypass',
+  'nav.boost': 'Oyun hızlandırma',
+  'nav.network': 'Ağ',
+  'nav.overlay': 'Oyun içi gösterge',
+  'nav.crosshair': 'Nişangah',
+  'nav.gamma': 'Gama aydınlatma',
+  'nav.audio': 'Ses',
+  'nav.battery': 'Pil',
+  'nav.tools': 'Araçlar',
+  'nav.doctor': 'Doktor',
+  'nav.sessions': 'Oturumlar',
+  'nav.settings': 'Ayarlar'
+} satisfies AreaTranslation<typeof en>

@@ -5,6 +5,7 @@
  * unit tested without touching disk.
  */
 import { findCrosshair } from '../shared/crosshair-presets'
+import type { Language } from '../shared/i18n/types'
 import { APP_DATA_VERSION, appDataSchema, DEFAULT_CROSSHAIR_SETTINGS, type AppData, type BypassProfile, type GameProfile, type SettingsPatch, type UserCrosshair } from '../shared/schemas'
 import { DISCORD_PRESET_ARGS, ROBLOX_PRESET_ARGS } from './bypass/winws-args'
 import { loadAppData } from './data-migration'
@@ -12,12 +13,14 @@ import { writeJsonFile } from './json-file'
 
 export const DEFAULT_ZAPRET_DIR = 'C:\\zapret-v72.10'
 
-export function createDefaultData(robloxArgs: readonly string[] = ROBLOX_PRESET_ARGS): AppData {
+/** `language`: the one a first run picks from the Windows display language (languageFromLocales in src/shared/i18n). */
+export function createDefaultData(robloxArgs: readonly string[] = ROBLOX_PRESET_ARGS, language: Language = 'en'): AppData {
   return {
     version: APP_DATA_VERSION,
     settings: {
       theme: 'dark',
       uiMode: 'simple',
+      language,
       startMinimized: false,
       zapretDir: DEFAULT_ZAPRET_DIR,
       overlay: {

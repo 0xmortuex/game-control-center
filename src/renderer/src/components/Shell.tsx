@@ -3,6 +3,7 @@ import { Activity, AudioLines, BatteryMedium, ChevronRight, CircleHelp, Crosshai
 import { APP_NAME } from '../../../shared/app'
 import { effectiveFavourites, effectiveUiMode, favouriteNav, splitNav, toggleFavourite } from '../../../shared/friendly'
 import { useApp, type PageId } from '../state'
+import { useT } from '../i18n'
 import './friendly.css'
 
 /** The quick find (Ctrl+K) listens for this; the title bar button fires it. */
@@ -32,34 +33,35 @@ export function Logo({ size = 22 }: { size?: number }): ReactNode {
 
 export function TitleBar(): ReactNode {
   const { info } = useApp()
+  const t = useT()
   return (
     <div className="titlebar">
       <div className="brand">
         <Logo size={18} />
         <span>{APP_NAME}</span>
-        {info.safeMode && <span className="badge accent">Safe mode: no system changes</span>}
+        {info.safeMode && <span className="badge accent">{t('shell.safeModeBadge')}</span>}
         <VoiceListeningBadge /> {/* voice */}
       </div>
       <div className="spacer" />
       <div className="win-buttons">
-        <button type="button" aria-label="Quick find (Ctrl+K)" title="Quick find (Ctrl+K)" onClick={() => window.dispatchEvent(new Event(SHOW_PALETTE_EVENT))}>
+        <button type="button" aria-label={t('shell.quickFind')} title={t('shell.quickFind')} onClick={() => window.dispatchEvent(new Event(SHOW_PALETTE_EVENT))}>
           <Search size={16} aria-hidden="true" />
         </button>
         {/* extras: begin */}
         <NotificationBell />
         {/* extras: end */}
         {/* guide: begin */}
-        <button type="button" aria-label="Show the getting-started tour" title="Getting-started tour" onClick={showTour}>
+        <button type="button" aria-label={t('shell.tourLabel')} title={t('shell.tourTitle')} onClick={showTour}>
           <CircleHelp size={16} aria-hidden="true" />
         </button>
         {/* guide: end */}
-        <button type="button" aria-label="Minimize" onClick={() => void invoke('window:minimize')}>
+        <button type="button" aria-label={t('shell.minimize')} onClick={() => void invoke('window:minimize')}>
           <Minus size={16} aria-hidden="true" />
         </button>
-        <button type="button" aria-label="Maximize or restore" onClick={() => void invoke('window:toggleMaximize')}>
+        <button type="button" aria-label={t('shell.maximize')} onClick={() => void invoke('window:toggleMaximize')}>
           <Square size={13} aria-hidden="true" />
         </button>
-        <button type="button" className="close" aria-label="Close to tray" title="Close to tray (the app keeps running)" onClick={() => void invoke('window:hide')}>
+        <button type="button" className="close" aria-label={t('shell.closeLabel')} title={t('shell.closeTitle')} onClick={() => void invoke('window:hide')}>
           <X size={17} aria-hidden="true" />
         </button>
       </div>
@@ -67,26 +69,30 @@ export function TitleBar(): ReactNode {
   )
 }
 
-export const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'games', label: 'Games', icon: Gamepad2 },
-  { id: 'library', label: 'Library', icon: Library },
-  { id: 'bypass', label: 'Bypass', icon: ShieldCheck },
-  { id: 'boost', label: 'Game boost', icon: Rocket },
-  { id: 'network', label: 'Network', icon: Activity },
-  { id: 'overlay', label: 'Overlay', icon: Gauge },
-  { id: 'crosshair', label: 'Crosshair', icon: Crosshair },
-  { id: 'gamma', label: 'Gamma light', icon: SunMedium },
-  { id: 'audio', label: 'Audio', icon: AudioLines }, // audio: the microphone and the soundboard in one place
-  { id: 'battery', label: 'Battery', icon: BatteryMedium }, // battery: the wireless headset's and mouse's battery
-  { id: 'tools', label: 'Tools', icon: Wrench }, // tools: nav item
-  { id: 'doctor', label: 'Doctor', icon: Stethoscope }, // doctor: nav item
-  { id: 'sessions', label: 'Sessions', icon: History }, // sessions: nav item
-  { id: 'settings', label: 'Settings', icon: Settings }
+/** The pages with a sidebar item ('microphone' and 'sounds' are old ids of the Audio page). Each has a name, t(`shell.nav.${id}`). */
+export type NavPageId = Exclude<PageId, 'microphone' | 'sounds'>
+
+export const NAV: { id: NavPageId; icon: LucideIcon }[] = [
+  { id: 'dashboard', icon: LayoutDashboard },
+  { id: 'games', icon: Gamepad2 },
+  { id: 'library', icon: Library },
+  { id: 'bypass', icon: ShieldCheck },
+  { id: 'boost', icon: Rocket },
+  { id: 'network', icon: Activity },
+  { id: 'overlay', icon: Gauge },
+  { id: 'crosshair', icon: Crosshair },
+  { id: 'gamma', icon: SunMedium },
+  { id: 'audio', icon: AudioLines }, // audio: the microphone and the soundboard in one place
+  { id: 'battery', icon: BatteryMedium }, // battery: the wireless headset's and mouse's battery
+  { id: 'tools', icon: Wrench }, // tools: nav item
+  { id: 'doctor', icon: Stethoscope }, // doctor: nav item
+  { id: 'sessions', icon: History }, // sessions: nav item
+  { id: 'settings', icon: Settings }
 ]
 
 export function Sidebar(): ReactNode {
   const { page, go, status, data, info, run } = useApp()
+  const t = useT()
   const [moreOpen, setMoreOpen] = useState(false)
   // Advanced mode's "More" starts folded. Safe mode (demos and the probe scripts, which click sidebar items directly) starts with it open.
   const [favMoreOpen, setFavMoreOpen] = useState(info.safeMode)
@@ -96,11 +102,11 @@ export function Sidebar(): ReactNode {
   const item = (n: (typeof NAV)[number]): ReactNode => (
     <button key={n.id} type="button" className="nav-item" data-nav={n.id} aria-current={page === n.id ? 'page' : undefined} onClick={() => go(n.id)}>
       <n.icon size={18} aria-hidden="true" />
-      <span>{n.label}</span>
+      <span>{t(`shell.nav.${n.id}`)}</span>
       {active[n.id] && (
         <>
-          <span className="nav-dot" title="Active" aria-hidden="true" />
-          <span className="sr-only">(active)</span>
+          <span className="nav-dot" title={t('shell.active')} aria-hidden="true" />
+          <span className="sr-only">{t('shell.activeSr')}</span>
         </>
       )}
     </button>
@@ -124,18 +130,18 @@ export function Sidebar(): ReactNode {
   // Advanced mode: a page with its star. The star moves the page between the favourites and More.
   const starred = (n: (typeof NAV)[number]): ReactNode => {
     const isFavourite = favourites.includes(n.id)
-    const what = isFavourite ? `Remove ${n.label} from favourites` : `Add ${n.label} to favourites`
+    const what = t(isFavourite ? 'shell.favouriteRemove' : 'shell.favouriteAdd', { page: t(`shell.nav.${n.id}`) })
     return (
       <div key={n.id} className="nav-row">
         {item(n)}
-        <button type="button" className="nav-star" aria-pressed={isFavourite} aria-label={what} title={what} onClick={() => void run('Favourites', () => invoke('settings:update', { navFavourites: toggleFavourite(favourites, n.id) }))}>
+        <button type="button" className="nav-star" aria-pressed={isFavourite} aria-label={what} title={what} onClick={() => void run(t('shell.favourites'), () => invoke('settings:update', { navFavourites: toggleFavourite(favourites, n.id) }))}>
           <Star size={14} aria-hidden="true" />
         </button>
       </div>
     )
   }
   return (
-    <nav className="sidebar" aria-label="Main">
+    <nav className="sidebar" aria-label={t('shell.sidebarLabel')}>
       {mode === 'advanced' ? (
         <>
           {fav.main.flatMap((id) => NAV.filter((n) => n.id === id)).map(starred)}
@@ -143,11 +149,11 @@ export function Sidebar(): ReactNode {
             <div className="nav-section">
               <button type="button" className="nav-more nav-head" aria-expanded={fav.moreOpen} aria-controls="nav-fav-more" disabled={fav.moreForcedOpen} onClick={() => setFavMoreOpen((o) => !o)}>
                 <Ellipsis size={16} aria-hidden="true" />
-                <span>More</span>
+                <span>{t('shell.more')}</span>
                 {!fav.moreOpen && fav.moreActive && (
                   <>
-                    <span className="nav-dot" title="Something under More is on" aria-hidden="true" />
-                    <span className="sr-only">(something under More is on)</span>
+                    <span className="nav-dot" title={t('shell.moreActive')} aria-hidden="true" />
+                    <span className="sr-only">{t('shell.moreActiveSr')}</span>
                   </>
                 )}
                 <ChevronRight className="nav-chevron" size={14} aria-hidden="true" />
@@ -166,7 +172,7 @@ export function Sidebar(): ReactNode {
         <>
           <button type="button" className="nav-more" aria-expanded={showMore} aria-controls="nav-more-list" disabled={split.moreForcedOpen} onClick={() => setMoreOpen((o) => !o)}>
             <ChevronRight size={16} aria-hidden="true" />
-            <span>More tools</span>
+            <span>{t('shell.moreTools')}</span>
           </button>
           {showMore && (
             <div className="nav-group" id="nav-more-list">
@@ -178,12 +184,12 @@ export function Sidebar(): ReactNode {
       <div className="grow" />
       <div className="sidebar-foot">
         <div className="row between">
-          <span>Admin helper</span>
+          <span>{t('shell.adminHelper')}</span>
           <HelperBadge h={status.helper} />
         </div>
         {status.helper.state === 'not-installed' && (
           <button type="button" className="btn small" onClick={() => go('settings')}>
-            Set up once
+            {t('shell.setUpOnce')}
           </button>
         )}
       </div>

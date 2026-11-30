@@ -64,6 +64,8 @@ import { realScheduler } from './processes/watcher'
 import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
 import { createCrosshairWindow, createMainWindow, createOverlayWindow, createTaskbarBarWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
+import { mainLanguage, setMainLanguage } from './i18n'
+import { languageFromLocales, type Language } from '../shared/i18n'
 import { desiredShortcut, ensureStartShortcut } from './start-shortcut'
 // mic: begin
 import os from 'node:os'
@@ -253,10 +255,10 @@ import { fakeLauncher, realFeatureReader, realLauncher, type FakeMode } from './
 import { SafeRunService } from './saferun/service'
 // saferun: end
 
-function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
+function openStore(dataDir: string, language: Language, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
   try {
-    return DataStore.open(file, () => createDefaultData(), onMigrated)
+    return DataStore.open(file, () => createDefaultData(undefined, language), onMigrated)
   } catch (err) {
     if (!(err instanceof InvalidDataFileError)) throw err
     const choice = dialog.showMessageBoxSync({
@@ -270,7 +272,7 @@ function openStore(dataDir: string, onMigrated: (from: number, backup: string) =
     })
     if (choice !== 1) return null
     fs.renameSync(file, `${file}.broken-${Date.now()}`)
-    return DataStore.open(file, () => createDefaultData(), onMigrated)
+    return DataStore.open(file, () => createDefaultData(undefined, language), onMigrated)
   }
 }
 
@@ -310,13 +312,16 @@ export async function startApp(): Promise<void> {
   // doctor: end
 
   let migrated: { from: number; backup: string } | null = null
-  const store = openStore(dataDir, (from, backup) => {
+  // The first entry is the Windows display language; a settings file without a language follows it at each start.
+  const systemLanguage = languageFromLocales([...app.getPreferredSystemLanguages(), app.getLocale()])
+  const store = openStore(dataDir, systemLanguage, (from, backup) => {
     migrated = { from, backup }
   })
   if (!store) {
     app.exit(0)
     return
   }
+  setMainLanguage(store.get().settings.language ?? systemLanguage)
 
   // restore: begin (the change journal; every feature below writes to it BEFORE it changes anything)
   // GCC_RESTORE_FIXTURE=1 (safe mode only) starts from a made-up history so the page can be shown without changing anything.
@@ -2172,6 +2177,7 @@ export async function startApp(): Promise<void> {
     ...createSaferunHandlers(saferun), // saferun: handlers
     ...createIspHandlers(isp), // isp: handlers
     ...createBatteryHandlers(batteryService), // battery: handlers
+    'i18n:get': () => mainLanguage(),
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),
     'window:toggleMaximize': () => {
@@ -2193,6 +2199,13 @@ export async function startApp(): Promise<void> {
         overlayWindow.setOpacity(s.overlay.opacity)
       }
       if (before.theme !== s.theme) mainWindow?.setBackgroundColor(s.theme === 'dark' ? '#0a0c12' : '#eef1f7')
+      const language = s.language ?? systemLanguage
+      if (language !== mainLanguage()) {
+        // Every window (main, overlay, taskbar bar, ...) switches at once; the tray is rebuilt in the new language.
+        setMainLanguage(language)
+        for (const win of BrowserWindow.getAllWindows()) send(win, 'i18n:language', language)
+        if (tray) updateTray(tray, controller.getStatus(), next, trayActions, mic.trayItems())
+      }
       return commit(next)
     },
     'games:save': (game) => commit(store.update((d) => upsertGame(d, game))),

@@ -5,6 +5,7 @@
  * (see src/main/ipc.ts). No zod here: the preload must stay tiny.
  */
 import type { PresetSelection } from './library'
+import type { Language } from './i18n/types'
 // mic: begin
 import type { MicAppOptionsPatch, MicConflict, MicImportResult, MicMeters, MicPresetName, MicSettingsPatch, MicSnapshot } from './mic'
 // mic: end
@@ -471,6 +472,8 @@ export type BatteryChannel = (typeof BATTERY_INVOKE_CHANNELS)[number]
 
 export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, ConductorInvokeMap, BlackboxInvokeMap, NlInvokeMap, SaferunInvokeMap, BatteryInvokeMap { // blackbox (conductor, nl, battery)
   'app:info': { args: []; result: AppInfo }
+  /** The language the app is shown in now (the setting, or the Windows display language when there is none). */
+  'i18n:get': { args: []; result: Language }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
   'window:hide': { args: []; result: void }
@@ -801,6 +804,7 @@ export type InvokeChannel = keyof InvokeMap
 
 export const INVOKE_CHANNELS = [
   'app:info',
+  'i18n:get',
   'window:minimize',
   'window:toggleMaximize',
   'window:hide',
@@ -1029,6 +1033,8 @@ export const INVOKE_CHANNELS = [
 
 export interface EventMap {
   status: AppStatus
+  /** To every window: the language changed; show everything in it now. */
+  'i18n:language': Language
   data: AppData
   'bypass:log': LogLine
   'network:samples': NetworkTargetData[]
@@ -1071,6 +1077,7 @@ export type EventChannel = keyof EventMap
 
 export const EVENT_CHANNELS = [
   'status',
+  'i18n:language',
   'data',
   'bypass:log',
   'network:samples',
@@ -1114,4 +1121,4 @@ export interface GccApi {
   pathForFile(file: unknown): string
   // sounds: end
 }
-
+

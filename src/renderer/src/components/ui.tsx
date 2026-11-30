@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { CircleCheck, CircleX, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import type { PingSample } from '../../../shared/types'
 import { useApp } from '../state'
+import { useT } from '../i18n'
 import { acceleratorFromEvent, pretty } from '../format'
 import './friendly.css'
 
@@ -53,7 +54,8 @@ export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNo
 }
 
 export function Spinner({ label }: { label?: string }): ReactNode {
-  return <span className="spinner" role="status" aria-label={label ?? 'Working'} />
+  const t = useT()
+  return <span className="spinner" role="status" aria-label={label ?? t('common.working')} />
 }
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -234,24 +236,25 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
 
 export function Toasts(): ReactNode {
   const { toasts, dismissToast } = useApp()
+  const t = useT()
   return (
     <div className="toasts" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}>
-          {t.kind === 'error' ? <CircleX size={18} aria-hidden="true" /> : <CircleCheck size={18} aria-hidden="true" />}
-          {t.plain ? (
+      {toasts.map((toast) => (
+        <div key={toast.id} className={`toast ${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'}>
+          {toast.kind === 'error' ? <CircleX size={18} aria-hidden="true" /> : <CircleCheck size={18} aria-hidden="true" />}
+          {toast.plain ? (
             <div className="grow">
-              <div className="plain-what">{t.plain.what}</div>
-              <div>{t.plain.todo}</div>
+              <div className="plain-what">{toast.plain.what}</div>
+              <div>{toast.plain.todo}</div>
               <details>
-                <summary>Details</summary>
-                <code>{t.plain.detail}</code>
+                <summary>{t('common.details')}</summary>
+                <code>{toast.plain.detail}</code>
               </details>
             </div>
           ) : (
-            <div className="grow">{t.text}</div>
+            <div className="grow">{toast.text}</div>
           )}
-          <button type="button" className="btn ghost small icon-only" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>
+          <button type="button" className="btn ghost small icon-only" aria-label={t('common.dismiss')} onClick={() => dismissToast(toast.id)}>
             <X size={15} aria-hidden="true" />
           </button>
         </div>
@@ -296,13 +299,14 @@ export function LatencyGraph({ samples, label, maxPoints = 60, height = 90 }: { 
 
 export function HotkeyInput({ value, onChange, label, emptyText }: { value: string; onChange: (accel: string) => void; label: string; emptyText?: string }): ReactNode {
   const [recording, setRecording] = useState(false)
+  const t = useT()
   const shown = value === '' && emptyText ? emptyText : pretty(value)
   return (
     <button
       type="button"
       className="input mono"
       style={{ textAlign: 'left', cursor: 'pointer' }}
-      aria-label={`${label}: ${shown}. Press Enter, then the new key combination.`}
+      aria-label={t('common.hotkeyAria', { label, keys: shown })}
       onClick={() => setRecording(true)}
       onBlur={() => setRecording(false)}
       onKeyDown={(e) => {
@@ -319,7 +323,7 @@ export function HotkeyInput({ value, onChange, label, emptyText }: { value: stri
         }
       }}
     >
-      {recording ? 'Press a combination with Ctrl, Alt or Shift... (Esc cancels)' : shown}
+      {recording ? t('common.hotkeyRecording') : shown}
     </button>
   )
 }

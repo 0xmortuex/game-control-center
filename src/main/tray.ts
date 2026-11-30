@@ -3,6 +3,7 @@ import { Menu, Tray, type MenuItemConstructorOptions } from 'electron'
 import { APP_NAME } from '../shared/app'
 import type { AppData } from '../shared/schemas'
 import type { AppStatus } from '../shared/types'
+import { t } from './i18n'
 
 export interface TrayActions {
   show: () => void
@@ -36,17 +37,17 @@ export function bypassLabel(status: AppStatus, data: AppData): string {
   const name = data.bypassProfiles.find((p) => p.id === b.profileId)?.name
   switch (b.state) {
     case 'running':
-      return `Bypass: ${name ?? 'running'} (PID ${b.pid ?? '?'})`
+      return t('tray.bypass.running', { name: name ?? t('tray.bypass.runningName'), pid: b.pid ?? '?' })
     case 'external':
-      return `Bypass: running outside the app (PID ${b.externalPids.join(', ')})`
+      return t('tray.bypass.external', { pids: b.externalPids.join(', ') })
     case 'starting':
-      return 'Bypass: starting'
+      return t('tray.bypass.starting')
     case 'stopping':
-      return 'Bypass: stopping'
+      return t('tray.bypass.stopping')
     case 'error':
-      return 'Bypass: error (open the app)'
+      return t('tray.bypass.error')
     case 'stopped':
-      return 'Bypass: off'
+      return t('tray.bypass.stopped')
   }
 }
 
@@ -65,24 +66,24 @@ export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions, 
   const b = status.bypass
   const canStart = (b.state === 'stopped' || b.state === 'error') && !status.safeMode
   return [
-    { label: `Open ${APP_NAME}`, click: a.show },
+    { label: t('tray.open', { app: APP_NAME }), click: a.show },
     { type: 'separator' },
     { label: menuText(bypassLabel(status, data)), enabled: false },
-    ...data.bypassProfiles.map<MenuItemConstructorOptions>((p) => ({ label: menuText(`Start ${p.name}`), enabled: canStart, click: () => a.startBypass(p.id) })),
-    { label: 'Stop bypass', enabled: b.state === 'running', click: a.stopBypass, ...hint(a.hotkeys?.bypass) },
+    ...data.bypassProfiles.map<MenuItemConstructorOptions>((p) => ({ label: menuText(t('tray.startProfile', { name: p.name })), enabled: canStart, click: () => a.startBypass(p.id) })),
+    { label: t('tray.stopBypass'), enabled: b.state === 'running', click: a.stopBypass, ...hint(a.hotkeys?.bypass) },
     { type: 'separator' },
-    { label: 'Overlay', type: 'checkbox', checked: status.overlay.visible, click: a.toggleOverlay, ...hint(a.hotkeys?.overlay) },
-    { label: 'Crosshair', type: 'checkbox', checked: status.crosshair.visible, click: a.toggleCrosshair, ...hint(a.hotkeys?.crosshair) },
-    { label: 'Gamma light', type: 'checkbox', checked: status.gamma.active !== 'off', click: a.toggleGamma, ...hint(a.hotkeys?.gamma) },
-    { label: 'Restore boost now', enabled: status.boost.active !== null, click: a.restoreBoost, ...hint(a.hotkeys?.restoreBoost) },
+    { label: t('tray.overlay'), type: 'checkbox', checked: status.overlay.visible, click: a.toggleOverlay, ...hint(a.hotkeys?.overlay) },
+    { label: t('tray.crosshair'), type: 'checkbox', checked: status.crosshair.visible, click: a.toggleCrosshair, ...hint(a.hotkeys?.crosshair) },
+    { label: t('tray.gamma'), type: 'checkbox', checked: status.gamma.active !== 'off', click: a.toggleGamma, ...hint(a.hotkeys?.gamma) },
+    { label: t('tray.restoreBoost'), enabled: status.boost.active !== null, click: a.restoreBoost, ...hint(a.hotkeys?.restoreBoost) },
     // audio: begin
-    ...(a.openPage ? ([{ label: 'Audio: microphone and sounds', click: () => a.openPage?.('audio') }] satisfies MenuItemConstructorOptions[]) : []),
+    ...(a.openPage ? ([{ label: t('tray.audio'), click: () => a.openPage?.('audio') }] satisfies MenuItemConstructorOptions[]) : []),
     // audio: end
     // sounds: begin
     ...(a.sounds
       ? ([
-          { label: 'Sound hotkeys', type: 'checkbox', checked: a.sounds.hotkeysEnabled, click: a.sounds.toggleHotkeys },
-          { label: 'Stop all sounds', click: a.sounds.stopAll, ...hint(a.hotkeys?.stopSounds) }
+          { label: t('tray.soundHotkeys'), type: 'checkbox', checked: a.sounds.hotkeysEnabled, click: a.sounds.toggleHotkeys },
+          { label: t('tray.stopSounds'), click: a.sounds.stopAll, ...hint(a.hotkeys?.stopSounds) }
         ] satisfies MenuItemConstructorOptions[])
       : []),
     // sounds: end
@@ -93,7 +94,7 @@ export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions, 
     // mic: begin (entries come from src/main/mic/tray-items.ts; empty when the feature has none)
     ...(extra.length > 0 ? [...extra, { type: 'separator' } as MenuItemConstructorOptions] : []),
     // mic: end
-    { label: 'Quit (restores everything)', click: a.quit }
+    { label: t('tray.quit'), click: a.quit }
   ]
 }
 
