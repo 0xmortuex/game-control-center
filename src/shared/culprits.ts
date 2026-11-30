@@ -14,6 +14,7 @@
 import { culpritKindOf, displayName, suggestionFor, type CulpritProgramKind } from './lag-engine'
 import { safeProcessName, safeText } from './lag-export'
 import type { LagCauseKind, LagIncident } from './lag'
+import type { Translate } from './i18n'
 
 /** Only the newest this-many finished sessions are counted (the history itself keeps more). */
 export const LEADERBOARD_SESSIONS = 30
@@ -80,16 +81,6 @@ export interface CulpritSession {
   incidents?: readonly LagIncident[]
 }
 
-const CAUSE_NAME: Record<LagCauseKind, string> = {
-  disk: 'The disk',
-  'cpu-process': 'A busy program',
-  'cpu-bound': 'The CPU limit',
-  'gpu-bound': 'The graphics card limit',
-  memory: 'Memory',
-  network: 'The network',
-  throttle: 'Heat or power limit'
-}
-
 /** What safeProcessName returns for a name that fails the character allow-list. */
 const HIDDEN_NAME = '<program>'
 
@@ -151,37 +142,33 @@ export function typicalWindow(hours: readonly number[]): { from: string; to: str
 
 /** Kinds that are Windows' own jobs or scheduled work: text advice only (move the job), no Game boost link. */
 const TEXT_ONLY = new Set<CulpritProgramKind>(['update', 'defender', 'index', 'backup'])
-const BOOST: CulpritAction = { page: 'boost', label: 'Open Game boost' }
-
-function programAdvice(name: string): { suggestion: string; action: CulpritAction | null } {
+function programAdvice(t: Translate, name: string): { suggestion: string; action: CulpritAction | null } {
   const kind = culpritKindOf(name)
-  const known = suggestionFor(name)
+  const known = suggestionFor(t, name)
+  const boost: CulpritAction = { page: 'boost', label: t('sessions.cul.openBoost') }
   if (kind !== null) {
     if (TEXT_ONLY.has(kind)) return { suggestion: known ?? '', action: null }
-    return { suggestion: `${known ?? ''} Game boost can also close or freeze it while the game runs (you choose; nothing is done for you).`.trim(), action: BOOST }
+    return { suggestion: known ? t('sessions.cul.boostAlso', { known }) : t('sessions.cul.boostAlsoOnly'), action: boost }
   }
-  const who = name === HIDDEN_NAME ? 'A program whose name cannot be shown' : displayName(name)
-  return {
-    suggestion: `${who} was often the busiest program: close it while gaming if you do not need it. Game boost can also close or freeze it while the game runs (you choose; nothing is done for you).`,
-    action: { page: 'boost', label: 'Open Game boost' }
-  }
+  const who = name === HIDDEN_NAME ? t('sessions.cul.whoHidden') : displayName(name)
+  return { suggestion: t('sessions.cul.busiest', { who }), action: boost }
 }
 
-function causeAdvice(kind: LagCauseKind): { suggestion: string; action: CulpritAction | null } {
+function causeAdvice(t: Translate, kind: LagCauseKind): { suggestion: string; action: CulpritAction | null } {
   switch (kind) {
     case 'disk':
-      return { suggestion: 'Pause downloads and big file copies while you play. The Space viewer in Tools shows what fills the drive; a game on an SSD removes most disk stalls.', action: { page: 'tools', label: 'Open Tools' } }
+      return { suggestion: t('sessions.cul.advice.disk'), action: { page: 'tools', label: t('sessions.cul.openTools') } }
     case 'memory':
-      return { suggestion: 'Memory was nearly full: close other programs (browsers especially) before playing. The Memory tool in Tools shows what holds it.', action: { page: 'tools', label: 'Open Tools' } }
+      return { suggestion: t('sessions.cul.advice.memory'), action: { page: 'tools', label: t('sessions.cul.openTools') } }
     case 'network':
-      return { suggestion: 'The connection was nearly full: pause downloads, streams and cloud backups on this PC and other devices, or use a cable. The Network page shows the line quality.', action: { page: 'network', label: 'Open Network' } }
+      return { suggestion: t('sessions.cul.advice.network'), action: { page: 'network', label: t('sessions.cul.openNetwork') } }
     case 'cpu-bound':
     case 'gpu-bound':
-      return { suggestion: 'Open one of these sessions below and read "Why is my game limited?" for what to lower in the game.', action: null }
+      return { suggestion: t('sessions.cul.advice.bound'), action: null }
     case 'throttle':
-      return { suggestion: 'Open one of these sessions below and read "Throttling": it shows whether heat or a power limit held the PC back.', action: null }
+      return { suggestion: t('sessions.cul.advice.throttle'), action: null }
     case 'cpu-process':
-      return { suggestion: 'A program used a lot of the CPU, but its name was not readable at the time. Open one of these sessions below to see the ranked causes.', action: null }
+      return { suggestion: t('sessions.cul.advice.cpu-process'), action: null }
   }
 }
 
@@ -195,7 +182,7 @@ interface Acc {
   games: Map<string, number>
 }
 
-export function buildLeaderboard(all: readonly CulpritSession[], hourOf: HourOf = localHour): Leaderboard {
+export function buildLeaderboard(t: Translate, all: readonly CulpritSession[], hourOf: HourOf = localHour): Leaderboard {
   const window = [...all].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)).slice(0, LEADERBOARD_SESSIONS)
   const withInc = window.filter((s) => (s.incidents?.length ?? 0) > 0)
   const incidents = withInc.reduce((n, s) => n + (s.incidents?.length ?? 0), 0)
@@ -231,14 +218,14 @@ export function buildLeaderboard(all: readonly CulpritSession[], hourOf: HourOf 
       const isProgram = a.name !== null
       const safeName = a.name !== null ? safeProcessName(a.name) : null
       // Advice text is built from the masked name only, so a path-like program name never reaches the screen or the file.
-      const advice = safeName !== null ? programAdvice(safeName) : causeAdvice(a.cause)
+      const advice = safeName !== null ? programAdvice(t, safeName) : causeAdvice(t, a.cause)
       const games = [...a.games.entries()]
         .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
         .slice(0, 2)
         .map(([name, count]) => ({ name: safeText(name), count }))
       return {
         key: safeName === HIDDEN_NAME ? `program:hidden-${idx}` : a.key,
-        label: safeName === null ? CAUSE_NAME[a.cause] : safeName === HIDDEN_NAME ? 'A program (name hidden)' : displayName(safeName),
+        label: safeName === null ? t(`sessions.cul.cause.${a.cause}`) : safeName === HIDDEN_NAME ? t('sessions.cul.hiddenName') : displayName(safeName),
         isProgram,
         count: a.count,
         share: incidents === 0 ? 0 : a.count / incidents,
@@ -252,51 +239,49 @@ export function buildLeaderboard(all: readonly CulpritSession[], hourOf: HourOf 
   return { enough: true, sessions: window.length, sessionsWithIncidents: withInc.length, incidents, unexplained, rows }
 }
 
-export const NOT_ENOUGH_TEXT = `Not enough data yet: this needs lag events in at least ${LEADERBOARD_MIN_SESSIONS} sessions.`
-
-function eventsWord(n: number): string {
-  return n === 1 ? 'lag event' : 'lag events'
+export function notEnoughText(t: Translate): string {
+  return t('sessions.cul.notEnough', { n: LEADERBOARD_MIN_SESSIONS })
 }
 
 /** "ranked first in 7 of 12 lag events (58%), in 3 sessions, mostly between 20:00 and 22:00". */
-export function rowSentence(r: CulpritRow, total: number): string {
-  const parts = [`${r.label} ranked first in ${r.count} of ${total} ${eventsWord(total)} (${Math.round(r.share * 100)}%), in ${r.sessions} ${r.sessions === 1 ? 'session' : 'sessions'}`]
-  if (r.typicalTime) parts.push(`mostly between ${r.typicalTime.from} and ${r.typicalTime.to}`)
-  return parts.join(', ')
+export function rowSentence(t: Translate, pct: (v: number) => string, r: CulpritRow, total: number): string {
+  const params = {
+    label: r.label,
+    eventsOf: t('sessions.cul.eventsOf', { count: total, n: r.count }),
+    pct: pct(Math.round(r.share * 100)),
+    inSessions: t('sessions.cul.inSessions', { count: r.sessions })
+  }
+  return r.typicalTime ? t('sessions.cul.rowTime', { ...params, from: r.typicalTime.from, to: r.typicalTime.to }) : t('sessions.cul.row', params)
 }
 
-export function gamesSentence(r: CulpritRow): string | null {
+export function gamesSentence(t: Translate, r: CulpritRow): string | null {
   if (r.games.length === 0) return null
-  return `Coincided most with: ${r.games.map((g) => `${g.name} (${g.count})`).join(', ')}`
+  return t('sessions.cul.games', { list: r.games.map((g) => `${g.name} (${g.count})`).join(', ') })
 }
 
-export function summarySentence(b: Leaderboard): string {
-  return `Over your last ${b.sessions} ${b.sessions === 1 ? 'session' : 'sessions'}, ${b.sessionsWithIncidents} had lag events (${b.incidents} in all).`
+export function summarySentence(t: Translate, b: Leaderboard): string {
+  return t('sessions.cul.summary', { count: b.sessions, with: b.sessionsWithIncidents, incidents: b.incidents })
 }
-
-export const COUNTS_ONLY_NOTE =
-  'These are counts of what ranked first when a lag event was explained. They show what coincided with the lag, not proof of what caused it. ' +
-  'Programs this app starts itself are left out.'
 
 /** Markdown for saving. Free text goes through safeText; the main process also runs the Doctor's redactor over it. */
-export function leaderboardMarkdown(b: Leaderboard, appVersion: string | null): string {
-  const lines: string[] = ['# Lag culprit leaderboard', '']
+export function leaderboardMarkdown(t: Translate, pct: (v: number) => string, b: Leaderboard, appVersion: string | null): string {
+  const lines: string[] = [`# ${t('sessions.cul.mdTitle')}`, '']
   if (appVersion) lines.push(`Game Control Center: ${safeText(appVersion)}`, '')
-  lines.push(summarySentence(b), '')
+  lines.push(summarySentence(t, b), '')
   if (!b.enough) {
-    lines.push(NOT_ENOUGH_TEXT, '')
+    lines.push(notEnoughText(t), '')
   } else {
-    if (b.rows.length === 0) lines.push('No program or cause ranked first in any of them.', '')
+    if (b.rows.length === 0) lines.push(t('sessions.cul.noneRanked'), '')
     b.rows.forEach((r, i) => {
-      lines.push(`${i + 1}. ${safeText(rowSentence(r, b.incidents))}`)
-      const g = gamesSentence(r)
+      lines.push(`${i + 1}. ${safeText(rowSentence(t, pct, r, b.incidents))}`)
+      const g = gamesSentence(t, r)
       if (g) lines.push(`   - ${safeText(g)}`)
-      lines.push(`   - Suggestion: ${safeText(r.suggestion)}`)
+      lines.push(`   - ${t('sessions.cul.mdSuggestion', { text: safeText(r.suggestion) })}`)
     })
     lines.push('')
-    if (b.unexplained > 0) lines.push(`${b.unexplained} ${eventsWord(b.unexplained)} had no program or cause that ranked first.`, '')
+    if (b.unexplained > 0) lines.push(t('sessions.cul.mdUnexplained', { count: b.unexplained }), '')
   }
-  lines.push(COUNTS_ONLY_NOTE, '')
+  lines.push(t('sessions.cul.countsNote'), '')
   return lines.join('\n')
 }
 // leaderboard: end

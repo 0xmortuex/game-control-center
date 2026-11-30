@@ -11,6 +11,9 @@ import { createDefaultData } from '../src/main/store'
 import { LagTracker } from '../src/shared/lag-engine'
 import { run } from './lag-fixtures'
 import type { GameProfile } from '../src/shared/schemas'
+import { i18nFor } from '../src/shared/i18n'
+
+const I18N_EN = i18nFor('en')
 
 const T = Date.parse('2026-10-14T20:00:00.000Z')
 
@@ -34,7 +37,7 @@ function oldSession(id: string): Record<string, unknown> {
 }
 
 function incident(id: string): LagIncident {
-  const t = new LagTracker({ sensitivity: 'normal', newId: () => id })
+  const t = new LagTracker({ i18n: I18N_EN,  sensitivity: 'normal', newId: () => id })
   for (const s of run(0, 60, (i) => (i === 40 ? { frametimeMs: 150 } : null))) t.push(s)
   t.flush()
   const inc = t.completed()[0]

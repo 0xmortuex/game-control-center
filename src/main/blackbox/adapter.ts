@@ -13,6 +13,7 @@
  * a bug in this file must not take a game start or a restore down with it.
  */
 import type { NoticeKind } from '../../shared/extras'
+import { t } from '../i18n'
 import type { DnsBenchResult, NetDoctorReport } from '../../shared/netq'
 import type { JournalEntry } from '../../shared/restore'
 import type { Applied, SessionRecord } from '../../shared/sessions'
@@ -53,7 +54,7 @@ function safely(report: (m: string) => void, what: string, fn: () => void): void
   try {
     fn()
   } catch (err) {
-    report(`PC Black Box (${what}): ${err instanceof Error ? err.message : String(err)}`)
+    report(t('blackbox.main.adapterProblem', { what, detail: err instanceof Error ? err.message : String(err) }))
   }
 }
 
@@ -201,7 +202,7 @@ export function doctorVerdictEvent(r: NetDoctorReport): PcbbEventInput {
   const failed = r.checks.some((c) => c.status === 'fail')
   const warned = r.checks.some((c) => c.status === 'warn')
   const verdict = worst?.severity === 'problem' || failed ? 'problem' : worst?.severity === 'warning' || warned ? 'warn' : 'ok'
-  const headline = worst?.title ?? r.suggestions[0]?.title ?? (verdict === 'ok' ? 'No network problems found' : 'Network check finished')
+  const headline = worst?.title ?? r.suggestions[0]?.title ?? (verdict === 'ok' ? t('blackbox.main.noNetProblems') : t('blackbox.ev.netDone'))
   return { kind: 'net.verdict', t: new Date(r.at), data: { check: 'doctor', verdict, headline } }
 }
 
@@ -217,7 +218,7 @@ export function benchVerdictEvent(r: DnsBenchResult): PcbbEventInput {
     data: {
       check: 'dns-bench',
       verdict: best ? (slower ? 'warn' : 'ok') : 'problem',
-      headline: best ? `${best.label} was fastest${best.median !== null ? ` (${Math.round(best.median)} ms)` : ''}` : 'No DNS server could be measured',
+      headline: best ? (best.median !== null ? t('blackbox.main.dnsFastestMs', { label: best.label, ms: Math.round(best.median) }) : t('blackbox.main.dnsFastest', { label: best.label })) : t('blackbox.main.noDns'),
       ...(best ? { best: best.id } : {})
     }
   }

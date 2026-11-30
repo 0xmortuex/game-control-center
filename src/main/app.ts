@@ -64,7 +64,8 @@ import { realScheduler } from './processes/watcher'
 import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
 import { createCrosshairWindow, createMainWindow, createOverlayWindow, createTaskbarBarWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
-import { mainLanguage, setMainLanguage } from './i18n'
+import { fmt, mainLanguage, setMainLanguage, t } from './i18n'
+import { i18nFor } from '../shared/i18n'
 import { languageFromLocales, type Language } from '../shared/i18n'
 import { desiredShortcut, ensureStartShortcut } from './start-shortcut'
 // mic: begin
@@ -2495,7 +2496,7 @@ export async function startApp(): Promise<void> {
       const first = chosen[0]
       if (req.incidentId !== undefined && !first) throw new Error('That lag incident is no longer stored.')
       const header = { gameName: rec.gameName, startedAt: rec.startedAt, appVersion: app.getVersion() }
-      const plain = req.incidentId === undefined || !first ? sessionIncidentsMarkdown(chosen, header) : incidentMarkdown(first, header)
+      const plain = req.incidentId === undefined || !first ? sessionIncidentsMarkdown(i18nFor(mainLanguage()), chosen, header) : incidentMarkdown(i18nFor(mainLanguage()), first, header)
       const redact = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
       const target = await saveDialog({
         title: req.incidentId === undefined ? 'Export this session\'s lag incidents' : 'Export this lag incident',
@@ -2509,8 +2510,8 @@ export async function startApp(): Promise<void> {
     },
     // leaderboard: begin (the culprit leaderboard as masked Markdown; read-only over the stored incidents)
     'culprits:export': async () => {
-      const board = buildLeaderboard(sessionsService.snapshot().sessions)
-      const plain = leaderboardMarkdown(board, app.getVersion())
+      const board = buildLeaderboard(t, sessionsService.snapshot().sessions)
+      const plain = leaderboardMarkdown(t, fmt().percent, board, app.getVersion())
       const redact = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
       const target = await saveDialog({ title: 'Save lag culprit leaderboard', defaultName: 'lag-culprits.md', filterName: 'Markdown', extensions: ['md'] })
       if (target === null) return null
@@ -2527,13 +2528,13 @@ export async function startApp(): Promise<void> {
       const lines: LagNeighbourLine[] = []
       for (const e of events) {
         if (e.kind === 'perf.hitch' && e.ref?.id === inc.id) continue // the incident itself
-        const d = describeBlackBoxEvent(e)
+        const d = describeBlackBoxEvent(i18nFor(mainLanguage()), e)
         lines.push({ t: e.t, kind: e.kind, title: maskText(d.title), detail: d.detail === null ? null : maskText(d.detail) })
       }
       lines.sort((a, b) => Date.parse(a.t) - Date.parse(b.t))
       // culprit: begin (its own query, so a busy minute cannot crowd the tab readings out of the 60-line list)
       const tabLines = on ? eventsAround(blackbox.dir, inc.at, NEIGHBOURHOOD_SECONDS * 1000, { kinds: ['perf.tabcost'], limit: 10 }) : []
-      const tabCause = tabCulpritFor(tabLines, inc)
+      const tabCause = tabCulpritFor(i18nFor(mainLanguage()), tabLines, inc)
       // culprit: end
       return { blackBoxOn: on, windowSeconds: NEIGHBOURHOOD_SECONDS, events: lines, tabCause }
     },

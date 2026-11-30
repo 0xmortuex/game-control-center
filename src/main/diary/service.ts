@@ -4,6 +4,7 @@
  * the Markdown file the person chooses to save, masked.
  */
 import fs from 'node:fs'
+import { t } from '../i18n'
 import path from 'node:path'
 import {
   boundEntries,
@@ -99,12 +100,12 @@ export class DiaryService {
 
   /** Set the person's note, tag and feel for one session. Raises when the session is neither in the history nor in the diary. */
   set(edit: DiaryEdit): DiarySnapshot {
-    const note = cleanNote(edit.note)
-    const tag = cleanTag(edit.tag)
+    const note = cleanNote(t, edit.note)
+    const tag = cleanTag(t, edit.tag)
     const s = this.d.sessions().find((x) => x.id === edit.sessionId)
     this.store.update((f) => {
       const existing = f.entries.find((e) => e.sessionId === edit.sessionId)
-      if (!existing && !s) throw new Error('That session is not in the history any more, so there is nothing to attach a note to.')
+      if (!existing && !s) throw new Error(t('sessions.diary.notInHistory'))
       const base: DiaryEntry =
         existing ??
         ({
@@ -138,10 +139,10 @@ export class DiaryService {
   /** Markdown for one game (or all), saved where the person chose. The path, or null when cancelled. */
   async exportMarkdown(gameId: string | null): Promise<string | null> {
     const entries = this.snapshot().entries
-    const items = buildTimeline(entries, this.d.sessions(), gameId)
+    const items = buildTimeline(t, entries, this.d.sessions(), gameId)
     const target = await this.d.chooseExportPath('play-diary.md')
     if (target === null) return null
-    const text = diaryMarkdown(items, this.d.redact, this.d.now())
+    const text = diaryMarkdown(t, items, this.d.redact, this.d.now())
     const tmp = `${target}.${process.pid}.tmp`
     fs.mkdirSync(path.dirname(target), { recursive: true })
     fs.writeFileSync(tmp, text, 'utf8')

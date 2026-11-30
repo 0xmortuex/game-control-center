@@ -2,6 +2,9 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionRecord } from '../src/shared/sessions'
 import { emptyApplied } from '../src/shared/sessions'
+import { i18nFor } from '../src/shared/i18n'
+
+const EN = i18nFor('en').t
 import {
   appliedParts,
   csvCell,
@@ -128,13 +131,13 @@ describe('text helpers', () => {
   })
 
   it('lists what was applied in words', () => {
-    expect(appliedParts({ bypass: { profileName: 'Roblox', byGame: true }, boost: true, gamma: 'strong', crosshair: false, overlay: true })).toEqual([
+    expect(appliedParts(EN, { bypass: { profileName: 'Roblox', byGame: true }, boost: true, gamma: 'strong', crosshair: false, overlay: true })).toEqual([
       'Bypass: Roblox (started for this game)',
       'Game boost',
       'Gamma light: strong',
       'Overlay'
     ])
-    expect(appliedParts(emptyApplied())).toEqual([])
+    expect(appliedParts(EN, emptyApplied())).toEqual([])
   })
 })
 

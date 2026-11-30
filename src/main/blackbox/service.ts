@@ -7,6 +7,7 @@
  * not throw, and the start-up work is wrapped so a problem is reported once, not raised.
  */
 import fs from 'node:fs'
+import { t } from '../i18n'
 import {
   BLACKBOX_FILE_VERSION,
   blackBoxFileSchema,
@@ -95,7 +96,7 @@ export class BlackBoxService implements EventSink {
       applyRetention(this.d.dir, { maxDays: this.store.get().retentionDays, maxBytes: this.store.get().maxMegabytes * 1024 * 1024 }, this.d.now?.())
       checkSystemUpdate({ dir: this.d.dir, src: 'gcc', current, writer: this.writer })
     } catch (err) {
-      const m = `PC Black Box start-up: ${err instanceof Error ? err.message : String(err)}`
+      const m = t('blackbox.main.startup', { detail: err instanceof Error ? err.message : String(err) })
       this.problem = this.problem ?? m
       this.d.onProblem(m)
     }
@@ -152,11 +153,11 @@ export class BlackBoxService implements EventSink {
   }
 
   async openFolder(): Promise<void> {
-    if (this.d.safeMode) throw new Error('Safe mode: the folder is not opened.')
-    if (!this.d.openFolder) throw new Error('Opening the folder is not available in this run.')
+    if (this.d.safeMode) throw new Error(t('blackbox.main.safeFolder'))
+    if (!this.d.openFolder) throw new Error(t('blackbox.main.noOpen'))
     fs.mkdirSync(this.d.dir, { recursive: true })
     const problem = await this.d.openFolder(this.d.dir)
-    if (problem !== '') throw new Error(`Could not open the folder: ${problem}`)
+    if (problem !== '') throw new Error(t('blackbox.main.openFailed', { detail: problem }))
   }
 
   facts(): BlackBoxFacts {

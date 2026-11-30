@@ -10,6 +10,7 @@
  * saves, with paths, addresses and the user name masked.
  */
 import { z } from 'zod'
+import type { Translate } from './i18n'
 import { scrubText } from './runcard'
 import type { Applied, SessionRecord } from './sessions'
 import { startOfWeek } from './sessions-logic'
@@ -96,21 +97,21 @@ export function hasUserPart(e: Pick<DiaryEntry, 'note' | 'tag' | 'mood'>): boole
 }
 
 /** Control characters become spaces, runs of space collapse. Throws (never cuts) when it is too long. */
-export function cleanNote(text: string): string {
-  const t = Array.from(text, (ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch))
+export function cleanNote(t: Translate, text: string): string {
+  const cleaned = Array.from(text, (ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch))
     .join('')
     .replace(/\s+/g, ' ')
     .trim()
-  if (t.length > MAX_NOTE_CHARS) throw new Error(`A note is at most ${MAX_NOTE_CHARS} characters; this one is ${t.length}.`)
-  return t
+  if (cleaned.length > MAX_NOTE_CHARS) throw new Error(t('sessions.diary.noteTooLong', { max: MAX_NOTE_CHARS, n: cleaned.length }))
+  return cleaned
 }
 
-export function cleanTag(tag: string | null): string | null {
+export function cleanTag(t: Translate, tag: string | null): string | null {
   if (tag === null) return null
-  const t = tag.replace(/\s+/g, ' ').trim()
-  if (t === '') return null
-  if (t.length > MAX_TAG_CHARS) throw new Error(`A tag is at most ${MAX_TAG_CHARS} characters; this one is ${t.length}.`)
-  return t
+  const cleaned = tag.replace(/\s+/g, ' ').trim()
+  if (cleaned === '') return null
+  if (cleaned.length > MAX_TAG_CHARS) throw new Error(t('sessions.diary.tagTooLong', { max: MAX_TAG_CHARS, n: cleaned.length }))
+  return cleaned
 }
 
 /** Keep at most `max` entries: the oldest ones without anything the person wrote go first, then the oldest of all. */
@@ -176,42 +177,42 @@ function changed<T>(label: (a: T | null, b: T | null) => string, a: T | null, b:
 }
 
 /** Differences between what was read at the start of two sessions, as plain sentences. */
-export function diffFacts(prev: DiaryFacts | null, cur: DiaryFacts | null): string[] {
+export function diffFacts(t: Translate, prev: DiaryFacts | null, cur: DiaryFacts | null): string[] {
   if (!prev || !cur) return []
   const out: string[] = []
-  out.push(...changed((a, b) => `Graphics driver changed from ${a} to ${b}.`, prev.driver, cur.driver))
-  out.push(...changed((a, b) => `Display refresh rate changed from ${a} Hz to ${b} Hz.`, prev.refreshHz, cur.refreshHz))
-  out.push(...changed((a, b) => `Power plan changed from "${a}" to "${b}".`, prev.powerPlan, cur.powerPlan))
+  out.push(...changed((a, b) => t('sessions.diff.driver', { a: String(a), b: String(b) }), prev.driver, cur.driver))
+  out.push(...changed((a, b) => t('sessions.diff.refresh', { a: String(a), b: String(b) }), prev.refreshHz, cur.refreshHz))
+  out.push(...changed((a, b) => t('sessions.diff.plan', { a: String(a), b: String(b) }), prev.powerPlan, cur.powerPlan))
   if (prev.boostPreset !== cur.boostPreset) {
     out.push(
       prev.boostPreset === null
-        ? `Boost preset "${cur.boostPreset}" is now used.`
+        ? t('sessions.diff.presetNew', { b: String(cur.boostPreset) })
         : cur.boostPreset === null
-          ? `The boost preset "${prev.boostPreset}" is no longer used.`
-          : `Boost preset changed from "${prev.boostPreset}" to "${cur.boostPreset}".`
+          ? t('sessions.diff.presetGone', { a: prev.boostPreset })
+          : t('sessions.diff.presetChanged', { a: prev.boostPreset, b: cur.boostPreset })
     )
   }
-  const added = cur.tweaks.filter((t) => !prev.tweaks.includes(t))
-  const removed = prev.tweaks.filter((t) => !cur.tweaks.includes(t))
-  if (added.length > 0) out.push(`Boost switches turned on: ${added.join(', ')}.`)
-  if (removed.length > 0) out.push(`Boost switches turned off: ${removed.join(', ')}.`)
+  const added = cur.tweaks.filter((x) => !prev.tweaks.includes(x))
+  const removed = prev.tweaks.filter((x) => !cur.tweaks.includes(x))
+  if (added.length > 0) out.push(t('sessions.diff.switchesOn', { list: added.join(', ') }))
+  if (removed.length > 0) out.push(t('sessions.diff.switchesOff', { list: removed.join(', ') }))
   return out
 }
 
 /** Differences in what the app had switched on for two runs. */
-export function diffApplied(prev: Applied | null, cur: Applied | null): string[] {
+export function diffApplied(t: Translate, prev: Applied | null, cur: Applied | null): string[] {
   if (!prev || !cur) return []
   const out: string[] = []
-  const flag = (a: boolean, b: boolean, name: string): void => {
-    if (a !== b) out.push(`${name} was turned ${b ? 'on' : 'off'}.`)
+  const flag = (a: boolean, b: boolean, what: 'boost' | 'crosshair' | 'overlay'): void => {
+    if (a !== b) out.push(t(`sessions.diff.${what}${b ? 'On' : 'Off'}`))
   }
-  flag(prev.boost, cur.boost, 'Game boost')
-  flag(prev.crosshair, cur.crosshair, 'The crosshair')
-  flag(prev.overlay, cur.overlay, 'The overlay')
-  if (prev.gamma !== cur.gamma) out.push(cur.gamma === null ? 'The screen gamma preset was no longer used.' : `Screen gamma preset "${cur.gamma}" was used.`)
+  flag(prev.boost, cur.boost, 'boost')
+  flag(prev.crosshair, cur.crosshair, 'crosshair')
+  flag(prev.overlay, cur.overlay, 'overlay')
+  if (prev.gamma !== cur.gamma) out.push(cur.gamma === null ? t('sessions.diff.gammaGone') : t('sessions.diff.gammaUsed', { b: cur.gamma }))
   const pb = prev.bypass?.profileName ?? null
   const cb = cur.bypass?.profileName ?? null
-  if (pb !== cb) out.push(cb === null ? 'The bypass was no longer on.' : pb === null ? `The bypass profile "${cb}" was on.` : `The bypass profile changed from "${pb}" to "${cb}".`)
+  if (pb !== cb) out.push(cb === null ? t('sessions.diff.bypassGone') : pb === null ? t('sessions.diff.bypassOn', { b: cb }) : t('sessions.diff.bypassChanged', { a: pb, b: cb }))
   return out
 }
 
@@ -239,7 +240,7 @@ export interface DiaryItem {
 }
 
 /** Every session and stub of the games asked for (or all), oldest first, each with what changed since the one before. */
-export function buildTimeline(entries: readonly DiaryEntry[], sessions: readonly SessionRecord[], gameId: string | null = null): DiaryItem[] {
+export function buildTimeline(t: Translate, entries: readonly DiaryEntry[], sessions: readonly SessionRecord[], gameId: string | null = null): DiaryItem[] {
   const items = new Map<string, DiaryItem>()
   for (const e of entries) {
     items.set(e.sessionId, { ...e, applied: null, inHistory: false, changes: [] })
@@ -268,7 +269,7 @@ export function buildTimeline(entries: readonly DiaryEntry[], sessions: readonly
   const lastOfGame = new Map<string, DiaryItem>()
   for (const it of all) {
     const prev = lastOfGame.get(it.gameId)
-    if (prev) it.changes = [...diffFacts(prev.facts, it.facts), ...diffApplied(prev.applied, it.applied)]
+    if (prev) it.changes = [...diffFacts(t, prev.facts, it.facts), ...diffApplied(t, prev.applied, it.applied)]
     lastOfGame.set(it.gameId, it)
   }
   return all
@@ -282,7 +283,7 @@ export interface BestWorst {
 }
 
 /** The best and worst run of one game by average FPS, and what differed between them. Null with fewer than two runs that have FPS. */
-export function bestAndWorst(items: readonly DiaryItem[]): BestWorst | null {
+export function bestAndWorst(t: Translate, items: readonly DiaryItem[]): BestWorst | null {
   const withFps = items.filter((i) => i.avgFps !== null)
   if (withFps.length < 2) return null
   let best = withFps[0] as DiaryItem
@@ -292,8 +293,8 @@ export function bestAndWorst(items: readonly DiaryItem[]): BestWorst | null {
     if ((i.avgFps ?? 0) < (worst.avgFps ?? 0)) worst = i
   }
   if (best === worst || best.avgFps === worst.avgFps) return null
-  const differed = [...diffFacts(worst.facts, best.facts), ...diffApplied(worst.applied, best.applied)]
-  if (differed.length === 0) differed.push('Nothing the app watches differs between them (driver, refresh rate, power plan, boost and what was switched on are the same or were not read).')
+  const differed = [...diffFacts(t, worst.facts, best.facts), ...diffApplied(t, worst.applied, best.applied)]
+  if (differed.length === 0) differed.push(t('sessions.diff.nothing'))
   return { best, worst, differed }
 }
 
@@ -322,49 +323,53 @@ export function weeklyHours(items: readonly DiaryItem[], now: number, weeks = 8)
 
 // ---- Markdown export -------------------------------------------------------------------------------
 
-const MOOD_TEXT = ['', 'rough', 'poor', 'okay', 'good', 'great']
-
 function mdText(text: string, redact: (t: string) => string): string {
   return scrubText(redact(text)).text.replace(/[|*_`<>[\]]/g, (c) => `\\${c}`)
 }
 
-function mdDuration(ms: number): string {
+function mdDuration(t: Translate, ms: number): string {
   const m = Math.round(ms / 60000)
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
+  return m < 60 ? t('sessions.md.min', { m }) : t('sessions.md.hMin', { h: Math.floor(m / 60), m: m % 60 })
+}
+
+const MOODS = [1, 2, 3, 4, 5] as const
+function moodText(t: Translate, mood: number): string {
+  const m = MOODS.find((x) => x === mood)
+  return m === undefined ? String(mood) : t(`sessions.md.mood.${m}`)
 }
 
 /**
  * The diary as Markdown. No paths, no program names and no file names are included; everything
  * the person typed (and every name) goes through the redactor and the path/address scrubber.
  */
-export function diaryMarkdown(items: readonly DiaryItem[], redact: (t: string) => string, now: number): string {
-  const lines: string[] = ['# Play diary', '', `Written ${new Date(now).toISOString().slice(0, 10)} by Game Control Center. Kept on this PC; names and paths are masked.`, '']
+export function diaryMarkdown(t: Translate, items: readonly DiaryItem[], redact: (text: string) => string, now: number): string {
+  const lines: string[] = [`# ${t('sessions.md.title')}`, '', t('sessions.md.written', { date: new Date(now).toISOString().slice(0, 10) }), '']
   const games = [...new Set(items.map((i) => i.gameId))]
-  if (items.length === 0) lines.push('No sessions yet.', '')
+  if (items.length === 0) lines.push(t('sessions.md.noSessions'), '')
   for (const g of games) {
     const mine = items.filter((i) => i.gameId === g)
-    const name = mdText(mine[mine.length - 1]?.gameName ?? 'Game', redact)
+    const name = mdText(mine[mine.length - 1]?.gameName ?? t('sessions.md.game'), redact)
     const total = mine.reduce((s, i) => s + i.durationMs, 0)
-    lines.push(`## ${name}`, '', `${mine.length} session${mine.length === 1 ? '' : 's'}, ${mdDuration(total)} in total.`, '')
-    const bw = bestAndWorst(mine)
+    lines.push(`## ${name}`, '', t('sessions.md.sessions', { count: mine.length, dur: mdDuration(t, total) }), '')
+    const bw = bestAndWorst(t, mine)
     if (bw) {
       lines.push(
-        `Best run: ${bw.best.startedAt.slice(0, 10)}, ${Math.round(bw.best.avgFps ?? 0)} FPS on average. Worst run: ${bw.worst.startedAt.slice(0, 10)}, ${Math.round(bw.worst.avgFps ?? 0)} FPS on average.`,
+        t('sessions.md.bestWorst', { bestDay: bw.best.startedAt.slice(0, 10), bestFps: Math.round(bw.best.avgFps ?? 0), worstDay: bw.worst.startedAt.slice(0, 10), worstFps: Math.round(bw.worst.avgFps ?? 0) }),
         ''
       )
-      lines.push('What differed:', '')
+      lines.push(t('sessions.md.differed'), '')
       for (const d of bw.differed) lines.push(`- ${mdText(d, redact)}`)
       lines.push('')
     }
     for (const it of [...mine].reverse()) {
-      const bits = [mdDuration(it.durationMs)]
-      if (it.avgFps !== null) bits.push(`${Math.round(it.avgFps)} FPS avg`)
-      if (it.low1Fps !== null) bits.push(`${Math.round(it.low1Fps)} FPS 1% low`)
-      if (it.mood !== null) bits.push(`felt ${MOOD_TEXT[it.mood]} (${it.mood}/5)`)
-      if (it.tag !== null) bits.push(`tag: ${mdText(it.tag, redact)}`)
+      const bits = [mdDuration(t, it.durationMs)]
+      if (it.avgFps !== null) bits.push(t('sessions.md.fpsAvg', { n: Math.round(it.avgFps) }))
+      if (it.low1Fps !== null) bits.push(t('sessions.md.fpsLow', { n: Math.round(it.low1Fps) }))
+      if (it.mood !== null) bits.push(t('sessions.md.felt', { mood: moodText(t, it.mood), n: it.mood }))
+      if (it.tag !== null) bits.push(t('sessions.md.tag', { tag: mdText(it.tag, redact) }))
       lines.push(`### ${it.startedAt.slice(0, 10)}`, '', bits.join(', '), '')
       if (it.note !== '') lines.push(`> ${mdText(it.note, redact)}`, '')
-      for (const c of it.changes) lines.push(`- Changed: ${mdText(c, redact)}`)
+      for (const c of it.changes) lines.push(`- ${t('sessions.md.changed', { change: mdText(c, redact) })}`)
       if (it.changes.length > 0) lines.push('')
     }
   }

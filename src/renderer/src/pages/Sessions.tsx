@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import { appliedParts, appliedShort, filterSessions, formatDuration, gameTotals, longestSession, type SessionFilter } from '../../../shared/sessions-logic'
+import { appliedParts, appliedShort, durationText, filterSessions, gameTotals, longestSession, type SessionFilter } from '../../../shared/sessions-logic'
 import type { SessionRecord } from '../../../shared/sessions'
 import { SummaryBlock } from '../components/SessionSummary' // extras
 // bottleneck: begin
@@ -22,66 +22,85 @@ import { invoke } from '../api'
 import { useLagLive, useSessions } from '../hooks'
 import { useApp, useNow } from '../state'
 import { AsyncButton, Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHead, Spinner } from '../components/ui'
+import { useI18n } from '../i18n'
 import './Sessions.css'
 
 const DAY = 24 * 60 * 60 * 1000
 
 type Period = 'all' | '7' | '30'
 
-function when(iso: string): string {
-  return new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+const HAS = ['bypass', 'boost', 'gamma', 'crosshair', 'overlay'] as const
+
+function whenIn(locale: string, iso: string): string {
+  return new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-function restoreBadge(s: SessionRecord): ReactNode {
-  if (s.restore === 'clean') return <Badge tone="ok">Restored cleanly</Badge>
-  if (s.restore === 'recovered') return <Badge tone="warn">Recovered after a crash</Badge>
-  return <Badge tone="danger">Restore had problems</Badge>
+const RESTORE_TONE = { clean: 'ok', recovered: 'warn', problems: 'danger' } as const
+
+function RestoreBadge({ s }: { s: SessionRecord }): ReactNode {
+  const t = useI18n().t
+  return <Badge tone={RESTORE_TONE[s.restore]}>{t(`sessions.restore.${s.restore}`)}</Badge>
+}
+
+/** A translated sentence with one value shown in the monospace font (a file path). */
+function monoPart(text: string, part: string): ReactNode {
+  const i = text.indexOf(part)
+  if (part === '' || i < 0) return text
+  return (
+    <>
+      {text.slice(0, i)}
+      <span className="mono">{part}</span>
+      {text.slice(i + part.length)}
+    </>
+  )
 }
 
 function Detail({ s, onShare }: { s: SessionRecord; onShare: (s: SessionRecord) => void }): ReactNode {
-  const parts = appliedParts(s.applied)
+  const { t, locale } = useI18n()
+  const when = (iso: string): string => whenIn(locale, iso)
+  const parts = appliedParts(t, s.applied)
   return (
     <div className="sessions-detail">
       <dl className="kv">
-        <dt>Started</dt>
+        <dt>{t('sessions.started')}</dt>
         <dd>{when(s.startedAt)}</dd>
-        <dt>Ended</dt>
+        <dt>{t('sessions.ended')}</dt>
         <dd>
           {when(s.endedAt)}
-          {s.endReason === 'app-quit' && ' (Ended when Game Control Center was closed)'}
-          {s.endReason === 'recovered' && ' (the last time the app saw it running)'}
+          {s.endReason === 'app-quit' && ` ${t('sessions.endedAppQuit')}`}
+          {s.endReason === 'recovered' && ` ${t('sessions.endedRecovered')}`}
         </dd>
-        <dt>Program</dt>
+        <dt>{t('sessions.program')}</dt>
         <dd className="mono">{s.exe}</dd>
-        <dt>What was on</dt>
-        <dd>{parts.length === 0 ? 'Nothing was applied for this game.' : parts.join(', ')}</dd>
+        <dt>{t('sessions.whatWasOn')}</dt>
+        <dd>{parts.length === 0 ? t('sessions.nothingAppliedLong') : parts.join(', ')}</dd>
       </dl>
       <SummaryBlock summary={s.summary} /> {/* extras */}
       {/* bottleneck: begin */}
-      <section className="sessions-gap" aria-label="Why is my game limited?">
-        <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Why is my game limited?</h3>
+      <section className="sessions-gap" aria-label={t('sessions.whyLimited')}>
+        <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>{t('sessions.whyLimited')}</h3>
         <BottleneckBody session={s} />
       </section>
       {/* bottleneck: end */}
       <LagIncidentList incidents={s.incidents} sessionId={s.id} /> {/* lag (flight: sessionId for export and the neighbourhood) */}
       {/* throttle: begin */}
-      <section className="sessions-gap" aria-label="Throttling">
-        <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Throttling</h3>
+      <section className="sessions-gap" aria-label={t('sessions.throttling')}>
+        <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>{t('sessions.throttling')}</h3>
         <ThrottleBody session={s} />
       </section>
       {/* throttle: end */}
       {/* runcard: begin */}
       <div className="btn-row sessions-gap">
-        <Button onClick={() => onShare(s)}>Share this run</Button>
+        <Button onClick={() => onShare(s)}>{t('sessions.shareRun')}</Button>
       </div>
       {/* runcard: end */}
       {s.clockWarning && (
-        <Notice tone="warn" title="The PC clock was set back while this ran">
-          The length shown is what the app saw before that; the real play time may be longer.
+        <Notice tone="warn" title={t('sessions.clockTitle')}>
+          {t('sessions.clockBody')}
         </Notice>
       )}
       {s.problems.length > 0 && (
-        <Notice tone="danger" title="Not everything was put back">
+        <Notice tone="danger" title={t('sessions.notPutBack')}>
           <ul className="sessions-list">
             {s.problems.map((p, i) => (
               <li key={i}>{p}</li>
@@ -101,6 +120,8 @@ function Detail({ s, onShare }: { s: SessionRecord; onShare: (s: SessionRecord) 
 }
 
 export function SessionsPage(): ReactNode {
+  const { t, locale } = useI18n()
+  const when = (iso: string): string => whenIn(locale, iso)
   const { run, go } = useApp() // blackbox: go
   const now = useNow(30000)
   const { snapshot, error, setSnapshot } = useSessions()
@@ -116,7 +137,7 @@ export function SessionsPage(): ReactNode {
   const [linkProblem, setLinkProblem] = useState<string | null>(null)
   const showSession = (id: string): void => {
     if (!snapshot?.sessions.some((x) => x.id === id)) {
-      setLinkProblem('That session is no longer in the history (it keeps only the most recent ones).')
+      setLinkProblem(t('sessions.linkGone'))
       return
     }
     setLinkProblem(null)
@@ -147,8 +168,8 @@ export function SessionsPage(): ReactNode {
   if (error) {
     return (
       <div className="page">
-        <PageHead title="Sessions" />
-        <Notice tone="danger" title="Could not load the history">
+        <PageHead title={t('sessions.title')} />
+        <Notice tone="danger" title={t('sessions.loadError')}>
           {error}
         </Notice>
       </div>
@@ -157,8 +178,8 @@ export function SessionsPage(): ReactNode {
   if (!snapshot) {
     return (
       <div className="page">
-        <PageHead title="Sessions" />
-        <Spinner label="Loading" />
+        <PageHead title={t('sessions.title')} />
+        <Spinner label={t('common.loading')} />
       </div>
     )
   }
@@ -168,21 +189,21 @@ export function SessionsPage(): ReactNode {
   return (
     <div className="page">
       <PageHead
-        title="Sessions"
-        sub="Every time one of your games ran: for how long, what the app switched on, and whether it was all put back. Kept on this PC only."
+        title={t('sessions.title')}
+        sub={t('sessions.sub')}
         actions={
           <>
             <AsyncButton
               disabled={snapshot.sessions.length === 0}
               onRun={async () => {
-                const path = await run('Export', () => invoke('sessions:export'))
+                const path = await run(t('sessions.exportRun'), () => invoke('sessions:export'))
                 if (path) setExported(path)
               }}
             >
-              Export as CSV
+              {t('sessions.exportCsv')}
             </AsyncButton>
             <Button variant="danger" disabled={snapshot.sessions.length === 0} onClick={() => setConfirmClear(true)}>
-              Clear history
+              {t('sessions.clearHistory')}
             </Button>
           </>
         }
@@ -190,11 +211,11 @@ export function SessionsPage(): ReactNode {
 
       {snapshot.loadError && (
         <div className="sessions-gap">
-          <Notice tone="danger" title="The history file could not be used">
+          <Notice tone="danger" title={t('sessions.brokenTitle')}>
             {snapshot.loadError}
             <div className="btn-row" style={{ marginTop: 10 }}>
-              <AsyncButton onRun={() => run('History', async () => setSnapshot(await invoke('sessions:resetBroken')), 'Started an empty history; the old file was kept as a copy.')}>
-                Keep a copy and start fresh
+              <AsyncButton onRun={() => run(t('sessions.historyRun'), async () => setSnapshot(await invoke('sessions:resetBroken')), t('sessions.freshDone'))}>
+                {t('sessions.keepCopy')}
               </AsyncButton>
             </div>
           </Notice>
@@ -203,20 +224,20 @@ export function SessionsPage(): ReactNode {
 
       {exported && (
         <div className="sessions-gap">
-          <Notice tone="ok" title="Saved">
-            The history was written to <span className="mono">{exported}</span>.
+          <Notice tone="ok" title={t('sessions.saved')}>
+            {monoPart(t('sessions.savedBody', { path: exported }), exported)}
           </Notice>
         </div>
       )}
 
       {snapshot.active.length > 0 && (
         <div className="sessions-gap">
-          <Card title="Playing now">
+          <Card title={t('sessions.playingNow')}>
             <ul className="sessions-list">
               {snapshot.active.map((a) => (
                 <li key={a.id}>
-                  <strong>{a.gameName}</strong> since {when(a.startedAt)} ({formatDuration(now - Date.parse(a.startedAt))})
-                  {appliedParts(a.applied).length > 0 && <span className="muted"> - {appliedParts(a.applied).join(', ')}</span>}
+                  {t('sessions.playingLine', { game: a.gameName, when: when(a.startedAt), dur: durationText(t, now - Date.parse(a.startedAt)) })}
+                  {appliedParts(t, a.applied).length > 0 && <span className="muted"> - {appliedParts(t, a.applied).join(', ')}</span>}
                 </li>
               ))}
             </ul>
@@ -225,52 +246,52 @@ export function SessionsPage(): ReactNode {
       )}
 
       <div className="grid cols-2">
-        <Card title="Time per game">
+        <Card title={t('sessions.timePerGame')}>
           {totals.length === 0 ? (
             <p className="muted small" style={{ margin: 0 }}>
-              Nothing recorded yet. A session is recorded when one of the games on the Games page starts and ends.
+              {t('sessions.nothingYet')}
             </p>
           ) : (
             <table className="table sessions-table">
               <thead>
                 <tr>
-                  <th scope="col">Game</th>
-                  <th scope="col">This week</th>
-                  <th scope="col">This month</th>
-                  <th scope="col">Longest</th>
-                  <th scope="col">Sessions</th>
+                  <th scope="col">{t('sessions.colGame')}</th>
+                  <th scope="col">{t('sessions.colWeek')}</th>
+                  <th scope="col">{t('sessions.colMonth')}</th>
+                  <th scope="col">{t('sessions.colLongest')}</th>
+                  <th scope="col">{t('sessions.colSessions')}</th>
                 </tr>
               </thead>
               <tbody>
-                {totals.map((t) => (
-                  <tr key={t.gameId}>
-                    <th scope="row">{t.gameName}</th>
-                    <td>{formatDuration(t.weekMs)}</td>
-                    <td>{formatDuration(t.monthMs)}</td>
-                    <td>{formatDuration(t.longestMs)}</td>
-                    <td>{t.sessions}</td>
+                {totals.map((g) => (
+                  <tr key={g.gameId}>
+                    <th scope="row">{g.gameName}</th>
+                    <td>{durationText(t, g.weekMs)}</td>
+                    <td>{durationText(t, g.monthMs)}</td>
+                    <td>{durationText(t, g.longestMs)}</td>
+                    <td>{g.sessions}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
           <p className="faint small" style={{ margin: '10px 0 0' }}>
-            This week starts on Monday, this month on the 1st (local time). The history keeps the last {snapshot.max} sessions, so older play time is not counted.
+            {t('sessions.weekNote', { max: snapshot.max })}
           </p>
         </Card>
 
-        <Card title="Longest session">
+        <Card title={t('sessions.longestTitle')}>
           {longest ? (
             <div className="stack tight">
-              <div className="sessions-big">{formatDuration(longest.durationMs)}</div>
+              <div className="sessions-big">{durationText(t, longest.durationMs)}</div>
               <div>
-                {longest.gameName} <span className="muted">on {when(longest.startedAt)}</span>
+                {longest.gameName} <span className="muted">{t('sessions.longestOn', { when: when(longest.startedAt) })}</span>
               </div>
-              <div className="muted small">{snapshot.sessions.length} sessions in the history</div>
+              <div className="muted small">{t('sessions.inHistory', { n: snapshot.sessions.length })}</div>
             </div>
           ) : (
             <p className="muted small" style={{ margin: 0 }}>
-              No session yet.
+              {t('sessions.noSession')}
             </p>
           )}
         </Card>
@@ -303,52 +324,52 @@ export function SessionsPage(): ReactNode {
       {/* regress: begin */}
       {totals.length > 0 && (
         <div className="sessions-gap">
-          <WhatChanged games={totals.map((t) => ({ id: t.gameId, name: t.gameName }))} initialGameId={gameId} refreshKey={`${snapshot.sessions.length}:${snapshot.active.length}`} />
+          <WhatChanged games={totals.map((g) => ({ id: g.gameId, name: g.gameName }))} initialGameId={gameId} refreshKey={`${snapshot.sessions.length}:${snapshot.active.length}`} />
         </div>
       )}
       {/* regress: end */}
 
       <div className="sessions-gap">
-        <Card title="History">
+        <Card title={t('sessions.historyTitle')}>
           <div className="sessions-filters">
-            <Field label="Game" htmlFor="sess-game">
+            <Field label={t('sessions.filterGame')} htmlFor="sess-game">
               <select id="sess-game" className="input" value={gameId} onChange={(e) => setGameId(e.target.value)}>
-                <option value="">All games</option>
-                {totals.map((t) => (
-                  <option key={t.gameId} value={t.gameId}>
-                    {t.gameName}
+                <option value="">{t('sessions.allGames')}</option>
+                {totals.map((g) => (
+                  <option key={g.gameId} value={g.gameId}>
+                    {g.gameName}
                   </option>
                 ))}
               </select>
             </Field>
-            <Field label="When" htmlFor="sess-period">
+            <Field label={t('sessions.filterWhen')} htmlFor="sess-period">
               <select id="sess-period" className="input" value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
-                <option value="all">Everything kept</option>
-                <option value="7">Last 7 days</option>
-                <option value="30">Last 30 days</option>
+                <option value="all">{t('sessions.everything')}</option>
+                <option value="7">{t('sessions.last7')}</option>
+                <option value="30">{t('sessions.last30')}</option>
               </select>
             </Field>
-            <Field label="Restore" htmlFor="sess-restore">
+            <Field label={t('sessions.filterRestore')} htmlFor="sess-restore">
               <select id="sess-restore" className="input" value={restore} onChange={(e) => setRestore(e.target.value as typeof restore)}>
-                <option value="all">Any</option>
-                <option value="clean">Restored cleanly</option>
-                <option value="problems">Problems or recovered</option>
+                <option value="all">{t('sessions.any')}</option>
+                <option value="clean">{t('sessions.restore.clean')}</option>
+                <option value="problems">{t('sessions.problemsOrRecovered')}</option>
               </select>
             </Field>
-            <Field label="What was on" htmlFor="sess-has">
+            <Field label={t('sessions.whatWasOn')} htmlFor="sess-has">
               <select id="sess-has" className="input" value={has} onChange={(e) => setHas(e.target.value as typeof has)}>
-                <option value="">Anything</option>
-                <option value="bypass">Bypass</option>
-                <option value="boost">Game boost</option>
-                <option value="gamma">Gamma light</option>
-                <option value="crosshair">Crosshair</option>
-                <option value="overlay">Overlay</option>
+                <option value="">{t('sessions.anything')}</option>
+                {HAS.map((h) => (
+                  <option key={h} value={h}>
+                    {t(`sessions.has.${h}`)}
+                  </option>
+                ))}
               </select>
             </Field>
           </div>
 
           <p className="muted small" role="status">
-            {shown.length} of {snapshot.sessions.length} sessions, {formatDuration(shownMs)} in total.
+            {t('sessions.countLine', { shown: shown.length, total: snapshot.sessions.length, dur: durationText(t, shownMs) })}
             {filtered && (
               <>
                 {' '}
@@ -362,7 +383,7 @@ export function SessionsPage(): ReactNode {
                     setHas('')
                   }}
                 >
-                  Clear filters
+                  {t('sessions.clearFilters')}
                 </button>
               </>
             )}
@@ -370,29 +391,27 @@ export function SessionsPage(): ReactNode {
 
           {shown.length === 0 ? (
             snapshot.sessions.length === 0 ? (
-              <EmptyState title="No finished sessions yet.">
-                This page keeps a history of your play: how long each game ran and what the app changed and put back. Start one of your games and it will appear here.
-              </EmptyState>
+              <EmptyState title={t('sessions.emptyTitle')}>{t('sessions.emptyBody')}</EmptyState>
             ) : (
               <p className="muted small" style={{ margin: 0 }}>
-                No session matches these filters.
+                {t('sessions.noMatch')}
               </p>
             )
           ) : (
             <ul className="sessions-rows">
               {shown.map((s) => {
                 const expanded = open === s.id
-                const parts = appliedParts(s.applied)
+                const parts = appliedParts(t, s.applied)
                 return (
                   <li key={s.id} id={`sess-${s.id}`} className="sessions-row">
                     <button type="button" className="sessions-row-head" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : s.id)}>
                       {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
                       <span className="sessions-game">{s.gameName}</span>
                       <span className="sessions-when muted small">{when(s.startedAt)}</span>
-                      <span className="sessions-dur mono">{formatDuration(s.durationMs)}</span>
-                      <span className="sessions-on muted small">{parts.length === 0 ? 'Nothing applied' : appliedShort(s.applied).join(', ')}</span>
-                      {s.incidents && s.incidents.length > 0 && <Badge tone="warn">{`${s.incidents.length} lag ${s.incidents.length === 1 ? 'event' : 'events'}`}</Badge>} {/* lag */}
-                      {restoreBadge(s)}
+                      <span className="sessions-dur mono">{durationText(t, s.durationMs)}</span>
+                      <span className="sessions-on muted small">{parts.length === 0 ? t('sessions.nothingApplied') : appliedShort(t, s.applied).join(', ')}</span>
+                      {s.incidents && s.incidents.length > 0 && <Badge tone="warn">{t('sessions.lagEvents', { count: s.incidents.length })}</Badge>} {/* lag */}
+                      <RestoreBadge s={s} />
                     </button>
                     {expanded && <Detail s={s} onShare={setSharingSession} />}
                   </li>
@@ -406,7 +425,7 @@ export function SessionsPage(): ReactNode {
       {/* blackbox: begin */}
       <div className="sessions-gap">
         {linkProblem && (
-          <Notice tone="warn" title="Session not found">
+          <Notice tone="warn" title={t('sessions.notFound')}>
             {linkProblem}
           </Notice>
         )}
@@ -424,28 +443,28 @@ export function SessionsPage(): ReactNode {
 
       {confirmClear && (
         <Modal
-          title="Clear the play history?"
+          title={t('sessions.confirmTitle')}
           onClose={() => setConfirmClear(false)}
           footer={
             <>
-              <Button onClick={() => setConfirmClear(false)}>Keep it</Button>
+              <Button onClick={() => setConfirmClear(false)}>{t('sessions.keepIt')}</Button>
               <AsyncButton
                 variant="danger"
                 onRun={() =>
-                  run('Clear history', async () => {
+                  run(t('sessions.clearHistory'), async () => {
                     setSnapshot(await invoke('sessions:clear'))
                     setConfirmClear(false)
                     setOpen(null)
                   })
                 }
               >
-                Delete {snapshot.sessions.length} sessions
+                {t('sessions.deleteN', { n: snapshot.sessions.length })}
               </AsyncButton>
             </>
           }
         >
           <p style={{ margin: 0 }}>
-            This deletes all {snapshot.sessions.length} finished sessions from this PC. It cannot be undone. Export them as CSV first if you want a copy. A game that is running now keeps being recorded.
+            {t('sessions.confirmBody', { n: snapshot.sessions.length })}
           </p>
         </Modal>
       )}

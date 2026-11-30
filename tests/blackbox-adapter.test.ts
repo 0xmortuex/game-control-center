@@ -24,6 +24,9 @@ import type { DnsBenchResult, NetDoctorReport } from '../src/shared/netq'
 import { queryEvents, type PcbbEvent, type PcbbEventInput } from '../src/shared/pcbb'
 import type { GameProfile } from '../src/shared/schemas'
 import { emptyApplied } from '../src/shared/sessions'
+import { i18nFor } from '../src/shared/i18n'
+
+const I18N_EN = i18nFor('en')
 
 let dir: string
 beforeEach(() => {
@@ -402,18 +405,18 @@ describe('Timeline wording and ranges', () => {
   const ev = (kind: string, data: Record<string, unknown>, game?: string): PcbbEvent => ({ v: 1, id: 'x', t: '2026-10-14T10:00:00.000Z', src: 'gcc', kind, data, ...(game ? { game } : {}) })
 
   it('describes known kinds in plain words and shows unknown kinds instead of hiding them', () => {
-    expect(describeEvent(ev('game.stop', { durationMs: 5_400_000, restore: 'clean' }, 'Arc')).title).toBe('Arc ended after 1 h 30 min')
-    expect(describeEvent(ev('game.stop', { durationMs: 1000, restore: 'problems' }, 'Arc')).tone).toBe('danger')
-    expect(describeEvent(ev('boost.restore', { source: 'dns', ok: false })).tone).toBe('danger')
-    expect(describeEvent(ev('system.update', { changes: [{ field: 'osBuild', from: '1', to: '2' }] })).detail).toBe('osBuild: 1 to 2')
-    expect(describeEvent(ev('gpu.temp', { c: 90 })).title).toMatch(/gpu\.temp.*newer version/)
+    expect(describeEvent(I18N_EN, ev('game.stop', { durationMs: 5_400_000, restore: 'clean' }, 'Arc')).title).toBe('Arc ended after 1 h 30 min')
+    expect(describeEvent(I18N_EN, ev('game.stop', { durationMs: 1000, restore: 'problems' }, 'Arc')).tone).toBe('danger')
+    expect(describeEvent(I18N_EN, ev('boost.restore', { source: 'dns', ok: false })).tone).toBe('danger')
+    expect(describeEvent(I18N_EN, ev('system.update', { changes: [{ field: 'osBuild', from: '1', to: '2' }] })).detail).toBe('osBuild: 1 to 2')
+    expect(describeEvent(I18N_EN, ev('gpu.temp', { c: 90 })).title).toMatch(/gpu\.temp.*newer version/)
   })
 
   it('ranges: all, N days back, or one UTC day', () => {
     const now = Date.parse('2026-10-14T12:00:00Z')
-    expect(rangeFor('all', now)).toEqual({ from: null, to: null })
-    expect(rangeFor('7', now)).toEqual({ from: '2026-10-07T12:00:00.000Z', to: null })
-    expect(rangeFor('2026-10-13', now)).toEqual({ from: '2026-10-13T00:00:00.000Z', to: '2026-10-14T00:00:00.000Z' })
-    expect(() => rangeFor('someday', now)).toThrow()
+    expect(rangeFor(I18N_EN.t, 'all', now)).toEqual({ from: null, to: null })
+    expect(rangeFor(I18N_EN.t, '7', now)).toEqual({ from: '2026-10-07T12:00:00.000Z', to: null })
+    expect(rangeFor(I18N_EN.t, '2026-10-13', now)).toEqual({ from: '2026-10-13T00:00:00.000Z', to: '2026-10-14T00:00:00.000Z' })
+    expect(() => rangeFor(I18N_EN.t, 'someday', now)).toThrow()
   })
 })

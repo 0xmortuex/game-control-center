@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { boundIncidentTotal, LagTracker, RingBuffer } from '../src/shared/lag-engine'
 import { lagIncidentSchema, MAX_INCIDENTS_PER_SESSION, MAX_TIMELINE_POINTS } from '../src/shared/lag'
 import { run } from './lag-fixtures'
+import { i18nFor } from '../src/shared/i18n'
+
+const I18N_EN = i18nFor('en')
 
 describe('RingBuffer', () => {
   it('never holds more than its capacity and drops the oldest first', () => {
@@ -27,7 +30,7 @@ describe('RingBuffer', () => {
   })
 
   it('the tracker keeps at most 90 seconds however long the game runs', () => {
-    const t = new LagTracker({ sensitivity: 'normal', newId: () => 'x' })
+    const t = new LagTracker({ i18n: I18N_EN,  sensitivity: 'normal', newId: () => 'x' })
     for (const s of run(0, 5000)) t.push(s)
     expect(t.buffered).toBe(90)
   })
@@ -35,7 +38,7 @@ describe('RingBuffer', () => {
 
 describe('storage bounds', () => {
   it('a stored timeline has at most MAX_TIMELINE_POINTS points per series', () => {
-    const t = new LagTracker({ sensitivity: 'normal', newId: () => 'x' })
+    const t = new LagTracker({ i18n: I18N_EN,  sensitivity: 'normal', newId: () => 'x' })
     for (const s of run(0, 60, (i) => (i === 40 ? { frametimeMs: 150 } : null))) t.push(s)
     t.flush()
     const inc = t.completed()[0]
@@ -50,7 +53,7 @@ describe('storage bounds', () => {
   })
 
   it('a session never keeps more than the per-session cap', () => {
-    const t = new LagTracker({ sensitivity: 'high', newId: () => `i-${Math.random()}` })
+    const t = new LagTracker({ i18n: I18N_EN,  sensitivity: 'high', newId: () => `i-${Math.random()}` })
     for (const s of run(0, 2000, (i) => (i > 20 && i % 8 === 0 ? { frametimeMs: 150 } : null))) t.push(s)
     t.flush()
     expect(t.completed().length).toBe(MAX_INCIDENTS_PER_SESSION)

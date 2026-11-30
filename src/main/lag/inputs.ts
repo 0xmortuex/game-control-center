@@ -4,6 +4,7 @@
  * here; this only puts the existing sources side by side once a second.
  */
 import type { InputReading, LagInputs, RunningRef } from './recorder'
+import { t } from '../i18n'
 import type { LagCounterSource } from './counters'
 
 export interface FrameLag {
@@ -77,6 +78,6 @@ export class RealLagInputs implements LagInputs {
 
   reduce(): string | null {
     this.d.source.stopPrograms()
-    return 'the per-program list (the cause is then named without a program)'
+    return t('blackbox.main.reducedWhat')
   }
 }

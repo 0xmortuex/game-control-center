@@ -16,6 +16,9 @@ import { MAX_LINE_BYTES, eventsAround, queryEvents } from '../src/shared/pcbb'
 import { type LagIncident } from '../src/shared/lag'
 import type { GameProfile } from '../src/shared/schemas'
 import { emptyApplied } from '../src/shared/sessions'
+import { i18nFor } from '../src/shared/i18n'
+
+const I18N_EN = i18nFor('en')
 
 let dir: string
 beforeEach(() => {
@@ -138,7 +141,7 @@ describe('perf.hitch emission', () => {
 
   it('the Timeline words it with the top cause and how sure it is', () => {
     const e = hitchEvents({ id: 's', gameName: 'Arc Raiders', incidents: [incident()] } as never)[0]
-    const line = describeEvent({ v: 1, id: 'x', t: '2026-10-14T18:10:00.000Z', src: 'gcc', kind: 'perf.hitch', game: 'Arc Raiders', data: e?.data ?? {} })
+    const line = describeEvent(I18N_EN, { v: 1, id: 'x', t: '2026-10-14T18:10:00.000Z', src: 'gcc', kind: 'perf.hitch', game: 'Arc Raiders', data: e?.data ?? {} })
     expect(line.title).toBe('Arc Raiders hitched for 168 ms')
     expect(line.detail).toMatch(/disk was 100% busy.*82% sure/)
   })
