@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { Check, ClipboardCopy, Copy, Eye, FileDown, FileUp, LibraryBig, Pencil, Trash2, Upload, Wand2 } from 'lucide-react'
-import { CROSSHAIR_STYLE_LABELS, STOCK_CROSSHAIRS } from '../../../../shared/crosshair-presets'
+import { crosshairName, crosshairStyleLabel, STOCK_CROSSHAIRS } from '../../../../shared/crosshair-presets'
 import type { CrosshairSpec, UserCrosshair } from '../../../../shared/schemas'
 import { errorMessage, invoke } from '../../api'
+import { useT } from '../../i18n'
 import { useApp } from '../../state'
 import { AsyncButton, Badge, Button, Card, Field, Modal, Notice } from '../../components/ui'
 import { CrosshairThumb } from '../../components/CrosshairGame'
@@ -31,6 +32,7 @@ export function PresetLibrary({
   /** What the designer holds right now (for "save as a file"). */
   current: { name: string; spec: CrosshairSpec }
 }): ReactNode {
+  const t = useT()
   const { data, status, run } = useApp()
   const [undo, setUndo] = useState<UserCrosshair | null>(null)
   const [renaming, setRenaming] = useState<UserCrosshair | null>(null)
@@ -41,71 +43,74 @@ export function PresetLibrary({
 
   const entries: Entry[] = [
     ...data.crosshairs.map((c) => ({ id: c.id, name: c.name, spec: c.spec, stock: false })),
-    ...STOCK_CROSSHAIRS.map((c) => ({ id: c.id, name: c.name, spec: c.spec, stock: true }))
+    ...STOCK_CROSSHAIRS.map((c) => ({ id: c.id, name: crosshairName(c, t), spec: c.spec, stock: true }))
   ]
   const setDefault = (id: string): void => {
-    void run('Set the default crosshair', () => invoke('settings:update', { crosshair: { ...data.settings.crosshair, defaultPresetId: id } }), 'Default crosshair set. The hotkey and the tray show it.')
+    void run(t('crosshair.lib.setDefault'), () => invoke('settings:update', { crosshair: { ...data.settings.crosshair, defaultPresetId: id } }), t('crosshair.lib.defaultSet'))
   }
   const copyCode = (spec: CrosshairSpec): Promise<unknown> =>
     run(
-      'Copy the share code',
+      t('crosshair.lib.copyCode'),
       async () => {
         const code = await invoke('crosshair:encode', spec)
         await invoke('crosshair:copy', code)
       },
-      'Share code copied. Paste it to someone, or into "Import a share code" on another PC.'
+      t('crosshair.lib.codeCopied')
     )
   const remove = (c: UserCrosshair): void => {
-    void run('Delete the crosshair', () => invoke('crosshair:delete', c.id)).then((r) => {
+    void run(t('crosshair.lib.delete'), () => invoke('crosshair:delete', c.id)).then((r) => {
       if (r) setUndo(c)
     })
   }
 
   return (
-    <Card title="Crosshair library" icon={LibraryBig} className="span-all">
+    <Card title={t('crosshair.lib.title')} icon={LibraryBig} className="span-all">
       <div className="stack">
         {undo && (
           <div className="notice" role="status">
             <Trash2 size={18} aria-hidden="true" />
             <div className="notice-body">
-              <strong>Deleted "{undo.name}".</strong>
+              <strong>{t('crosshair.lib.deleted', { name: undo.name })}</strong>
               <div className="row" style={{ marginTop: 6 }}>
                 <AsyncButton
                   size="small"
                   variant="primary"
                   onRun={async () => {
-                    const r = await run('Undo the delete', () => invoke('crosshair:save', undo), `"${undo.name}" is back.`)
+                    const r = await run(t('crosshair.lib.undoAction'), () => invoke('crosshair:save', undo), t('crosshair.lib.back', { name: undo.name }))
                     if (r) setUndo(null)
                   }}
                 >
-                  Undo
+                  {t('crosshair.lib.undo')}
                 </AsyncButton>
                 <Button size="small" variant="ghost" onClick={() => setUndo(null)}>
-                  Dismiss
+                  {t('common.dismiss')}
                 </Button>
               </div>
             </div>
           </div>
         )}
 
-        <h3 className="xh-h">Your crosshairs</h3>
+        <h3 className="xh-h">{t('crosshair.yourCrosshairs')}</h3>
         {data.crosshairs.length === 0 ? (
           <p className="muted small" style={{ margin: 0 }}>
-            None yet. Design one above and press "Save as a new crosshair", or copy a stock one with "Use in the designer".
+            {t('crosshair.lib.none')}
           </p>
         ) : null}
-        <ul className="xh-list" aria-label="Your crosshairs">
+        <ul className="xh-list" aria-label={t('crosshair.yourCrosshairs')}>
           {entries
             .filter((e) => !e.stock)
             .map((e) => (
               <PresetItem key={e.id} e={e} isDefault={e.id === defaultId} onEdit={onEdit} onDefault={setDefault} onCopy={copyCode} run={run}>
                 <IconButton
-                  label={`Duplicate ${e.name}`}
+                  label={t('crosshair.lib.duplicate', { name: e.name })}
                   icon={Copy}
-                  onClick={() => void run('Duplicate', () => invoke('crosshair:save', { id: newId(`${e.name} copy`), name: `${e.name} copy`.slice(0, 40), spec: e.spec }), `Duplicated as "${e.name} copy".`)}
+                  onClick={() => {
+                    const copyName = t('crosshair.lib.copyName', { name: e.name })
+                    void run(t('crosshair.lib.duplicateAction'), () => invoke('crosshair:save', { id: newId(copyName), name: copyName.slice(0, 40), spec: e.spec }), t('crosshair.lib.duplicated', { name: copyName }))
+                  }}
                 />
                 <IconButton
-                  label={`Rename ${e.name}`}
+                  label={t('crosshair.lib.rename', { name: e.name })}
                   icon={Pencil}
                   onClick={() => {
                     const c = data.crosshairs.find((x) => x.id === e.id)
@@ -116,7 +121,7 @@ export function PresetLibrary({
                   }}
                 />
                 <IconButton
-                  label={`Delete ${e.name}`}
+                  label={t('crosshair.lib.deleteItem', { name: e.name })}
                   icon={Trash2}
                   onClick={() => {
                     const c = data.crosshairs.find((x) => x.id === e.id)
@@ -127,8 +132,8 @@ export function PresetLibrary({
             ))}
         </ul>
 
-        <h3 className="xh-h">Stock crosshairs</h3>
-        <ul className="xh-list" aria-label="Stock crosshairs">
+        <h3 className="xh-h">{t('crosshair.stockCrosshairs')}</h3>
+        <ul className="xh-list" aria-label={t('crosshair.stockCrosshairs')}>
           {entries
             .filter((e) => e.stock)
             .map((e) => (
@@ -137,10 +142,10 @@ export function PresetLibrary({
         </ul>
 
         <div className="divider" />
-        <h3 className="xh-h">Share and import</h3>
+        <h3 className="xh-h">{t('crosshair.lib.share')}</h3>
         <div className="grid cols-2">
           <div className="stack">
-            <Field label="Import a share code or a pasted crosshair file" htmlFor="xh-import" hint="A code looks like GCC-XH1-... . It is checked before anything is used.">
+            <Field label={t('crosshair.lib.importField')} htmlFor="xh-import" hint={t('crosshair.lib.importHint')}>
               <textarea
                 id="xh-import"
                 className="input mono"
@@ -156,7 +161,7 @@ export function PresetLibrary({
               />
             </Field>
             {importError && (
-              <Notice tone="danger" title="That code was not accepted">
+              <Notice tone="danger" title={t('crosshair.notAccepted')}>
                 <span id="xh-import-err">{importError}</span>
               </Notice>
             )}
@@ -176,19 +181,19 @@ export function PresetLibrary({
                   }
                 }}
               >
-                Import into the designer
+                {t('crosshair.importIntoDesigner')}
               </AsyncButton>
             </div>
           </div>
           <div className="stack">
             <p className="small muted" style={{ margin: 0 }}>
-              Files are plain JSON ({'"'}gcc-crosshair{'"'} format). Export the design that is open in the designer, or load a file someone sent you. Both ask where in a normal Windows dialog.
+              {t('crosshair.lib.files')}
             </p>
             <div className="row">
               <FileButtons onImported={onImported} current={current} />
             </div>
             <p className="small muted" style={{ margin: 0 }}>
-              {status.safeMode ? 'File dialogs are off in safe mode.' : 'Nothing is uploaded anywhere; codes and files stay between you and the people you give them to.'}
+              {status.safeMode ? t('crosshair.lib.safeMode') : t('crosshair.lib.private')}
             </p>
           </div>
         </div>
@@ -196,28 +201,28 @@ export function PresetLibrary({
 
       {renaming && (
         <Modal
-          title={`Rename "${renaming.name}"`}
+          title={t('crosshair.lib.renameTitle', { name: renaming.name })}
           onClose={() => setRenaming(null)}
           footer={
             <>
               <Button variant="ghost" onClick={() => setRenaming(null)}>
-                Cancel
+                {t('crosshair.lib.cancel')}
               </Button>
               <AsyncButton
                 variant="primary"
                 icon={Check}
                 disabled={renameText.trim() === ''}
                 onRun={async () => {
-                  const r = await run('Rename', () => invoke('crosshair:save', { ...renaming, name: renameText.trim() }), 'Renamed.')
+                  const r = await run(t('crosshair.lib.renameAction'), () => invoke('crosshair:save', { ...renaming, name: renameText.trim() }), t('crosshair.lib.renamed'))
                   if (r) setRenaming(null)
                 }}
               >
-                Rename
+                {t('crosshair.lib.renameAction')}
               </AsyncButton>
             </>
           }
         >
-          <Field label="New name" htmlFor="xh-rename">
+          <Field label={t('crosshair.lib.newName')} htmlFor="xh-rename">
             <input id="xh-rename" className="input" value={renameText} maxLength={40} onChange={(e) => setRenameText(e.target.value)} />
           </Field>
         </Modal>
@@ -227,6 +232,7 @@ export function PresetLibrary({
 }
 
 function FileButtons({ onImported, current }: { onImported: (name: string, spec: CrosshairSpec) => void; current: { name: string; spec: CrosshairSpec } }): ReactNode {
+  const t = useT()
   const { run, status } = useApp()
   return (
     <>
@@ -234,11 +240,11 @@ function FileButtons({ onImported, current }: { onImported: (name: string, spec:
         icon={FileUp}
         disabled={status.safeMode}
         onRun={async () => {
-          const r = await run('Open a crosshair file', () => invoke('crosshair:importFile'))
+          const r = await run(t('crosshair.lib.openFile'), () => invoke('crosshair:importFile'))
           if (r) onImported(r.name, r.spec)
         }}
       >
-        Open a crosshair file
+        {t('crosshair.lib.openFile')}
       </AsyncButton>
       <ExportButton current={current} />
     </>
@@ -246,6 +252,7 @@ function FileButtons({ onImported, current }: { onImported: (name: string, spec:
 }
 
 function ExportButton({ current }: { current: { name: string; spec: CrosshairSpec } }): ReactNode {
+  const t = useT()
   const { run, status } = useApp()
   const [savedTo, setSavedTo] = useState<string | null>(null)
   return (
@@ -254,15 +261,15 @@ function ExportButton({ current }: { current: { name: string; spec: CrosshairSpe
         icon={FileDown}
         disabled={status.safeMode}
         onRun={async () => {
-          const path = await run('Save the crosshair file', () => invoke('crosshair:exportFile', current.name.trim() === '' ? 'Crosshair' : current.name.trim(), current.spec))
+          const path = await run(t('crosshair.lib.saveFileAction'), () => invoke('crosshair:exportFile', current.name.trim() === '' ? t('crosshair.lib.defaultFileName') : current.name.trim(), current.spec))
           if (path) setSavedTo(path)
         }}
       >
-        Save the designer's crosshair as a file
+        {t('crosshair.lib.saveFile')}
       </AsyncButton>
       {savedTo && (
         <span className="small muted" role="status">
-          Saved to {savedTo}
+          {t('crosshair.lib.savedTo', { path: savedTo })}
         </span>
       )}
     </>
@@ -286,20 +293,21 @@ function PresetItem({
   run: ReturnType<typeof useApp>['run']
   children?: ReactNode
 }): ReactNode {
+  const t = useT()
   return (
     <li className="xh-item">
       <CrosshairThumb spec={e.spec} />
       <div className="xh-item-main">
         <span className="xh-item-name">{e.name}</span>
         <div className="row xh-item-badges">
-          {isDefault && <Badge tone="accent">Default</Badge>}
-          <span className="faint small">{CROSSHAIR_STYLE_LABELS[e.spec.style]}</span>
+          {isDefault && <Badge tone="accent">{t('crosshair.lib.defaultBadge')}</Badge>}
+          <span className="faint small">{crosshairStyleLabel(e.spec.style, t)}</span>
         </div>
-        <div className="row xh-item-actions" role="group" aria-label={`Actions for ${e.name}`}>
-          <IconButton label={e.stock ? `Use ${e.name} in the designer (makes a copy)` : `Edit ${e.name} in the designer`} icon={Wand2} onClick={() => onEdit(e)} />
-          <IconButton label={`Show ${e.name} on the screen`} icon={Eye} onClick={() => void run('Show the crosshair', () => invoke('crosshair:show', e.id))} />
-          <IconButton label={`Make ${e.name} the default crosshair`} icon={Check} disabled={isDefault} onClick={() => onDefault(e.id)} />
-          <IconButton label={`Copy the share code of ${e.name}`} icon={ClipboardCopy} onClick={() => void onCopy(e.spec)} />
+        <div className="row xh-item-actions" role="group" aria-label={t('crosshair.lib.actions', { name: e.name })}>
+          <IconButton label={e.stock ? t('crosshair.lib.useStock', { name: e.name }) : t('crosshair.lib.edit', { name: e.name })} icon={Wand2} onClick={() => onEdit(e)} />
+          <IconButton label={t('crosshair.lib.showItem', { name: e.name })} icon={Eye} onClick={() => void run(t('crosshair.showAction'), () => invoke('crosshair:show', e.id))} />
+          <IconButton label={t('crosshair.lib.makeDefault', { name: e.name })} icon={Check} disabled={isDefault} onClick={() => onDefault(e.id)} />
+          <IconButton label={t('crosshair.lib.copyItemCode', { name: e.name })} icon={ClipboardCopy} onClick={() => void onCopy(e.spec)} />
           {children}
         </div>
       </div>

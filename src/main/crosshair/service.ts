@@ -11,7 +11,8 @@
  */
 import type { Rect } from '../../shared/crosshair-geometry'
 import { buildLayout, chooseDisplay, crosshairWindowBounds } from '../../shared/crosshair-geometry'
-import { findCrosshair } from '../../shared/crosshair-presets'
+import { crosshairName, findCrosshair } from '../../shared/crosshair-presets'
+import { t } from '../i18n'
 import type { AppData, CrosshairSpec, CrosshairStatus, DisplayInfo, GameProfile } from '../../shared/schemas'
 import type { Scheduler } from '../processes/watcher'
 
@@ -85,7 +86,7 @@ export class CrosshairService {
     }
     const id = this.d.data().settings.crosshair.defaultPresetId
     if (id === null) {
-      this.fail('No default crosshair is chosen. Open the Crosshair page and pick one under "Default crosshair".')
+      this.fail(t('crosshair.err.noDefault'))
     }
     this.showPreset(id, 'manual')
   }
@@ -93,13 +94,13 @@ export class CrosshairService {
   /** Show a stock or saved crosshair by id. */
   showPreset(id: string, source: 'manual' | 'game', game?: GameProfile): void {
     const c = resolveCrosshair(this.d.data(), id)
-    if (!c) this.fail(`The crosshair "${id}" no longer exists (it was deleted). Choose another one on the Crosshair page.`)
-    this.begin({ source, presetId: id, presetName: c.name, spec: c.spec, game })
+    if (!c) this.fail(t('crosshair.err.gone', { id }))
+    this.begin({ source, presetId: id, presetName: crosshairName(c, t), spec: c.spec, game })
   }
 
   /** The designer's "show on screen": an unsaved design. */
   preview(spec: CrosshairSpec): void {
-    this.begin({ source: 'preview', presetId: null, presetName: 'Unsaved design', spec })
+    this.begin({ source: 'preview', presetId: null, presetName: t('crosshair.unsavedDesign'), spec })
   }
 
   hide(): void {
@@ -135,7 +136,7 @@ export class CrosshairService {
     const id = this.presetId
     const c = id === null ? null : resolveCrosshair(this.d.data(), id)
     if (!c) {
-      const msg = `The crosshair "${this.presetName ?? id ?? ''}" no longer exists (it was deleted), so it was hidden.`
+      const msg = t('crosshair.err.goneHidden', { name: this.presetName ?? id ?? '' })
       this.hide()
       this.error = msg
       this.d.reportError(msg)
@@ -161,7 +162,7 @@ export class CrosshairService {
     this.stopFollow()
     this.visible = false
     this.source = null
-    this.error = 'The crosshair window was closed unexpectedly, so the crosshair is hidden. Show it again with the hotkey or the button.'
+    this.error = t('crosshair.err.windowLost')
     this.d.reportError(this.error)
     this.d.changed()
   }
@@ -206,20 +207,20 @@ export class CrosshairService {
   }
 
   private placeAndShow(spec: CrosshairSpec | null, keepDisplay: boolean): void {
-    if (!spec) throw new Error('There is no crosshair to draw.')
+    if (!spec) throw new Error(t('crosshair.err.nothingToDraw'))
     const displays = this.d.displays.list()
     const settings = this.d.data().settings.crosshair
     const rect = this.d.displays.gameWindowDip(this.d.runningPids())
     let pick: { display: DisplayInfo; how: 'chosen' | 'game-window' | 'primary' }
     const current = keepDisplay && this.displayId !== null ? displays.find((x) => x.id === this.displayId) : undefined
     if (settings.displayId === null && rect === null && current) pick = { display: current, how: this.how === 'chosen' ? 'primary' : (this.how ?? 'primary') }
-    else pick = chooseDisplay(displays, displays.find((x) => x.primary)?.id ?? null, settings.displayId, rect)
+    else pick = chooseDisplay(displays, displays.find((x) => x.primary)?.id ?? null, settings.displayId, rect, t)
     const layout = buildLayout(spec)
     const bounds = crosshairWindowBounds(pick.display, layout.halfExtent, settings.offsetX, settings.offsetY)
     try {
       this.d.driver.show(spec, bounds)
     } catch (err) {
-      throw new Error(`Could not show the crosshair: ${(err as Error).message}`, { cause: err })
+      throw new Error(t('crosshair.err.couldNotShow', { error: (err as Error).message }), { cause: err })
     }
     this.displayId = pick.display.id
     this.displayLabel = pick.display.label
@@ -245,9 +246,9 @@ export class CrosshairService {
     const displays = this.d.displays.list()
     let target: DisplayInfo
     try {
-      target = chooseDisplay(displays, displays.find((x) => x.primary)?.id ?? null, null, rect).display
+      target = chooseDisplay(displays, displays.find((x) => x.primary)?.id ?? null, null, rect, t).display
     } catch (err) {
-      this.d.reportError(`Crosshair: ${(err as Error).message}`)
+      this.d.reportError(t('crosshair.err.background', { error: (err as Error).message }))
       return
     }
     if (target.id === this.displayId) return
@@ -255,7 +256,7 @@ export class CrosshairService {
       this.placeAndShow(this.spec, true)
       this.d.changed()
     } catch (err) {
-      this.d.reportError(`Crosshair: ${(err as Error).message}`)
+      this.d.reportError(t('crosshair.err.background', { error: (err as Error).message }))
     }
   }
 }

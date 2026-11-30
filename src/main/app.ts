@@ -64,7 +64,7 @@ import { realScheduler } from './processes/watcher'
 import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
 import { createCrosshairWindow, createMainWindow, createOverlayWindow, createTaskbarBarWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
-import { mainLanguage, setMainLanguage } from './i18n'
+import { mainLanguage, setMainLanguage, t } from './i18n'
 import { languageFromLocales, type Language } from '../shared/i18n'
 import { desiredShortcut, ensureStartShortcut } from './start-shortcut'
 // mic: begin
@@ -2275,7 +2275,7 @@ export async function startApp(): Promise<void> {
     'crosshair:delete': (id) => commit(store.update((d) => removeCrosshair(d, id))),
     'crosshair:displays': () => displayProvider.list(),
     'crosshair:encode': (spec) => encodeShareCode(spec),
-    'crosshair:decode': (text) => parseCrosshairText(text),
+    'crosshair:decode': (text) => parseCrosshairText(text, t),
     'crosshair:copy': (text) => clipboard.writeText(text),
     'crosshair:exportFile': async (name, spec) => {
       if (safeMode) throw new Error('Safe mode: file dialogs are disabled.')
@@ -2296,7 +2296,7 @@ export async function startApp(): Promise<void> {
       const file = r.filePaths[0]
       if (r.canceled || !file) return null
       if (fs.statSync(file).size > 20000) throw new Error('That file is too big to be a crosshair file (over 20 KB).')
-      const parsed = parseCrosshairFileText(fs.readFileSync(file, 'utf8'))
+      const parsed = parseCrosshairFileText(fs.readFileSync(file, 'utf8'), t)
       return { name: parsed.name, spec: parsed.spec }
     },
     'library:get': () => library.snapshot(),

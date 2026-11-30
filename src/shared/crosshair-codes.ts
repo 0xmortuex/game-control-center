@@ -10,6 +10,7 @@
  * Uses zod, so only the main process and tests import this (the renderer calls it over IPC).
  */
 import { CROSSHAIR_STYLES, crosshairFileSchema, crosshairSpecSchema, type CrosshairFile, type CrosshairSpec } from './crosshair-schema'
+import type { Translate } from './i18n'
 
 export class CrosshairCodeError extends Error {
   override name = 'CrosshairCodeError'
@@ -93,32 +94,34 @@ export function encodeShareCode(spec: CrosshairSpec): string {
   return SHARE_CODE_PREFIX + toBase64Url(all)
 }
 
-export function decodeShareCode(text: string): CrosshairSpec {
+export function decodeShareCode(text: string, t: Translate): CrosshairSpec {
   const code = text.trim().replace(/\s+/g, '')
-  if (code === '') throw new CrosshairCodeError('The code is empty. Paste a code that starts with GCC-XH1-.')
+  if (code === '') throw new CrosshairCodeError(t('crosshair.code.empty'))
   const m = /^GCC-([A-Za-z]{2})(\d+)-(.*)$/.exec(code)
   if (!m) {
-    throw new CrosshairCodeError('That is not a Game Control Center crosshair code. It should look like GCC-XH1- followed by letters and digits.')
+    throw new CrosshairCodeError(t('crosshair.code.notGcc'))
   }
   const [, kind, version, rest] = m
-  if (kind !== 'XH') throw new CrosshairCodeError(`"GCC-${kind}${version}" is not a crosshair code (crosshair codes start with GCC-XH1-).`)
+  if (kind !== 'XH') throw new CrosshairCodeError(t('crosshair.code.otherKind', { kind: `${kind ?? ''}${version ?? ''}` }))
   if (version !== '1') {
-    throw new CrosshairCodeError(`This code is format version ${version}, made by a newer version of the app. This version reads version 1 only.`)
+    throw new CrosshairCodeError(t('crosshair.code.newer', { version: version ?? '' }))
   }
   if (!rest || !/^[A-Za-z0-9_-]+$/.test(rest)) {
-    throw new CrosshairCodeError('The code contains characters that cannot be in a crosshair code (only letters, digits, - and _ are allowed after GCC-XH1-).')
+    throw new CrosshairCodeError(t('crosshair.code.badChars'))
   }
+  // fromBase64Url says this too, in English only (it is shared with run cards): checked here first so it is translated.
+  if (rest.length % 4 === 1) throw new CrosshairCodeError(t('crosshair.code.missingChar'))
   const bytes = fromBase64Url(rest)
-  if (bytes.length < FIXED_BYTES + 2 + 2) throw new CrosshairCodeError('The code is too short: it was probably cut off when it was copied.')
+  if (bytes.length < FIXED_BYTES + 2 + 2) throw new CrosshairCodeError(t('crosshair.code.tooShort'))
   const body = bytes.subarray(0, bytes.length - 2)
   const crc = ((bytes[bytes.length - 2] ?? 0) << 8) | (bytes[bytes.length - 1] ?? 0)
-  if (crc16(body) !== crc) throw new CrosshairCodeError('The code does not check out: a character is wrong or missing. Copy it again from where it was made.')
+  if (crc16(body) !== crc) throw new CrosshairCodeError(t('crosshair.code.checksum'))
 
   const b = (i: number): number => body[i] ?? 0
   const style = CROSSHAIR_STYLES[b(0)]
-  if (style === undefined) throw new CrosshairCodeError(`The code names a crosshair style (${b(0)}) this version does not know.`)
+  if (style === undefined) throw new CrosshairCodeError(t('crosshair.code.unknownStyle', { style: b(0) }))
   const n = b(18)
-  if (body.length !== FIXED_BYTES + Math.ceil((n * n) / 8)) throw new CrosshairCodeError('The code has the wrong length for its pixel grid.')
+  if (body.length !== FIXED_BYTES + Math.ceil((n * n) / 8)) throw new CrosshairCodeError(t('crosshair.code.wrongLength'))
   let cells = ''
   for (let i = 0; i < n * n; i++) cells += (b(FIXED_BYTES + (i >> 3)) >> (i & 7)) & 1 ? '1' : '0'
   const flags = b(4)
@@ -139,7 +142,7 @@ export function decodeShareCode(text: string): CrosshairSpec {
   const r = crosshairSpecSchema.safeParse(candidate)
   if (!r.success) {
     const issue = r.error.issues[0]
-    throw new CrosshairCodeError(`The code is intact but holds a value outside what this version allows (${issue ? `${issue.path.join('.')}: ${issue.message}` : 'invalid'}).`)
+    throw new CrosshairCodeError(t('crosshair.code.outOfRange', { detail: issue ? `${issue.path.join('.')}: ${issue.message}` : t('crosshair.code.invalid') }))
   }
   return r.data
 }
@@ -151,30 +154,30 @@ export function crosshairToFileText(name: string, spec: CrosshairSpec): string {
   return `${JSON.stringify(file, null, 2)}\n`
 }
 
-export function parseCrosshairFileText(text: string): CrosshairFile {
+export function parseCrosshairFileText(text: string, t: Translate): CrosshairFile {
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch (err) {
-    throw new CrosshairCodeError(`The file is not valid JSON (${(err as Error).message}).`)
+    throw new CrosshairCodeError(t('crosshair.file.notJson', { detail: (err as Error).message }))
   }
   if (typeof raw !== 'object' || raw === null || (raw as { format?: unknown }).format !== 'gcc-crosshair') {
-    throw new CrosshairCodeError('The file is not a Game Control Center crosshair file (its "format" is not "gcc-crosshair").')
+    throw new CrosshairCodeError(t('crosshair.file.notGcc'))
   }
   const r = crosshairFileSchema.safeParse(raw)
   if (!r.success) {
     const issue = r.error.issues[0]
-    throw new CrosshairCodeError(`The crosshair file is not valid: ${issue ? `${issue.path.join('.')} ${issue.message}` : 'rejected'}.`)
+    throw new CrosshairCodeError(t('crosshair.file.invalid', { detail: issue ? `${issue.path.join('.')} ${issue.message}` : t('crosshair.file.rejected') }))
   }
   return r.data
 }
 
-/** Accepts what the owner pastes: a share code or the text of an exported file. */
-export function parseCrosshairText(text: string, fallbackName = 'Imported crosshair'): { name: string; spec: CrosshairSpec } {
-  const t = text.trim()
-  if (t.startsWith('{')) {
-    const f = parseCrosshairFileText(t)
+/** Accepts what the owner pastes: a share code or the text of an exported file. The name defaults to "Imported crosshair". */
+export function parseCrosshairText(text: string, t: Translate, fallbackName = t('crosshair.importedName')): { name: string; spec: CrosshairSpec } {
+  const trimmed = text.trim()
+  if (trimmed.startsWith('{')) {
+    const f = parseCrosshairFileText(trimmed, t)
     return { name: f.name, spec: f.spec }
   }
-  return { name: fallbackName, spec: decodeShareCode(t) }
+  return { name: fallbackName, spec: decodeShareCode(trimmed, t) }
 }

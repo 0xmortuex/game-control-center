@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { buildLayout, chooseDisplay, crosshairWindowBounds, MIN_WINDOW_DIP, WINDOW_PAD, type DisplayGeometry, type Shape } from '../src/shared/crosshair-geometry'
 import { DEFAULT_CROSSHAIR_SPEC, STOCK_CROSSHAIRS } from '../src/shared/crosshair-presets'
 import type { CrosshairSpec } from '../src/shared/schemas'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 const spec = (over: Partial<CrosshairSpec>): CrosshairSpec => ({ ...DEFAULT_CROSSHAIR_SPEC, outline: { ...DEFAULT_CROSSHAIR_SPEC.outline, enabled: false }, ...over })
 const rects = (shapes: Shape[]): { x: number; y: number; w: number; h: number }[] =>
@@ -176,19 +179,19 @@ describe('choosing the display', () => {
   const b = { id: 2, bounds: { x: 1920, y: 0, width: 2560, height: 1440 } }
 
   it('uses the display the owner chose, and raises when it is gone instead of picking another', () => {
-    expect(chooseDisplay([a, b], 1, 2, null)).toEqual({ display: b, how: 'chosen' })
-    expect(() => chooseDisplay([a], 1, 2, null)).toThrow(/not connected/)
+    expect(chooseDisplay([a, b], 1, 2, null, en.t)).toEqual({ display: b, how: 'chosen' })
+    expect(() => chooseDisplay([a], 1, 2, null, en.t)).toThrow(/not connected/)
   })
 
   it('automatic: the display holding most of the game window, else the primary', () => {
-    expect(chooseDisplay([a, b], 1, null, { x: 2000, y: 100, width: 1000, height: 800 })).toEqual({ display: b, how: 'game-window' })
-    expect(chooseDisplay([a, b], 1, null, { x: 1800, y: 0, width: 400, height: 400 }).display).toBe(b)
-    expect(chooseDisplay([a, b], 1, null, { x: 1700, y: 0, width: 400, height: 400 }).display).toBe(a)
-    expect(chooseDisplay([a, b], 1, null, null)).toEqual({ display: a, how: 'primary' })
-    expect(chooseDisplay([a, b], 1, null, { x: 9000, y: 9000, width: 10, height: 10 })).toEqual({ display: a, how: 'primary' })
+    expect(chooseDisplay([a, b], 1, null, { x: 2000, y: 100, width: 1000, height: 800 }, en.t)).toEqual({ display: b, how: 'game-window' })
+    expect(chooseDisplay([a, b], 1, null, { x: 1800, y: 0, width: 400, height: 400 }, en.t).display).toBe(b)
+    expect(chooseDisplay([a, b], 1, null, { x: 1700, y: 0, width: 400, height: 400 }, en.t).display).toBe(a)
+    expect(chooseDisplay([a, b], 1, null, null, en.t)).toEqual({ display: a, how: 'primary' })
+    expect(chooseDisplay([a, b], 1, null, { x: 9000, y: 9000, width: 10, height: 10 }, en.t)).toEqual({ display: a, how: 'primary' })
   })
 
   it('says so when there is no display at all', () => {
-    expect(() => chooseDisplay([], null, null, null)).toThrow(/No display was found/)
+    expect(() => chooseDisplay([], null, null, null, en.t)).toThrow(/No display was found/)
   })
 })

@@ -10,6 +10,9 @@ import {
 } from '../src/shared/crosshair-codes'
 import { DEFAULT_CROSSHAIR_SPEC, gridFromRows, STOCK_CROSSHAIRS } from '../src/shared/crosshair-presets'
 import type { CrosshairSpec } from '../src/shared/schemas'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 const spec = (over: Partial<CrosshairSpec>): CrosshairSpec => ({ ...DEFAULT_CROSSHAIR_SPEC, ...over })
 
@@ -19,7 +22,7 @@ describe('share codes', () => {
       const code = encodeShareCode(c.spec)
       expect(code.startsWith('GCC-XH1-')).toBe(true)
       expect(code).toMatch(/^GCC-XH1-[A-Za-z0-9_-]+$/)
-      expect(decodeShareCode(code)).toEqual(c.spec)
+      expect(decodeShareCode(code, en.t)).toEqual(c.spec)
     }
   })
 
@@ -39,9 +42,9 @@ describe('share codes', () => {
       centerDot: { enabled: true, size: 12 },
       grid: { size: 15, cells }
     })
-    expect(decodeShareCode(encodeShareCode(s))).toEqual(s)
+    expect(decodeShareCode(encodeShareCode(s), en.t)).toEqual(s)
     const small = spec({ grid: gridFromRows(['010', '111', '010']) })
-    expect(decodeShareCode(encodeShareCode(small))).toEqual(small)
+    expect(decodeShareCode(encodeShareCode(small), en.t)).toEqual(small)
   })
 
   it('is compact', () => {
@@ -50,12 +53,12 @@ describe('share codes', () => {
 
   it('ignores surrounding space and line breaks that a chat app adds', () => {
     const code = encodeShareCode(DEFAULT_CROSSHAIR_SPEC)
-    expect(decodeShareCode(`  ${code.slice(0, 20)}\n${code.slice(20)}  `)).toEqual(DEFAULT_CROSSHAIR_SPEC)
+    expect(decodeShareCode(`  ${code.slice(0, 20)}\n${code.slice(20)}  `, en.t)).toEqual(DEFAULT_CROSSHAIR_SPEC)
   })
 
   const failure = (text: string): string => {
     try {
-      decodeShareCode(text)
+      decodeShareCode(text, en.t)
     } catch (err) {
       expect(err).toBeInstanceOf(CrosshairCodeError)
       return (err as Error).message
@@ -85,23 +88,23 @@ describe('crosshair files', () => {
     const first = STOCK_CROSSHAIRS[0]
     if (!first) throw new Error('no stock presets')
     const text = crosshairToFileText('My dot', first.spec)
-    const f = parseCrosshairFileText(text)
+    const f = parseCrosshairFileText(text, en.t)
     expect(f).toEqual({ format: 'gcc-crosshair', version: 1, name: 'My dot', spec: first.spec })
   })
 
   it('gives clear errors for bad files', () => {
-    expect(() => parseCrosshairFileText('{nope')).toThrow(/not valid JSON/)
-    expect(() => parseCrosshairFileText('{"format":"something-else"}')).toThrow(/not a Game Control Center crosshair file/)
-    expect(() => parseCrosshairFileText(JSON.stringify({ format: 'gcc-crosshair', version: 1, name: 'x', spec: { style: 'cross' } }))).toThrow(/not valid/)
-    expect(() => parseCrosshairFileText(JSON.stringify({ format: 'gcc-crosshair', version: 2, name: 'x', spec: DEFAULT_CROSSHAIR_SPEC }))).toThrow(/not valid/)
+    expect(() => parseCrosshairFileText('{nope', en.t)).toThrow(/not valid JSON/)
+    expect(() => parseCrosshairFileText('{"format":"something-else"}', en.t)).toThrow(/not a Game Control Center crosshair file/)
+    expect(() => parseCrosshairFileText(JSON.stringify({ format: 'gcc-crosshair', version: 1, name: 'x', spec: { style: 'cross' } }), en.t)).toThrow(/not valid/)
+    expect(() => parseCrosshairFileText(JSON.stringify({ format: 'gcc-crosshair', version: 2, name: 'x', spec: DEFAULT_CROSSHAIR_SPEC }), en.t)).toThrow(/not valid/)
   })
 
   it('parseCrosshairText takes a code or a file and refuses anything else with a sentence', () => {
     const code = encodeShareCode(DEFAULT_CROSSHAIR_SPEC)
-    expect(parseCrosshairText(code, 'Pasted').spec).toEqual(DEFAULT_CROSSHAIR_SPEC)
-    expect(parseCrosshairText(code, 'Pasted').name).toBe('Pasted')
+    expect(parseCrosshairText(code, en.t, 'Pasted').spec).toEqual(DEFAULT_CROSSHAIR_SPEC)
+    expect(parseCrosshairText(code, en.t, 'Pasted').name).toBe('Pasted')
     const file = crosshairToFileText('From file', DEFAULT_CROSSHAIR_SPEC)
-    expect(parseCrosshairText(file).name).toBe('From file')
-    expect(() => parseCrosshairText('0;P;c;5')).toThrow(CrosshairCodeError)
+    expect(parseCrosshairText(file, en.t).name).toBe('From file')
+    expect(() => parseCrosshairText('0;P;c;5', en.t)).toThrow(CrosshairCodeError)
   })
 })

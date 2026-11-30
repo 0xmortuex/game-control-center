@@ -10,6 +10,7 @@
  *  - Lengths are physical pixels; `scale` multiplies them and results are rounded to whole pixels.
  */
 import { CROSSHAIR_LIMITS, type CrosshairSpec } from './crosshair-schema'
+import type { Translate } from './i18n'
 
 export type Shape =
   | { kind: 'rect'; x: number; y: number; w: number; h: number }
@@ -203,12 +204,13 @@ export function chooseDisplay<D extends { id: number; bounds: Rect }>(
   displays: readonly D[],
   primaryId: number | null,
   choice: number | null,
-  gameWindow: Rect | null
+  gameWindow: Rect | null,
+  t: Translate
 ): DisplayChoice<D> {
-  if (displays.length === 0) throw new Error('No display was found, so there is nowhere to draw the crosshair.')
+  if (displays.length === 0) throw new Error(t('crosshair.err.noDisplay'))
   if (choice !== null) {
     const d = displays.find((x) => x.id === choice)
-    if (!d) throw new Error('The display chosen for the crosshair is not connected. Pick another one on the Crosshair page, or choose Automatic.')
+    if (!d) throw new Error(t('crosshair.err.notConnected'))
     return { display: d, how: 'chosen' }
   }
   if (gameWindow) {
@@ -226,6 +228,6 @@ export function chooseDisplay<D extends { id: number; bounds: Rect }>(
     if (best) return { display: best, how: 'game-window' }
   }
   const primary = displays.find((d) => d.id === primaryId) ?? displays[0]
-  if (!primary) throw new Error('No display was found, so there is nowhere to draw the crosshair.')
+  if (!primary) throw new Error(t('crosshair.err.noDisplay'))
   return { display: primary, how: 'primary' }
 }

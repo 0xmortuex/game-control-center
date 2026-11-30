@@ -11,14 +11,20 @@
 import type { GamePreset } from './preset-schema'
 import { CROSSHAIR_LIMITS, type CrosshairSpec } from './crosshair-schema'
 import { DEFAULT_CROSSHAIR_SPEC } from './crosshair-presets'
+import type { I18n, Translate } from './i18n'
+
+/** The translator and number formatter of the caller's language (renderer: useI18n(); tests: i18nFor('en')). */
+type Lang = Pick<I18n, 't' | 'fmt'>
 
 // ---- the rules note ------------------------------------------------------------------------------
 
-export const CROSSHAIR_RULES_NOTE =
-  "A crosshair overlay is a separate window, nothing is injected. Some games, anti-cheats and tournaments forbid crosshair overlays: check the game's rules; you use it at your own risk."
+export function crosshairRulesNote(t: Translate): string {
+  return t('crosshair.rulesNote')
+}
 
-export const EXCLUSIVE_FULLSCREEN_NOTE =
-  'The crosshair is a window on top of the game, so it works over borderless and windowed-fullscreen games. A game in exclusive fullscreen may hide it; switch the game to borderless or windowed fullscreen.'
+export function exclusiveFullscreenNote(t: Translate): string {
+  return t('crosshair.exclusiveFullscreenNote')
+}
 
 // ---- which helper a game gets --------------------------------------------------------------------
 
@@ -62,15 +68,13 @@ export interface Cs2Result {
   consoleLine: string
 }
 
+/** A number as a CS2 console value (always with a decimal point: it is a command, not text). */
 function fmt(n: number): string {
   return String(Math.round(n * 10) / 10)
 }
 
-export function cs2Commands(spec: CrosshairSpec): Cs2Result {
-  const notes: string[] = [
-    'cl_crosshairstyle 4 is "classic static", the style where every other number applies. Style 5 is the older legacy style and is not used.',
-    `Sizes are converted at ${CS2_UNITS_PER_PIXEL} CS2 unit per pixel at 1080p (not verified). CS2 scales them with your screen height, so check the result in a practice match and adjust cl_crosshairsize, cl_crosshairthickness and cl_crosshairgap.`
-  ]
+export function cs2Commands(spec: CrosshairSpec, { t, fmt: f }: Lang): Cs2Result {
+  const notes: string[] = [t('crosshair.cs2.note.style'), t('crosshair.cs2.note.units', { units: f.number(CS2_UNITS_PER_PIXEL) })]
   let exact = true
   const u = CS2_UNITS_PER_PIXEL * spec.scale
   let size = spec.armLength * u
@@ -87,7 +91,7 @@ export function cs2Commands(spec: CrosshairSpec): Cs2Result {
     case 'cross':
       exact = false
       gap = 0
-      notes.push('A cross without a gap is approximated with gap 0. CS2 may leave a small space in the middle; lower cl_crosshairgap to close it.')
+      notes.push(t('crosshair.cs2.note.cross'))
       break
     case 'dot':
       size = 0
@@ -100,29 +104,29 @@ export function cs2Commands(spec: CrosshairSpec): Cs2Result {
       exact = false
       size = Math.max(2, Math.round(spec.armLength / 2)) * u
       gap = Math.round(spec.armLength / 2) * u
-      notes.push(`CS2 has no ${spec.style} crosshair. This block gives an open cross of about the same overall size instead.`)
+      notes.push(t(`crosshair.cs2.note.${spec.style}`))
       break
     case 'grid':
       exact = false
       size = 0
       gap = 0
       dot = true
-      notes.push('CS2 has no custom pixel grid crosshair. This block gives a dot of the grid cell size instead.')
+      notes.push(t('crosshair.cs2.note.grid'))
       break
   }
 
   let outlineThickness = spec.outline.thickness * spec.scale
   if (outlineThickness > 3) {
-    notes.push(`CS2 takes an outline thickness of 3 at most, so cl_crosshair_outlinethickness is 3 (the design has ${fmt(outlineThickness)}).`)
+    notes.push(t('crosshair.cs2.note.outlineMax', { value: f.number(Math.round(outlineThickness * 10) / 10) }))
     outlineThickness = 3
   }
   if (spec.outline.enabled && spec.outline.color.toLowerCase() !== '#000000') {
-    notes.push('CS2 outlines are always black; the design\'s outline colour is not used.')
+    notes.push(t('crosshair.cs2.note.outlineBlack'))
     exact = false
   }
-  if (spec.shadow) notes.push('CS2 has no drop shadow option; the shadow is left out.')
+  if (spec.shadow) notes.push(t('crosshair.cs2.note.shadow'))
   if (spec.centerDot.enabled && spec.centerDot.size !== spec.thickness && spec.style !== 'dot' && spec.style !== 'grid') {
-    notes.push('The centre dot in CS2 is as thick as the lines; its separate size is not carried over.')
+    notes.push(t('crosshair.cs2.note.dot'))
     exact = false
   }
 
@@ -182,41 +186,39 @@ const VALORANT_COLORS: readonly { name: string; hex: string }[] = [
   { name: 'red', hex: '#ff0000' }
 ]
 
-const IGNORED_LABELS: Record<string, string> = {
-  f: 'fade with firing error',
-  s: 'a setting this importer does not use',
-  m: 'movement error',
-  '0m': 'inner lines movement error',
-  '0f': 'inner lines firing error',
-  '1m': 'outer lines movement error',
-  '1f': 'outer lines firing error',
-  o: 'outline opacity (outlines here are solid)',
-  a: 'centre dot opacity'
+/** Fields this importer knows and leaves out on purpose; each has a label `crosshair.val.field.<key>`. */
+const IGNORED_KEYS = ['f', 's', 'm', '0m', '0f', '1m', '1f', 'o', 'a'] as const
+type IgnoredKey = (typeof IGNORED_KEYS)[number]
+function isIgnoredKey(k: string): k is IgnoredKey {
+  return (IGNORED_KEYS as readonly string[]).includes(k)
 }
 
 const KNOWN_KEYS = new Set(['c', 'u', 'h', 't', 'd', 'z', '0b', '0t', '0l', '0o', '0a', '1b', '1t', '1l', '1o', '1a'])
 
-function clampNote(label: string, raw: number, lo: number, hi: number, notes: string[]): number {
+function clampNote(label: string, raw: number, lo: number, hi: number, notes: string[], { t, fmt: f }: Lang): number {
   const v = Math.round(raw)
   if (v < lo || v > hi) {
     const used = Math.min(hi, Math.max(lo, v))
-    notes.push(`${label} ${raw} was shortened to ${used}, the limit of this designer.`)
+    notes.push(t('crosshair.val.note.clamp', { label, raw: f.number(raw), used: f.number(used) }))
     return used
   }
   return v
 }
 
-export function parseValorantCode(text: string): ValorantImport {
+export function parseValorantCode(text: string, lang: Lang): ValorantImport {
+  const { t, fmt: f } = lang
   const trimmed = text.trim()
-  if (trimmed === '') throw new ValorantCodeError('The code is empty. Paste a VALORANT crosshair profile code (it looks like 0;P;c;5;h;0;...).')
+  if (trimmed === '') throw new ValorantCodeError(t('crosshair.val.err.empty'))
   if (/^GCC-/i.test(trimmed)) {
-    throw new ValorantCodeError('That is a Game Control Center share code, not a VALORANT profile code. Use "Import a share code" instead.')
+    throw new ValorantCodeError(t('crosshair.val.err.gcc'))
   }
-  const tokens = trimmed.split(';').map((t) => t.trim())
+  const tokens = trimmed.split(';').map((part) => part.trim())
   while (tokens.length > 0 && tokens[tokens.length - 1] === '') tokens.pop()
   if (tokens.length < 3) {
-    throw new ValorantCodeError('This does not look like a VALORANT crosshair profile code. It should have several parts separated by semicolons, like 0;P;c;5;h;0;0l;4;0o;2.')
+    throw new ValorantCodeError(t('crosshair.val.err.notCode'))
   }
+  const item = (field: string, why: string): string => t('crosshair.val.field.item', { field, why })
+  const label = (k: string): string => (isIgnoredKey(k) ? t(`crosshair.val.field.${k}`) : t('crosshair.val.field.unknown'))
 
   // Pairs belong to the section named by the last lone capital letter before them (P = primary).
   const sections: Record<string, [string, string][]> = {}
@@ -225,40 +227,40 @@ export function parseValorantCode(text: string): ValorantImport {
   const malformed: string[] = []
   let i = /^\d+$/.test(tokens[0] ?? '') ? 1 : 0
   while (i < tokens.length) {
-    const t = tokens[i] ?? ''
-    if (/^[PAS]$/.test(t)) {
-      section = t
-      sections[t] ??= []
+    const tok = tokens[i] ?? ''
+    if (/^[PAS]$/.test(tok)) {
+      section = tok
+      sections[tok] ??= []
       i += 1
       continue
     }
     const value = tokens[i + 1]
-    if (t === '' || value === undefined) {
-      malformed.push(t === '' ? '(empty part)' : `${t} (no value)`)
+    if (tok === '' || value === undefined) {
+      malformed.push(tok === '' ? t('crosshair.val.field.emptyPart') : t('crosshair.val.field.noValue', { key: tok }))
       i += 1
       continue
     }
-    ;(section === null ? globalPairs : (sections[section] ??= [])).push([t, value])
+    ;(section === null ? globalPairs : (sections[section] ??= [])).push([tok, value])
     i += 2
   }
   const primary = sections['P'] ?? (section === null ? globalPairs : [])
   const ignored: string[] = []
   const notes: string[] = []
-  for (const m of malformed) ignored.push(`${m}: not understood`)
-  if (sections['P'] !== undefined) for (const [k, v] of globalPairs) ignored.push(`${k};${v}: ${IGNORED_LABELS[k] ?? 'unknown field'}`)
-  if (sections['A'] !== undefined) notes.push('The ADS (aiming down sights) crosshair in this code was not read; only the primary crosshair is imported.')
-  if (sections['S'] !== undefined) notes.push('The sniper scope crosshair in this code was not read; only the primary crosshair is imported.')
+  for (const m of malformed) ignored.push(item(m, t('crosshair.val.field.notUnderstood')))
+  if (sections['P'] !== undefined) for (const [k, v] of globalPairs) ignored.push(item(`${k};${v}`, label(k)))
+  if (sections['A'] !== undefined) notes.push(t('crosshair.val.note.ads'))
+  if (sections['S'] !== undefined) notes.push(t('crosshair.val.note.sniper'))
 
   const map = new Map<string, string>()
   let understood = 0
   for (const [k, v] of primary) {
     if (KNOWN_KEYS.has(k)) {
       map.set(k, v)
-    } else if (k in IGNORED_LABELS) {
-      ignored.push(`${k};${v}: ${IGNORED_LABELS[k]}`)
+    } else if (isIgnoredKey(k)) {
+      ignored.push(item(`${k};${v}`, label(k)))
       understood += 1
     } else {
-      ignored.push(`${k};${v}: unknown field`)
+      ignored.push(item(`${k};${v}`, t('crosshair.val.field.unknown')))
     }
   }
   const num = (k: string): number | undefined => {
@@ -266,7 +268,7 @@ export function parseValorantCode(text: string): ValorantImport {
     if (v === undefined) return undefined
     const n = Number(v)
     if (v === '' || !Number.isFinite(n)) {
-      ignored.push(`${k};${v}: not a number`)
+      ignored.push(item(`${k};${v}`, t('crosshair.val.field.notNumber')))
       map.delete(k)
       return undefined
     }
@@ -284,14 +286,14 @@ export function parseValorantCode(text: string): ValorantImport {
       if (m?.[1]) {
         color = `#${m[1].toLowerCase()}`
         understood += 1
-        if (m[2] !== undefined && m[2].toLowerCase() !== 'ff') notes.push('The custom colour has its own transparency; only its colour is used. Set the opacity in the designer.')
+        if (m[2] !== undefined && m[2].toLowerCase() !== 'ff') notes.push(t('crosshair.val.note.customAlpha'))
       } else {
-        notes.push('The code asks for a custom colour (c;8) but its hex value is missing or not valid, so white is used.')
+        notes.push(t('crosshair.val.note.customMissing'))
       }
     } else if (VALORANT_COLORS[preset] !== undefined) {
       color = VALORANT_COLORS[preset]?.hex ?? color
     } else {
-      ignored.push(`c;${preset}: unknown colour preset`)
+      ignored.push(item(`c;${preset}`, t('crosshair.val.field.unknownColour')))
       understood -= 1
     }
   }
@@ -312,30 +314,30 @@ export function parseValorantCode(text: string): ValorantImport {
   const outerOpacity = num('1a')
 
   if (understood === 0) {
-    throw new ValorantCodeError('No known VALORANT crosshair fields were found in this text, so nothing was imported. Check that the whole code was copied.')
+    throw new ValorantCodeError(t('crosshair.val.err.noFields'))
   }
 
   const innerShown = innerOn === undefined ? true : innerOn !== 0
   const outerShown = outerOn === undefined ? false : outerOn !== 0
   const useOuter = !innerShown && outerShown
-  if (innerShown && outerShown) notes.push('Outer lines were left out: a design here has one set of lines, and the inner lines were used.')
-  if (useOuter) notes.push('The inner lines are off, so the outer lines were used as the lines of this design.')
+  if (innerShown && outerShown) notes.push(t('crosshair.val.note.outerLeftOut'))
+  if (useOuter) notes.push(t('crosshair.val.note.outerUsed'))
 
   const L = CROSSHAIR_LIMITS
   const lineShown = innerShown || outerShown
   const dotShown = dotOn !== undefined && dotOn !== 0
-  const length = clampNote('Line length', (useOuter ? outerLength : innerLength) ?? (useOuter ? 2 : 6), L.armLength.min, L.armLength.max, notes)
-  const thickness = clampNote('Line thickness', (useOuter ? outerThickness : innerThickness) ?? 2, L.thickness.min, L.thickness.max, notes)
-  const offset = clampNote('Line offset', (useOuter ? outerOffset : innerOffset) ?? 3, L.gap.min, L.gap.max, notes)
+  const length = clampNote(t('crosshair.val.label.length'), (useOuter ? outerLength : innerLength) ?? (useOuter ? 2 : 6), L.armLength.min, L.armLength.max, notes, lang)
+  const thickness = clampNote(t('crosshair.val.label.thickness'), (useOuter ? outerThickness : innerThickness) ?? 2, L.thickness.min, L.thickness.max, notes, lang)
+  const offset = clampNote(t('crosshair.val.label.offset'), (useOuter ? outerOffset : innerOffset) ?? 3, L.gap.min, L.gap.max, notes, lang)
   const opacityRaw = (useOuter ? outerOpacity : innerOpacity) ?? 1
   const opacity = Math.min(L.opacity.max, Math.max(L.opacity.min, opacityRaw))
-  if (opacityRaw < L.opacity.min) notes.push(`Opacity ${opacityRaw} was raised to ${L.opacity.min}, the lowest this designer shows.`)
-  const dotThickness = clampNote('Centre dot size', dotSize ?? 2, L.dotSize.min, L.dotSize.max, notes)
-  const outlineThick = clampNote('Outline thickness', outlineThickness ?? 1, L.outlineThickness.min, L.outlineThickness.max, notes)
+  if (opacityRaw < L.opacity.min) notes.push(t('crosshair.val.note.opacity', { raw: f.number(opacityRaw), min: f.number(L.opacity.min) }))
+  const dotThickness = clampNote(t('crosshair.val.label.dot'), dotSize ?? 2, L.dotSize.min, L.dotSize.max, notes, lang)
+  const outlineThick = clampNote(t('crosshair.val.label.outline'), outlineThickness ?? 1, L.outlineThickness.min, L.outlineThickness.max, notes, lang)
 
-  if (!lineShown && !dotShown) notes.push('This code shows no lines and no centre dot, so the imported design draws nothing. Turn a line or the dot on in the designer.')
-  if (outlineOn === undefined) notes.push('The code does not say whether outlines are on; they are imported as on (assumed default).')
-  notes.push('Fields the code leaves out use the defaults assumed here (white, inner lines 6 long and 2 thick with offset 3, no centre dot).')
+  if (!lineShown && !dotShown) notes.push(t('crosshair.val.note.nothing'))
+  if (outlineOn === undefined) notes.push(t('crosshair.val.note.outlineAssumed'))
+  notes.push(t('crosshair.val.note.defaults'))
 
   const dotOnly = !lineShown && dotShown
   const spec: CrosshairSpec = {
@@ -361,38 +363,25 @@ export interface InGameHints {
   caveat: string
 }
 
-const STYLE_NAMES: Record<CrosshairSpec['style'], string> = {
-  cross: 'Cross (lines meet in the middle)',
-  'gap-cross': 'Cross with a gap in the middle',
-  dot: 'Dot',
-  ring: 'Ring',
-  't-shape': 'T-shape',
-  chevron: 'Chevron',
-  square: 'Square',
-  grid: 'Custom pixel grid'
-}
-
-export function inGameEditorHints(spec: CrosshairSpec): InGameHints {
-  const px = (n: number): string => `${Math.round(n * spec.scale)} px`
+export function inGameEditorHints(spec: CrosshairSpec, { t, fmt: f }: Lang): InGameHints {
+  const px = (n: number): string => t('crosshair.unit.px', { value: f.number(Math.round(n * spec.scale)) })
   const values: { label: string; value: string }[] = [
-    { label: 'Style', value: STYLE_NAMES[spec.style] },
-    { label: 'Colour', value: spec.color },
-    { label: 'Thickness', value: px(spec.thickness) }
+    { label: t('crosshair.hint.style'), value: t(`crosshair.hint.style.${spec.style}`) },
+    { label: t('crosshair.hint.colour'), value: spec.color },
+    { label: t('crosshair.hint.thickness'), value: px(spec.thickness) }
   ]
   if (spec.style === 'cross' || spec.style === 'gap-cross' || spec.style === 't-shape' || spec.style === 'chevron') {
-    values.push({ label: 'Length', value: px(spec.armLength) })
+    values.push({ label: t('crosshair.hint.length'), value: px(spec.armLength) })
   }
-  if (spec.style === 'gap-cross' || spec.style === 't-shape') values.push({ label: 'Gap', value: px(spec.gap) })
-  if (spec.style === 'ring' || spec.style === 'square') values.push({ label: 'Size', value: px(spec.armLength) })
-  values.push({ label: 'Opacity', value: `${Math.round(spec.opacity * 100)}%` })
-  values.push({ label: 'Outline', value: spec.outline.enabled ? `on, ${px(spec.outline.thickness)}` : 'off' })
-  values.push({ label: 'Centre dot', value: spec.centerDot.enabled || spec.style === 'dot' ? `on, ${px(spec.centerDot.size)}` : 'off' })
-  return {
-    values,
-    verified: false,
-    caveat:
-      "Unverified: this game is reported to have its own crosshair settings, but its setting names, ranges and units are not checked here (the bundled research data has nothing on them). Pixel values are what you see on a 1080p screen at 100%; set them by eye in the game's own settings."
-  }
+  if (spec.style === 'gap-cross' || spec.style === 't-shape') values.push({ label: t('crosshair.hint.gap'), value: px(spec.gap) })
+  if (spec.style === 'ring' || spec.style === 'square') values.push({ label: t('crosshair.hint.size'), value: px(spec.armLength) })
+  values.push({ label: t('crosshair.hint.opacity'), value: f.percent(Math.round(spec.opacity * 100)) })
+  values.push({ label: t('crosshair.hint.outline'), value: spec.outline.enabled ? t('crosshair.hint.on', { size: px(spec.outline.thickness) }) : t('crosshair.hint.off') })
+  values.push({
+    label: t('crosshair.hint.centreDot'),
+    value: spec.centerDot.enabled || spec.style === 'dot' ? t('crosshair.hint.on', { size: px(spec.centerDot.size) }) : t('crosshair.hint.off')
+  })
+  return { values, verified: false, caveat: t('crosshair.hint.caveat') }
 }
 
 // ---- the honest per-game note ----------------------------------------------------------------------
@@ -410,38 +399,38 @@ export interface CrosshairGameNote {
 
 const NOT_DOCUMENTED_RE = /not documented|undocumented|not known|unknown|not confirmed|unverified/i
 
-export function crosshairGameNote(preset: GamePreset | null): CrosshairGameNote {
-  const rules = CROSSHAIR_RULES_NOTE
+export function crosshairGameNote(preset: GamePreset | null, t: Translate): CrosshairGameNote {
+  const rules = crosshairRulesNote(t)
   if (!preset) {
     return {
-      antiCheat: 'Anti-cheat: this game has no library entry, so its anti-cheat is not known here.',
+      antiCheat: t('crosshair.gameNote.noEntry'),
       overlayConcern: 'not-documented',
-      overlayLine: 'Overlay concerns: not documented.',
+      overlayLine: t('crosshair.gameNote.overlayNotDocumented'),
       dataNote: '',
       rules
     }
   }
   const ac = preset.antiCheat
   let antiCheat: string
-  if (ac === null) antiCheat = 'Anti-cheat: the research names none for this game.'
-  else if (/^not documented/i.test(ac.name ?? '')) antiCheat = 'Anti-cheat: not documented in the sources found.'
+  if (ac === null) antiCheat = t('crosshair.gameNote.noneNamed')
+  else if (/^not documented/i.test(ac.name ?? '')) antiCheat = t('crosshair.gameNote.notDocumented')
   else {
-    const kernel = ac.kernel === true ? ' (kernel-mode)' : ac.kernel === false ? ' (user-mode)' : ' (kernel-mode: not stated)'
-    antiCheat = `Anti-cheat: ${ac.name ?? 'unnamed'}${kernel}`
+    const name = ac.name ?? t('crosshair.gameNote.unnamed')
+    antiCheat = ac.kernel === true ? t('crosshair.gameNote.kernel', { name }) : ac.kernel === false ? t('crosshair.gameNote.user', { name }) : t('crosshair.gameNote.unknownMode', { name })
   }
   const dataNote = preset.overlay.notes ?? ''
   if (ac?.gccConcerns.includes('overlay')) {
     return {
       antiCheat,
       overlayConcern: 'listed',
-      overlayLine: 'Overlay concerns: listed in the research data for this game\'s anti-cheat. Read the note below before using any overlay.',
+      overlayLine: t('crosshair.gameNote.overlayListed'),
       dataNote,
       rules
     }
   }
   const undocumented = ac !== null && (/^not documented/i.test(ac.name ?? '') || NOT_DOCUMENTED_RE.test(dataNote))
-  if (undocumented) return { antiCheat, overlayConcern: 'not-documented', overlayLine: 'Overlay concerns: not documented.', dataNote, rules }
-  return { antiCheat, overlayConcern: 'none-listed', overlayLine: 'Overlay concerns: none listed in the research data.', dataNote, rules }
+  if (undocumented) return { antiCheat, overlayConcern: 'not-documented', overlayLine: t('crosshair.gameNote.overlayNotDocumented'), dataNote, rules }
+  return { antiCheat, overlayConcern: 'none-listed', overlayLine: t('crosshair.gameNote.overlayNone'), dataNote, rules }
 }
 
 /** The games the owner named as having their own crosshair editor (general knowledge, not in the bundled data). */
