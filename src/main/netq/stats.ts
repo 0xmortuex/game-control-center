@@ -4,6 +4,7 @@
  */
 import { NETQ_MIN_SAMPLES_FOR_VERDICT, type QualityStats, type Verdict } from '../../shared/netq'
 import type { PingSample } from '../../shared/types'
+import { t } from '../i18n'
 
 /** Verdict thresholds in one place; the tests pin them. All times in ms, loss in percent. */
 export const VERDICT_LIMITS = {
@@ -63,25 +64,25 @@ export function qualityStats(samples: readonly PingSample[]): QualityStats {
 export function verdictFor(stats: QualityStats): Verdict {
   const L = VERDICT_LIMITS
   if (stats.count < NETQ_MIN_SAMPLES_FOR_VERDICT) {
-    return { kind: 'unknown', text: `Not enough data yet (${stats.count} of ${NETQ_MIN_SAMPLES_FOR_VERDICT} samples).` }
+    return { kind: 'unknown', text: t('network.verdictText.few', { count: stats.count, needed: NETQ_MIN_SAMPLES_FOR_VERDICT }) }
   }
   if (stats.lossPercent >= L.losingLossPercent) {
-    return { kind: 'losing', text: 'Losing packets: expect stutter, rubber-banding and dropped inputs in online games.' }
+    return { kind: 'losing', text: t('network.verdictText.losing') }
   }
   if (stats.avg === null || stats.p95 === null) {
     // Cannot happen with loss under the limit and enough samples, but never guess a verdict from nothing.
-    return { kind: 'unknown', text: 'No answers received, so there is nothing to judge.' }
+    return { kind: 'unknown', text: t('network.verdictText.none') }
   }
   const spikyJitter = stats.jitter !== null && stats.jitter >= L.spikyJitterMs
   const spikyTail = stats.p95 >= Math.max(stats.avg * L.spikyP95Ratio, stats.avg + L.spikyP95ExtraMs)
   if (spikyJitter || spikyTail) {
-    return { kind: 'spiky', text: 'Spiky: the delay jumps around, which shows up as lag spikes even when the average looks fine.' }
+    return { kind: 'spiky', text: t('network.verdictText.spiky') }
   }
   if (stats.avg >= L.slowAvgMs) {
-    return { kind: 'slow', text: 'Steady but slow: fine for slower games, hard for fast shooters. Check the distance to the server or a VPN.' }
+    return { kind: 'slow', text: t('network.verdictText.slow') }
   }
   if (stats.p95 < L.goodP95Ms && stats.lossPercent < L.goodLossPercent) {
-    return { kind: 'good', text: 'Good for online games.' }
+    return { kind: 'good', text: t('network.verdictText.good') }
   }
-  return { kind: 'fair', text: 'Playable, but not perfect: a little loss or a slowish tail.' }
+  return { kind: 'fair', text: t('network.verdictText.fair') }
 }

@@ -20,7 +20,20 @@ import type { NetDoctorReport, NetqTargetData } from '../../shared/netq'
 import type { RedactOptions } from '../doctor/redact'
 import { buildIspReport } from './isp-report'
 import { IspStore, applyMinute, evaluateMinute, pruneIsp, utcDay } from './isp-store'
-import { RouteCancelledError, buildPathpingResult, buildTracertResult, type RouteRunner } from './route'
+import { RouteCancelledError, RouteParseError, buildPathpingResult, buildTracertResult, type RouteRunner } from './route'
+import { routeFailureMessage, type RouteFailure } from '../../shared/friendly'
+import { t } from '../i18n'
+
+/**
+ * The kind of a route failure, from the error's class. Only "unresolved" looks at text: tracert's own
+ * output, quoted in the parse error, which says it could not resolve the name (English Windows wording;
+ * on another Windows language it stays "unreadable", which is still true).
+ */
+function routeFailureKind(err: unknown): RouteFailure {
+  if (err instanceof RouteCancelledError) return 'cancelled'
+  if (err instanceof RouteParseError) return /Unable to resolve|could not resolve/i.test(err.message) ? 'unresolved' : 'unreadable'
+  return 'failed'
+}
 
 export interface IspDeps {
   dataDir: string
@@ -119,7 +132,7 @@ export class IspService {
   }
 
   setRetention(days: number): IspSnapshot {
-    if (!(ISP_RETENTION_OPTIONS as readonly number[]).includes(days)) throw new Error(`Keep the evidence for ${ISP_RETENTION_OPTIONS.join(', ')} days, not ${days}.`)
+    if (!(ISP_RETENTION_OPTIONS as readonly number[]).includes(days)) throw new Error(t('network.isp.retentionError', { options: ISP_RETENTION_OPTIONS.join(', '), days }))
     const file = this.load()
     this.save(pruneIsp({ ...file, retentionDays: days }, this.now()))
     return this.snapshot()
@@ -134,10 +147,14 @@ export class IspService {
 
   // ---- route doctor ---------------------------------------------------------------------------
 
+  /**
+   * A failure is raised with its kind in front ("[route:busy] ..."), so the page can word it without
+   * reading the message itself (see routeFailureMessage in shared/friendly.ts).
+   */
   async runRoute(req: RouteRequest): Promise<RouteResult> {
-    if (this.routeAbort) throw new Error('A route check is already running. Wait for it or cancel it first.')
-    const target = this.deps.targets().find((t) => t.id === req.targetId)
-    if (!target) throw new Error(`There is no target "${req.targetId}" to trace. Open the Quality monitor tab once so the list is loaded.`)
+    if (this.routeAbort) throw new Error(routeFailureMessage('busy', t('network.route.busyError')))
+    const target = this.deps.targets().find((x) => x.id === req.targetId)
+    if (!target) throw new Error(routeFailureMessage('failed', t('network.route.noTarget', { id: req.targetId })))
     const tool: RouteTool = req.mode === 'quick' ? 'tracert' : 'pathping'
     const abort = new AbortController()
     this.routeAbort = abort
@@ -145,11 +162,13 @@ export class IspService {
     const t0 = this.now()
     try {
       const text = await this.deps.runRoute(tool, target.host, abort.signal)
-      if (abort.signal.aborted) throw new RouteCancelledError('The route check was cancelled.')
+      if (abort.signal.aborted) throw new RouteCancelledError(t('network.route.cancelledError'))
       const seconds = Math.max(0, Math.round((this.now() - t0) / 1000))
       const result = tool === 'tracert' ? buildTracertResult(text, target.host, this.now(), seconds) : buildPathpingResult(text, target.host, this.now(), seconds)
       this.routes[tool] = result
       return result
+    } catch (err) {
+      throw new Error(routeFailureMessage(routeFailureKind(err), (err as Error).message), { cause: err })
     } finally {
       this.routeAbort = null
       this.routeTool = null

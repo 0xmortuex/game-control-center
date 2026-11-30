@@ -23,6 +23,7 @@ import {
   type NetqTargetInput
 } from '../../shared/netq'
 import { ipv4Schema } from '../../shared/schemas'
+import { t } from '../i18n'
 import { DNS_PRESETS, type AdapterDns } from '../network/dns'
 import type { Scheduler } from '../processes/watcher'
 import { BENCH_DEFAULT_RUNS, BENCH_NAMES, benchmarkDns, type BenchDeps, type BenchPresetInput } from './dns-bench'
@@ -158,7 +159,7 @@ export class NetqService {
     } catch (err) {
       if (!this.loadErrorReported) {
         this.loadErrorReported = true
-        this.deps.reportError(`Network quality: ${(err as Error).message}`)
+        this.deps.reportError(`${t('network.settings.title')}: ${(err as Error).message}`)
       }
     }
   }
@@ -188,7 +189,7 @@ export class NetqService {
   }
 
   focusGame(gameId: string | null): NetqSnapshot {
-    if (gameId !== null && !this.deps.games().some((g) => g.id === gameId)) throw new Error(`The game "${gameId}" does not exist.`)
+    if (gameId !== null && !this.deps.games().some((g) => g.id === gameId)) throw new Error(t('network.svc.noGame', { id: gameId }))
     this.focusGameId = gameId
     this.refresh()
     return this.snapshot()
@@ -203,10 +204,10 @@ export class NetqService {
 
   addTarget(input: NetqTargetInput): NetqSnapshot {
     const file = this.load()
-    if (file.targets.length >= NETQ_MAX_TARGETS) throw new Error(`The monitor holds at most ${NETQ_MAX_TARGETS} targets. Remove one first.`)
+    if (file.targets.length >= NETQ_MAX_TARGETS) throw new Error(t('network.svc.full', { max: NETQ_MAX_TARGETS }))
     const host = input.host.toLowerCase()
     const same = file.targets.find((t) => t.host.toLowerCase() === host && t.method === input.method && t.port === input.port)
-    if (same) throw new Error(`"${same.label}" already measures ${input.host}${input.port === null ? ' with ping' : `:${input.port}`}.`)
+    if (same) throw new Error(input.port === null ? t('network.svc.samePing', { label: same.label, host: input.host }) : t('network.svc.samePort', { label: same.label, host: input.host, port: input.port }))
     const taken = new Set(file.targets.map((t) => t.id))
     const base = slug(input.label)
     let id = base
@@ -217,8 +218,8 @@ export class NetqService {
 
   removeTarget(id: string): NetqSnapshot {
     const file = this.load()
-    if (!file.targets.some((t) => t.id === id)) throw new Error(`There is no target "${id}".`)
-    if (file.targets.length <= 1) throw new Error('At least one target must stay.')
+    if (!file.targets.some((x) => x.id === id)) throw new Error(t('network.svc.noTarget', { id }))
+    if (file.targets.length <= 1) throw new Error(t('network.svc.keepOne'))
     this.save({ ...file, targets: file.targets.filter((t) => t.id !== id) })
     this.monitor.resetTarget(id)
     return this.snapshot()
@@ -233,8 +234,8 @@ export class NetqService {
   }
 
   setGameServers(gameId: string, servers: NetqGameServer[]): NetqSnapshot {
-    if (!this.deps.games().some((g) => g.id === gameId)) throw new Error(`The game "${gameId}" does not exist.`)
-    if (servers.length > NETQ_MAX_GAME_SERVERS) throw new Error(`A game can list at most ${NETQ_MAX_GAME_SERVERS} servers.`)
+    if (!this.deps.games().some((g) => g.id === gameId)) throw new Error(t('network.svc.noGame', { id: gameId }))
+    if (servers.length > NETQ_MAX_GAME_SERVERS) throw new Error(t('network.svc.maxServers', { max: NETQ_MAX_GAME_SERVERS }))
     const file = this.load()
     const gameServers = Object.fromEntries(Object.entries(file.gameServers).filter(([id]) => id !== gameId))
     if (servers.length > 0) gameServers[gameId] = servers
@@ -278,17 +279,17 @@ export class NetqService {
       { id: 'quad9', label: DNS_PRESETS.quad9.label, servers: servers.quad9, presetId: 'quad9' },
       {
         id: 'isp',
-        label: 'ISP default (automatic)',
+        label: t('network.svc.ispLabel'),
         servers: ispServers,
         presetId: 'isp',
-        note: 'No connected adapter is on automatic DNS right now, so the ISP\'s own servers are not known and were not measured.'
+        note: t('network.svc.ispNote')
       }
     ]
     const sameSet = (a: string[], b: string[]): boolean => a.length === b.length && [...a].sort().join() === [...b].sort().join()
     if (current.length > 0) {
       const dup = presets.find((p) => sameSet(p.servers, current))
-      if (dup) dup.label = `${dup.label} (in use now)`
-      else presets.push({ id: 'current', label: 'Your current DNS', servers: current, presetId: null })
+      if (dup) dup.label = t('network.svc.inUse', { label: dup.label })
+      else presets.push({ id: 'current', label: t('network.svc.current'), servers: current, presetId: null })
     }
     this.lastBench = await benchmarkDns(presets, this.deps.dnsNames ?? BENCH_NAMES, BENCH_DEFAULT_RUNS, this.deps.bench, this.now())
     this.tell(() => this.deps.onBench?.(this.lastBench as DnsBenchResult)) // blackbox
@@ -311,25 +312,25 @@ export class NetqService {
       try {
         address = await this.deps.readGateway()
       } catch (e) {
-        return { gateway: null, gatewayError: `Could not read the default gateway: ${errText(e)}` }
+        return { gateway: null, gatewayError: t('network.svc.gatewayRead', { error: errText(e) }) }
       }
       if (address === null) return { gateway: null, gatewayError: null }
       try {
         return { gateway: { address, probes: await series(() => this.deps.icmp(address as string)) }, gatewayError: null }
       } catch (e) {
-        return { gateway: null, gatewayError: `Could not ping the gateway ${address}: ${errText(e)}` }
+        return { gateway: null, gatewayError: t('network.svc.gatewayPing', { address, error: errText(e) }) }
       }
     }
     const internetTask = async (): Promise<Pick<DoctorInputs, 'internet' | 'internetError'>> => {
       try {
         return { internet: { host: net.host, probes: await series(() => this.deps.tcp(net.host, net.port)) }, internetError: null }
       } catch (e) {
-        return { internet: { host: net.host, probes: [] }, internetError: `Could not test the internet: ${errText(e)}` }
+        return { internet: { host: net.host, probes: [] }, internetError: t('network.svc.internet', { error: errText(e) }) }
       }
     }
     const dnsTask = async (): Promise<DoctorInputs['dns']> => {
       const serversNow = this.deps.systemDnsServers()
-      if (serversNow.length === 0) return { servers: [], ok: 0, failed: 0, times: [], error: 'This PC has no DNS servers configured.' }
+      if (serversNow.length === 0) return { servers: [], ok: 0, failed: 0, times: [], error: t('network.svc.noDns') }
       const resolver = this.deps.bench.createResolver(serversNow)
       const times: number[] = []
       let failed = 0

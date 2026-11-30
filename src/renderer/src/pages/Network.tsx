@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Activity, Globe, Plus, RefreshCw, Trash, Undo2 } from 'lucide-react'
 import type { AdapterDns, DnsPresetId } from '../../../shared/types'
 import { invoke } from '../api'
+import { useI18n } from '../i18n'
 import { useApp } from '../state'
 import { useNetworkSamples } from '../hooks'
 import { AsyncButton, Badge, Button, Card, Field, LatencyGraph, Notice, PageHead, Segmented, Spinner } from '../components/ui'
-import { ms } from '../format'
 import { Term } from '../components/Term'
 // netq: begin (imports)
 import { DnsBenchCard } from './netq/DnsBench'
@@ -17,23 +17,25 @@ import './netq/netq.css'
 import { IspReportTab } from './netq/IspReport'
 // isp: end (imports)
 import { WifiTab } from './netq/Wifi' // wifi
-import { MAX_TARGETS, MAX_TARGET_LABEL, newPingTarget } from './network-logic'
+import { MAX_TARGETS, MAX_TARGET_LABEL, msText, newPingTarget, pctText } from './network-logic'
 
-const DNS_PRESETS: { id: DnsPresetId; label: string; servers: string }[] = [
+/** Public DNS presets. Product names stay as they are; `null` is the provider's own (DHCP) setting, worded per language. */
+const DNS_PRESETS: { id: DnsPresetId; label: string | null; servers: string | null }[] = [
   { id: 'cloudflare', label: 'Cloudflare', servers: '1.1.1.1, 1.0.0.1' },
   { id: 'google', label: 'Google', servers: '8.8.8.8, 8.8.4.4' },
   { id: 'quad9', label: 'Quad9', servers: '9.9.9.9, 149.112.112.112' },
-  { id: 'isp', label: 'ISP default', servers: 'automatic (DHCP)' }
+  { id: 'isp', label: null, servers: null }
 ]
 
 function DnsCard(): ReactNode {
   const { status, run, info } = useApp()
+  const { t, fmt } = useI18n()
   const [adapters, setAdapters] = useState<AdapterDns[] | null>(null)
   const load = useCallback(async () => {
     setAdapters(null)
-    const a = await run('Read DNS', () => invoke('network:dns'))
+    const a = await run(t('network.dns.read'), () => invoke('network:dns'))
     setAdapters(a ?? [])
-  }, [run])
+  }, [run, t])
   useEffect(() => {
     void load()
   }, [load])
@@ -41,7 +43,7 @@ function DnsCard(): ReactNode {
 
   return (
     <Card
-      title="DNS servers"
+      title={t('network.dns.title')}
       icon={Globe}
       className="span-all"
       actions={
@@ -51,38 +53,38 @@ function DnsCard(): ReactNode {
               size="small"
               icon={Undo2}
               onRun={async () => {
-                await run('Restore DNS', () => invoke('network:restoreDns'), 'DNS restored')
+                await run(t('network.dns.restoreRun'), () => invoke('network:restoreDns'), t('network.dns.restored'))
                 await load()
               }}
             >
-              Restore original DNS
+              {t('network.dns.restore')}
             </AsyncButton>
           )}
           <AsyncButton size="small" variant="ghost" icon={RefreshCw} onRun={load}>
-            Refresh
+            {t('network.refresh')}
           </AsyncButton>
         </>
       }
     >
       <div className="stack">
-        {helperMissing && !info.safeMode && <Notice tone="warn">Changing DNS needs the admin helper (Settings). Reading works without it.</Notice>}
+        {helperMissing && !info.safeMode && <Notice tone="warn">{t('network.dns.needsHelper')}</Notice>}
         {status.dnsSnapshotAt && (
-          <Notice tone="info">The app changed DNS on {new Date(status.dnsSnapshotAt).toLocaleString()}. "Restore original DNS" puts every adapter back the way it was before.</Notice>
+          <Notice tone="info">{t('network.dns.changedOn', { when: `${fmt.date(Date.parse(status.dnsSnapshotAt))} ${fmt.time(Date.parse(status.dnsSnapshotAt))}` })}</Notice>
         )}
         {adapters === null ? (
           <div className="row">
-            <Spinner /> <span className="muted">Reading adapters</span>
+            <Spinner /> <span className="muted">{t('network.dns.reading')}</span>
           </div>
         ) : adapters.length === 0 ? (
-          <div className="empty">No connected network adapters.</div>
+          <div className="empty">{t('network.dns.noAdapters')}</div>
         ) : (
           <table className="table">
             <thead>
               <tr>
-                <th>Adapter</th>
-                <th>DNS servers now</th>
-                <th>Source</th>
-                <th>Switch to</th>
+                <th>{t('network.dns.adapter')}</th>
+                <th>{t('network.dns.now')}</th>
+                <th>{t('network.dns.source')}</th>
+                <th>{t('network.dns.switchTo')}</th>
               </tr>
             </thead>
             <tbody>
@@ -93,23 +95,26 @@ function DnsCard(): ReactNode {
                     <div className="faint small">{a.description}</div>
                   </td>
                   <td className="mono small">{a.servers.length ? a.servers.join(', ') : '-'}</td>
-                  <td>{a.isStatic ? <Badge tone="accent">Set by hand</Badge> : <Badge>Automatic</Badge>}</td>
+                  <td>{a.isStatic ? <Badge tone="accent">{t('network.dns.byHand')}</Badge> : <Badge>{t('network.dns.automatic')}</Badge>}</td>
                   <td>
                     <div className="btn-row">
-                      {DNS_PRESETS.map((p) => (
-                        <AsyncButton
-                          key={p.id}
-                          size="small"
-                          title={p.servers}
-                          disabled={helperMissing || info.safeMode}
-                          onRun={async () => {
-                            await run(`DNS ${p.label}`, () => invoke('network:setDns', a.interfaceIndex, p.id), `${a.alias}: ${p.label}`)
-                            await load()
-                          }}
-                        >
-                          {p.label}
-                        </AsyncButton>
-                      ))}
+                      {DNS_PRESETS.map((p) => {
+                        const label = p.label ?? t('network.dns.ispDefault')
+                        return (
+                          <AsyncButton
+                            key={p.id}
+                            size="small"
+                            title={p.servers ?? t('network.dns.dhcp')}
+                            disabled={helperMissing || info.safeMode}
+                            onRun={async () => {
+                              await run(t('network.dns.setRun', { preset: label }), () => invoke('network:setDns', a.interfaceIndex, p.id), t('network.dns.setDone', { adapter: a.alias, preset: label }))
+                              await load()
+                            }}
+                          >
+                            {label}
+                          </AsyncButton>
+                        )
+                      })}
                     </div>
                   </td>
                 </tr>
@@ -125,6 +130,8 @@ function DnsCard(): ReactNode {
 /** The original live-ping cards. They (and the overlay's ping) only run while this tab is mounted. */
 function PingTab(): ReactNode {
   const { data, run } = useApp()
+  const i18n = useI18n()
+  const { t } = i18n
   const { targets, error } = useNetworkSamples()
   const [label, setLabel] = useState('')
   const [host, setHost] = useState('')
@@ -132,13 +139,13 @@ function PingTab(): ReactNode {
   const targetsCfg = data.settings.pingTargets
 
   const add = async (): Promise<void> => {
-    const made = newPingTarget(label, host, targetsCfg)
+    const made = newPingTarget(label, host, targetsCfg, t)
     if (!made.ok) {
       setProblem(made.problem)
       return
     }
     setProblem(null)
-    const saved = await run('Add target', () => invoke('settings:update', { pingTargets: [...targetsCfg, made.target] }), 'Target added')
+    const saved = await run(t('network.ping.addRun'), () => invoke('settings:update', { pingTargets: [...targetsCfg, made.target] }), t('network.ping.added'))
     // Only a saved target empties the form; after a failure the person can correct what they typed.
     if (saved !== undefined) {
       setLabel('')
@@ -150,23 +157,23 @@ function PingTab(): ReactNode {
     <>
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="grid cols-2">
-        {targets.map((t) => (
+        {targets.map((target) => (
           <Card
-            key={t.id}
-            title={t.label}
+            key={target.id}
+            title={target.label}
             icon={Activity}
             actions={
               <>
-                <span className="faint small mono">{t.host}</span>
+                <span className="faint small mono">{target.host}</span>
                 <Button
                   size="small"
                   variant="ghost"
                   iconOnly
                   icon={Trash}
-                  aria-label={`Remove ${t.label}`}
-                  title={targetsCfg.length <= 1 ? 'At least one target has to stay' : undefined}
+                  aria-label={t('network.ping.removeAria', { label: target.label })}
+                  title={targetsCfg.length <= 1 ? t('network.ping.keepOne') : undefined}
                   disabled={targetsCfg.length <= 1}
-                  onClick={() => void run('Remove target', () => invoke('settings:update', { pingTargets: targetsCfg.filter((x) => x.id !== t.id) }))}
+                  onClick={() => void run(t('network.ping.removeRun'), () => invoke('settings:update', { pingTargets: targetsCfg.filter((x) => x.id !== target.id) }))}
                 />
               </>
             }
@@ -174,33 +181,33 @@ function PingTab(): ReactNode {
             <div className="stack">
               <div className="stat-row">
                 <div className="stat">
-                  <span className="label">Now</span>
-                  <span className="value">{ms(t.stats.last)}</span>
+                  <span className="label">{t('network.ping.now')}</span>
+                  <span className="value">{msText(target.stats.last, i18n)}</span>
                 </div>
                 <div className="stat">
-                  <span className="label">Average</span>
-                  <span className="value">{ms(t.stats.avg, 1)}</span>
-                </div>
-                <div className="stat">
-                  <span className="label">
-                    <Term id="jitter">Jitter</Term>
-                  </span>
-                  <span className="value">{ms(t.stats.jitter, 1)}</span>
+                  <span className="label">{t('network.ping.average')}</span>
+                  <span className="value">{msText(target.stats.avg, i18n, 1)}</span>
                 </div>
                 <div className="stat">
                   <span className="label">
-                    <Term id="packetLoss">Loss</Term>
+                    <Term id="jitter">{t('network.ping.jitter')}</Term>
                   </span>
-                  <span className="value" style={{ color: t.stats.lossPercent > 0 ? 'var(--danger)' : undefined }}>
-                    {t.stats.lossPercent.toFixed(1)}%
+                  <span className="value">{msText(target.stats.jitter, i18n, 1)}</span>
+                </div>
+                <div className="stat">
+                  <span className="label">
+                    <Term id="packetLoss">{t('network.ping.loss')}</Term>
+                  </span>
+                  <span className="value" style={{ color: target.stats.lossPercent > 0 ? 'var(--danger)' : undefined }}>
+                    {pctText(target.stats.lossPercent, i18n, 1)}
                   </span>
                 </div>
               </div>
-              <LatencyGraph samples={t.samples} label={`${t.label} latency, last minute`} />
+              <LatencyGraph samples={target.samples} label={t('network.ping.graphAria', { label: target.label })} />
             </div>
           </Card>
         ))}
-        <Card title="Add a target" icon={Plus}>
+        <Card title={t('network.ping.addTitle')} icon={Plus}>
           <form
             className="stack"
             onSubmit={(e) => {
@@ -208,25 +215,25 @@ function PingTab(): ReactNode {
               void add()
             }}
           >
-            <Field label="Name" htmlFor="nt-label">
+            <Field label={t('network.ping.name')} htmlFor="nt-label">
               <input
                 id="nt-label"
                 className="input"
                 value={label}
                 maxLength={MAX_TARGET_LABEL + 20}
-                placeholder="e.g. Game server"
+                placeholder={t('network.ping.namePlaceholder')}
                 onChange={(e) => {
                   setLabel(e.target.value)
                   setProblem(null)
                 }}
               />
             </Field>
-            <Field label="Host name or IPv4 address" htmlFor="nt-host">
+            <Field label={t('network.ping.host')} htmlFor="nt-host">
               <input
                 id="nt-host"
                 className="input mono"
                 value={host}
-                placeholder="e.g. 185.199.108.153"
+                placeholder={t('network.ping.hostPlaceholder')}
                 aria-invalid={problem ? true : undefined}
                 aria-describedby={problem ? 'nt-problem' : undefined}
                 onChange={(e) => {
@@ -237,12 +244,12 @@ function PingTab(): ReactNode {
             </Field>
             {(problem || targetsCfg.length >= MAX_TARGETS) && (
               <p className="small" id="nt-problem" role="status" style={{ margin: 0 }}>
-                {problem ?? `At most ${MAX_TARGETS} targets can be watched. Remove one to add another.`}
+                {problem ?? t('network.target.full', { max: MAX_TARGETS })}
               </p>
             )}
             <div className="btn-row">
               <button type="submit" className="btn primary" disabled={host.trim() === '' || targetsCfg.length >= MAX_TARGETS}>
-                Add
+                {t('network.ping.add')}
               </button>
             </div>
           </form>
@@ -257,30 +264,17 @@ type NetTab = 'ping' | 'quality' | 'dns' | 'doctor' | 'isp' | 'wifi'
 
 export function NetworkPage(): ReactNode {
   const [tab, setTab] = useState<NetTab>('ping')
-  const sub: Record<NetTab, string> = {
-    ping: 'Ping, jitter and packet loss, sampled once per second while this tab is open (and while the overlay shows).',
-    quality: 'Round-trip time, jitter and loss over a rolling window, with a plain verdict. Measures only while this tab is open, or in the background while a game runs if you turn that on.',
-    dns: 'See and switch the DNS servers, and measure which public DNS is fastest from this PC.',
-    doctor: 'Read-only checks of your router, internet, DNS and HTTPS, with advice. Nothing is changed.',
-    isp: 'Turn what the app measured into a dated report for your internet provider, and check where on the route a problem starts. Nothing is uploaded.',
-    wifi: 'If you play on Wi-Fi: signal, channel, crowding and whether your lag spikes line up with the wireless link. Read-only; nothing is changed.' // wifi
-  }
+  const { t } = useI18n()
+  const tabs: NetTab[] = ['ping', 'quality', 'dns', 'doctor', 'isp', 'wifi']
   return (
     <div className="page">
-      <PageHead title="Network" sub={sub[tab]} />
+      <PageHead title={t('network.title')} sub={t(`network.sub.${tab}`)} />
       <div className="netq-tabs">
         <Segmented<NetTab>
-          label="Network view"
+          label={t('network.viewAria')}
           value={tab}
           onChange={setTab}
-          options={[
-            { value: 'ping', label: 'Live ping' },
-            { value: 'quality', label: 'Quality monitor' },
-            { value: 'dns', label: 'DNS' },
-            { value: 'doctor', label: 'Doctor' },
-            { value: 'isp', label: 'ISP report' },
-            { value: 'wifi', label: 'Wi-Fi' } // wifi
-          ]}
+          options={tabs.map((value) => ({ value, label: t(`network.tab.${value}`) }))}
         />
       </div>
       {tab === 'ping' && <PingTab />}

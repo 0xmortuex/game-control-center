@@ -10,7 +10,7 @@
  *  - Plain-language error text: "what happened / what to do", technical detail kept apart.
  *  - The glossary for the <Term> helper.
  */
-import type { Translate } from './i18n'
+import type { I18n, Translate } from './i18n'
 
 // ---- Simple / Advanced -------------------------------------------------------------------------
 
@@ -369,24 +369,21 @@ export interface IspSummaryText {
 }
 
 /** One plain sentence for the top of the ISP report tab. Never says "your ISP is at fault". */
-export function ispSummaryText(i: IspSummaryInput): IspSummaryText {
+export function ispSummaryText(i: IspSummaryInput, l: Pick<I18n, 't' | 'fmt'>): IspSummaryText {
+  const { t, fmt } = l
   if (i.measuredWindows === 0) {
-    return {
-      tone: 'info',
-      title: 'No evidence collected yet',
-      text: 'The app collects it while the Quality monitor tab is open, or in the background while a game runs if you turn that on. Nothing is collected while it is not measuring.'
-    }
+    return { tone: 'info', title: t('network.isp.noEvidenceTitle'), text: t('network.isp.noEvidenceText') }
   }
   const share = (i.problemWindows / i.measuredWindows) * 100
-  const span = `${i.days} ${i.days === 1 ? 'day' : 'days'}`
+  const span = t('network.isp.days', { count: i.days })
   if (i.problemWindows === 0) {
-    return { tone: 'ok', title: 'No problems seen', text: `${i.measuredWindows} minutes were measured over ${span} and none of them showed loss, spikes or slowness.` }
+    return { tone: 'ok', title: t('network.isp.okTitle'), text: t('network.isp.okText', { minutes: i.measuredWindows, span }) }
   }
-  const pct = share < 10 && share % 1 !== 0 ? share.toFixed(1) : share.toFixed(0)
+  const pct = fmt.percent(share, share < 10 && share % 1 !== 0 ? 1 : 0)
   return {
     tone: 'warn',
-    title: `${i.problemWindows} problem ${i.problemWindows === 1 ? 'minute' : 'minutes'} seen`,
-    text: `${i.problemWindows} of ${i.measuredWindows} measured minutes (${pct}%) over ${span} showed loss, spikes or slowness. A report for your provider lists when.`
+    title: t('network.isp.warnTitle', { count: i.problemWindows }),
+    text: t('network.isp.warnText', { problems: i.problemWindows, measured: i.measuredWindows, share: pct, span })
   }
 }
 
@@ -406,34 +403,24 @@ export function routeTone(kind: 'fine' | 'real-loss' | 'real-latency' | 'suspect
   }
 }
 
-export function routeZoneText(zone: 'home' | 'isp' | 'internet' | 'unknown'): string {
-  switch (zone) {
-    case 'home':
-      return 'Your home network'
-    case 'isp':
-      return "Your provider's network (a guess)"
-    case 'internet':
-      return 'The wider internet'
-    case 'unknown':
-      return 'Unknown'
-  }
+export function routeZoneText(zone: 'home' | 'isp' | 'internet' | 'unknown', t: Translate): string {
+  return t(`network.isp.zone.${zone}`)
 }
 
-/** A failed or stopped route check in words a person can act on. */
-export function explainRouteFailure(raw: string): PlainError {
-  const detail = raw.trim()
-  if (/cancel/i.test(detail)) return { what: 'The route check was stopped.', todo: 'Run it again whenever you like.', detail }
-  if (/already running/i.test(detail)) return { what: 'A route check is already running.', todo: 'Wait for it to finish, or cancel it.', detail }
-  if (/could not be read|no hop table|no statistics table|not in order|no address|do not add up/i.test(detail)) {
-    return {
-      what: "The route check ran, but its answer could not be understood (Windows may print it in a form this app does not know yet).",
-      todo: 'Nothing was changed and no guess was made. The Quality monitor and the Doctor still work.',
-      detail
-    }
-  }
-  if (/Unable to resolve|could not resolve|getaddrinfo/i.test(detail)) {
-    return { what: 'The name of that target could not be looked up.', todo: 'Check your internet connection, or pick a target that is an IP address.', detail }
-  }
-  return { what: 'The route check did not work.', todo: 'Try again. If it keeps happening, open the Doctor.', detail }
+/** Why a route check failed. The main process puts the code in front of the message ("[route:busy] ..."); the words are never matched. */
+export const ROUTE_FAILURES = ['cancelled', 'busy', 'unreadable', 'unresolved', 'failed'] as const
+export type RouteFailure = (typeof ROUTE_FAILURES)[number]
+
+/** The message the main process raises for a failed route check: the code, then the detail. */
+export function routeFailureMessage(code: RouteFailure, detail: string): string {
+  return `[route:${code}] ${detail}`
+}
+
+/** A failed or stopped route check in words a person can act on. A message without a known code is a plain failure. */
+export function explainRouteFailure(raw: string, t: Translate): PlainError {
+  const m = /^\[route:([a-z]+)\] ?([\s\S]*)$/.exec(raw.trim())
+  const code: RouteFailure = m && (ROUTE_FAILURES as readonly string[]).includes(m[1] ?? '') ? (m[1] as RouteFailure) : 'failed'
+  const detail = (m ? (m[2] ?? '') : raw).trim()
+  return { what: t(`network.route.${code}.what`), todo: t(`network.route.${code}.todo`), detail }
 }
 // isp: end

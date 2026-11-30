@@ -16,6 +16,9 @@ import {
   type WifiReading
 } from '../src/shared/wifi'
 import type { PingSample } from '../src/shared/types'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 const EN = `There is 1 interface on the system: 
 
@@ -181,7 +184,7 @@ describe('masking', () => {
     s.observe()
     return new Promise<void>((resolve) =>
       setTimeout(() => {
-        const text = wifiSummaryText(s.snapshot()) + JSON.stringify(s.snapshot())
+        const text = wifiSummaryText(s.snapshot(), en) + JSON.stringify(s.snapshot())
         expect(text).not.toMatch(/HomeNet|Neighbor|11:22:33|aa:00|bb:00|aa:bb:cc/i)
         resolve()
       }, 20)
@@ -266,19 +269,19 @@ describe('events and correlation', () => {
 
   it('says not enough data with few readings', () => {
     const rs = steady(5)
-    expect(correlateSpikes(rs, pings(rs, [1, 2, 3])).status).toBe('not-enough-data')
+    expect(correlateSpikes(rs, pings(rs, [1, 2, 3]), en.t).status).toBe('not-enough-data')
   })
 
   it('says there is nothing to explain without spikes', () => {
     const rs = steady(40)
-    expect(correlateSpikes(rs, pings(rs, [])).status).toBe('no-spikes')
+    expect(correlateSpikes(rs, pings(rs, []), en.t).status).toBe('no-spikes')
   })
 
   it('links spikes to signal drops when they line up', () => {
     const rs = steady(60)
     const drops = [10, 20, 30, 40, 50]
     for (const i of drops) rs[i] = { ...(rs[i] as WifiReading), signalPercent: 55 }
-    const c = correlateSpikes(rs, pings(rs, drops))
+    const c = correlateSpikes(rs, pings(rs, drops), en.t)
     expect(c.status).toBe('lines-up')
     expect(c.causes[0]).toMatchObject({ id: 'signal-drop' })
     expect(c.text).toContain('line up')
@@ -292,14 +295,14 @@ describe('events and correlation', () => {
       if (at.includes(i)) ap = ap === 1 ? 2 : 1
       rs[i] = { ...(rs[i] as WifiReading), bssidMask: `w-ap${ap}` }
     }
-    const c = correlateSpikes(rs, pings(rs, at))
+    const c = correlateSpikes(rs, pings(rs, at), en.t)
     expect(c.causes.map((x) => x.id)).toContain('roaming')
   })
 
   it('does not claim a link when the spikes are elsewhere', () => {
     const rs = steady(60)
     for (const i of [10, 30]) rs[i] = { ...(rs[i] as WifiReading), signalPercent: 55 }
-    const c = correlateSpikes(rs, pings(rs, [4, 16, 22, 40, 46, 55]))
+    const c = correlateSpikes(rs, pings(rs, [4, 16, 22, 40, 46, 55]), en.t)
     expect(c.status).toBe('no-link')
     expect(c.causes).toEqual([])
   })

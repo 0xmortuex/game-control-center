@@ -1,7 +1,7 @@
 import dgram from 'node:dgram'
 import { describe, expect, it } from 'vitest'
 import {
-  BENCH_CAVEAT,
+  benchCaveat,
   BENCH_GIVE_UP_AFTER,
   benchmarkDns,
   realBenchDeps,
@@ -59,7 +59,7 @@ describe('benchmarkDns', () => {
   it('always states that the numbers are from this PC, now', async () => {
     const { deps } = fakeDeps({ a: { ms: 1 } })
     const r = await benchmarkDns([preset('a', 'a')], ['x.test'], 1, deps, 0)
-    expect(r.caveat).toBe(BENCH_CAVEAT)
+    expect(r.caveat).toBe(benchCaveat())
     expect(r.caveat).toMatch(/from this PC/)
     expect(r.caveat).toMatch(/just now/)
   })

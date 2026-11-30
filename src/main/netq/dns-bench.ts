@@ -11,6 +11,7 @@ import dns from 'node:dns'
 import type { DnsBenchResult, DnsBenchRow } from '../../shared/netq'
 import type { DnsPresetId } from '../../shared/types'
 import { percentile } from './stats'
+import { t } from '../i18n'
 
 export const BENCH_NAMES = [
   'www.google.com',
@@ -33,8 +34,10 @@ export const BENCH_QUERY_TIMEOUT_MS = 2000
 /** A row with at least this share of failed lookups is ranked below every healthy row. */
 export const BENCH_UNRELIABLE_SHARE = 0.2
 
-export const BENCH_CAVEAT =
-  'These times were measured from this PC, just now, over this connection. Another network, another time of day or a busy line can change the ranking.'
+/** The caveat under every result, in the main process's language. */
+export function benchCaveat(): string {
+  return t('network.benchCaveat')
+}
 
 export interface BenchResolver {
   resolve4(name: string): Promise<unknown>
@@ -77,11 +80,11 @@ export async function benchmarkDns(
   at: number
 ): Promise<DnsBenchResult> {
   if (!Number.isInteger(runs) || runs < 1 || runs > BENCH_MAX_RUNS) throw new RangeError(`runs must be a whole number from 1 to ${BENCH_MAX_RUNS}, got ${runs}`)
-  if (names.length === 0) throw new Error('The DNS benchmark needs at least one name to look up.')
+  if (names.length === 0) throw new Error(t('network.benchNoNames'))
   const rows: DnsBenchRow[] = []
   for (const p of presets) {
     if (p.servers.length === 0) {
-      rows.push(emptyRow(p, p.note ?? 'No DNS servers are known for this entry, so it was not measured.'))
+      rows.push(emptyRow(p, p.note ?? t('network.benchNoServers')))
       continue
     }
     const resolver = deps.createResolver(p.servers)
@@ -100,7 +103,7 @@ export async function benchmarkDns(
           failed++
           streak++
           if (streak >= BENCH_GIVE_UP_AFTER) {
-            note = `Stopped after ${BENCH_GIVE_UP_AFTER} failed lookups in a row: these servers did not answer.`
+            note = t('network.benchGaveUp', { count: BENCH_GIVE_UP_AFTER })
             break outer
           }
         }
@@ -132,5 +135,5 @@ export async function benchmarkDns(
   order.forEach((r, i) => {
     r.rank = r.median === null ? null : i + 1
   })
-  return { at, names: [...names], runs, rows: order, caveat: BENCH_CAVEAT }
+  return { at, names: [...names], runs, rows: order, caveat: benchCaveat() }
 }

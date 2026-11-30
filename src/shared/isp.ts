@@ -121,8 +121,7 @@ export interface RouteResult {
   seconds: number
 }
 
-export const ROUTE_CAVEAT =
-  'Routers in the middle of the route often answer these probes slowly, or drop most of them on purpose, while forwarding your real traffic normally. Only loss or delay that continues all the way to the destination counts as real.'
+/** The ICMP rate-limit caveat every route result carries is `network.routeCaveat` (worded where the result is built). */
 
 // ---- snapshot, requests ----------------------------------------------------------------------
 

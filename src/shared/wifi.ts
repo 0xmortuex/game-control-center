@@ -5,6 +5,7 @@
  * reader replaces them with a short mask first (see src/main/netq/wifi-parse.ts).
  */
 import type { PingSample } from './types'
+import type { I18n, Translate } from './i18n'
 
 export const WIFI_READ_INTERVAL_MS = 5000
 /** The nearby-networks scan is read less often (it is the larger output). */
@@ -122,8 +123,10 @@ export interface WifiSnapshot {
   limits: string
 }
 
-export const WIFI_LIMITS =
-  'Windows does not report the channel width or how busy the air is, so the crowding score counts nearby networks on your channel and the ones that overlap it, weighted by how strong they are.'
+/** Words on what Windows does not tell us. */
+export function wifiLimits(t: Translate): string {
+  return t('network.wifi.limits')
+}
 
 // ---- small helpers -------------------------------------------------------------
 
@@ -221,11 +224,6 @@ export function spikeSamples(samples: readonly PingSample[]): PingSample[] {
   return samples.filter((s) => s.ms === null || s.ms > limit)
 }
 
-const CAUSE_TEXT: Record<WifiCauseId, (c: { events: number; lined: number; spikes: number }) => string> = {
-  'signal-drop': (c) => `${c.lined} of ${c.spikes} lag spikes came right as the Wi-Fi signal dropped (${c.events} drops in this time).`,
-  roaming: (c) => `${c.lined} of ${c.spikes} lag spikes came right as your PC switched to another access point (${c.events} switches).`,
-  'link-rate': (c) => `${c.lined} of ${c.spikes} lag spikes came while the Wi-Fi link speed collapsed (${c.events} times).`
-}
 
 /**
  * Do the lag spikes of the chosen ping target line up with Wi-Fi events? The claim is made only when
@@ -233,24 +231,28 @@ const CAUSE_TEXT: Record<WifiCauseId, (c: { events: number; lined: number; spike
  * least twice as common during the event as otherwise. Otherwise the answer is "not enough data" or
  * "no link", never a guess.
  */
-export function correlateSpikes(readings: readonly WifiReading[], samples: readonly PingSample[]): WifiCorrelation {
+export function correlateSpikes(readings: readonly WifiReading[], samples: readonly PingSample[], t: Translate): WifiCorrelation {
   const base = { readings: readings.length, spikes: 0, causes: [] as WifiCause[] }
   if (readings.length < WIFI_MIN_READINGS) {
-    return { ...base, status: 'not-enough-data', text: `Not enough data yet: ${readings.length} of ${WIFI_MIN_READINGS} Wi-Fi readings (about ${Math.ceil((WIFI_MIN_READINGS * WIFI_READ_INTERVAL_MS) / 60000)} minutes) are needed to compare with the ping.` }
+    return {
+      ...base,
+      status: 'not-enough-data',
+      text: t('network.wifi.corr.fewReadings', { readings: readings.length, needed: WIFI_MIN_READINGS, minutes: Math.ceil((WIFI_MIN_READINGS * WIFI_READ_INTERVAL_MS) / 60000) })
+    }
   }
   const first = (readings[0] as WifiReading).at - WIFI_READ_INTERVAL_MS / 2
   const last = (readings[readings.length - 1] as WifiReading).at + WIFI_READ_INTERVAL_MS / 2
   const inSpan = samples.filter((s) => s.at >= first && s.at < last)
   const got = inSpan.filter((s) => s.ms !== null).length
   if (got < 10) {
-    return { ...base, status: 'not-enough-data', text: 'Not enough data yet: the ping monitor has too few answered samples in the same time span.' }
+    return { ...base, status: 'not-enough-data', text: t('network.wifi.corr.fewSamples') }
   }
   const spikes = spikeSamples(inSpan)
   // One bucket per reading, centred on it.
   const spiked = readings.map((r) => spikes.some((s) => s.at >= r.at - WIFI_READ_INTERVAL_MS / 2 && s.at < r.at + WIFI_READ_INTERVAL_MS / 2))
   const spikeBuckets = spiked.filter(Boolean).length
   if (spikeBuckets < WIFI_MIN_SPIKES) {
-    return { ...base, spikes: spikeBuckets, status: 'no-spikes', text: spikeBuckets === 0 ? 'No lag spikes in this time, so there is nothing to explain.' : `Only ${spikeBuckets} lag spike moment${spikeBuckets === 1 ? '' : 's'}: too few to say what caused them.` }
+    return { ...base, spikes: spikeBuckets, status: 'no-spikes', text: spikeBuckets === 0 ? t('network.wifi.corr.noSpikes') : t('network.wifi.corr.fewSpikes', { count: spikeBuckets }) }
   }
   const ev = wifiEvents(readings)
   const causes: WifiCause[] = []
@@ -267,45 +269,48 @@ export function correlateSpikes(readings: readonly WifiReading[], samples: reado
     const rateOff = offBuckets === 0 ? 0 : spikeOff / offBuckets
     if (lined / spikeBuckets < 0.5 || lined < 2) return
     if (rateOn < Math.max(2 * rateOff, 0.2)) return
-    causes.push({ id, events, lined, text: CAUSE_TEXT[id]({ events, lined, spikes: spikeBuckets }) })
+    causes.push({ id, events, lined, text: t(`network.wifi.cause.${id}`, { events, lined, spikes: spikeBuckets }) })
   }
   check('signal-drop', ev.signalDrop)
   check('roaming', ev.roaming)
   check('link-rate', ev.linkRate)
   causes.sort((a, b) => b.lined - a.lined)
   if (causes.length === 0) {
-    return { ...base, spikes: spikeBuckets, status: 'no-link', text: `Your ${spikeBuckets} lag spike moments do not line up with Wi-Fi signal drops, access point switches or link speed collapses, so the wireless link is probably not the cause.` }
+    return { ...base, spikes: spikeBuckets, status: 'no-link', text: t('network.wifi.corr.noLink', { count: spikeBuckets }) }
   }
-  return { ...base, spikes: spikeBuckets, causes, status: 'lines-up', text: `Your lag spikes line up with Wi-Fi trouble. ${causes.map((c) => c.text).join(' ')}` }
+  return { ...base, spikes: spikeBuckets, causes, status: 'lines-up', text: [t('network.wifi.corr.linesUp'), ...causes.map((c) => c.text)].join(' ') }
 }
 
 // ---- recommendations -----------------------------------------------------------
 
-const POWER_TEXT = ['Maximum Performance', 'Low Power Saving', 'Medium Power Saving', 'Maximum Power Saving']
-export function powerSavingText(v: number): string {
-  return POWER_TEXT[v] ?? `setting ${v}`
+/** Windows' names of the four Wi-Fi power saving modes (as Windows shows them in each language). */
+export function powerSavingText(v: number, t: Translate): string {
+  return v === 0 || v === 1 || v === 2 || v === 3 ? t(`network.wifi.power.${v}`) : t('network.wifi.power.other', { value: v })
 }
 
-export function recommend(i: {
+export function recommend(
+  i: {
   current: WifiReading | null
   trend: { signalAvg: number } | null
   congestion: WifiCongestion | null
   powerSaving: WifiPowerSaving | null
   correlation: WifiCorrelation
-}): WifiRecommendation[] {
+  },
+  t: Translate
+): WifiRecommendation[] {
   const out: WifiRecommendation[] = []
   const has = (id: WifiCauseId): boolean => i.correlation.causes.some((c) => c.id === id)
   if (has('roaming')) {
     out.push({
       id: 'roaming',
-      text: 'Your PC keeps jumping between access points with the same network name. If you have a mesh system or a range extender, place one unit close to where you play, or move the PC to sit clearly closer to one unit. Each switch costs a short freeze.',
+      text: t('network.wifi.rec.roaming'),
       link: 'quality'
     })
   }
   if (has('signal-drop') || (i.trend !== null && i.trend.signalAvg <= 40)) {
     out.push({
       id: 'signal',
-      text: 'The signal is weak or unstable. The most reliable fix is a network cable. Otherwise move the router or the PC closer, or remove walls and metal objects between them.',
+      text: t('network.wifi.rec.signal'),
       link: 'quality'
     })
   }
@@ -313,17 +318,20 @@ export function recommend(i: {
     const ghz = i.current?.band === '2.4'
     out.push({
       id: 'congestion',
-      text: `Your channel is ${i.congestion.level === 'high' ? 'crowded' : 'fairly busy'}: ${i.congestion.sameChannel} other network${i.congestion.sameChannel === 1 ? '' : 's'} on it and ${i.congestion.overlapping} overlapping. In your router's settings pick a less used channel${ghz ? ' (on 2.4 GHz only 1, 6 and 11 do not overlap each other), or use the 5 GHz network if your router offers one' : ''}. Crowding is a general cause: it was not matched to the time of individual spikes.`,
+      text: t(i.congestion.level === 'high' ? (ghz ? 'network.wifi.rec.crowded24' : 'network.wifi.rec.crowded') : ghz ? 'network.wifi.rec.busy24' : 'network.wifi.rec.busy', {
+        count: i.congestion.sameChannel,
+        overlapping: i.congestion.overlapping
+      }),
       link: null
     })
   }
   if (i.current?.band === '2.4' && !out.some((r) => r.id === 'congestion')) {
-    out.push({ id: 'band', text: 'You are on the 2.4 GHz band, which is slower and shared with many household devices. If your router has a 5 GHz network, connect to that one when you play.', link: null })
+    out.push({ id: 'band', text: t('network.wifi.rec.band'), link: null })
   }
   if (i.powerSaving && (i.powerSaving.ac > 0 || i.powerSaving.dc > 0)) {
     out.push({
       id: 'power',
-      text: `The Windows power plan lets the Wi-Fi adapter save power (plugged in: ${powerSavingText(i.powerSaving.ac)}, on battery: ${powerSavingText(i.powerSaving.dc)}). In Windows power plan advanced settings, "Wireless Adapter Settings" > "Power Saving Mode", Maximum Performance avoids short sleeps of the radio. Game Control Center does not change this for you.`,
+      text: t('network.wifi.rec.power', { ac: powerSavingText(i.powerSaving.ac, t), dc: powerSavingText(i.powerSaving.dc, t) }),
       link: null
     })
   }
@@ -331,13 +339,25 @@ export function recommend(i: {
 }
 
 /** Plain-text summary with masked names only; safe to copy or export. */
-export function wifiSummaryText(s: WifiSnapshot): string {
+export function wifiSummaryText(s: WifiSnapshot, l: Pick<I18n, 't' | 'fmt'>): string {
+  const { t, fmt } = l
   const lines = [s.headline, s.detail]
   if (s.current) {
     const c = s.current
-    lines.push(`Network ${c.ssidMask}, access point ${c.bssidMask}, ${c.band ?? '?'} GHz channel ${c.channel}, signal ${c.signalPercent}% (about ${s.rssiDbm} dBm), link ${c.rxMbps}/${c.txMbps} Mbps (receive/transmit).`)
+    lines.push(
+      t('network.wifi.sum.link', {
+        ssid: c.ssidMask,
+        bssid: c.bssidMask,
+        band: c.band ?? '?',
+        channel: c.channel,
+        signal: fmt.percent(c.signalPercent),
+        dbm: String(s.rssiDbm),
+        rx: fmt.number(c.rxMbps),
+        tx: fmt.number(c.txMbps)
+      })
+    )
   }
-  if (s.congestion) lines.push(`Channel crowding: ${s.congestion.level} (score ${s.congestion.score}).`)
+  if (s.congestion) lines.push(t('network.wifi.sum.crowding', { level: t(`network.wifi.sum.level.${s.congestion.level}`), score: fmt.number(s.congestion.score) }))
   lines.push(s.correlation.text)
   return lines.join('\n')
 }

@@ -6,24 +6,32 @@ import { explainRouteFailure, ispSummaryText, routeTone, routeZoneText } from '.
 import { errorMessage, invoke } from '../../api'
 import { AsyncButton, Button, Card, CheckRow, Field, Modal, Notice, Segmented } from '../../components/ui'
 import { useApp } from '../../state'
+import { useI18n } from '../../i18n'
+import type { I18n } from '../../../../shared/i18n'
+import { msText } from '../network-logic'
 import './netq.css'
 
 const POLL_MS = 15_000
 
-function hopLoss(h: RouteHop): string {
-  return h.lossPercent === null ? 'n/a' : `${h.lossPercent.toFixed(0)}% of ${h.probes ?? '?'}`
+function hopLoss(h: RouteHop, i: Pick<I18n, 't' | 'fmt'>): string {
+  return h.lossPercent === null ? i.t('network.ispr.na') : i.t('network.ispr.hopLoss', { loss: i.fmt.percent(h.lossPercent), probes: h.probes ?? '?' })
 }
 
 /** One bar per UTC day: how many measured minutes showed a problem. */
 function EvidenceChart({ snap }: { snap: IspSnapshot }): ReactNode {
+  const { t } = useI18n()
   if (snap.days.length === 0) return null
   const worst = Math.max(...snap.days.map((d) => (d.windows === 0 ? 0 : d.problems / d.windows)), 0.01)
   return (
-    <div className="isp-chart" role="img" aria-label={`Problem minutes per day: ${snap.days.map((d) => `${d.day} ${d.problems} of ${d.windows}`).join('; ')}`}>
+    <div
+      className="isp-chart"
+      role="img"
+      aria-label={t('network.ispr.chartAria', { days: snap.days.map((d) => t('network.ispr.chartDay', { day: d.day, problems: d.problems, windows: d.windows })).join('; ') })}
+    >
       {snap.days.map((d) => {
         const share = d.windows === 0 ? 0 : d.problems / d.windows
         return (
-          <div key={d.day} className="isp-bar-col" title={`${d.day}: ${d.problems} of ${d.windows} measured minutes had a problem`}>
+          <div key={d.day} className="isp-bar-col" title={t('network.ispr.barTitle', { day: d.day, problems: d.problems, windows: d.windows })}>
             <div className="isp-bar-track">
               <div className={share === 0 ? 'isp-bar ok' : 'isp-bar bad'} style={{ height: `${Math.max(share === 0 ? 4 : 8, (share / worst) * 100)}%` }} />
             </div>
@@ -36,8 +44,18 @@ function EvidenceChart({ snap }: { snap: IspSnapshot }): ReactNode {
 }
 
 function RouteCard({ r }: { r: RouteResult }): ReactNode {
+  const i18n = useI18n()
+  const { t, fmt } = i18n
   return (
-    <Card title={r.tool === 'tracert' ? 'Quick route check' : 'Long route test'} icon={Route} actions={<span className="faint small">{new Date(r.at).toLocaleTimeString()} · {r.seconds} s</span>}>
+    <Card
+      title={r.tool === 'tracert' ? t('network.ispr.quick') : t('network.ispr.long')}
+      icon={Route}
+      actions={
+        <span className="faint small">
+          {fmt.time(r.at, { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · {t('network.ispr.seconds', { seconds: r.seconds })}
+        </span>
+      }
+    >
       <div className="stack">
         <Notice tone={routeTone(r.verdict.kind)} title={r.verdict.headline}>
           {r.verdict.detail.map((d) => (
@@ -46,24 +64,24 @@ function RouteCard({ r }: { r: RouteResult }): ReactNode {
             </span>
           ))}
         </Notice>
-        <table className="table" aria-label={`${r.tool} hops`}>
+        <table className="table" aria-label={t('network.ispr.hopsAria', { tool: r.tool })}>
           <thead>
             <tr>
-              <th>Hop</th>
-              <th>Address</th>
-              <th>Where (a guess)</th>
-              <th>Typical delay</th>
-              <th>Probes lost</th>
+              <th>{t('network.ispr.colHop')}</th>
+              <th>{t('network.ispr.colAddress')}</th>
+              <th>{t('network.ispr.colWhere')}</th>
+              <th>{t('network.ispr.colDelay')}</th>
+              <th>{t('network.ispr.colLost')}</th>
             </tr>
           </thead>
           <tbody>
             {r.hops.map((h) => (
               <tr key={h.hop} className={h.hop === r.verdict.startHop ? 'isp-start-hop' : undefined}>
                 <td>{h.hop}</td>
-                <td className="mono">{h.address ?? 'no answer'}</td>
-                <td className="small">{routeZoneText(h.zone)}</td>
-                <td>{h.medianMs === null ? 'n/a' : `${Math.round(h.medianMs)} ms`}</td>
-                <td>{hopLoss(h)}</td>
+                <td className="mono">{h.address ?? t('network.ispr.noAnswer')}</td>
+                <td className="small">{routeZoneText(h.zone, t)}</td>
+                <td>{h.medianMs === null ? t('network.ispr.na') : msText(Math.round(h.medianMs), i18n)}</td>
+                <td>{hopLoss(h, i18n)}</td>
               </tr>
             ))}
           </tbody>
@@ -76,10 +94,13 @@ function RouteCard({ r }: { r: RouteResult }): ReactNode {
   )
 }
 
-const FORMAT_LABEL: Record<IspReportFormat, string> = { markdown: 'Markdown (.md)', text: 'Plain text (.txt)', html: 'Web page (.html)' }
+const FORMATS: readonly IspReportFormat[] = ['markdown', 'text', 'html']
+const FORMAT_KEY = { markdown: 'network.ispr.fmtMd', text: 'network.ispr.fmtTxt', html: 'network.ispr.fmtHtml' } as const satisfies Record<IspReportFormat, string>
 
 export function IspReportTab({ onOpenQuality }: { onOpenQuality: () => void }): ReactNode {
   const { run } = useApp()
+  const i18n = useI18n()
+  const { t, fmt } = i18n
   const [snap, setSnap] = useState<IspSnapshot | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [targetId, setTargetId] = useState('')
@@ -109,18 +130,23 @@ export function IspReportTab({ onOpenQuality }: { onOpenQuality: () => void }): 
   useEffect(() => {
     alive.current = true
     void refresh()
-    const t = setInterval(() => void refresh(), POLL_MS)
+    const timer = setInterval(() => void refresh(), POLL_MS)
     return () => {
       alive.current = false
-      clearInterval(t)
+      clearInterval(timer)
     }
   }, [refresh])
 
-  if (loadError) return <Notice tone="danger" title="The evidence log could not be read">{loadError}</Notice>
-  if (!snap) return <div className="empty">Reading the evidence log</div>
+  if (loadError)
+    return (
+      <Notice tone="danger" title={t('network.ispr.loadFailed')}>
+        {loadError}
+      </Notice>
+    )
+  if (!snap) return <div className="empty">{t('network.ispr.reading')}</div>
 
-  const summary = ispSummaryText({ measuredWindows: snap.measuredWindows, problemWindows: snap.problemWindows, days: snap.days.length })
-  const chosen = snap.targets.find((t) => t.id === targetId) ?? snap.targets[0] ?? null
+  const summary = ispSummaryText({ measuredWindows: snap.measuredWindows, problemWindows: snap.problemWindows, days: snap.days.length }, i18n)
+  const chosen = snap.targets.find((x) => x.id === targetId) ?? snap.targets[0] ?? null
 
   const route = async (mode: 'quick' | 'long'): Promise<void> => {
     if (!chosen) return
@@ -129,7 +155,7 @@ export function IspReportTab({ onOpenQuality }: { onOpenQuality: () => void }): 
     try {
       await invoke('isp:route', { targetId: chosen.id, mode })
     } catch (err) {
-      if (alive.current) setRouteError(explainRouteFailure(errorMessage(err)))
+      if (alive.current) setRouteError(explainRouteFailure(errorMessage(err), t))
     } finally {
       if (alive.current) setRouteBusy(null)
       await refresh()
@@ -137,7 +163,7 @@ export function IspReportTab({ onOpenQuality }: { onOpenQuality: () => void }): 
   }
 
   const makeReport = async (): Promise<void> => {
-    const r = await run('Make a report', () => invoke('isp:report', { format, name, accountNumber: account, notes, includeGames }))
+    const r = await run(t('network.ispr.makeRun'), () => invoke('isp:report', { format, name, accountNumber: account, notes, includeGames }))
     if (r) setSaved(r)
   }
 
@@ -148,25 +174,25 @@ export function IspReportTab({ onOpenQuality }: { onOpenQuality: () => void }): 
       </Notice>
 
       <div className="grid cols-2">
-        <Card title="Evidence so far" icon={ShieldCheck} actions={<span className="faint small">kept for {snap.retentionDays} days</span>}>
+        <Card title={t('network.ispr.evidence')} icon={ShieldCheck} actions={<span className="faint small">{t('network.ispr.keptFor', { days: snap.retentionDays })}</span>}>
           <div className="stack">
             <EvidenceChart snap={snap} />
             {snap.days.length === 0 && (
               <div className="btn-row">
                 <Button size="small" onClick={onOpenQuality}>
-                  Open the Quality monitor
+                  {t('network.wifi.openQuality')}
                 </Button>
               </div>
             )}
             {snap.recent.length > 0 && (
-              <table className="table" aria-label="Latest problem minutes">
+              <table className="table" aria-label={t('network.ispr.latestAria')}>
                 <thead>
                   <tr>
-                    <th>When (UTC)</th>
-                    <th>Target</th>
-                    <th>Lost</th>
-                    <th>95th pct</th>
-                    <th>Jitter</th>
+                    <th>{t('network.ispr.colWhen')}</th>
+                    <th>{t('network.ispr.colTarget')}</th>
+                    <th>{t('network.ispr.colLostShort')}</th>
+                    <th>{t('network.ispr.colP95')}</th>
+                    <th>{t('network.ping.jitter')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -174,9 +200,9 @@ export function IspReportTab({ onOpenQuality }: { onOpenQuality: () => void }): 
                     <tr key={`${w.at}-${w.host}-${w.port ?? 'p'}`}>
                       <td>{new Date(w.at).toISOString().slice(5, 16).replace('T', ' ')}</td>
                       <td>{w.target}</td>
-                      <td>{w.lossPercent.toFixed(1)}%</td>
-                      <td>{w.p95 === null ? 'n/a' : `${Math.round(w.p95)} ms`}</td>
-                      <td>{w.jitter === null ? 'n/a' : `${w.jitter.toFixed(1)} ms`}</td>
+                      <td>{fmt.percent(w.lossPercent, 1)}</td>
+                      <td>{w.p95 === null ? t('network.ispr.na') : msText(Math.round(w.p95), i18n)}</td>
+                      <td>{w.jitter === null ? t('network.ispr.na') : msText(w.jitter, i18n, 1)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -184,34 +210,34 @@ export function IspReportTab({ onOpenQuality }: { onOpenQuality: () => void }): 
             )}
             <div className="isp-retention">
               <span className="label" id="isp-keep-label">
-                Keep the evidence for
+                {t('network.ispr.keepFor')}
               </span>
               <Segmented
-                label="Keep the evidence for"
+                label={t('network.ispr.keepFor')}
                 value={String(snap.retentionDays)}
-                options={snap.retentionOptions.map((d) => ({ value: String(d), label: `${d} days` }))}
-                onChange={(v) => void run('Retention', () => invoke('isp:setRetention', Number(v))).then((s) => s && setSnap(s))}
+                options={snap.retentionOptions.map((d) => ({ value: String(d), label: t('network.ispr.daysOption', { days: d }) }))}
+                onChange={(v) => void run(t('network.ispr.retentionRun'), () => invoke('isp:setRetention', Number(v))).then((s) => s && setSnap(s))}
               />
               <Button variant="danger" size="small" icon={Trash} disabled={snap.problemWindows === 0 && snap.days.length === 0} onClick={() => setConfirmClear(true)}>
-                Clear
+                {t('network.ispr.clear')}
               </Button>
             </div>
           </div>
         </Card>
 
-        <Card title="Route check" icon={Route}>
+        <Card title={t('network.ispr.routeTitle')} icon={Route}>
           <div className="stack">
             <p className="muted small" style={{ margin: 0 }}>
-              Shows the devices between this PC and a target and where delay or loss starts. It only reads; it sends a few test probes along the route. Loss or delay on a middle device is often just that router limiting these probes, so only what continues to the destination counts.
+              {t('network.ispr.routeIntro')}
             </p>
             {snap.targets.length === 0 ? (
-              <Notice>Open the Quality monitor once so the list of targets is loaded.</Notice>
+              <Notice>{t('network.ispr.openQualityOnce')}</Notice>
             ) : (
-              <Field label="Trace the route to" htmlFor="isp-target">
+              <Field label={t('network.ispr.traceTo')} htmlFor="isp-target">
                 <select id="isp-target" className="input" value={chosen?.id ?? ''} onChange={(e) => setTargetId(e.target.value)} disabled={routeBusy !== null}>
-                  {snap.targets.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label} ({t.host})
+                  {snap.targets.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {t('network.ispr.targetOption', { label: x.label, host: x.host })}
                     </option>
                   ))}
                 </select>
@@ -219,18 +245,18 @@ export function IspReportTab({ onOpenQuality }: { onOpenQuality: () => void }): 
             )}
             <div className="btn-row">
               <Button variant="primary" icon={Route} disabled={chosen === null || routeBusy !== null} busy={routeBusy === 'quick'} onClick={() => void route('quick')}>
-                Run a quick route check
+                {t('network.ispr.runQuick')}
               </Button>
               <Button disabled={chosen === null || routeBusy !== null} busy={routeBusy === 'long'} onClick={() => void route('long')}>
-                Run the longer test
+                {t('network.ispr.runLong')}
               </Button>
               {routeBusy !== null && (
                 <Button variant="danger" onClick={() => void invoke('isp:routeCancel')}>
-                  Cancel
+                  {t('network.ispr.cancel')}
                 </Button>
               )}
             </div>
-            <span className="faint small">The quick check takes under a minute. The longer test sends 25 probes to every hop and takes about 5 to 6 minutes; you can cancel it.</span>
+            <span className="faint small">{t('network.ispr.durations')}</span>
             {routeError && (
               <Notice tone="warn" title={routeError.what}>
                 {routeError.todo}
@@ -243,45 +269,46 @@ export function IspReportTab({ onOpenQuality }: { onOpenQuality: () => void }): 
       {snap.routes.tracert && <RouteCard r={snap.routes.tracert} />}
       {snap.routes.pathping && <RouteCard r={snap.routes.pathping} />}
 
-      <Card title="Make a report for my ISP" icon={FileText}>
+      <Card title={t('network.ispr.reportTitle')} icon={FileText}>
         <div className="stack">
           <p className="muted small" style={{ margin: 0 }}>
-            Writes one document with when the problems were seen, the numbers per target, the route checks above and a check of your own network, plus a plain explanation of how it was measured. It lists no programs, file paths or computer name, and it is saved only where you choose. Nothing is sent anywhere.
+            {t('network.ispr.reportIntro')}
           </p>
           <div className="row">
-            <Field label="Your name (optional)" htmlFor="isp-name">
+            <Field label={t('network.ispr.name')} htmlFor="isp-name">
               <input id="isp-name" className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
             </Field>
-            <Field label="Account or customer number (optional)" htmlFor="isp-account">
+            <Field label={t('network.ispr.account')} htmlFor="isp-account">
               <input id="isp-account" className="input" value={account} maxLength={40} onChange={(e) => setAccount(e.target.value)} />
             </Field>
           </div>
-          <Field label="Notes for the provider (optional)" htmlFor="isp-notes" hint="For example: when you notice it, and what you already tried.">
+          <Field label={t('network.ispr.notes')} htmlFor="isp-notes" hint={t('network.ispr.notesHint')}>
             <textarea id="isp-notes" className="input" rows={3} maxLength={600} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
-          <CheckRow label="Include which games were running" desc="Off by default: the report then shows game servers by address only." checked={includeGames} onChange={setIncludeGames} />
+          <CheckRow label={t('network.ispr.includeGames')} desc={t('network.ispr.includeGamesDesc')} checked={includeGames} onChange={setIncludeGames} />
           <div>
-            <span className="label">File type</span>
+            <span className="label">{t('network.ispr.fileType')}</span>
             <Segmented<IspReportFormat>
-              label="Report file type"
+              label={t('network.ispr.fileTypeAria')}
               value={format}
-              options={(Object.keys(FORMAT_LABEL) as IspReportFormat[]).map((f) => ({ value: f, label: FORMAT_LABEL[f] }))}
+              options={FORMATS.map((f) => ({ value: f, label: t(FORMAT_KEY[f]) }))}
               onChange={setFormat}
             />
           </div>
           <div className="btn-row">
             <AsyncButton variant="primary" icon={FileText} onRun={makeReport}>
-              Make a report for my ISP
+              {t('network.ispr.reportTitle')}
             </AsyncButton>
-            <span className="faint small">It runs a quick check of your router, DNS and connection first (about 10 seconds).</span>
+            <span className="faint small">{t('network.ispr.firstCheck')}</span>
           </div>
           {saved && (
-            <Notice tone="ok" title="Report saved">
+            <Notice tone="ok" title={t('network.ispr.saved')}>
               <span className="mono small" style={{ wordBreak: 'break-all' }}>
                 {saved.path}
               </span>
               <span style={{ display: 'block' }}>
-                {saved.lines} lines.{saved.masked.length > 0 ? ` Hidden before saving: ${saved.masked.join(', ')}.` : ''} Read it before you send it.
+                {t('network.ispr.lines', { count: saved.lines })}
+                {saved.masked.length > 0 ? ` ${t('network.ispr.hidden', { items: saved.masked.join(', ') })}` : ''} {t('network.ispr.readFirst')}
               </span>
             </Notice>
           )}
@@ -290,26 +317,26 @@ export function IspReportTab({ onOpenQuality }: { onOpenQuality: () => void }): 
 
       {confirmClear && (
         <Modal
-          title="Clear the evidence?"
+          title={t('network.ispr.clearTitle')}
           onClose={() => setConfirmClear(false)}
           footer={
             <>
-              <Button onClick={() => setConfirmClear(false)}>Keep it</Button>
+              <Button onClick={() => setConfirmClear(false)}>{t('network.ispr.keep')}</Button>
               <AsyncButton
                 variant="danger"
                 onRun={() =>
-                  run('Clear evidence', async () => {
+                  run(t('network.ispr.clearRun'), async () => {
                     setSnap(await invoke('isp:clear'))
                     setConfirmClear(false)
                   })
                 }
               >
-                Delete {snap.problemWindows} problem {snap.problemWindows === 1 ? 'minute' : 'minutes'}
+                {t('network.ispr.deleteMinutes', { count: snap.problemWindows })}
               </AsyncButton>
             </>
           }
         >
-          <p style={{ margin: 0 }}>This removes the stored problem minutes and the per-day counts. The Quality monitor and your targets are not touched.</p>
+          <p style={{ margin: 0 }}>{t('network.ispr.clearBody')}</p>
         </Modal>
       )}
     </div>

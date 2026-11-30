@@ -20,6 +20,7 @@ import net from 'node:net'
 import { hostSchema } from '../../shared/schemas'
 import type { NetqTarget } from '../../shared/netq'
 import { ExecError, runFile } from '../exec'
+import { t } from '../i18n'
 
 export const PROBE_TIMEOUT_MS = 1000
 
@@ -106,9 +107,9 @@ export async function tcpProbe(host: string, port: number, timeoutMs = PROBE_TIM
       finish(() => resolve(ms))
     })
     socket.once('error', (err: NodeJS.ErrnoException) => {
-      if (err.code === 'ECONNREFUSED') finish(() => reject(new Error(`Connection refused: nothing is listening on ${safeHost}:${port}. Pick a port the server answers on, or use ping.`)))
+      if (err.code === 'ECONNREFUSED') finish(() => reject(new Error(t('network.probe.refused', { host: safeHost, port }))))
       else if (err.code !== undefined && LOST_CODES.has(err.code)) finish(() => resolve(null))
-      else finish(() => reject(new Error(`TCP probe to ${safeHost}:${port} failed: ${err.message}`)))
+      else finish(() => reject(new Error(t('network.probe.tcpFailed', { host: safeHost, port, error: err.message }))))
     })
   })
 }
@@ -118,7 +119,7 @@ async function defaultLookup(host: string): Promise<string> {
     const r = await dns.promises.lookup(host, { family: 4 })
     return r.address
   } catch (err) {
-    throw new Error(`Could not resolve ${host}: ${(err as Error).message}`, { cause: err })
+    throw new Error(t('network.probe.unresolved', { host, error: (err as Error).message }), { cause: err })
   }
 }
 

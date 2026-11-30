@@ -13,7 +13,6 @@
 // isp: begin
 import net from 'node:net'
 import {
-  ROUTE_CAVEAT,
   type AddressClass,
   type RouteHop,
   type RouteResult,
@@ -23,6 +22,7 @@ import {
 } from '../../shared/isp'
 import { hostSchema } from '../../shared/schemas'
 import { ExecError, runFile } from '../exec'
+import { fmt, t } from '../i18n'
 
 export class RouteParseError extends Error {
   override name = 'RouteParseError'
@@ -224,14 +224,11 @@ export function parsePathping(text: string): ParsedPathping {
 
 // ---- verdict ---------------------------------------------------------------------------------
 
-const ZONE_TEXT: Record<RouteZone, string> = {
-  home: 'in your home network (your router, modem, a mesh node or the Wi-Fi link to it)',
-  isp: "in your internet provider's network, as far as the address range suggests (not certain)",
-  internet: 'further out on the internet, beyond the first devices of your provider',
-  unknown: 'at a hop whose address is not known'
-}
+/** Where a hop is, as the end of a sentence: `network.routeZone.<zone>`. */
+const zoneText = (zone: RouteZone): string => t(`network.routeZone.${zone}`)
 
-const fmtMs = (v: number): string => `${Math.round(v)} ms`
+const fmtMs = (v: number): string => t('network.ms', { value: fmt().number(Math.round(v)) })
+const pct0 = (v: number): string => fmt().percent(Math.round(v))
 
 /** Turn hops into the plain verdict. Pure. */
 export function judgeRoute(hops: readonly RouteHop[], destination: string | null, tool: RouteTool): RouteVerdict {
@@ -245,8 +242,8 @@ export function judgeRoute(hops: readonly RouteHop[], destination: string | null
   if (responding.length === 0) {
     return {
       kind: 'inconclusive',
-      headline: 'No device on the route answered, so nothing can be said about it.',
-      detail: ['Either this PC has no working connection right now, or something blocks these probes. Run the Network doctor on the Doctor tab to check the connection itself.'],
+      headline: t('network.rv.silentHead'),
+      detail: [t('network.rv.silentDetail')],
       startHop: null,
       zone: null,
       confidence
@@ -256,10 +253,8 @@ export function judgeRoute(hops: readonly RouteHop[], destination: string | null
     const lastAnswer = responding[responding.length - 1] as RouteHop
     return {
       kind: 'inconclusive',
-      headline: `The route check did not get an answer from the destination (the last answer came from hop ${lastAnswer.hop}).`,
-      detail: [
-        'Many servers and routers are set to ignore these probes, so this alone is not a fault. The Quality monitor tests the real connection and is the better evidence.'
-      ],
+      headline: t('network.rv.unreachedHead', { hop: lastAnswer.hop }),
+      detail: [t('network.rv.unreachedDetail')],
       startHop: null,
       zone: null,
       confidence
@@ -277,17 +272,12 @@ export function judgeRoute(hops: readonly RouteHop[], destination: string | null
       if ((h.lossPercent ?? 0) >= lossLimit) start = h
       else break
     }
-    const where = ZONE_TEXT[start.zone]
+    const where = zoneText(start.zone)
     if (tool === 'pathping') {
       return {
         kind: 'real-loss',
-        headline: `Problem starts at hop ${start.hop}, which is ${where}.`,
-        detail: [
-          `${destLoss.toFixed(0)}% of the probes to the destination were lost, and the loss shows from hop ${start.hop} onward all the way to the end, so it is not just a router ignoring probes.`,
-          start.zone === 'home'
-            ? 'Look at the Wi-Fi link, the cable to the router and the router itself first.'
-            : 'This is the part of the route your internet provider is responsible for or connects through; the report below is meant for them.'
-        ],
+        headline: t('network.rv.lossHead', { hop: start.hop, where }),
+        detail: [t('network.rv.lossDetail', { loss: pct0(destLoss), hop: start.hop }), start.zone === 'home' ? t('network.rv.lossHome') : t('network.rv.lossIsp')],
         startHop: start.hop,
         zone: start.zone,
         confidence
@@ -295,10 +285,8 @@ export function judgeRoute(hops: readonly RouteHop[], destination: string | null
     }
     return {
       kind: 'suspect-loss',
-      headline: `Some probes were lost at the destination; the lost answers start at hop ${start.hop}, which is ${where}.`,
-      detail: [
-        `tracert sends only 3 probes per hop, which is too few to be sure (one lost probe is 33%). Run the longer test (about 5 to 6 minutes) before treating this as evidence.`
-      ],
+      headline: t('network.rv.suspectHead', { hop: start.hop, where }),
+      detail: [t('network.rv.suspectDetail')],
       startHop: start.hop,
       zone: start.zone,
       confidence
@@ -325,10 +313,8 @@ export function judgeRoute(hops: readonly RouteHop[], destination: string | null
   if (step) {
     return {
       kind: 'real-latency',
-      headline: `The delay jumps by about ${fmtMs(step.jump)} at hop ${step.at.hop}, which is ${ZONE_TEXT[step.at.zone]}, and stays high to the destination.`,
-      detail: [
-        'A jump that continues to the end is a real extra delay on that part of the route. It can also simply be distance (a long cable under the sea), so compare it with how far the destination is.'
-      ],
+      headline: t('network.rv.delayHead', { jump: fmtMs(step.jump), hop: step.at.hop, where: zoneText(step.at.zone) }),
+      detail: [t('network.rv.delayDetail')],
       startHop: step.at.hop,
       zone: step.at.zone,
       confidence
@@ -338,10 +324,8 @@ export function judgeRoute(hops: readonly RouteHop[], destination: string | null
     const first = middleLoss[0] as RouteHop
     return {
       kind: 'transient',
-      headline: 'Loss shows only on a middle hop and not at the destination: not a real problem.',
-      detail: [
-        `Hop ${first.hop} dropped probes but everything after it, including the destination, answered normally. That is a router limiting how many of these probes it answers; your real traffic went through fine.`
-      ],
+      headline: t('network.rv.middleLossHead'),
+      detail: [t('network.rv.middleLossDetail', { hop: first.hop })],
       startHop: null,
       zone: null,
       confidence
@@ -350,8 +334,8 @@ export function judgeRoute(hops: readonly RouteHop[], destination: string | null
   if (spike) {
     return {
       kind: 'transient',
-      headline: `Hop ${spike.hop} answered slowly, but later hops did not: not a real problem.`,
-      detail: ['A middle router answering these probes slowly is normal; it does not delay your real traffic.'],
+      headline: t('network.rv.slowHopHead', { hop: spike.hop }),
+      detail: [t('network.rv.slowHopDetail')],
       startHop: null,
       zone: null,
       confidence
@@ -359,10 +343,8 @@ export function judgeRoute(hops: readonly RouteHop[], destination: string | null
   }
   return {
     kind: 'fine',
-    headline: 'Your line looks fine on this route.',
-    detail: [
-      `The destination answered with no meaningful loss (${destLoss.toFixed(0)}%) and the delay builds up smoothly along the route.${tool === 'tracert' ? ' This was a quick test with 3 probes per hop; a problem that comes and goes will not show in it.' : ''}`
-    ],
+    headline: t('network.rv.fineHead'),
+    detail: [tool === 'tracert' ? t('network.rv.fineDetailQuick', { loss: pct0(destLoss) }) : t('network.rv.fineDetail', { loss: pct0(destLoss) })],
     startHop: null,
     zone: null,
     confidence
@@ -409,7 +391,7 @@ function finish(tool: RouteTool, host: string, destination: string | null, rawHo
   const hops = rawHops.map((h): RouteHop => (destination !== null && h.address === destination ? { ...h, zone: 'internet' } : h))
   // The destination is only trusted from the header; the last hop is not assumed to be it.
   const reached = hops.length > 0 && destination !== null && (hops[hops.length - 1] as RouteHop).address === destination && (hops[hops.length - 1] as RouteHop).medianMs !== null
-  return { at, tool, host, destination, reachedDestination: reached, hops, verdict: judgeRoute(hops, destination, tool), caveat: ROUTE_CAVEAT, seconds }
+  return { at, tool, host, destination, reachedDestination: reached, hops, verdict: judgeRoute(hops, destination, tool), caveat: t('network.routeCaveat'), seconds }
 }
 
 // ---- running the tools ----------------------------------------------------------------------
@@ -430,7 +412,7 @@ export const realRouteRunner: RouteRunner = async (tool, host, signal) => {
     const { stdout } = await runFile(file, args, tool === 'tracert' ? TRACERT_TIMEOUT_MS : PATHPING_TIMEOUT_MS, signal)
     return stdout
   } catch (err) {
-    if (signal.aborted) throw new RouteCancelledError('The route check was cancelled.')
+    if (signal.aborted) throw new RouteCancelledError(t('network.route.cancelledError'))
     // tracert exits 1 for a name it cannot resolve; what it printed says why, and the parser quotes it.
     if (err instanceof ExecError && err.stdout.trim() !== '') return err.stdout
     throw err
