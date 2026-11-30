@@ -489,6 +489,7 @@ describe('engine bridge', () => {
   }
   const params = {
     soundId: 's',
+    lang: 'en' as const,
     signature: 'sig',
     volume: 1,
     loop: false,

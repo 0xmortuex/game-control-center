@@ -4,6 +4,7 @@
  * Pure: the main process asks Windows to register a key only after these checks pass.
  */
 import type { SoundsFile } from './sounds'
+import type { Translate } from './i18n'
 
 export type HotkeyOwner =
   | { kind: 'sound'; id: string }
@@ -52,18 +53,19 @@ export function prettyAccelerator(accel: string): string {
     .join(' + ')
 }
 
-const EDITING_KEYS: Record<string, string> = { C: 'copy', V: 'paste', X: 'cut', A: 'select all', Z: 'undo', Y: 'redo' }
+/** Ctrl + a letter that every program uses for editing; the action is named `sounds.hk.edit.<action>`. */
+const EDITING_KEYS: Record<string, 'copy' | 'paste' | 'cut' | 'selectAll' | 'undo' | 'redo'> = { C: 'copy', V: 'paste', X: 'cut', A: 'selectAll', Z: 'undo', Y: 'redo' }
 
 /** Why Windows or every program owns this combination (so a global hotkey on it is refused), or null. */
-export function reservedReason(accel: string): string | null {
+export function reservedReason(accel: string, t: Translate): string | null {
   const n = normalizeAccelerator(accel)
-  const pretty = prettyAccelerator(accel)
-  if (n.split('+').includes('Super')) return `${pretty}: Windows keeps every shortcut that uses the Windows key.`
-  if (n === 'Alt+F4') return `${pretty} closes the active window in Windows.`
-  if (n === 'Ctrl+Alt+DELETE' || n === 'Ctrl+Shift+ESC' || n === 'Ctrl+Shift+ESCAPE') return `${pretty} is reserved by Windows.`
+  const key = prettyAccelerator(accel)
+  if (n.split('+').includes('Super')) return t('sounds.hk.reserved.winKey', { key })
+  if (n === 'Alt+F4') return t('sounds.hk.reserved.altF4', { key })
+  if (n === 'Ctrl+Alt+DELETE' || n === 'Ctrl+Shift+ESC' || n === 'Ctrl+Shift+ESCAPE') return t('sounds.hk.reserved.system', { key })
   const m = /^Ctrl\+([A-Z])$/.exec(n)
   const editing = m ? EDITING_KEYS[m[1] ?? ''] : undefined
-  if (editing) return `${pretty} is "${editing}" in every program; a global hotkey on it would break it everywhere.`
+  if (editing) return t('sounds.hk.reserved.editing', { key, action: t(`sounds.hk.edit.${editing}`) })
   return null
 }
 
@@ -78,16 +80,16 @@ export function collectBindings(file: SoundsFile): HotkeyBinding[] {
   return out
 }
 
-export function ownerLabel(file: SoundsFile, o: HotkeyOwner): string {
+export function ownerLabel(file: SoundsFile, o: HotkeyOwner, t: Translate): string {
   switch (o.kind) {
     case 'stop-all':
-      return 'Stop all'
+      return t('sounds.hk.owner.stopAll')
     case 'sound':
-      return `the sound "${file.sounds.find((s) => s.id === o.id)?.name ?? o.id}"`
+      return t('sounds.hk.owner.sound', { name: file.sounds.find((s) => s.id === o.id)?.name ?? o.id })
     case 'category-next':
-      return `the "${file.categories.find((c) => c.id === o.id)?.name ?? o.id}" category (play next)`
+      return t('sounds.hk.owner.next', { name: file.categories.find((c) => c.id === o.id)?.name ?? o.id })
     case 'category-random':
-      return `the "${file.categories.find((c) => c.id === o.id)?.name ?? o.id}" category (play random)`
+      return t('sounds.hk.owner.random', { name: file.categories.find((c) => c.id === o.id)?.name ?? o.id })
   }
 }
 
@@ -95,33 +97,33 @@ export function ownerLabel(file: SoundsFile, o: HotkeyOwner): string {
  * Can `owner` use `accel`? Returns the reason it cannot (reserved by Windows, used by the
  * overlay/gamma hotkey, or used by another sound action), or null.
  */
-export function checkAssignment(accel: string, owner: HotkeyOwner, file: SoundsFile, app: readonly AppHotkey[]): string | null {
-  const reserved = reservedReason(accel)
+export function checkAssignment(accel: string, owner: HotkeyOwner, file: SoundsFile, app: readonly AppHotkey[], t: Translate): string | null {
+  const reserved = reservedReason(accel, t)
   if (reserved) return reserved
   const n = normalizeAccelerator(accel)
-  const pretty = prettyAccelerator(accel)
+  const key = prettyAccelerator(accel)
   const appHit = app.find((a) => normalizeAccelerator(a.accelerator) === n)
-  if (appHit) return `${pretty} is already used by ${appHit.name}.`
+  if (appHit) return t('sounds.hk.usedBy', { key, owner: appHit.name })
   for (const b of collectBindings(file)) {
     if (ownerKey(b.owner) === ownerKey(owner)) continue
-    if (normalizeAccelerator(b.accelerator) === n) return `${pretty} is already used by ${ownerLabel(file, b.owner)}.`
+    if (normalizeAccelerator(b.accelerator) === n) return t('sounds.hk.usedBy', { key, owner: ownerLabel(file, b.owner, t) })
   }
   return null
 }
 
 /** Problems already present in a stored file: the later user of a clashing key is the one flagged. */
-export function findProblems(file: SoundsFile, app: readonly AppHotkey[]): Map<string, string> {
+export function findProblems(file: SoundsFile, app: readonly AppHotkey[], t: Translate): Map<string, string> {
   const problems = new Map<string, string>()
   const seen = new Map<string, HotkeyOwner>()
   for (const b of collectBindings(file)) {
     const key = ownerKey(b.owner)
-    const reserved = reservedReason(b.accelerator)
+    const reserved = reservedReason(b.accelerator, t)
     const n = normalizeAccelerator(b.accelerator)
     const appHit = app.find((a) => normalizeAccelerator(a.accelerator) === n)
     const first = seen.get(n)
     if (reserved) problems.set(key, reserved)
-    else if (appHit) problems.set(key, `${prettyAccelerator(b.accelerator)} is already used by ${appHit.name}.`)
-    else if (first) problems.set(key, `${prettyAccelerator(b.accelerator)} is already used by ${ownerLabel(file, first)}.`)
+    else if (appHit) problems.set(key, t('sounds.hk.usedBy', { key: prettyAccelerator(b.accelerator), owner: appHit.name }))
+    else if (first) problems.set(key, t('sounds.hk.usedBy', { key: prettyAccelerator(b.accelerator), owner: ownerLabel(file, first, t) }))
     else seen.set(n, b.owner)
   }
   return problems

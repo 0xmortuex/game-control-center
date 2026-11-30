@@ -10,6 +10,9 @@ import { createDefaultData } from '../src/main/store'
 import type { AppStatus } from '../src/shared/types'
 import { SoundsService, type SoundsDeps, type SoundsEngine } from '../src/main/sounds/service'
 import type { Registrar } from '../src/main/sounds/hotkeys'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 const DEVICES: OutputDevice[] = [
   { deviceId: 'default', label: 'Default - Headphones (Arctis)' },
@@ -61,25 +64,25 @@ describe('per-sound routing', () => {
   const s = createDefaultSoundsFile().settings
 
   it('both: the settings are used as they are', () => {
-    const plan = planOutputs(routeSettings(s, 'both'), DEVICES, 1)
+    const plan = planOutputs(routeSettings(s, 'both'), DEVICES, 1, en.t)
     expect(plan.targets.map((t) => t.role).sort()).toEqual(['cable', 'headphones'])
   })
 
   it('headphones only: only the headphones output is planned', () => {
-    const plan = planOutputs(routeSettings(s, 'headphones'), DEVICES, 1)
+    const plan = planOutputs(routeSettings(s, 'headphones'), DEVICES, 1, en.t)
     expect(plan.targets.map((t) => t.role)).toEqual(['headphones'])
     expect(plan.problems).toEqual([])
   })
 
   it('mic only: only the virtual cable output is planned', () => {
-    const plan = planOutputs(routeSettings(s, 'mic'), DEVICES, 1)
+    const plan = planOutputs(routeSettings(s, 'mic'), DEVICES, 1, en.t)
     expect(plan.targets.map((t) => t.role)).toEqual(['cable'])
     expect(plan.targets[0]?.sinkId).toBe('cable')
   })
 
   it('the route never switches an output on that the settings have off', () => {
     const off = { ...s, cable: { ...s.cable, enabled: false } }
-    const plan = planOutputs(routeSettings(off, 'mic'), DEVICES, 1)
+    const plan = planOutputs(routeSettings(off, 'mic'), DEVICES, 1, en.t)
     expect(plan.targets).toEqual([])
     expect(plan.problems.join(' ')).toMatch(/off/i)
   })

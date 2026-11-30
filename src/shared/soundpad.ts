@@ -13,6 +13,7 @@
  *  - volume is 0..100.
  */
 import { z } from 'zod'
+import type { Translate } from './i18n'
 
 export const SOUNDPAD_PIPE = '\\\\.\\pipe\\sp_remote_control'
 /** The remote-control version the official client was written against. */
@@ -145,10 +146,12 @@ export function isSuccessReply(reply: string): boolean {
 }
 
 /** A reply that is an error code ("R-404 ..."), as text for messages; null when it is not one. */
-export function errorOfReply(reply: string): string | null {
+export function errorOfReply(reply: string, t: Translate): string | null {
   const m = /^R-(\d{3})\b\s*(.*)$/s.exec(reply.trim())
   if (!m || m[1] === '200') return null
-  return `Soundpad answered R-${m[1]}${m[2] ? `: ${m[2].trim()}` : ''}`
+  const code = m[1] ?? ''
+  const text = (m[2] ?? '').trim()
+  return text ? t('sounds.sp.answeredText', { code, text }) : t('sounds.sp.answered', { code })
 }
 
 export function parseNumberReply(reply: string): number | null {

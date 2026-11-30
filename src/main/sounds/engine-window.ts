@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url'
 import { BrowserWindow, ipcMain, shell, type Session } from 'electron'
 import { ENGINE_EVENT, ENGINE_READY, ENGINE_REQUEST, ENGINE_RESPONSE, type EngineEvent, type EngineRequest, type EngineResponse } from '../../shared/sounds-engine'
 import type { EngineTransport } from './engine-bridge'
+import { t } from '../i18n'
 import type { RendererLocation } from '../windows'
 
 export interface EngineWindowOptions {
@@ -116,7 +117,7 @@ export class EngineWindow implements EngineTransport {
     })
     win.webContents.on('render-process-gone', (_e, details) => {
       this.state = 'error'
-      this.message = `The sound player stopped (${details.reason}). It restarts on the next sound.`
+      this.message = t('sounds.err.playerGone', { reason: details.reason })
       this.win = null
     })
     win.on('closed', () => {
@@ -126,7 +127,7 @@ export class EngineWindow implements EngineTransport {
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.state = 'error'
-        this.message = 'The sound player did not start within 15 seconds.'
+        this.message = t('sounds.err.playerStartTimeout')
         this.readyResolve = null
         reject(new Error(this.message))
       }, 15000)
@@ -137,7 +138,7 @@ export class EngineWindow implements EngineTransport {
       win.loadURL(url).catch((err: unknown) => {
         clearTimeout(timer)
         this.state = 'error'
-        this.message = `The sound player page could not be loaded: ${err instanceof Error ? err.message : String(err)}`
+        this.message = t('sounds.err.playerPageLoad', { error: err instanceof Error ? err.message : String(err) })
         this.readyResolve = null
         reject(new Error(this.message))
       })
@@ -145,7 +146,7 @@ export class EngineWindow implements EngineTransport {
   }
 
   send(reqId: number, request: EngineRequest): void {
-    if (!this.win || this.win.isDestroyed()) throw new Error('The sound player window is not running.')
+    if (!this.win || this.win.isDestroyed()) throw new Error(t('sounds.err.playerNotRunning'))
     this.win.webContents.send(ENGINE_REQUEST, reqId, request)
   }
 

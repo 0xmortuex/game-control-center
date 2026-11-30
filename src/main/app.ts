@@ -1881,7 +1881,7 @@ export async function startApp(): Promise<void> {
     },
     soundHotkeys: () => {
       const file = soundsRuntime.service.snapshot().file
-      return [...collectBindings(file).map((b) => ({ name: ownerLabel(file, b.owner), accelerator: b.accelerator })), ...(voice?.ownHotkeysNamed() ?? [])] // voice
+      return [...collectBindings(file).map((b) => ({ name: ownerLabel(file, b.owner, t), accelerator: b.accelerator })), ...(voice?.ownHotkeysNamed() ?? [])] // voice
     },
     mic: () => {
       const st = mic.status()
@@ -1918,7 +1918,7 @@ export async function startApp(): Promise<void> {
     },
     sounds: () => soundsRuntime.service.snapshot().file.sounds.map((s) => ({ id: s.id, name: s.name })),
     others: () => [
-      ...otherHotkeys(store.get(), collectBindings(soundsRuntime.service.snapshot().file).map((b) => ({ name: ownerLabel(soundsRuntime.service.snapshot().file, b.owner), accelerator: b.accelerator }))),
+      ...otherHotkeys(store.get(), collectBindings(soundsRuntime.service.snapshot().file).map((b) => ({ name: ownerLabel(soundsRuntime.service.snapshot().file, b.owner, t), accelerator: b.accelerator }))),
       ...quickService.ownHotkeysNamed()
     ],
     execute: async (action) => {

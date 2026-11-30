@@ -5,6 +5,7 @@ import { hasVirtualCable, splitOutputsForMic, type MicSettingsPatch, type MicSna
 import { findCableDevice, resolveOutput } from '../../../../shared/sound-devices'
 import type { SoundsSnapshot } from '../../../../shared/sounds'
 import { invoke } from '../../api'
+import { useT } from '../../i18n'
 import { AsyncButton, Badge, Card, Notice, SwitchRow } from '../../components/ui'
 import { DevicePicker } from '../Microphone'
 import { DuckingCard, MasterCard, SoundOutputs, useOutputDevices, useSoundSettings } from '../Sounds/Outputs'
@@ -17,6 +18,7 @@ type Run = <T>(label: string, action: () => Promise<T>, okText?: string) => Prom
  * channels they already have.
  */
 export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; sounds: SoundsSnapshot; onSounds: (s: SoundsSnapshot) => void; run: Run }): ReactNode {
+  const t = useT()
   const { status, settings } = mic
   const { outputs, error, refresh } = useOutputDevices()
   const save = useSoundSettings(onSounds, run)
@@ -27,7 +29,7 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
   const cableForSounds = devices === null ? null : findCableDevice(devices)
   const cableDetected = (micDevices !== null && hasVirtualCable(micDevices.outputs)) || cableForSounds !== null
   const cableUnknown = micDevices === null && devices === null
-  const soundsCable = devices === null || !s.cable.enabled ? null : resolveOutput('cable', { deviceId: s.cable.deviceId, deviceLabel: s.cable.deviceLabel }, devices)
+  const soundsCable = devices === null || !s.cable.enabled ? null : resolveOutput('cable', { deviceId: s.cable.deviceId, deviceLabel: s.cable.deviceLabel }, devices, t)
   const path = compareCablePaths(settings.output_name, soundsCable && soundsCable.ok ? soundsCable.label : null)
   const setMic = (patch: MicSettingsPatch): void => {
     void run('Microphone', () => invoke('mic:set', patch))
