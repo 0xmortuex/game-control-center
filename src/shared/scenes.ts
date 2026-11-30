@@ -13,6 +13,7 @@ import { z } from 'zod'
 import type { GateFeature } from './acgate'
 import { MIC_PRESET_NAMES } from './mic'
 import { gammaPresetIdSchema, idSchema } from './schemas'
+import type { Translate } from './i18n'
 
 export const SCENES_FILE = 'scenes.json'
 export const SCENES_FILE_VERSION = 1
@@ -132,7 +133,11 @@ export function createDefaultScenesFile(): ScenesFile {
 
 // ---- wording --------------------------------------------------------------------------------------------
 
-/** The value a step wants, in the words the journal and the checklist use ("240 Hz"). */
+/**
+ * The value a step wants as a fixed code ("240 Hz", "shown", "running (Roblox)", "preset Clear"). It is
+ * compared with what the backend reads and kept in the change journal, so it is never translated: the
+ * page shows it through `sceneValueText`.
+ */
 export function wantedText(step: SceneStep): string {
   switch (step.kind) {
     case 'display-refresh':
@@ -150,21 +155,52 @@ export function wantedText(step: SceneStep): string {
   }
 }
 
+/** The name of a kind of step, for people. (SCENE_KIND_LABELS stays English for the file schema's messages.) */
+export function sceneKindLabel(kind: SceneStepKind, t: Translate): string {
+  return t(`dashboard.scenes.kind.${kind}`)
+}
+
+function gammaPresetText(preset: string, t: Translate): string {
+  if (preset === 'off' || preset === 'light' || preset === 'strong' || preset === 'custom') return t(`dashboard.scenes.gamma.${preset}`)
+  return preset
+}
+
+/** A value code from `wantedText` or the backend's read, in words for the page. */
+export function sceneValueText(kind: SceneStepKind, value: string, t: Translate): string {
+  switch (kind) {
+    case 'gamma':
+      return gammaPresetText(value, t)
+    case 'overlay':
+      return value === 'shown' ? t('dashboard.scenes.value.shown') : value === 'hidden' ? t('dashboard.scenes.value.hidden') : value
+    case 'bypass': {
+      if (value === 'stopped') return t('dashboard.scenes.value.stopped')
+      const m = /^running \((.*)\)$/.exec(value)
+      return m ? t('dashboard.scenes.value.running', { name: m[1] ?? '' }) : value
+    }
+    case 'mic-preset': {
+      const m = /^preset (.*)$/.exec(value)
+      return m ? t('dashboard.scenes.value.preset', { name: m[1] ?? '' }) : value
+    }
+    default:
+      return value
+  }
+}
+
 /** One plain line for what the step does. */
-export function stepSentence(step: SceneStep): string {
+export function stepSentence(step: SceneStep, t: Translate): string {
   switch (step.kind) {
     case 'display-refresh':
-      return `Set the refresh rate to ${step.hz} Hz`
+      return t('dashboard.scenes.step.refresh', { hz: step.hz })
     case 'power-plan':
-      return `Switch the power plan to ${wantedText(step)}`
+      return t('dashboard.scenes.step.powerPlan', { plan: wantedText(step) })
     case 'gamma':
-      return step.preset === 'off' ? 'Turn the screen colours off' : `Set the screen colours to ${step.preset}`
+      return step.preset === 'off' ? t('dashboard.scenes.step.gammaOff') : t('dashboard.scenes.step.gamma', { preset: gammaPresetText(step.preset, t) })
     case 'bypass':
-      return `Start the Discord bypass (${step.label && step.label !== '' ? step.label : step.profileId})`
+      return t('dashboard.scenes.step.bypass', { profile: step.label && step.label !== '' ? step.label : step.profileId })
     case 'overlay':
-      return step.visible ? 'Show the stats overlay' : 'Hide the stats overlay'
+      return step.visible ? t('dashboard.scenes.step.overlayShow') : t('dashboard.scenes.step.overlayHide')
     case 'mic-preset':
-      return `Set the microphone to the ${step.preset} preset`
+      return t('dashboard.scenes.step.mic', { preset: step.preset })
   }
 }
 
@@ -223,19 +259,20 @@ export interface SceneLeaveResult {
 }
 
 /** What the sentences on the page say a step did, one line each. */
-export function outcomeLine(o: StepOutcome): string {
-  const head = `${o.label}`
+export function outcomeLine(o: StepOutcome, t: Translate): string {
+  const label = o.label
+  const reason = o.reason ?? ''
   switch (o.result) {
     case 'applied':
-      return `${head}: done.`
+      return t('dashboard.scenes.outcome.applied', { label })
     case 'skipped':
-      return `${head}: left alone${o.reason ? ` (${o.reason})` : ''}.`
+      return reason ? t('dashboard.scenes.outcome.skippedWhy', { label, reason }) : t('dashboard.scenes.outcome.skipped', { label })
     case 'failed':
-      return `${head}: failed${o.reason ? ` (${o.reason})` : ''}.`
+      return reason ? t('dashboard.scenes.outcome.failedWhy', { label, reason }) : t('dashboard.scenes.outcome.failed', { label })
     case 'rolled-back':
-      return `${head}: put back.`
+      return t('dashboard.scenes.outcome.rolledBack', { label })
     case 'rollback-failed':
-      return `${head}: could not be put back${o.reason ? ` (${o.reason})` : ''}.`
+      return reason ? t('dashboard.scenes.outcome.rollbackFailedWhy', { label, reason }) : t('dashboard.scenes.outcome.rollbackFailed', { label })
   }
 }
 

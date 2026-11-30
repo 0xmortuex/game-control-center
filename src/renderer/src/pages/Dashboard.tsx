@@ -11,10 +11,37 @@ import { BypassBadge, HelperBadge } from '../components/status'
 import { QuickStrip } from '../components/QuickStrip' // quick: the strip
 import { ScenesPanel } from '../components/ScenesPanel' // scenes
 import { BottleneckLine } from '../components/BottleneckCard' // bottleneck
-import { formatUptime, ms, pretty } from '../format'
+import { pretty } from '../format'
+import { useI18n } from '../i18n'
+import type { Translate } from '../../../shared/i18n'
+
+/** How long the bypass has run: "1h 05m" / "4m 09s". */
+function uptime(t: Translate, startedAt: string | null, now: number): string {
+  if (!startedAt) return '-'
+  const s = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = s % 60
+  return h > 0 ? t('dashboard.uptimeHours', { h, m: String(m).padStart(2, '0') }) : t('dashboard.uptimeMinutes', { m, s: String(sec).padStart(2, '0') })
+}
+
+/** A translated sentence with one marked spot ("\u0001") where an element (a glossary term) goes. */
+function around(text: string, node: ReactNode): ReactNode {
+  const [before, after = ''] = text.split('\u0001')
+  return (
+    <>
+      {before}
+      {node}
+      {after}
+    </>
+  )
+}
 
 export function Dashboard(): ReactNode {
   const { data, status, go, run, info } = useApp()
+  const { t, fmt } = useI18n()
+  const ms = (v: number | null | undefined, digits = 0): string =>
+    v === null || v === undefined ? '-' : t('dashboard.ms', { v: fmt.number(v, { minimumFractionDigits: digits, maximumFractionDigits: digits }) })
   const now = useNow()
   const { targets } = useNetworkSamples()
   const b = status.bypass
@@ -25,21 +52,21 @@ export function Dashboard(): ReactNode {
 
   return (
     <div className="page">
-      <PageHead title="Dashboard" sub="Is your PC ready to play? What the app changes while you play is undone when the game exits or when you quit from the tray." />
+      <PageHead title={t('shell.nav.dashboard')} sub={t('dashboard.sub')} />
 
       <ReadyCard />
       <SetupCard />
 
       {info.safeMode && (
         <div style={{ marginBottom: 16 }}>
-          <Notice tone="info" title="Safe mode is on">
-            Nothing on this PC is changed: gamma, boost and the <Term id="helper" /> only log what they would do.
+          <Notice tone="info" title={t('dashboard.safeTitle')}>
+            {around(t('dashboard.safeText', { helper: '\u0001' }), <Term id="helper">{t('dashboard.helperTerm')}</Term>)}
           </Notice>
         </div>
       )}
       {status.lastError && (
         <div style={{ marginBottom: 16 }}>
-          <Notice tone="warn" title="The app hit a problem in the background">
+          <Notice tone="warn" title={t('dashboard.lastErrorTitle')}>
             {status.lastError}
           </Notice>
         </div>
@@ -50,19 +77,19 @@ export function Dashboard(): ReactNode {
       <ScenesPanel /> {/* scenes */}
 
       <div className="grid cols-3">
-        <Card title="Bypass" icon={ShieldCheck} actions={<BypassBadge s={b} />}>
+        <Card title={t('shell.nav.bypass')} icon={ShieldCheck} actions={<BypassBadge s={b} />}>
           <div className="stack">
             {b.state === 'running' && (
               <dl className="kv">
-                <dt>Profile</dt>
+                <dt>{t('dashboard.bypass.profile')}</dt>
                 <dd>{profileName}</dd>
                 <dt>PID</dt>
                 <dd className="mono">{b.pid}</dd>
-                <dt>Uptime</dt>
-                <dd className="mono">{formatUptime(b.startedAt, now)}</dd>
+                <dt>{t('dashboard.bypass.uptime')}</dt>
+                <dd className="mono">{uptime(t, b.startedAt, now)}</dd>
                 {b.autoStartedFor && (
                   <>
-                    <dt>Started for</dt>
+                    <dt>{t('dashboard.bypass.startedFor')}</dt>
                     <dd>{b.autoStartedFor}</dd>
                   </>
                 )}
@@ -70,100 +97,128 @@ export function Dashboard(): ReactNode {
             )}
             {b.state === 'external' && (
               <p className="muted small" style={{ margin: 0 }}>
-                A <Term id="bypass" /> (winws.exe, PID {b.externalPids.join(', ')}) was started outside the app, for example by your Zapret task. The app leaves it alone and will not start a second one.
+                {around(t('dashboard.bypass.external', { bypass: '\u0001', pids: b.externalPids.join(', ') }), <Term id="bypass">{t('dashboard.bypassTerm')}</Term>)}
               </p>
             )}
             {(b.state === 'stopped' || b.state === 'error') && (
               <p className="muted small" style={{ margin: 0 }}>
-                {b.message ?? 'The bypass is off. Start it if a game or site is blocked on your network.'}
+                {b.message ?? t('dashboard.bypass.off')}
               </p>
             )}
             <div className="btn-row">
               {b.state === 'running' ? (
-                <AsyncButton variant="danger" onRun={() => run('Stop bypass', () => invoke('bypass:stop'))}>
-                  Stop
+                <AsyncButton variant="danger" onRun={() => run(t('dashboard.bypass.stopRun'), () => invoke('bypass:stop'))}>
+                  {t('dashboard.bypass.stop')}
                 </AsyncButton>
               ) : (
                 firstProfile && (
                   <AsyncButton
                     variant="primary"
                     disabled={b.state === 'external' || b.state === 'starting' || info.safeMode}
-                    onRun={() => run('Start bypass', () => invoke('bypass:start', firstProfile.id))}
+                    onRun={() => run(t('dashboard.bypass.startRun'), () => invoke('bypass:start', firstProfile.id))}
                   >
-                    Start {firstProfile.name}
+                    {t('dashboard.bypass.start', { name: firstProfile.name })}
                   </AsyncButton>
                 )
               )}
               <Button variant="ghost" onClick={() => go('bypass')}>
-                Profiles and log
+                {t('dashboard.bypass.profilesLog')}
               </Button>
             </div>
           </div>
         </Card>
 
-        <Card title="Game boost" icon={Rocket} actions={status.boost.active ? <Badge tone="ok" live>Active</Badge> : <Badge>Idle</Badge>}>
+        <Card title={t('shell.nav.boost')} icon={Rocket} actions={status.boost.active ? <Badge tone="ok" live>{t('dashboard.boost.active')}</Badge> : <Badge>{t('dashboard.boost.idle')}</Badge>}>
           <div className="stack">
             {status.boost.active ? (
-              <p style={{ margin: 0 }}>
-                Boosting <strong>{status.boost.active.gameName}</strong>. Everything is restored when it exits.
-              </p>
+              <p style={{ margin: 0 }}>{t('dashboard.boost.boosting', { game: status.boost.active.gameName })}</p>
             ) : status.boost.pendingGameId ? (
-              <Notice tone="warn" title="A game started">
-                Review what the boost will change before it acts.
+              <Notice tone="warn" title={t('dashboard.boost.pendingTitle')}>
+                {t('dashboard.boost.pendingText')}
               </Notice>
             ) : (
               <p className="muted small" style={{ margin: 0 }}>
-                {status.boost.last ? `Last: ${status.boost.last.gameName}, ${status.boost.last.errors.length === 0 ? 'everything was put back' : `${status.boost.last.errors.length} problem(s)`}.` : 'Frees up your PC while a game runs. Nothing has been boosted yet.'}
+                {status.boost.last
+                  ? status.boost.last.errors.length === 0
+                    ? t('dashboard.boost.lastOk', { game: status.boost.last.gameName })
+                    : t('dashboard.boost.lastProblems', { game: status.boost.last.gameName, count: status.boost.last.errors.length })
+                  : t('dashboard.boost.none')}
               </p>
             )}
             <div className="btn-row">
               {status.boost.active ? (
-                <AsyncButton onRun={() => run('Restore', () => invoke('boost:restore'), 'Boost restored')}>Restore now</AsyncButton>
+                <AsyncButton onRun={() => run(t('dashboard.boost.restoreRun'), () => invoke('boost:restore'), t('dashboard.boost.restored'))}>{t('dashboard.boost.restoreNow')}</AsyncButton>
               ) : (
                 <Button variant={status.boost.pendingGameId ? 'primary' : 'default'} onClick={() => go('boost', status.boost.pendingGameId ?? undefined)}>
-                  {status.boost.pendingGameId ? 'Review boost' : 'Set up boost'}
+                  {status.boost.pendingGameId ? t('dashboard.boost.review') : t('dashboard.boost.setUp')}
                 </Button>
               )}
             </div>
           </div>
         </Card>
 
-        <Card title="Gamma light" icon={SunMedium} actions={status.gamma.active !== 'off' ? <Badge tone="ok">{status.gamma.active}</Badge> : <Badge>Off</Badge>}>
+        <Card
+          title={t('shell.nav.gamma')}
+          icon={SunMedium}
+          actions={
+            status.gamma.active !== 'off' ? (
+              <Badge tone="ok">{status.gamma.active === 'light' ? t('dashboard.gamma.light') : status.gamma.active === 'strong' ? t('dashboard.gamma.strong') : status.gamma.active}</Badge>
+            ) : (
+              <Badge>{t('dashboard.gamma.off')}</Badge>
+            )
+          }
+        >
           <div className="stack">
             {status.gamma.error && <Notice tone="danger">{status.gamma.error}</Notice>}
-            {status.gamma.restoredOnStartup && <Notice tone="ok">The screen gamma left over from last time was restored.</Notice>}
+            {status.gamma.restoredOnStartup && <Notice tone="ok">{t('dashboard.gamma.restored')}</Notice>}
             <div className="btn-row">
               {(['off', 'light', 'strong'] as const).map((p) => (
-                <AsyncButton key={p} size="small" variant={status.gamma.active === p ? 'primary' : 'default'} onRun={() => run('Gamma', () => invoke('gamma:apply', p))}>
-                  {p === 'off' ? 'Off' : p === 'light' ? 'Light' : 'Strong'}
+                <AsyncButton key={p} size="small" variant={status.gamma.active === p ? 'primary' : 'default'} onRun={() => run(t('dashboard.gamma.run'), () => invoke('gamma:apply', p))}>
+                  {p === 'off' ? t('dashboard.gamma.off') : p === 'light' ? t('dashboard.gamma.light') : t('dashboard.gamma.strong')}
                 </AsyncButton>
               ))}
             </div>
             <p className="faint small" style={{ margin: 0 }}>
-              Hotkey {pretty(data.settings.gamma.hotkey)}
+              {t('dashboard.hotkey', { keys: pretty(data.settings.gamma.hotkey) })}
             </p>
           </div>
         </Card>
 
-        <Card title="Network" icon={Activity} className="span-2" actions={<Button size="small" variant="ghost" onClick={() => go('network')}>Details</Button>}>
+        <Card title={t('shell.nav.network')} icon={Activity} className="span-2" actions={<Button size="small" variant="ghost" onClick={() => go('network')}>{t('common.details')}</Button>}>
           <div className="grid cols-2">
-            {targets.slice(0, 2).map((t) => (
-              <div key={t.id} className="stack tight">
+            {targets.slice(0, 2).map((target) => (
+              <div key={target.id} className="stack tight">
                 <div className="row between">
-                  <span className="small muted">{t.label}</span>
+                  <span className="small muted">{target.label}</span>
                   <span className="mono small">
-                    {ms(t.stats.last)} <span className="faint">/ jitter {ms(t.stats.jitter, 1)} / loss {t.stats.lossPercent.toFixed(0)}%</span>
+                    {ms(target.stats.last)} <span className="faint">{t('dashboard.network.jitterLoss', { jitter: ms(target.stats.jitter, 1), loss: fmt.percent(target.stats.lossPercent) })}</span>
                   </span>
                 </div>
-                <LatencyGraph samples={t.samples} label={`${t.label} latency`} height={70} />
+                <LatencyGraph samples={target.samples} label={t('dashboard.network.latency', { target: target.label })} height={70} />
               </div>
             ))}
           </div>
         </Card>
 
-        <Card title="Overlay" icon={Gauge} actions={<Switch checked={status.overlay.visible} label="Show overlay" onChange={() => void run('Overlay', () => invoke('overlay:toggle'))} />}>
+        <Card
+          title={t('shell.nav.overlay')}
+          icon={Gauge}
+          actions={<Switch checked={status.overlay.visible} label={t('dashboard.overlay.show')} onChange={() => void run(t('shell.nav.overlay'), () => invoke('overlay:toggle'))} />}
+        >
           <p className="muted small" style={{ margin: 0 }}>
-            Hotkey {pretty(data.settings.overlay.hotkey)}. <Term id="fps" /> comes from {status.overlay.fps === 'presentmon' ? <Term id="presentmon" /> : status.overlay.fpsNote}
+            {(() => {
+              const [hotkey, rest = ''] = t('dashboard.overlay.fpsFrom', { keys: pretty(data.settings.overlay.hotkey), fps: '\u0001', source: '\u0002' }).split('\u0001')
+              const [middle, after = ''] = rest.split('\u0002')
+              return (
+                <>
+                  {hotkey}
+                  <Term id="fps" />
+                  {middle}
+                  {status.overlay.fps === 'presentmon' ? <Term id="presentmon" /> : status.overlay.fpsNote}
+                  {after}
+                </>
+              )
+            })()}
           </p>
           {status.hotkeys.overlay && (
             <div style={{ marginTop: 10 }}>
@@ -172,22 +227,20 @@ export function Dashboard(): ReactNode {
           )}
         </Card>
 
-        <Card title="Running games" icon={Gamepad2} className="span-2">
+        <Card title={t('dashboard.games.title')} icon={Gamepad2} className="span-2">
           {status.runningGames.length === 0 ? (
             <EmptyState
               icon={Library}
-              title={data.games.length === 0 ? 'No games yet' : 'No game is running'}
+              title={data.games.length === 0 ? t('dashboard.games.noneYet') : t('dashboard.games.noneRunning')}
               action={
                 data.games.length === 0 ? (
                   <Button variant="primary" onClick={() => go('library')}>
-                    Add a game from the Library
+                    {t('dashboard.games.add')}
                   </Button>
                 ) : undefined
               }
             >
-              {data.games.length === 0
-                ? 'Add a game and the app will notice when it starts, then apply its boost, overlay and bypass choices.'
-                : `None of your ${data.games.length} game${data.games.length === 1 ? ' is' : 's is'} running. The app checks every 2 seconds and acts when one starts.`}
+              {data.games.length === 0 ? t('dashboard.games.addText') : t('dashboard.games.noneOf', { count: data.games.length })}
             </EmptyState>
           ) : (
             <div className="list">
@@ -197,11 +250,11 @@ export function Dashboard(): ReactNode {
                   <div className="grow">
                     <div className="title">{g.name}</div>
                     <div className="sub mono">
-                      {g.exe} - PID {g.pids.join(', ')}{g.weak ? " - shared program name, matched in the game folder; nothing applied automatically" : ""}
+                      {g.weak ? t('dashboard.games.pidsWeak', { exe: g.exe, pids: g.pids.join(', ') }) : t('dashboard.games.pids', { exe: g.exe, pids: g.pids.join(', ') })}
                     </div>
                   </div>
                   <Badge tone="ok" live>
-                    Running
+                    {t('dashboard.games.running')}
                   </Badge>
                 </div>
               ))}
@@ -209,24 +262,31 @@ export function Dashboard(): ReactNode {
           )}
         </Card>
 
-        <Card title="Admin helper" icon={Wrench} actions={<HelperBadge h={status.helper} />}>
+        <Card title={t('dashboard.helper.title')} icon={Wrench} actions={<HelperBadge h={status.helper} />}>
           <p className="muted small" style={{ margin: 0 }}>
-            {status.helper.state === 'not-installed'
-              ? 'Needed for the bypass, power plan, priority and DNS. You set it up once, with one admin prompt.'
-              : (status.helper.message ?? 'Starts when needed and accepts only a short, fixed list of commands.')}
+            {status.helper.state === 'not-installed' ? t('dashboard.helper.needed') : (status.helper.message ?? t('dashboard.helper.fixed'))}
           </p>
           {status.helper.state === 'not-installed' && (
             <div className="btn-row" style={{ marginTop: 12 }}>
               <Button variant="primary" icon={TriangleAlert} onClick={() => go('settings')}>
-                Set up the helper
+                {t('dashboard.helper.setUp')}
               </Button>
             </div>
           )}
         </Card>
 
-        <Card title="Recent sessions" icon={History} className="span-2" actions={<Button size="small" variant="ghost" onClick={() => go('sessions')}>All sessions</Button>}>
+        <Card
+          title={t('dashboard.sessions.title')}
+          icon={History}
+          className="span-2"
+          actions={
+            <Button size="small" variant="ghost" onClick={() => go('sessions')}>
+              {t('dashboard.sessions.all')}
+            </Button>
+          }
+        >
           {recent.length === 0 ? (
-            <EmptyState title="No sessions yet">Each time one of your games runs, the app writes down how long and what it changed. They show up here.</EmptyState>
+            <EmptyState title={t('dashboard.sessions.noneTitle')}>{t('dashboard.sessions.noneText')}</EmptyState>
           ) : (
             <div className="list">
               {/* bottleneck: begin */}
@@ -237,7 +297,7 @@ export function Dashboard(): ReactNode {
                   <History size={18} aria-hidden="true" />
                   <div className="grow">
                     <div className="title">{s.gameName}</div>
-                    <div className="sub">{new Date(s.endedAt).toLocaleString()}</div>
+                    <div className="sub">{fmt.date(new Date(s.endedAt), { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
                   </div>
                   <span className="mono small">{formatDuration(s.durationMs)}</span>
                 </div>

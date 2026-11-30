@@ -21,6 +21,9 @@ import { QuickService, type QuickDeps } from '../src/main/quick/service'
 import { buildTrayMenu, type TrayActions } from '../src/main/tray'
 import type { AppStatus } from '../src/shared/types'
 import { legacyDefaultData } from './legacy-data'
+import { i18nFor } from '../src/shared/i18n'
+
+const { t } = i18nFor('en')
 
 const data = legacyDefaultData()
 const noop = (): void => undefined
@@ -53,11 +56,11 @@ function state(over: Partial<QuickState> = {}): QuickState {
   }
 }
 
-const view = (id: string, s: AppStatus, st: QuickState) => buildQuickActions({ status: s, data, state: st }).find((v) => v.id === id)
+const view = (id: string, s: AppStatus, st: QuickState) => buildQuickActions({ status: s, data, state: st }, t).find((v) => v.id === id)
 
 describe('what each action shows', () => {
   it('lists the seven actions in a fixed order', () => {
-    expect(buildQuickActions({ status: status(), data, state: state() }).map((v) => v.id)).toEqual(['bypass', 'boost-restore', 'gamma', 'crosshair', 'overlay', 'sounds-stop', 'mic'])
+    expect(buildQuickActions({ status: status(), data, state: state() }, t).map((v) => v.id)).toEqual(['bypass', 'boost-restore', 'gamma', 'crosshair', 'overlay', 'sounds-stop', 'mic'])
   })
 
   it('bypass: off -> Start <profile>, running -> Stop with the profile name', () => {
@@ -124,27 +127,27 @@ describe('hotkey rules', () => {
   const file = (h: Partial<QuickFile['hotkeys']>): QuickFile => ({ ...createDefaultQuickFile(), hotkeys: { ...createDefaultQuickFile().hotkeys, ...h } })
 
   it('refuses keys Windows or every program owns', () => {
-    expect(checkQuickHotkey('Alt+F4', 'bypass', file({}), others)).toMatch(/closes the active window/)
-    expect(checkQuickHotkey('CommandOrControl+C', 'bypass', file({}), others)).toMatch(/copy/)
-    expect(checkQuickHotkey('Super+B', 'bypass', file({}), others)).toMatch(/Windows key/)
+    expect(checkQuickHotkey('Alt+F4', 'bypass', file({}), others, t)).toMatch(/closes the active window/)
+    expect(checkQuickHotkey('CommandOrControl+C', 'bypass', file({}), others, t)).toMatch(/copy/)
+    expect(checkQuickHotkey('Super+B', 'bypass', file({}), others, t)).toMatch(/Windows key/)
   })
 
   it('refuses a key another action uses, naming it, in any spelling', () => {
-    expect(checkQuickHotkey('Ctrl+Shift+O', 'mic', file({}), others)).toBe('Ctrl + Shift + O is already used by the overlay hotkey.')
-    expect(checkQuickHotkey('Alt+1', 'mic', file({}), others)).toMatch(/the sound "Airhorn"/)
-    expect(checkQuickHotkey('Alt+B', 'mic', file({ bypass: 'Alt+B' }), others)).toMatch(/"Bypass" quick action/)
+    expect(checkQuickHotkey('Ctrl+Shift+O', 'mic', file({}), others, t)).toBe('Ctrl + Shift + O is already used by the overlay hotkey.')
+    expect(checkQuickHotkey('Alt+1', 'mic', file({}), others, t)).toMatch(/the sound "Airhorn"/)
+    expect(checkQuickHotkey('Alt+B', 'mic', file({ bypass: 'Alt+B' }), others, t)).toMatch(/"Bypass" quick action/)
   })
 
   it('lets an action keep its own key', () => {
-    expect(checkQuickHotkey('Alt+B', 'bypass', file({ bypass: 'Alt+B' }), others)).toBeNull()
+    expect(checkQuickHotkey('Alt+B', 'bypass', file({ bypass: 'Alt+B' }), others, t)).toBeNull()
   })
 
   it('accepts a free key', () => {
-    expect(checkQuickHotkey('Alt+Shift+B', 'bypass', file({}), others)).toBeNull()
+    expect(checkQuickHotkey('Alt+Shift+B', 'bypass', file({}), others, t)).toBeNull()
   })
 
   it('finds problems in a stored file: the later user of a clash is the one flagged', () => {
-    const problems = findQuickProblems(file({ bypass: 'Alt+B', mic: 'Control+Alt+B', 'boost-restore': 'Alt+1' }), others)
+    const problems = findQuickProblems(file({ bypass: 'Alt+B', mic: 'Control+Alt+B', 'boost-restore': 'Alt+1' }), others, t)
     expect(problems.get('bypass')).toBeUndefined()
     expect(problems.has('mic')).toBe(false) // a different key (Ctrl+Alt+B)
     expect(problems.get('boost-restore')).toMatch(/Airhorn/)

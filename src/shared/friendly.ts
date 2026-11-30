@@ -11,6 +11,8 @@
  *  - The glossary for the <Term> helper.
  */
 
+import type { Translate } from './i18n'
+
 // ---- Simple / Advanced -------------------------------------------------------------------------
 
 export type UiMode = 'simple' | 'advanced'
@@ -121,7 +123,7 @@ export interface ReadyResult {
   next: { label: string; target: ReadyTarget } | null
 }
 
-export function deriveReadyCheck(i: ReadyInput): ReadyResult {
+export function deriveReadyCheck(i: ReadyInput, t: Translate): ReadyResult {
   // Ordered by how useful the fix is: the first reason decides the one button.
   const reasons: (ReadyReason & { label: string; target: ReadyTarget })[] = []
   const add = (r: ReadyReason & { label: string; target: ReadyTarget }): void => {
@@ -129,42 +131,42 @@ export function deriveReadyCheck(i: ReadyInput): ReadyResult {
   }
 
   if (i.helper === 'error') {
-    add({ id: 'helper-error', severity: 'attention', text: 'The admin helper could not start, so the bypass, power plan and DNS do not work.', label: 'Fix the admin helper', target: { kind: 'page', page: 'settings' } })
+    add({ id: 'helper-error', severity: 'attention', text: t('dashboard.ready.helperError'), label: t('dashboard.ready.fixHelper'), target: { kind: 'page', page: 'settings' } })
   }
   if (i.doctor && i.doctor.audioFail > 0) {
-    add({ id: 'mic-engine', severity: 'attention', text: 'The microphone engine is not working.', label: 'Open the microphone page', target: { kind: 'page', page: 'microphone' } })
+    add({ id: 'mic-engine', severity: 'attention', text: t('dashboard.ready.micEngine'), label: t('dashboard.ready.openMic'), target: { kind: 'page', page: 'microphone' } })
   }
   if (i.doctor && i.doctor.fail - i.doctor.audioFail > 0) {
-    add({ id: 'doctor-fail', severity: 'attention', text: 'The Doctor found something that is not working.', label: 'Open the Doctor', target: { kind: 'page', page: 'doctor' } })
+    add({ id: 'doctor-fail', severity: 'attention', text: t('dashboard.ready.doctorFail'), label: t('dashboard.ready.openDoctor'), target: { kind: 'page', page: 'doctor' } })
   }
   if (i.lastError) {
-    add({ id: 'last-error', severity: 'attention', text: 'The app recorded a problem in the background.', label: 'Open the Doctor', target: { kind: 'page', page: 'doctor' } })
+    add({ id: 'last-error', severity: 'attention', text: t('dashboard.ready.lastError'), label: t('dashboard.ready.openDoctor'), target: { kind: 'page', page: 'doctor' } })
   }
   if (i.helper === 'not-installed') {
-    add({ id: 'helper-missing', severity: 'almost', text: 'The admin helper is not set up yet. It is needed for the bypass, power plan, priority and DNS.', label: 'Set up the admin helper', target: { kind: 'page', page: 'settings' } })
+    add({ id: 'helper-missing', severity: 'almost', text: t('dashboard.ready.helperMissing'), label: t('dashboard.ready.setUpHelper'), target: { kind: 'page', page: 'settings' } })
   }
   if (i.gameCount === 0) {
-    add({ id: 'no-games', severity: 'almost', text: 'No game is set up yet.', label: 'Add a game', target: { kind: 'page', page: 'library' } })
+    add({ id: 'no-games', severity: 'almost', text: t('dashboard.ready.noGames'), label: t('dashboard.ready.addGame'), target: { kind: 'page', page: 'library' } })
   }
   // Safe mode switches every global hotkey off by design; that is not a problem to fix.
   if (i.hotkeyProblem && !i.safeMode) {
-    add({ id: 'hotkey', severity: 'almost', text: 'A hotkey is already used by another program.', label: 'Change the hotkey', target: { kind: 'page', page: 'settings' } })
+    add({ id: 'hotkey', severity: 'almost', text: t('dashboard.ready.hotkey'), label: t('dashboard.ready.changeHotkey'), target: { kind: 'page', page: 'settings' } })
   }
   if (i.overlayFps === 'unavailable' && i.helper !== 'not-installed' && i.helper !== 'safe-mode') {
-    add({ id: 'fps', severity: 'almost', text: 'The overlay cannot read FPS yet.', label: 'Test FPS capture', target: { kind: 'page', page: 'doctor' } })
+    add({ id: 'fps', severity: 'almost', text: t('dashboard.ready.fps'), label: t('dashboard.ready.testFps'), target: { kind: 'page', page: 'doctor' } })
   }
   if (i.doctor && i.doctor.warn - i.doctor.audioWarn > 0) {
-    add({ id: 'doctor-warn', severity: 'almost', text: 'The Doctor has a few things worth a look.', label: 'Open the Doctor', target: { kind: 'page', page: 'doctor' } })
+    add({ id: 'doctor-warn', severity: 'almost', text: t('dashboard.ready.doctorWarn'), label: t('dashboard.ready.openDoctor'), target: { kind: 'page', page: 'doctor' } })
   }
 
   const attention = reasons.some((r) => r.severity === 'attention')
   const first = reasons[0]
   if (!first) {
-    return { state: 'ready', headline: 'Ready to play', reasons: [], next: null }
+    return { state: 'ready', headline: t('dashboard.ready.ready'), reasons: [], next: null }
   }
   return {
     state: attention ? 'attention' : 'almost',
-    headline: attention ? 'Needs attention' : 'Almost ready',
+    headline: attention ? t('dashboard.ready.attention') : t('dashboard.ready.almost'),
     reasons: reasons.map(({ id, severity, text }) => ({ id, severity, text })),
     next: { label: first.label, target: first.target }
   }
@@ -201,20 +203,17 @@ export function hasOwnGame(games: SetupInput['games']): boolean {
   })
 }
 
-export function deriveSetupSteps(i: SetupInput): SetupStep[] {
+export function deriveSetupSteps(i: SetupInput, t: Translate): SetupStep[] {
   const done: Record<SetupStepId, boolean> = {
     helper: i.helper === 'connected' || i.helper === 'installed' || i.helper === 'starting',
     game: hasOwnGame(i.games),
     overlay: i.overlayVisibleNow || i.overlayEverOn
   }
-  const meta: Record<SetupStepId, { title: string; text: string; button: string }> = {
-    helper: { title: 'Connect the admin helper', text: 'One admin prompt, once. It lets the app capture FPS, start the bypass and change power plan, priority and DNS.', button: 'Set up the helper' },
-    game: { title: 'Add your first game', text: 'Pick it from the Library, or from the games the app found on this PC.', button: 'Add a game' },
-    overlay: { title: 'Turn on the overlay', text: 'Shows FPS, ping and load on top of your game. You can turn it off with a hotkey.', button: 'Open the overlay page' }
-  }
   return SETUP_STEP_IDS.map((id) => ({
     id,
-    ...meta[id],
+    title: t(`dashboard.setup.${id}.title`),
+    text: t(`dashboard.setup.${id}.text`),
+    button: t(`dashboard.setup.${id}.button`),
     state: done[id] ? 'done' : i.skipped.includes(id) ? 'skipped' : 'open'
   }))
 }
