@@ -5,6 +5,7 @@
  * unit tested without touching disk.
  */
 import { findCrosshair } from '../shared/crosshair-presets'
+import type { Language } from '../shared/i18n/types'
 import { APP_DATA_VERSION, appDataSchema, DEFAULT_CROSSHAIR_SETTINGS, type AppData, type BypassProfile, type GameProfile, type SettingsPatch, type UserCrosshair } from '../shared/schemas'
 import { DISCORD_PRESET_ARGS, ROBLOX_PRESET_ARGS } from './bypass/winws-args'
 import { loadAppData } from './data-migration'
@@ -14,13 +15,15 @@ import { writeJsonFile } from './json-file'
  * What a NEW data.json starts with (an existing file is never replaced by these): no games, the
  * Discord bypass profile, neutral ping targets, and the Zapret folder set to the app's own copy
  * (`zapretDir`, %APPDATA%\game-control-center\zapret), which a Zapret import fills.
+ * `language`: the one a first run picks from the Windows display language (languageFromLocales in src/shared/i18n).
  */
-export function createDefaultData(zapretDir: string): AppData {
+export function createDefaultData(zapretDir: string, language: Language = 'en'): AppData {
   return {
     version: APP_DATA_VERSION,
     settings: {
       theme: 'dark',
       uiMode: 'simple',
+      language,
       startMinimized: false,
       zapretDir,
       overlay: {

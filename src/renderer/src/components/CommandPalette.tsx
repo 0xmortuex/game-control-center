@@ -6,30 +6,26 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { rankPalette, effectiveUiMode, type PaletteEntry } from '../../../shared/friendly'
 import { invoke } from '../api'
-import { useApp, type PageId } from '../state'
+import { i18nFor, type Language, type MessageKey, type Translate } from '../../../shared/i18n'
+import { useI18n } from '../i18n'
+import { useApp } from '../state'
 import { NAV, SHOW_PALETTE_EVENT } from './Shell'
 import { showTour } from './Tour'
 import { NlPanel, type NlView } from './NlPanel'
 import { ForecastFor } from './ForecastPanel' // forecast
 import './friendly.css'
 
-const PAGE_KEYWORDS: Partial<Record<PageId, string[]>> = {
-  dashboard: ['home', 'ready', 'status'],
-  games: ['add game', 'profiles'],
-  library: ['presets', 'suggestions', 'catalog'],
-  bypass: ['zapret', 'winws', 'unblock', 'discord', 'roblox'],
-  boost: ['speed', 'close apps', 'priority', 'power plan', 'performance'],
-  network: ['ping', 'dns', 'jitter', 'packet loss', 'latency', 'connection'],
-  overlay: ['fps', 'frame rate', 'presentmon', 'stats'],
-  crosshair: ['aim', 'reticle'],
-  gamma: ['brightness', 'dark games', 'contrast'],
-  microphone: ['mic', 'voice', 'noise', 'audio', 'input'],
-  sounds: ['soundpad', 'clips', 'audio', 'hotkey sounds'],
-  tools: ['clean', 'junk', 'disk', 'space', 'memory', 'launchers'],
-  doctor: ['check', 'problems', 'backup', 'restore', 'diagnostics', 'fix'],
-  sessions: ['history', 'play time', 'crash'],
-  battery: ['headset', 'mouse', 'charge', 'charging', 'wireless', 'low battery'], // battery
-  settings: ['theme', 'hotkeys', 'admin helper', 'zapret folder', 'simple', 'advanced', 'mode']
+/** The `palette.keywords.*` keys: comma-separated search words. */
+type KeywordsKey = Extract<MessageKey, `palette.keywords.${string}`>
+
+/** Search words of an entry. In another language the English words find it too ("fps", "dns"). */
+function keywordsOf(t: Translate, lang: Language, key: KeywordsKey): string[] {
+  const words = (text: string): string[] =>
+    text
+      .split(',')
+      .map((w) => w.trim())
+      .filter(Boolean)
+  return lang === 'en' ? words(t(key)) : [...words(t(key)), ...words(i18nFor('en').t(key))]
 }
 
 interface Item extends PaletteEntry {
@@ -39,6 +35,7 @@ interface Item extends PaletteEntry {
 
 export function CommandPalette(): ReactNode {
   const { go, run, data } = useApp()
+  const { t, lang } = useI18n()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
@@ -96,34 +93,36 @@ export function CommandPalette(): ReactNode {
   }
 
   const items = useMemo<Item[]>(() => {
-    const pages: Item[] = NAV.map((n) => ({ id: `page:${n.id}`, label: n.label, keywords: PAGE_KEYWORDS[n.id] ?? [], group: 'Pages' as const, run: () => go(n.id) }))
+    const kw = (key: KeywordsKey): string[] => keywordsOf(t, lang, key)
+    const pages: Item[] = NAV.map((n) => ({ id: `page:${n.id}`, label: t(`shell.nav.${n.id}`), keywords: kw(`palette.keywords.${n.id}`), group: 'Pages' as const, run: () => go(n.id) }))
+    const gamma = t('shell.nav.gamma')
     const actions: Item[] = [
-      { id: 'act:overlay', label: 'Show or hide the overlay', keywords: ['fps', 'stats'], group: 'Actions', run: () => void run('Overlay', () => invoke('overlay:toggle')) },
-      { id: 'act:restore', label: 'Restore after a boost', keywords: ['undo', 'boost'], group: 'Actions', run: () => void run('Restore', () => invoke('boost:restore'), 'Boost restored') },
-      { id: 'act:gamma-off', label: 'Gamma light off', keywords: ['brightness'], group: 'Actions', run: () => void run('Gamma', () => invoke('gamma:apply', 'off')) },
-      { id: 'act:gamma-light', label: 'Gamma light: light', keywords: ['brightness'], group: 'Actions', run: () => void run('Gamma', () => invoke('gamma:apply', 'light')) },
-      { id: 'act:gamma-strong', label: 'Gamma light: strong', keywords: ['brightness'], group: 'Actions', run: () => void run('Gamma', () => invoke('gamma:apply', 'strong')) },
-      { id: 'act:tour', label: 'Show the getting-started tour', keywords: ['help', 'guide'], group: 'Actions', run: showTour },
+      { id: 'act:overlay', label: t('palette.act.overlay'), keywords: kw('palette.keywords.actOverlay'), group: 'Actions', run: () => void run(t('shell.nav.overlay'), () => invoke('overlay:toggle')) },
+      { id: 'act:restore', label: t('palette.act.restore'), keywords: kw('palette.keywords.actRestore'), group: 'Actions', run: () => void run(t('palette.run.restore'), () => invoke('boost:restore'), t('palette.act.restoreDone')) },
+      { id: 'act:gamma-off', label: t('palette.act.gammaOff'), keywords: kw('palette.keywords.actGamma'), group: 'Actions', run: () => void run(gamma, () => invoke('gamma:apply', 'off')) },
+      { id: 'act:gamma-light', label: t('palette.act.gammaLight'), keywords: kw('palette.keywords.actGamma'), group: 'Actions', run: () => void run(gamma, () => invoke('gamma:apply', 'light')) },
+      { id: 'act:gamma-strong', label: t('palette.act.gammaStrong'), keywords: kw('palette.keywords.actGamma'), group: 'Actions', run: () => void run(gamma, () => invoke('gamma:apply', 'strong')) },
+      { id: 'act:tour', label: t('palette.act.tour'), keywords: kw('palette.keywords.actTour'), group: 'Actions', run: showTour },
       {
         id: 'act:mode',
-        label: mode === 'simple' ? 'Show every page (Advanced mode)' : 'Show only everyday pages (Simple mode)',
-        keywords: ['simple', 'advanced', 'mode', 'more tools'],
+        label: mode === 'simple' ? t('palette.act.modeAdvanced') : t('palette.act.modeSimple'),
+        keywords: kw('palette.keywords.actMode'),
         group: 'Actions',
-        run: () => void run('Mode', () => invoke('settings:update', { uiMode: mode === 'simple' ? 'advanced' : 'simple' }))
+        run: () => void run(t('palette.run.mode'), () => invoke('settings:update', { uiMode: mode === 'simple' ? 'advanced' : 'simple' }))
       }
     ]
     // forecast: begin (what could go wrong before this game starts; shown in this window, nothing is run)
     const forecasts: Item[] = data.games.map((g) => ({
       id: `fc:${g.id}`,
-      label: `Before you play: ${g.name}`,
-      keywords: ['forecast', 'ready', 'risk', 'what could go wrong', 'will it run', g.name],
+      label: t('palette.act.forecast', { game: g.name }),
+      keywords: [...kw('palette.keywords.actForecast'), g.name],
       group: 'Actions' as const,
       keepOpen: true,
       run: () => setFcGame(g.id)
     }))
     // forecast: end
     return [...pages, ...actions, ...forecasts]
-  }, [go, run, mode, data.games])
+  }, [go, run, mode, data.games, t, lang])
 
   // nlcontrol: begin (a typed sentence becomes a plan to confirm; nothing runs from here)
   const askNl = (text: string): void => {
@@ -137,9 +136,9 @@ export function CommandPalette(): ReactNode {
     const base = rankPalette(items, query) as Item[]
     const words = query.trim().split(/\s+/).filter(Boolean)
     if (words.length < 2 || query.trim().length > 300) return base
-    const sentence: Item = { id: 'nl:sentence', label: `Do this: ${query.trim()}`, keywords: [], group: 'Actions', keepOpen: true, run: () => askNl(query.trim()) }
+    const sentence: Item = { id: 'nl:sentence', label: t('palette.act.sentence', { text: query.trim() }), keywords: [], group: 'Actions', keepOpen: true, run: () => askNl(query.trim()) }
     return words.length >= 3 || base.length === 0 ? [sentence, ...base] : [...base, sentence]
-  }, [items, query])
+  }, [items, query, t])
   // nlcontrol: end
   const safeIndex = Math.min(index, Math.max(0, ranked.length - 1))
 
@@ -157,7 +156,7 @@ export function CommandPalette(): ReactNode {
 
   return (
     <div className="palette-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Quick find">
+      <div className="palette" role="dialog" aria-modal="true" aria-label={t('palette.dialog')}>
         <input
           ref={input}
           type="text"
@@ -165,8 +164,8 @@ export function CommandPalette(): ReactNode {
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={active ? `${listId}-${active.id}` : undefined}
-          aria-label="Search pages and actions"
-          placeholder="Search, or type a sentence such as: get my PC ready for Valorant"
+          aria-label={t('palette.searchLabel')}
+          placeholder={t('palette.placeholder')}
           value={query}
           onChange={(e) => {
             setNl(null)
@@ -198,18 +197,18 @@ export function CommandPalette(): ReactNode {
           <NlPanel view={nl} onView={setNl} onAsk={askNl} />
         ) : nlBusy ? (
           <div className="palette-empty" role="status">
-            Reading your sentence...
+            {t('palette.reading')}
           </div>
         ) : ranked.length === 0 ? (
           <div className="palette-empty" role="status">
-            Nothing matches "{query}". Try a shorter word, such as "ping" or "mic".
+            {t('palette.noMatch', { query })}
           </div>
         ) : (
-          <ul role="listbox" id={listId} aria-label="Results">
+          <ul role="listbox" id={listId} aria-label={t('palette.results')}>
             {ranked.map((it, i) => (
               <li key={it.id} id={`${listId}-${it.id}`} role="option" aria-selected={i === safeIndex} onMouseEnter={() => setIndex(i)} onClick={() => choose(it)}>
                 <span>{it.label}</span>
-                <span className="palette-group">{it.group === 'Pages' ? 'Page' : 'Action'}</span>
+                <span className="palette-group">{it.group === 'Pages' ? t('palette.groupPage') : t('palette.groupAction')}</span>
               </li>
             ))}
           </ul>

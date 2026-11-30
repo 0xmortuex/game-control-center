@@ -8,6 +8,7 @@ import type { AppData } from '../../shared/schemas'
 import { plainErrorOrNull, type PlainError } from '../../shared/friendly'
 import type { AppInfo, AppStatus } from '../../shared/types'
 import { errorMessage, invoke, on } from './api'
+import { useT } from './i18n'
 
 // audio: 'audio' is the page. 'microphone' and 'sounds' are the ids that existed before it: go()/navigate send them to the
 // Audio page on the matching tab, so old deep links, tray entries and quick actions keep working. `page` is never one of them.
@@ -56,6 +57,7 @@ export function AppProvider({ children }: { children: (ready: boolean) => ReactN
   const [focusGameId, setFocusGameId] = useState<string | null>(null)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [fatal, setFatal] = useState<string | null>(null)
+  const t = useT()
 
   const pushToast = useCallback((kind: Toast['kind'], text: string, plain?: PlainError) => {
     const id = ++toastId
@@ -138,7 +140,7 @@ export function AppProvider({ children }: { children: (ready: boolean) => ReactN
   if (fatal) {
     return (
       <div role="alert" style={{ padding: 40 }}>
-        <h1>Could not load the app state</h1>
+        <h1>{t('common.loadFailed')}</h1>
         <p>{fatal}</p>
       </div>
     )

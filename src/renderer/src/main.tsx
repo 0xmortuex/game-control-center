@@ -7,6 +7,7 @@ import { TourHost } from './components/Tour' // guide: the tour
 import { CommandPalette } from './components/CommandPalette' // friendly: quick find (Ctrl+K)
 import { Spinner, Toasts } from './components/ui'
 import { installEditShortcuts } from './edit-shortcuts'
+import { I18nProvider, useT } from './i18n'
 import { Dashboard } from './pages/Dashboard'
 import { BypassPage } from './pages/Bypass'
 import { BoostPage } from './pages/Boost'
@@ -75,6 +76,7 @@ function Page(): ReactNode {
 
 function App(): ReactNode {
   const { page } = useApp()
+  const t = useT()
   return (
     <div className="shell">
       <a
@@ -85,7 +87,7 @@ function App(): ReactNode {
           document.getElementById('main')?.focus()
         }}
       >
-        Skip to the page
+        {t('shell.skipToPage')}
       </a>
       <TitleBar />
       <div className="body">
@@ -105,18 +107,19 @@ installEditShortcuts(window)
 
 const root = document.getElementById('root')
 if (!root) throw new Error('#root missing')
+function Loading(): ReactNode {
+  const t = useT()
+  return (
+    <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
+      <Spinner label={t('common.loading')} />
+    </div>
+  )
+}
+
 createRoot(root).render(
   <StrictMode>
-    <AppProvider>
-      {(ready) =>
-        ready ? (
-          <App />
-        ) : (
-          <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
-            <Spinner label="Loading" />
-          </div>
-        )
-      }
-    </AppProvider>
+    <I18nProvider>
+      <AppProvider>{(ready) => (ready ? <App /> : <Loading />)}</AppProvider>
+    </I18nProvider>
   </StrictMode>
 )

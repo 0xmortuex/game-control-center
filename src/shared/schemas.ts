@@ -5,6 +5,7 @@
  */
 import { z } from 'zod'
 import { crosshairSettingsSchema, gameCrosshairSchema, userCrosshairSchema } from './crosshair-schema'
+import { LANGUAGES } from './i18n/types'
 
 export * from './crosshair-schema'
 
@@ -111,6 +112,12 @@ export const settingsSchema = z.object({
    * (NAV_FAVOURITES in friendly.ts).
    */
   navFavourites: z.array(z.string().min(1).max(40)).max(40).optional(),
+  /**
+   * The language of the interface. Absent in a file written before languages existed: the Windows display
+   * language decides at each start (Turkish -> 'tr', anything else -> 'en'; src/shared/i18n). A new install
+   * is created with the language that rule picks (src/main/store.ts).
+   */
+  language: z.enum(LANGUAGES).optional(),
   startMinimized: z.boolean(),
   zapretDir: z.string().min(3).max(260),
   overlay: z.object({
