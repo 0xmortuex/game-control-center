@@ -19,7 +19,7 @@
  */
 import { z } from 'zod'
 import { BOTTLENECK_KINDS, CONFIDENCE_LEVELS, type BottleneckKind } from './bottleneck'
-import { KIND_LABEL } from './bottleneck-advice'
+import type { I18n, Translate } from './i18n'
 import type { SessionRecord } from './sessions'
 
 // runcard: begin
@@ -158,20 +158,31 @@ export const RUNCARD_TOGGLES = ['histogram', 'bottleneck', 'lag', 'throttle', 'r
 export type CardToggle = (typeof RUNCARD_TOGGLES)[number]
 export type CardInclude = Record<CardToggle, boolean>
 
-export const TOGGLE_LABEL: Record<CardToggle, string> = {
-  histogram: 'Frame-time histogram',
-  bottleneck: 'What limited the game (verdict)',
-  lag: 'Lag events by kind',
-  throttle: 'Share of lag caused by throttling',
-  resolution: 'Resolution (as you typed it)',
-  preset: 'In-game graphics preset (as you typed it)',
-  boost: 'Game boost preset name',
-  tweaks: 'Tweak names',
-  gpu: 'Graphics card model',
-  cpu: 'Processor model',
-  ram: 'Memory size',
-  os: 'Windows build',
-  note: 'Your note'
+/*
+ * Words that are STORED inside a card are part of the exchange format and stay in English, whatever the
+ * app's language: a card is read by other people's apps. They are shown in the reader's language with
+ * gameShown() and tweakShown(). The labels of the switches are the catalog keys `runcard.toggle.<id>`.
+ */
+/** The game name written into a card when the session has none. */
+export const UNNAMED_GAME = 'Unnamed game'
+/** The names written into a card's tweak list for what the app had on (see appliedNames in main/runcard/service.ts). */
+export const APPLIED_NAMES = { boost: 'Game boost', crosshair: 'Crosshair', overlay: 'Overlay' } as const
+export const APPLIED_GAMMA_PREFIX = 'Gamma '
+export const APPLIED_BYPASS_PREFIX = 'Bypass: '
+
+/** A card's game name on screen. */
+export function gameShown(t: Translate, game: string): string {
+  return game === UNNAMED_GAME ? t('runcard.unnamedGame') : game
+}
+
+/** One entry of a card's tweak list on screen: the app's own names in the reader's language, anything else as written. */
+export function tweakShown(t: Translate, name: string): string {
+  if (name === APPLIED_NAMES.boost) return t('runcard.applied.boost')
+  if (name === APPLIED_NAMES.crosshair) return t('runcard.applied.crosshair')
+  if (name === APPLIED_NAMES.overlay) return t('runcard.applied.overlay')
+  if (name.startsWith(APPLIED_GAMMA_PREFIX)) return t('runcard.applied.gamma', { level: name.slice(APPLIED_GAMMA_PREFIX.length) })
+  if (name.startsWith(APPLIED_BYPASS_PREFIX)) return t('runcard.applied.bypass', { profile: name.slice(APPLIED_BYPASS_PREFIX.length) })
+  return name
 }
 
 /** Everything is on by default; the person turns off what they do not want to share. */
@@ -306,7 +317,7 @@ export function buildCard(input: BuildCardInput): RunCard {
   const localDate = new Date(s.startedAt)
   const date = `${localDate.getFullYear()}-${String(localDate.getMonth() + 1).padStart(2, '0')}-${String(localDate.getDate()).padStart(2, '0')}`
   return {
-    game: clean(input.gameLabel ?? s.gameName, 80, redact) ?? 'Unnamed game',
+    game: clean(input.gameLabel ?? s.gameName, 80, redact) ?? UNNAMED_GAME,
     date,
     durationSec: Math.max(0, Math.round(s.durationMs / 1000)),
     frames: sum?.frames ?? 0,
@@ -378,111 +389,124 @@ function norm(s: string | null): string {
   return (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
-function fps(v: number | null): string {
-  return v === null ? 'not recorded' : `${v.toFixed(1)} FPS`
+type CardI18n = Pick<I18n, 't' | 'fmt'>
+
+/** A one-decimal number ("60.5", "60,5" in Turkish). */
+export function oneDecimal(i: CardI18n, v: number): string {
+  return i.fmt.number(v, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })
 }
 
-function minutes(sec: number): string {
-  if (sec < 90) return `${sec} s`
-  return `${Math.round(sec / 60)} min`
+function fps(i: CardI18n, v: number | null): string {
+  return v === null ? i.t('runcard.notRecorded') : i.t('runcard.fps', { n: oneDecimal(i, v) })
 }
 
-function pctDifference(mine: number, theirs: number): string {
-  if (mine <= 0) return 'cannot be compared'
+export function minutes(t: Translate, sec: number): string {
+  if (sec < 90) return t('runcard.sec', { n: sec })
+  return t('runcard.min', { n: Math.round(sec / 60) })
+}
+
+function pctDifference(i: CardI18n, mine: number, theirs: number): string {
+  if (mine <= 0) return i.t('runcard.cannotCompare')
   const d = (theirs - mine) / mine
-  if (Math.abs(d) < NOISE_FRACTION) return 'about the same (inside normal run-to-run noise)'
-  const p = Math.round(Math.abs(d) * 100)
-  return d > 0 ? `${p}% higher on the other card` : `${p}% lower on the other card`
+  if (Math.abs(d) < NOISE_FRACTION) return i.t('runcard.aboutSame')
+  const p = i.fmt.percent(Math.round(Math.abs(d) * 100))
+  return d > 0 ? i.t('runcard.higher', { pct: p }) : i.t('runcard.lower', { pct: p })
 }
 
-export function verdictText(c: RunCard): string {
-  if (!c.bottleneck) return 'not recorded'
+export function verdictText(t: Translate, c: RunCard): string {
+  if (!c.bottleneck) return t('runcard.notRecorded')
   const k: BottleneckKind = c.bottleneck.kind
-  return `${KIND_LABEL[k]} (${c.bottleneck.level} confidence)`
+  return t('runcard.verdict', { kind: t(`runcard.limit.${k}`), level: t(`runcard.level.${c.bottleneck.level}`) })
 }
 
-export function hardwareText(c: RunCard): string {
-  const parts = [c.hardware.gpu, c.hardware.cpu, c.hardware.ramGb === null ? null : `${c.hardware.ramGb} GB RAM`, c.hardware.osBuild].filter((p): p is string => p !== null)
-  return parts.length === 0 ? 'left out' : parts.join(' / ')
+export function hardwareText(t: Translate, c: RunCard): string {
+  const parts = [c.hardware.gpu, c.hardware.cpu, c.hardware.ramGb === null ? null : t('runcard.ramGb', { n: c.hardware.ramGb }), c.hardware.osBuild].filter((p): p is string => p !== null)
+  return parts.length === 0 ? t('runcard.leftOut') : parts.join(' / ')
 }
 
-function settingsText(c: RunCard): string {
-  const parts = [c.settings.resolution, c.settings.preset, c.settings.boostPreset ? `boost ${c.settings.boostPreset}` : null].filter((p): p is string => p !== null)
-  return parts.length === 0 ? 'left out' : parts.join(', ')
+function settingsText(t: Translate, c: RunCard): string {
+  const parts = [c.settings.resolution, c.settings.preset, c.settings.boostPreset ? t('runcard.boostSetting', { preset: c.settings.boostPreset }) : null].filter((p): p is string => p !== null)
+  return parts.length === 0 ? t('runcard.leftOut') : parts.join(', ')
+}
+
+/** The lag events of a card by kind, or "not recorded". */
+export function lagText(t: Translate, c: RunCard): string {
+  return c.lag ? t('runcard.lagKinds', { frametime: c.lag.frametime, fpsDrop: c.lag['fps-drop'], ping: c.lag.ping }) : t('runcard.notRecorded')
 }
 
 /** Compare a friend's card (theirs) with one of your own runs (mine). The wording never calls an unfair comparison a win. */
-export function compareCards(mine: RunCard, theirs: RunCard): Comparison {
+export function compareCards(i18n: CardI18n, mine: RunCard, theirs: RunCard): Comparison {
+  const { t } = i18n
   const cautions: string[] = []
   const sameGame = norm(mine.game) === norm(theirs.game)
-  if (!sameGame) cautions.push(`Different games (${mine.game} and ${theirs.game}): the numbers say nothing about each other.`)
+  if (!sameGame) cautions.push(t('runcard.caution.games', { mine: gameShown(t, mine.game), theirs: gameShown(t, theirs.game) }))
 
   let hardware: Comparison['hardware']
   const gpuKnown = mine.hardware.gpu !== null && theirs.hardware.gpu !== null
   const cpuKnown = mine.hardware.cpu !== null && theirs.hardware.cpu !== null
   if (!gpuKnown && !cpuKnown) {
     hardware = 'unknown'
-    cautions.push('The hardware was left out of one or both cards, so this cannot be called a fair comparison.')
+    cautions.push(t('runcard.caution.noHardware'))
   } else if ((gpuKnown && norm(mine.hardware.gpu) !== norm(theirs.hardware.gpu)) || (cpuKnown && norm(mine.hardware.cpu) !== norm(theirs.hardware.cpu))) {
     hardware = 'different'
-    cautions.push('Different hardware: not a fair comparison. A faster card or processor explains a higher number without any setting being better.')
+    cautions.push(t('runcard.caution.hardware'))
   } else {
     hardware = 'same'
   }
   if (hardware === 'same' && (!gpuKnown || !cpuKnown)) {
     hardware = 'unknown'
-    cautions.push('Only part of the hardware is on both cards, so this is not a fully fair comparison.')
+    cautions.push(t('runcard.caution.partHardware'))
   }
 
   const shortRun = mine.durationSec < SHORT_RUN_SEC || theirs.durationSec < SHORT_RUN_SEC
-  cautions.push('One run each is noisy: two runs of the same game on the same PC can differ by several percent. Treat small differences as chance.')
-  if (shortRun) cautions.push(`At least one run is shorter than ${minutes(SHORT_RUN_SEC)} (${minutes(mine.durationSec)} and ${minutes(theirs.durationSec)}); short runs are even less reliable.`)
+  cautions.push(t('runcard.caution.noisy'))
+  if (shortRun) cautions.push(t('runcard.caution.short', { limit: minutes(t, SHORT_RUN_SEC), mine: minutes(t, mine.durationSec), theirs: minutes(t, theirs.durationSec) }))
 
   const fair = sameGame && hardware === 'same' && !shortRun
-  const fpsNote = (a: number | null, b: number | null): string | null => (a === null || b === null ? null : fair ? pctDifference(a, b) : `${pctDifference(a, b)}; not a fair comparison, shown for reference`)
+  const fpsNote = (a: number | null, b: number | null): string | null => (a === null || b === null ? null : fair ? pctDifference(i18n, a, b) : t('runcard.notFair', { diff: pctDifference(i18n, a, b) }))
 
   const rows: CompareRow[] = [
-    { label: 'Game', mine: mine.game, theirs: theirs.game, note: sameGame ? null : 'different games' },
-    { label: 'Date', mine: mine.date, theirs: theirs.date, note: null },
-    { label: 'Run length', mine: minutes(mine.durationSec), theirs: minutes(theirs.durationSec), note: shortRun ? 'short run' : null },
-    { label: 'Average FPS', mine: fps(mine.avgFps), theirs: fps(theirs.avgFps), note: fpsNote(mine.avgFps, theirs.avgFps) },
-    { label: '1% low', mine: fps(mine.low1Fps), theirs: fps(theirs.low1Fps), note: fpsNote(mine.low1Fps, theirs.low1Fps) },
-    { label: '0.1% low', mine: fps(mine.low01Fps), theirs: fps(theirs.low01Fps), note: fpsNote(mine.low01Fps, theirs.low01Fps) },
+    { label: t('runcard.row.game'), mine: gameShown(t, mine.game), theirs: gameShown(t, theirs.game), note: sameGame ? null : t('runcard.note.differentGames') },
+    { label: t('runcard.row.date'), mine: mine.date, theirs: theirs.date, note: null },
+    { label: t('runcard.row.length'), mine: minutes(t, mine.durationSec), theirs: minutes(t, theirs.durationSec), note: shortRun ? t('runcard.note.shortRun') : null },
+    { label: t('runcard.row.avgFps'), mine: fps(i18n, mine.avgFps), theirs: fps(i18n, theirs.avgFps), note: fpsNote(mine.avgFps, theirs.avgFps) },
+    { label: t('runcard.row.low1'), mine: fps(i18n, mine.low1Fps), theirs: fps(i18n, theirs.low1Fps), note: fpsNote(mine.low1Fps, theirs.low1Fps) },
+    { label: t('runcard.row.low01'), mine: fps(i18n, mine.low01Fps), theirs: fps(i18n, theirs.low01Fps), note: fpsNote(mine.low01Fps, theirs.low01Fps) },
     {
-      label: 'What limited the game',
-      mine: verdictText(mine),
-      theirs: verdictText(theirs),
-      note: mine.bottleneck && theirs.bottleneck ? (mine.bottleneck.kind === theirs.bottleneck.kind ? 'same limit' : 'a different limit') : null
+      label: t('runcard.row.limit'),
+      mine: verdictText(t, mine),
+      theirs: verdictText(t, theirs),
+      note: mine.bottleneck && theirs.bottleneck ? (mine.bottleneck.kind === theirs.bottleneck.kind ? t('runcard.note.sameLimit') : t('runcard.note.otherLimit')) : null
     },
+    { label: t('runcard.row.lag'), mine: lagText(t, mine), theirs: lagText(t, theirs), note: null },
     {
-      label: 'Lag events',
-      mine: mine.lag ? `${mine.lag.frametime} frame-time, ${mine.lag['fps-drop']} FPS drop, ${mine.lag.ping} ping` : 'not recorded',
-      theirs: theirs.lag ? `${theirs.lag.frametime} frame-time, ${theirs.lag['fps-drop']} FPS drop, ${theirs.lag.ping} ping` : 'not recorded',
+      label: t('runcard.row.throttle'),
+      mine: mine.throttleShare === null ? t('runcard.noLagToJudge') : t('runcard.throttleShare', { pct: i18n.fmt.percent(Math.round(mine.throttleShare * 100)) }),
+      theirs: theirs.throttleShare === null ? t('runcard.noLagToJudge') : t('runcard.throttleShare', { pct: i18n.fmt.percent(Math.round(theirs.throttleShare * 100)) }),
       note: null
     },
     {
-      label: 'Throttling',
-      mine: mine.throttleShare === null ? 'no lag events to judge' : `${Math.round(mine.throttleShare * 100)}% of lag events`,
-      theirs: theirs.throttleShare === null ? 'no lag events to judge' : `${Math.round(theirs.throttleShare * 100)}% of lag events`,
-      note: null
+      label: t('runcard.row.hardware'),
+      mine: hardwareText(t, mine),
+      theirs: hardwareText(t, theirs),
+      note: hardware === 'same' ? t('runcard.note.sameClass') : hardware === 'different' ? t('runcard.note.differentHardware') : t('runcard.note.cannotTell')
     },
-    { label: 'Hardware', mine: hardwareText(mine), theirs: hardwareText(theirs), note: hardware === 'same' ? 'same class' : hardware === 'different' ? 'different hardware' : 'not enough to tell' },
-    { label: 'Settings', mine: settingsText(mine), theirs: settingsText(theirs), note: null }
+    { label: t('runcard.row.settings'), mine: settingsText(t, mine), theirs: settingsText(t, theirs), note: null }
   ]
 
   const settingDifferences: string[] = []
   const diffText = (label: string, a: string | null, b: string | null): void => {
-    if (norm(a) !== norm(b)) settingDifferences.push(`${label}: you have ${a ?? 'nothing entered'}, the other card has ${b ?? 'nothing entered'}.`)
+    if (norm(a) !== norm(b)) settingDifferences.push(t('runcard.diff.setting', { label, mine: a ?? t('runcard.diff.nothingEntered'), theirs: b ?? t('runcard.diff.nothingEntered') }))
   }
-  diffText('Resolution', mine.settings.resolution, theirs.settings.resolution)
-  diffText('In-game preset', mine.settings.preset, theirs.settings.preset)
-  diffText('Boost preset', mine.settings.boostPreset, theirs.settings.boostPreset)
+  diffText(t('runcard.diff.resolution'), mine.settings.resolution, theirs.settings.resolution)
+  diffText(t('runcard.diff.preset'), mine.settings.preset, theirs.settings.preset)
+  diffText(t('runcard.diff.boost'), mine.settings.boostPreset, theirs.settings.boostPreset)
   const mineT = new Set(mine.settings.tweaks)
   const theirT = new Set(theirs.settings.tweaks)
-  const onlyTheirs = [...theirT].filter((t) => !mineT.has(t))
-  const onlyMine = [...mineT].filter((t) => !theirT.has(t))
-  if (onlyTheirs.length > 0) settingDifferences.push(`Tweaks only on the other card: ${onlyTheirs.join(', ')}.`)
-  if (onlyMine.length > 0) settingDifferences.push(`Tweaks only on yours: ${onlyMine.join(', ')}.`)
+  const onlyTheirs = [...theirT].filter((x) => !mineT.has(x))
+  const onlyMine = [...mineT].filter((x) => !theirT.has(x))
+  if (onlyTheirs.length > 0) settingDifferences.push(t('runcard.diff.onlyTheirs', { list: onlyTheirs.map((x) => tweakShown(t, x)).join(', ') }))
+  if (onlyMine.length > 0) settingDifferences.push(t('runcard.diff.onlyMine', { list: onlyMine.map((x) => tweakShown(t, x)).join(', ') }))
 
   return {
     rows,

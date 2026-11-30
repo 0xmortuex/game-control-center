@@ -8,6 +8,7 @@
  * `make`/`saveFile`; nothing in the card format needs to change. It is deliberately not built.
  */
 import fs from 'node:fs'
+import { t } from '../i18n'
 import path from 'node:path'
 import {
   buildCard,
@@ -26,7 +27,10 @@ import {
   type HardwareInfo,
   type CardImportResult,
   type RunCardsFile,
-  type StoredCard
+  type StoredCard,
+  APPLIED_BYPASS_PREFIX,
+  APPLIED_GAMMA_PREFIX,
+  APPLIED_NAMES
 } from '../../shared/runcard'
 import type { SessionRecord } from '../../shared/sessions'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
@@ -89,7 +93,7 @@ export class RunCardService {
 
   private session(id: string): SessionRecord {
     const s = this.d.sessions().find((x) => x.id === id)
-    if (!s) throw new RunCardError('That session is not in the history any more.')
+    if (!s) throw new RunCardError(t('runcard.err.sessionGone'))
     return s
   }
 
@@ -108,8 +112,8 @@ export class RunCardService {
       redact: this.d.redact
     })
     const notes = [...hw.problems]
-    if (!s.summary) notes.push('This session has no frame data (the overlay was hidden or the FPS capture was not set up), so the card has no FPS numbers.')
-    else if (!s.summary.histogram) notes.push('This session was recorded before frame-time histograms were kept, so the card has none.')
+    if (!s.summary) notes.push(t('runcard.note.noFrameData'))
+    else if (!s.summary.histogram) notes.push(t('runcard.note.noHistogram'))
     return { card, notes }
   }
 
@@ -149,7 +153,7 @@ export class RunCardService {
   /** Put the compact code on the clipboard. Refuses (with the sentence) when the code is over the limit. */
   async copyCode(sessionId: string, user: CardUserInput, include: CardInclude): Promise<string> {
     const made = await this.make(sessionId, user, include)
-    if (made.code === null) throw new RunCardError(made.codeProblem ?? 'The card is too big for a code.')
+    if (made.code === null) throw new RunCardError(made.codeProblem ?? t('runcard.err.tooBigForCode'))
     this.d.copyText(made.code)
     return made.code
   }
@@ -179,7 +183,7 @@ export class RunCardService {
     const p = await this.d.chooseOpenPath()
     if (p === null) return null
     const size = fs.statSync(p).size
-    if (size > MAX_CARD_FILE_BYTES) throw new RunCardError(`That file is ${Math.round(size / 1024)} KB; a Run Card is never over ${MAX_CARD_FILE_BYTES / 1024} KB, so it is not read.`)
+    if (size > MAX_CARD_FILE_BYTES) throw new RunCardError(t('runcard.err.fileTooBig', { n: Math.round(size / 1024), max: MAX_CARD_FILE_BYTES / 1024 }))
     return this.add(fs.readFileSync(p, 'utf8'))
   }
 
@@ -197,11 +201,12 @@ export class RunCardService {
 /** Names of what the app had on for the run (names only; the bypass profile's name is typed by the person and is masked like the rest). */
 export function appliedNames(s: SessionRecord): string[] {
   const out: string[] = []
-  if (s.applied.boost) out.push('Game boost')
-  if (s.applied.gamma) out.push(`Gamma ${s.applied.gamma}`)
-  if (s.applied.bypass) out.push(`Bypass: ${s.applied.bypass.profileName}`)
-  if (s.applied.crosshair) out.push('Crosshair')
-  if (s.applied.overlay) out.push('Overlay')
+  // Stored in the card, so in the card's own (English) words; the reader's app shows them in its language (tweakShown).
+  if (s.applied.boost) out.push(APPLIED_NAMES.boost)
+  if (s.applied.gamma) out.push(`${APPLIED_GAMMA_PREFIX}${s.applied.gamma}`)
+  if (s.applied.bypass) out.push(`${APPLIED_BYPASS_PREFIX}${s.applied.bypass.profileName}`)
+  if (s.applied.crosshair) out.push(APPLIED_NAMES.crosshair)
+  if (s.applied.overlay) out.push(APPLIED_NAMES.overlay)
   return out
 }
 

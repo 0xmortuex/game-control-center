@@ -209,10 +209,10 @@ export const tools = {
   'svc.safeExplorer': 'Güvenli mod: bu bilgisayarda hiçbir şey değiştirilmez. Dosya Gezgini açılmadı.',
   'svc.safeTrim': 'Güvenli mod: bu bilgisayarda hiçbir şey değiştirilmez. Hiçbir işlem kırpılmadı.',
 
-  'win32.failed': '{api} başarısız oldu (Win32 hatası {code})',
+  'win32.failed': '{api} başarısız oldu (Win32 error {code})',
   'win32.hresult': '{api} başarısız oldu (HRESULT {code})',
   'win32.refusePid': '{pid} PID\'li işleme dokunulmuyor',
-  'win32.openProcess': 'Windows {pid} işlemini kırpmak için açmadı (Win32 hatası {code}); yükseltilmiş haklarla çalışıyor ya da korunuyor olabilir',
+  'win32.openProcess': 'Windows {pid} işlemini kırpmak için açmadı (Win32 error {code}); yükseltilmiş haklarla çalışıyor ya da korunuyor olabilir',
 
   'mem.honest': 'Windows belleği zaten yönetir. Kırpmak RAM\'i hemen boşaltır, ancak bu uygulamalar yeniden yüklenirken bir süre yavaşlayabilir; FPS\'yi artırmaz.',
   'mem.nothingAuto': 'Burada hiçbir şey kendi kendine çalışmaz: zamanlama yok, otomatik kırpma yok, bekleme listesi temizliği yok. Korunan programlar (Windows, güvenlik, sürücüler, hile önleme ve oyunlarınız) seçilemez.',

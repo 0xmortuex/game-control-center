@@ -11,6 +11,7 @@
  * Every refusal raises RunCardError with a sentence that says what is wrong.
  */
 import { createHash } from 'node:crypto'
+import { t } from '../i18n'
 import { deflateRawSync, inflateRawSync } from 'node:zlib'
 import { crc16, fromBase64Url, toBase64Url } from '../../shared/crosshair-codes'
 import {
@@ -56,7 +57,7 @@ export function sealCard(card: RunCard, appVersion: string, now: Date): RunCardE
   const createdAt = now.toISOString()
   const draft = { format: RUNCARD_FORMAT, version: RUNCARD_VERSION, appVersion, createdAt, card, hash: cardHash({ appVersion, createdAt, card }) }
   const r = runCardEnvelopeSchema.safeParse(draft)
-  if (!r.success) throw new RunCardError(`The card could not be made: ${r.error.issues[0]?.path.join('.') ?? ''} ${r.error.issues[0]?.message ?? ''}`.trim())
+  if (!r.success) throw new RunCardError(t('runcard.err.make', { detail: `${r.error.issues[0]?.path.join('.') ?? ''} ${r.error.issues[0]?.message ?? ''}`.trim() }))
   return r.data
 }
 
@@ -67,43 +68,43 @@ export function envelopeToFileText(e: RunCardEnvelope): string {
 /** Read the text of a card file (or the JSON inside a code): format, version, field allow-list, shape, hash. */
 export function parseEnvelopeText(text: string): RunCardEnvelope {
   if (Buffer.byteLength(text, 'utf8') > MAX_CARD_FILE_BYTES) {
-    throw new RunCardError(`This is larger than any Run Card can be (over ${MAX_CARD_FILE_BYTES / 1024} KB), so it is not read.`)
+    throw new RunCardError(t('runcard.err.tooLargeFile', { kb: MAX_CARD_FILE_BYTES / 1024 }))
   }
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch (err) {
-    throw new RunCardError(`This is not JSON, so it is not a Run Card (${(err as Error).message}).`)
+    throw new RunCardError(t('runcard.err.notJson', { detail: (err as Error).message }))
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || (raw as { format?: unknown }).format !== RUNCARD_FORMAT) {
-    throw new RunCardError('This is not a Game Control Center Run Card.')
+    throw new RunCardError(t('runcard.err.notCard'))
   }
   const o = raw as Record<string, unknown>
-  if (typeof o['version'] !== 'number' || !Number.isInteger(o['version'])) throw new RunCardError('The card has no version number.')
+  if (typeof o['version'] !== 'number' || !Number.isInteger(o['version'])) throw new RunCardError(t('runcard.err.noVersion'))
   if (o['version'] > RUNCARD_VERSION) {
-    throw new RunCardError(`This card was made by a newer app (card format ${o['version']}; this app reads format ${RUNCARD_VERSION}). Update the app to read it.`)
+    throw new RunCardError(t('runcard.err.newer', { version: o['version'], known: RUNCARD_VERSION }))
   }
-  if (o['version'] !== RUNCARD_VERSION) throw new RunCardError(`Run Card format ${o['version']} is not one this app knows.`)
+  if (o['version'] !== RUNCARD_VERSION) throw new RunCardError(t('runcard.err.unknownVersion', { version: o['version'] }))
   for (const k of Object.keys(o)) {
-    if (!HEADER_KEYS.has(k)) throw new RunCardError(`The card has a field this app does not allow ("${k}"), so it is refused. A Run Card only has the fields the app itself writes.`)
+    if (!HEADER_KEYS.has(k)) throw new RunCardError(t('runcard.err.extraField', { field: k }))
   }
   const allowed = new Set(RUNCARD_ALLOWED_PATHS)
   for (const p of fieldPaths(o['card'])) {
     if (!allowed.has(p)) {
-      throw new RunCardError(`The card has a field this app does not allow ("card.${p}"), so it is refused. A Run Card only has the fields the app itself writes.`)
+      throw new RunCardError(t('runcard.err.extraField', { field: `card.${p}` }))
     }
   }
   const parsed = runCardEnvelopeSchema.safeParse(o)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
-    throw new RunCardError(`The card is damaged or not valid: ${issue ? `${issue.path.join('.') || '(root)'}: ${issue.message}` : 'it does not match the format'}.`)
+    throw new RunCardError(t('runcard.err.invalid', { detail: issue ? `${issue.path.join('.') || '(root)'}: ${issue.message}` : t('runcard.err.invalidShape') }))
   }
   const e = parsed.data
   const strings = [e.card.game, e.card.note, e.card.settings.resolution, e.card.settings.preset, e.card.settings.boostPreset, ...e.card.settings.tweaks, e.card.hardware.gpu, e.card.hardware.cpu, e.card.hardware.osBuild]
   if (strings.some((s) => s !== null && looksPrivate(s))) {
-    throw new RunCardError('The card has text in it that looks like a file path, an address, an e-mail or a link. A Run Card never has those, so it is refused.')
+    throw new RunCardError(t('runcard.err.sensitive'))
   }
-  if (cardHash(e) !== e.hash) throw new RunCardError('The card has changed since it was made (its hash does not match). It is damaged or was edited, so it is not used.')
+  if (cardHash(e) !== e.hash) throw new RunCardError(t('runcard.err.hash'))
   return e
 }
 
@@ -119,7 +120,7 @@ export function encodeCode(e: RunCardEnvelope, maxChars: number = MAX_CODE_CHARS
   all[body.length + 1] = crc & 0xff
   const code = RUNCARD_CODE_PREFIX + toBase64Url(all)
   if (code.length > maxChars) {
-    throw new RunCardError(`This card is too big for a code (${code.length} characters; the limit is ${maxChars}). Save it as a file instead, or switch some fields off.`)
+    throw new RunCardError(t('runcard.err.codeTooBig', { n: code.length, max: maxChars }))
   }
   return code
 }
@@ -131,29 +132,29 @@ export function looksLikeCode(text: string): boolean {
 
 export function decodeCode(text: string): RunCardEnvelope {
   const code = text.trim().replace(/\s+/g, '')
-  if (code === '') throw new RunCardError(`The code is empty. Paste a code that starts with ${RUNCARD_CODE_PREFIX}.`)
+  if (code === '') throw new RunCardError(t('runcard.err.codeEmpty', { prefix: RUNCARD_CODE_PREFIX }))
   if (code.length > MAX_CODE_CHARS) {
-    throw new RunCardError(`This code is ${code.length} characters long; a Run Card code is never over ${MAX_CODE_CHARS}. It is not read.`)
+    throw new RunCardError(t('runcard.err.codeTooLong', { n: code.length, max: MAX_CODE_CHARS }))
   }
   const m = /^GCC-([A-Za-z]{2})(\d+)-(.*)$/.exec(code)
-  if (!m) throw new RunCardError(`That is not a Game Control Center Run Card code. It should start with ${RUNCARD_CODE_PREFIX}.`)
+  if (!m) throw new RunCardError(t('runcard.err.notCode', { prefix: RUNCARD_CODE_PREFIX }))
   const [, kind, version, rest] = m
-  if (kind !== 'RC') throw new RunCardError(`"GCC-${kind}${version}" is not a Run Card code (Run Card codes start with ${RUNCARD_CODE_PREFIX}).`)
-  if (version !== '1') throw new RunCardError(`This code is format version ${version}, made by a newer app. This app reads version 1 only.`)
+  if (kind !== 'RC') throw new RunCardError(t('runcard.err.otherCode', { code: `GCC-${kind}${version}`, prefix: RUNCARD_CODE_PREFIX }))
+  if (version !== '1') throw new RunCardError(t('runcard.err.codeNewer', { version: String(version) }))
   if (!rest || !/^[A-Za-z0-9_-]+$/.test(rest)) {
-    throw new RunCardError(`The code contains characters that cannot be in a Run Card code (only letters, digits, - and _ are allowed after ${RUNCARD_CODE_PREFIX}).`)
+    throw new RunCardError(t('runcard.err.codeChars', { prefix: RUNCARD_CODE_PREFIX }))
   }
-  if (rest.length % 4 === 1) throw new RunCardError('The code has a character count no code can have; a character is missing. Copy it again.')
+  if (rest.length % 4 === 1) throw new RunCardError(t('runcard.err.codeCount'))
   const bytes = fromBase64Url(rest)
-  if (bytes.length < 4) throw new RunCardError('The code is too short: it was probably cut off when it was copied.')
+  if (bytes.length < 4) throw new RunCardError(t('runcard.err.codeShort'))
   const body = bytes.subarray(0, bytes.length - 2)
   const crc = ((bytes[bytes.length - 2] ?? 0) << 8) | (bytes[bytes.length - 1] ?? 0)
-  if (crc16(body) !== crc) throw new RunCardError('The code does not check out: a character is wrong or missing. Copy it again from where it was made.')
+  if (crc16(body) !== crc) throw new RunCardError(t('runcard.err.codeCrc'))
   let json: string
   try {
     json = inflateRawSync(body, { maxOutputLength: MAX_CARD_FILE_BYTES }).toString('utf8')
   } catch {
-    throw new RunCardError('The code could not be unpacked (it is damaged, or larger than a Run Card can be).')
+    throw new RunCardError(t('runcard.err.codeUnpack'))
   }
   return parseEnvelopeText(json)
 }

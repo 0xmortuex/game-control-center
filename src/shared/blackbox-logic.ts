@@ -51,6 +51,13 @@ export function tabCostTopSite(d: Record<string, unknown>): { name: string; cpuP
 }
 // culprit: end
 
+/** The ids a game.start event stores for what was on (main/blackbox/adapter.ts), in the reader's language; anything else as stored. */
+const APPLIED_IDS = ['bypass', 'boost', 'gamma', 'crosshair', 'overlay'] as const
+function appliedShown(t: Translate, id: string): string {
+  const known = APPLIED_IDS.find((x) => x === id)
+  return known === undefined ? id : t(`blackbox.ev.applied.${known}`)
+}
+
 export function describeEvent(i18n: Pick<I18n, 't' | 'fmt'>, e: PcbbEvent): EventLine {
   const { t, fmt } = i18n
   const d = e.data
@@ -58,7 +65,7 @@ export function describeEvent(i18n: Pick<I18n, 't' | 'fmt'>, e: PcbbEvent): Even
   switch (e.kind) {
     case 'game.start': {
       const applied = Array.isArray(d['applied']) ? (d['applied'] as unknown[]).filter((x): x is string => typeof x === 'string') : []
-      return { title: t('blackbox.ev.started', { game }), detail: applied.length > 0 ? t('blackbox.ev.switchedOn', { list: applied.join(', ') }) : t('blackbox.ev.nothingApplied'), tone: 'default' }
+      return { title: t('blackbox.ev.started', { game }), detail: applied.length > 0 ? t('blackbox.ev.switchedOn', { list: applied.map((x) => appliedShown(t, x)).join(', ') }) : t('blackbox.ev.nothingApplied'), tone: 'default' }
     }
     case 'game.stop': {
       const ms = num(d['durationMs'])
