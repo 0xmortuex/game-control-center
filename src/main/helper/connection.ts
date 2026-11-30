@@ -7,6 +7,7 @@
  */
 import { EventEmitter } from 'node:events'
 import { HELPER_TASK_NAME } from '../../shared/app'
+import { t } from '../i18n'
 import type { HelperStatus } from '../../shared/types'
 import type { HelperClient } from './client'
 import type { HelperListener } from './host'
@@ -34,12 +35,7 @@ export interface HelperConnectionDeps {
 }
 
 export function helperTimeoutMessage(seconds: number, logPath: string): string {
-  return (
-    `No helper connected to the app within ${seconds} s. The app asked Windows to start the scheduled task "${HELPER_TASK_NAME}", but nothing reached the app's pipe. ` +
-    'Likely causes: the task did not run (check Task Scheduler for its "Last Run Result"), the helper exited while starting ' +
-    '(for example the Zapret folder changed since setup, or security software blocked it), or it could not open the pipe. ' +
-    `The helper writes what happened to its log: ${logPath} (Settings > Open helper log).`
-  )
+  return t('main.helper.timeout', { seconds, task: HELPER_TASK_NAME, log: logPath })
 }
 
 export class HelperConnection extends EventEmitter<{ status: []; event: [HelperEvent] }> {
@@ -51,7 +47,7 @@ export class HelperConnection extends EventEmitter<{ status: []; event: [HelperE
   constructor(private readonly deps: HelperConnectionDeps) {
     super()
     this._status = deps.safeMode
-      ? { state: 'safe-mode', message: 'Safe mode: the admin helper is disabled and nothing on the system is changed.', elevated: null, presentMon: null }
+      ? { state: 'safe-mode', message: t('main.helper.safeModeStatus'), elevated: null, presentMon: null }
       : { state: 'not-installed', message: null, elevated: null, presentMon: null }
   }
 
@@ -77,7 +73,7 @@ export class HelperConnection extends EventEmitter<{ status: []; event: [HelperE
 
   /** Connected client, starting the helper if needed. */
   ensure(): Promise<HelperClient> {
-    if (this.deps.safeMode) return Promise.reject(new HelperUnavailableError('Safe mode: the admin helper is disabled.'))
+    if (this.deps.safeMode) return Promise.reject(new HelperUnavailableError(t('main.helper.safeMode')))
     if (this.client && this.client.isOpen()) return Promise.resolve(this.client)
     if (!this.pending) {
       this.pending = this.start().finally(() => {
@@ -91,7 +87,7 @@ export class HelperConnection extends EventEmitter<{ status: []; event: [HelperE
     const log = this.deps.log ?? ((): void => undefined)
     if (!(await this.deps.isInstalled())) {
       this.set({ state: 'not-installed', message: null })
-      throw new HelperUnavailableError('The admin helper is not set up yet. Open Settings and run "Set up admin helper" once.')
+      throw new HelperUnavailableError(t('main.helper.notSetUp'))
     }
     this.set({ state: 'starting', message: null })
     const session = newSession()
@@ -101,7 +97,7 @@ export class HelperConnection extends EventEmitter<{ status: []; event: [HelperE
       try {
         listener = await this.deps.listen(session.pipe, session.token)
       } catch (err) {
-        throw new HelperUnavailableError(`The app could not create the helper pipe (${(err as Error).message}). Helper log: ${this.deps.logPath}`)
+        throw new HelperUnavailableError(t('main.helper.noPipe', { error: (err as Error).message, log: this.deps.logPath }))
       }
       this.listener = listener
       this.deps.writeSession(session)
@@ -118,14 +114,14 @@ export class HelperConnection extends EventEmitter<{ status: []; event: [HelperE
       const hello = await client.request({ type: 'hello' })
       if (!hello.elevated) {
         client.close()
-        throw new HelperUnavailableError('The helper started without admin rights. Run the helper setup again and accept the admin prompt.')
+        throw new HelperUnavailableError(t('main.helper.notElevated'))
       }
       this.client = client
       client.on('event', (e) => this.emit('event', e))
       client.on('close', () => {
         if (this.client === client) this.client = null
         log('helper connection closed')
-        this.set({ state: 'installed', message: 'Helper stopped.', elevated: null })
+        this.set({ state: 'installed', message: t('main.helper.stopped'), elevated: null })
       })
       this.set({ state: 'connected', message: null, elevated: true, presentMon: hello.presentMon })
       return client

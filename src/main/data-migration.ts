@@ -10,6 +10,7 @@
  * copy is checked. If anything fails the original file is left alone and the error is raised.
  */
 import fs from 'node:fs'
+import { t } from './i18n'
 import {
   APP_DATA_VERSION,
   appDataSchema,
@@ -60,7 +61,7 @@ export function loadAppData(filePath: string, now: () => number = Date.now): Loa
   try {
     raw = JSON.parse(bytes.toString('utf8'))
   } catch (err) {
-    throw new InvalidDataFileError(filePath, `not JSON (${(err as Error).message})`)
+    throw new InvalidDataFileError(filePath, t('main.data.notJson', { error: (err as Error).message }))
   }
   const version = typeof raw === 'object' && raw !== null ? (raw as { version?: unknown }).version : undefined
   if (version !== 1 && version !== 2) {
@@ -74,7 +75,7 @@ export function loadAppData(filePath: string, now: () => number = Date.now): Loa
   const backup = backupPathFor(filePath, version, now)
   fs.copyFileSync(filePath, backup, fs.constants.COPYFILE_EXCL)
   if (!fs.readFileSync(backup).equals(bytes)) {
-    throw new Error(`The backup ${backup} does not match ${filePath}; the file was not migrated.`)
+    throw new Error(t('main.data.backupMismatch', { backup, file: filePath }))
   }
   writeJsonFile(filePath, next)
   return { data: next, migratedFrom: version, backupPath: backup }

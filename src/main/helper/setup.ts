@@ -10,6 +10,7 @@
  */
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import { t } from '../i18n'
 import { HELPER_FLAG, HELPER_TASK_NAME } from '../../shared/app'
 import { ExecError, runFile } from '../exec'
 
@@ -153,9 +154,10 @@ export async function runElevated(elevatedScript: string): Promise<void> {
     if (err instanceof ExecError) {
       const detail = (err.stderr || err.stdout).trim()
       if (/canceled by the user|cancelled by the user/i.test(detail)) {
-        throw new Error('The Windows admin prompt was cancelled; nothing was changed.', { cause: err })
+        throw new Error(t('main.helper.promptCancelled'), { cause: err })
       }
-      throw new Error(`Elevated step failed (exit code ${err.exitCode ?? 'unknown'}). ${detail}`.trim(), { cause: err })
+      const code = err.exitCode ?? t('main.helper.unknownCode')
+      throw new Error(detail === '' ? t('main.helper.elevatedFailed', { code }) : t('main.helper.elevatedFailedDetail', { code, detail }), { cause: err })
     }
     throw err
   }

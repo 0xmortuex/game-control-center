@@ -24,6 +24,7 @@ import type { ChangeRecorder } from './restore/types' // restore
 import type { PingMonitor } from './network/monitor'
 import { ProcessWatcher, type Scheduler, type WatchEvent } from './processes/watcher'
 import type { DataStore } from './store'
+import { fmt, t } from './i18n'
 import {
   captureRefusedReason,
   captureStoppedReason,
@@ -332,26 +333,26 @@ export class AppController {
       scheduler: d.scheduler,
       onEvent: (e) => void this.onWatchEvent(e),
       onSnapshot: (p) => d.bypass.onSnapshot(p),
-      onError: (e) => this.reportError(`Process watcher: ${e.message}`)
+      onError: (e) => this.reportError(t('main.ctrl.processWatcher', { error: e.message }))
     })
     d.bypass.on('status', () => d.ui.statusChanged())
     d.helper.on('status', () => {
       // extras: begin (the notification centre hears about a helper that went away and came back)
       if (d.helper.isConnected()) {
-        if (this.helperEverUp && this.helperDown) d.notices?.('helper', 'Admin helper reconnected', 'The helper is connected again.')
+        if (this.helperEverUp && this.helperDown) d.notices?.('helper', t('main.ctrl.helperBack.title'), t('main.ctrl.helperBack.body'))
         this.helperEverUp = true
         this.helperDown = false
       } else if (this.helperEverUp && !this.helperDown) {
         this.helperDown = true
-        d.notices?.('helper', 'Admin helper disconnected', d.helper.status.message ?? 'The helper stopped answering. It starts again when something needs it.')
+        d.notices?.('helper', t('main.ctrl.helperGone.title'), d.helper.status.message ?? t('main.ctrl.helperGone.body'))
       }
       // extras: end
       if (!d.helper.isConnected()) {
         d.bypass.onHelperClosed()
         if (this.fpsExe !== null) {
           this.dropFpsCapture({
-            short: 'helper stopped',
-            long: 'FPS: the admin helper stopped, so the frame capture ended. It starts again with the next game start or when the overlay is shown again.',
+            short: t('main.ctrl.fpsHelperStopped.short'),
+            long: t('main.ctrl.fpsHelperStopped.long'),
             stage: 'helper-error'
           })
         }
@@ -379,7 +380,7 @@ export class AppController {
         d.bypass.onHelperEvent(e)
       }
     })
-    d.ping.on('error', (e) => this.reportError(`Ping: ${e.message}`))
+    d.ping.on('error', (e) => this.reportError(t('main.ctrl.ping', { error: e.message })))
   }
 
   private get data(): AppData {
@@ -402,9 +403,9 @@ export class AppController {
     const split = message.indexOf(': ')
     const label = split > 0 && split < 60 ? message.slice(0, split) : ''
     const plain = plainErrorOrNull(label, label === '' ? message : message.slice(split + 2))
-    const shown = plain ? `${plain.what} ${plain.todo} Details: ${plain.detail}` : message
-    this.lastError = `${(this.d.now ?? (() => new Date()))().toLocaleTimeString()} ${shown}`
-    this.d.notices?.('problem', 'Something went wrong in the background', shown) // extras
+    const shown = plain ? t('main.ctrl.withDetails', { what: plain.what, todo: plain.todo, detail: plain.detail }) : message
+    this.lastError = `${fmt().time((this.d.now ?? (() => new Date()))(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })} ${shown}`
+    this.d.notices?.('problem', t('main.ctrl.backgroundProblem'), shown) // extras
     this.d.ui.statusChanged()
   }
 
@@ -414,18 +415,18 @@ export class AppController {
     const recoveryProblems: string[] = [] // sessions: what it could not put back
     try {
       this.gammaRestoredOnStartup = this.d.gamma.recoverOnStartup()
-      if (this.gammaRestoredOnStartup) recoveryNotes.push('The screen gamma was put back at the next start.') // sessions: note
+      if (this.gammaRestoredOnStartup) recoveryNotes.push(t('main.ctrl.recover.gammaDone')) // sessions: note
     } catch (err) {
-      this.gammaError = `Could not restore the screen gamma left from last time: ${msg(err)}`
+      this.gammaError = t('main.ctrl.recover.gammaFailed', { error: msg(err) })
       recoveryProblems.push(this.gammaError) // sessions: problem
     }
     const leftover = readJsonFile(this.path(BOOST_SESSION_FILE), boostSessionSchema)
     if (leftover) {
       const result = await restoreBoost(leftover, this.d.boostOps, this.d.restore?.recorder) // restore: recorder
       removeFile(this.path(BOOST_SESSION_FILE))
-      this.boost.last = { at: new Date().toISOString(), gameName: `${leftover.gameName} (left over from last run)`, ...result }
-      if (result.errors.length > 0) this.reportError(`Restoring the last boost: ${result.errors.join('; ')}`)
-      recoveryNotes.push(`The boost for ${leftover.gameName} was restored at the next start.`)
+      this.boost.last = { at: new Date().toISOString(), gameName: t('main.ctrl.recover.leftOver', { game: leftover.gameName }), ...result }
+      if (result.errors.length > 0) this.reportError(t('main.ctrl.recover.boost', { errors: result.errors.join('; ') }))
+      recoveryNotes.push(t('main.ctrl.recover.boostDone', { game: leftover.gameName }))
       recoveryProblems.push(...result.errors)
     }
     // boost2: begin (what the advanced boost left behind after a crash is put back, once)
@@ -433,20 +434,20 @@ export class AppController {
       const before = recoveryProblems.length
       await this.d.advanced?.recoverOnStartup(recoveryNotes, recoveryProblems)
       // A step that could not be put back shows on the Dashboard too, not only in the history.
-      for (const p of recoveryProblems.slice(before)) this.reportError(`Restoring the last advanced boost: ${p}`)
+      for (const p of recoveryProblems.slice(before)) this.reportError(t('main.ctrl.recover.advanced', { error: p }))
     } catch (err) {
-      this.reportError(`Restoring the last advanced boost: ${msg(err)}`)
-      recoveryProblems.push(`advanced boost: ${msg(err)}`)
+      this.reportError(t('main.ctrl.recover.advanced', { error: msg(err) }))
+      recoveryProblems.push(t('main.ctrl.problem.advanced', { error: msg(err) }))
     }
     // boost2: end
     // extras: begin (a refresh rate a crash left changed is put back before the history is closed)
     try {
       const before = recoveryProblems.length
       this.d.display?.recoverOnStartup(recoveryNotes, recoveryProblems)
-      for (const p of recoveryProblems.slice(before)) this.reportError(`Display refresh rate: ${p}`)
+      for (const p of recoveryProblems.slice(before)) this.reportError(t('main.ctrl.recover.display', { error: p }))
     } catch (err) {
-      this.reportError(`Display refresh rate: ${msg(err)}`)
-      recoveryProblems.push(`display: ${msg(err)}`)
+      this.reportError(t('main.ctrl.recover.display', { error: msg(err) }))
+      recoveryProblems.push(t('main.ctrl.problem.display', { error: msg(err) }))
     }
     // extras: end
     // audio: begin (microphone settings from before a game's preset, kept in mic.json while the game ran)
@@ -455,19 +456,19 @@ export class AppController {
       if (note) recoveryNotes.push(note)
     } catch (err) {
       this.reportError(msg(err))
-      recoveryProblems.push(`microphone preset: ${msg(err)}`)
+      recoveryProblems.push(t('main.ctrl.problem.mic', { error: msg(err) }))
     }
     // audio: end
     // sessions: begin (a game session the last run left open is closed as "recovered at next start")
     try {
       this.d.sessions?.recoverOnStartup(recoveryNotes, recoveryProblems)
     } catch (err) {
-      this.reportError(`Session history: ${msg(err)}`)
+      this.reportError(t('main.err.sessionHistory', { error: msg(err) }))
     }
     // sessions: end
     this.dataChanged()
     this.watcher.start()
-    void this.d.helper.refresh().catch((e: unknown) => this.reportError(`Helper check: ${msg(e)}`))
+    void this.d.helper.refresh().catch((e: unknown) => this.reportError(t('main.ctrl.helperCheck', { error: msg(e) })))
   }
 
   /** Call after any data change so watchers and monitors follow it. */
@@ -599,13 +600,13 @@ export class AppController {
     try {
       inside = (await this.d.weakGuard?.insideOwnFolder(game, pids)) ?? false
     } catch (err) {
-      this.reportError(`Could not check where ${game.exe} runs from, so ${game.name} was not recognised: ${msg(err)}`)
+      this.reportError(t('main.ctrl.weak.unchecked', { exe: game.exe, game: game.name, error: msg(err) }))
     }
     this.weakSeen.set(key, inside ? 'inside' : 'outside')
     if (inside) {
       this.d.frames?.begin(game.exe) // extras
       this.sessionHook('start', (s) => s.gameStarted(game, this.captureApplied(game))) // sessions: counted as played, nothing applied
-      this.d.ui.notify(`${game.name} was recognised`, `${game.exe} is a shared or generic program name, so nothing was applied automatically. Open the game's page to start bypass or boost by hand.`, () => this.d.ui.navigate('games', game.id))
+      this.d.ui.notify(t('main.ctrl.weak.title', { game: game.name }), t('main.ctrl.weak.body', { exe: game.exe }), () => this.d.ui.navigate('games', game.id))
       this.d.ui.statusChanged()
     }
   }
@@ -629,8 +630,8 @@ export class AppController {
       const b = this.d.bypass.status
       if (b.state === 'stopped' || b.state === 'error') {
         await this.d.bypass.start(game.bypassProfileId, game.exe).catch((err: unknown) => {
-          this.failStep(run, 'bypass', `Auto-start bypass for ${game.name}: ${msg(err)}`) // conductor
-          this.d.ui.notify(`Bypass did not start for ${game.name}`, msg(err))
+          this.failStep(run, 'bypass', t('main.ctrl.start.bypass', { game: game.name, error: msg(err) })) // conductor
+          this.d.ui.notify(t('main.ctrl.start.bypassTitle', { game: game.name }), msg(err))
         })
       }
     }
@@ -642,7 +643,7 @@ export class AppController {
             this.applyGamma(game.gammaPreset)
             this.gammaForExe = game.exe
           } catch (err) {
-            this.failStep(run, 'gamma', `Gamma for ${game.name}: ${msg(err)}`)
+            this.failStep(run, 'gamma', t('main.ctrl.start.gamma', { game: game.name, error: msg(err) }))
           }
         }
       },
@@ -655,8 +656,8 @@ export class AppController {
             this.noteStep(run, 'refresh-rate', false, kept)
           }
         } catch (err) {
-          this.failStep(run, 'refresh-rate', `Display refresh rate for ${game.name}: ${msg(err)}`)
-          this.d.ui.notify(`The refresh rate was not changed for ${game.name}`, msg(err))
+          this.failStep(run, 'refresh-rate', t('main.ctrl.start.refresh', { game: game.name, error: msg(err) }))
+          this.d.ui.notify(t('main.ctrl.start.refreshTitle', { game: game.name }), msg(err))
         }
       },
       // extras: end
@@ -672,8 +673,8 @@ export class AppController {
         try {
           if (!skip.has('crosshair') && !off.has('crosshair')) this.d.crosshair?.gameStarted(game) // acgate: skip
         } catch (err) {
-          this.failStep(run, 'crosshair', `Crosshair for ${game.name}: ${msg(err)}`)
-          this.d.ui.notify(`The crosshair did not show for ${game.name}`, msg(err))
+          this.failStep(run, 'crosshair', t('main.ctrl.start.crosshair', { game: game.name, error: msg(err) }))
+          this.d.ui.notify(t('main.ctrl.start.crosshairTitle', { game: game.name }), msg(err))
         }
       },
       boost: async () => {
@@ -685,14 +686,14 @@ export class AppController {
               try {
                 nothingLeft = isEmptyPlan(await this.previewBoost(game.id))
               } catch (err) {
-                this.reportError(`Boost for ${game.name}: ${msg(err)}`)
+                this.reportError(t('main.ctrl.start.boost', { game: game.name, error: msg(err) }))
               }
             }
             // acgate: end
-            if (!nothingLeft) await this.applyBoost(game.id).catch((err: unknown) => this.failStep(run, 'boost', `Boost for ${game.name}: ${msg(err)}`))
+            if (!nothingLeft) await this.applyBoost(game.id).catch((err: unknown) => this.failStep(run, 'boost', t('main.ctrl.start.boost', { game: game.name, error: msg(err) })))
           } else {
             this.boost = { ...this.boost, pendingGameId: game.id }
-            this.d.ui.notify(`${game.name} started`, 'Boost is ready. Click to review what it will change.', () => this.d.ui.navigate('boost', game.id))
+            this.d.ui.notify(t('main.ctrl.start.boostReadyTitle', { game: game.name }), t('main.ctrl.start.boostReadyBody'), () => this.d.ui.navigate('boost', game.id))
           }
         }
       },
@@ -703,7 +704,7 @@ export class AppController {
           this.d.advanced?.setGateSkip?.(game.id, skip.has('boost-priority')) // acgate: its plans leave the process tweaks out
           await this.d.advanced?.gameStarted(game)
         } catch (err) {
-          this.failStep(run, 'advanced', `Advanced boost for ${game.name}: ${msg(err)}`)
+          this.failStep(run, 'advanced', t('main.ctrl.start.advanced', { game: game.name, error: msg(err) }))
         }
       },
       // boost2: end
@@ -712,7 +713,7 @@ export class AppController {
         try {
           if (!skip.has('mic-engine') && !off.has('mic')) await this.d.audio?.gameStarted(game) // acgate: skip
         } catch (err) {
-          this.failStep(run, 'mic', `Microphone preset for ${game.name}: ${msg(err)}`)
+          this.failStep(run, 'mic', t('main.ctrl.start.mic', { game: game.name, error: msg(err) }))
         }
       }
       // audio: end
@@ -723,7 +724,7 @@ export class AppController {
       const toast = await this.d.scenes?.gameStarted(game)
       if (toast) this.d.ui.notify(toast.title, toast.body, () => this.d.ui.navigate('games', game.id))
     } catch (err) {
-      this.reportError(`Scene for ${game.name}: ${msg(err)}`)
+      this.reportError(t('main.ctrl.start.scene', { game: game.name, error: msg(err) }))
     }
     // scenes: end
     this.settleRun(run, game)
@@ -748,8 +749,8 @@ export class AppController {
     try {
       problems.push(...((await this.d.scenes?.gameExited(game)) ?? []))
     } catch (err) {
-      problems.push(`scene: ${msg(err)}`)
-      this.reportError(`Leave the scene after ${game.name}: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.scene', { error: msg(err) }))
+      this.reportError(t('main.ctrl.exit.scene', { game: game.name, error: msg(err) }))
     }
     // scenes: end
     // boost2: begin
@@ -757,8 +758,8 @@ export class AppController {
     try {
       problems.push(...((await this.d.advanced?.gameExited(game)) ?? []))
     } catch (err) {
-      problems.push(`advanced boost: ${msg(err)}`)
-      this.reportError(`Restore the advanced boost after ${game.name}: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.advanced', { error: msg(err) }))
+      this.reportError(t('main.ctrl.exit.advanced', { game: game.name, error: msg(err) }))
     }
     undone('advanced', n) // conductor
     // boost2: end
@@ -767,8 +768,8 @@ export class AppController {
     try {
       problems.push(...((await this.d.audio?.gameExited(game)) ?? []))
     } catch (err) {
-      problems.push(`microphone preset: ${msg(err)}`)
-      this.reportError(`Put back the microphone settings after ${game.name}: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.mic', { error: msg(err) }))
+      this.reportError(t('main.ctrl.exit.mic', { game: game.name, error: msg(err) }))
     }
     undone('mic', n) // conductor
     // audio: end
@@ -777,8 +778,8 @@ export class AppController {
       await this.restoreBoostNow().then(
         (r) => void problems.push(...r.errors),
         (err: unknown) => {
-          problems.push(`boost: ${msg(err)}`)
-          this.reportError(`Restore after ${game.name}: ${msg(err)}`)
+          problems.push(t('main.ctrl.problem.boost', { error: msg(err) }))
+          this.reportError(t('main.ctrl.exit.boost', { game: game.name, error: msg(err) }))
         }
       )
     }
@@ -786,8 +787,8 @@ export class AppController {
     n = problems.length
     if (this.d.bypass.status.autoStartedFor?.toLowerCase() === game.exe.toLowerCase()) {
       await this.d.bypass.stop().catch((err: unknown) => {
-        problems.push(`bypass: ${msg(err)}`)
-        this.reportError(`Stop bypass after ${game.name}: ${msg(err)}`)
+        problems.push(t('main.ctrl.problem.bypass', { error: msg(err) }))
+        this.reportError(t('main.ctrl.exit.bypass', { game: game.name, error: msg(err) }))
       })
     }
     undone('bypass', n) // conductor
@@ -797,8 +798,8 @@ export class AppController {
       try {
         this.applyGamma('off')
       } catch (err) {
-        problems.push(`gamma: ${msg(err)}`)
-        this.reportError(`Restore gamma after ${game.name}: ${msg(err)}`)
+        problems.push(t('main.ctrl.problem.gamma', { error: msg(err) }))
+        this.reportError(t('main.ctrl.exit.gamma', { game: game.name, error: msg(err) }))
       }
     }
     undone('gamma', n) // conductor
@@ -811,8 +812,8 @@ export class AppController {
     try {
       this.d.crosshair?.gameExited(game)
     } catch (err) {
-      problems.push(`crosshair: ${msg(err)}`)
-      this.reportError(`Hide the crosshair after ${game.name}: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.crosshair', { error: msg(err) }))
+      this.reportError(t('main.ctrl.exit.crosshair', { game: game.name, error: msg(err) }))
     }
     undone('crosshair', n) // conductor
     // extras: begin (the refresh rate goes back; the frame record becomes the session's summary)
@@ -823,13 +824,13 @@ export class AppController {
         this.reportError(p)
       }
     } catch (err) {
-      problems.push(`display: ${msg(err)}`)
-      this.reportError(`Restore the refresh rate after ${game.name}: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.display', { error: msg(err) }))
+      this.reportError(t('main.ctrl.exit.refresh', { game: game.name, error: msg(err) }))
     }
     undone('refresh-rate', n) // conductor
     const summary = this.d.frames?.take(game.exe) ?? null
     if (problems.length > 0) {
-      this.d.notices?.('restore', `Not everything was put back after ${game.name}`, problems.join('; '))
+      this.d.notices?.('restore', t('main.ctrl.exit.notAllTitle', { game: game.name }), problems.join('; '))
     }
     // extras: end
     this.d.restore?.gameExited(game) // restore: the session of changes ends
@@ -889,7 +890,7 @@ export class AppController {
   /** The run sheet of one game: a dry run (nothing is read from the game, nothing is changed). While the game runs it shows what this run did. */
   runSheet(gameId: string): RunSheet {
     const game = this.data.games.find((g) => g.id === gameId)
-    if (!game) throw new Error(`game "${gameId}" does not exist`)
+    if (!game) throw new Error(t('main.ctrl.boost.gameMissing', { id: gameId }))
     const record = this.runs.get(gameId) ?? null
     const live = record && record.endedAt === null ? record : null
     const last = record ?? this.d.conductor?.last(gameId) ?? null
@@ -908,7 +909,7 @@ export class AppController {
         steps.push({ id: s.id, applied: false, note: s.reason.slice(0, 400), startFailed: false, undo: 'none' })
       }
     } catch (err) {
-      this.reportError(`Run sheet for ${game.name}: ${msg(err)}`)
+      this.reportError(t('main.ctrl.run.sheet', { game: game.name, error: msg(err) }))
     }
     const run: RunRecord = { gameId: game.id, gameName: game.name, startedAt: (this.d.now ?? (() => new Date()))().toISOString(), endedAt: null, steps, problems: [] }
     this.runs.set(game.id, run)
@@ -942,7 +943,7 @@ export class AppController {
     if (!s) return
     s.applied = applied && !s.startFailed
     s.undo = s.applied ? 'pending' : 'none'
-    if (s.applied) s.note = 'Done in this run.'
+    if (s.applied) s.note = t('main.ctrl.run.done')
   }
 
   /** After the start: what each step really changed, from the state the features themselves keep. */
@@ -969,7 +970,7 @@ export class AppController {
     try {
       this.d.conductor?.saveRun(run)
     } catch (err) {
-      this.reportError(`Run summary for ${game.name} could not be saved: ${msg(err)}`)
+      this.reportError(t('main.ctrl.run.notSaved', { game: game.name, error: msg(err) }))
     }
   }
   // conductor: end
@@ -1002,12 +1003,12 @@ export class AppController {
     try {
       start = gate.decide(game, this.configuredFeatures(game))
     } catch (err) {
-      this.reportError(`Anti-cheat gate for ${game.name}: ${msg(err)}`)
+      this.reportError(t('main.ctrl.gate.failed', { game: game.name, error: msg(err) }))
       return new Set<GateFeature>()
     }
     const { decision, notice } = start
     if (!decision.active) return new Set<GateFeature>()
-    void this.scanBeforeStart(game, start.profile.name ?? 'its anti-cheat') // the scan does not hold the start back
+    void this.scanBeforeStart(game, start.profile.name ?? t('main.ctrl.gate.itsAnticheat')) // the scan does not hold the start back
     if (decision.risky.length > 0) this.gateRisky.set(game.id, decision.risky)
     if (decision.skip.length > 0) gate.addSkips(game.id, decision.skip)
     if (notice) {
@@ -1015,7 +1016,7 @@ export class AppController {
       const onClick =
         decision.mode === 'warn'
           ? (): void => {
-              void this.skipRiskyThisSession(game.id).catch((err: unknown) => this.reportError(`Skipping risky actions for ${game.name}: ${msg(err)}`))
+              void this.skipRiskyThisSession(game.id).catch((err: unknown) => this.reportError(t('main.ctrl.gate.skipFailed', { game: game.name, error: msg(err) })))
             }
           : (): void => this.d.ui.navigate('games', game.id)
       this.d.ui.notify(notice.title, notice.body, onClick)
@@ -1034,7 +1035,7 @@ export class AppController {
     try {
       kernel = this.d.acgate?.profileForGame?.(game).kernel ?? null
     } catch (err) {
-      this.reportError(`Anti-cheat profile of ${game.name} could not be read, so only the built-in list of protected games applies: ${msg(err)}`)
+      this.reportError(t('main.ctrl.gate.profileUnreadable', { game: game.name, error: msg(err) }))
     }
     return isProtectedGame({ exe: game.exe, presetId: game.presetId, kernelAntiCheat: kernel })
   }
@@ -1077,7 +1078,7 @@ export class AppController {
       this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), GATE_TEXTS.recordDrivers(found)])
       this.d.ui.notify(GATE_TEXTS.driversTitle(game.name), GATE_TEXTS.driversFound(anticheat, found), () => this.d.ui.navigate('doctor'))
     } catch (err) {
-      this.reportError(`Risky-driver scan before ${game.name}: ${msg(err)}`)
+      this.reportError(t('main.ctrl.gate.scanFailed', { game: game.name, error: msg(err) }))
     }
   }
 
@@ -1089,7 +1090,7 @@ export class AppController {
       await this.d.bypass.stop()
       const note = GATE_TEXTS.bypassStopped(game.name)
       this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), note])
-      this.d.ui.notify(`The bypass was stopped for ${game.name}`, note)
+      this.d.ui.notify(t('main.ctrl.gate.bypassStopped', { game: game.name }), note)
     } catch (err) {
       const why = GATE_TEXTS.bypassStopFailed(game.name, msg(err))
       this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), why])
@@ -1109,11 +1110,11 @@ export class AppController {
     if (!game || !gate || risky.length === 0 || !this.runningGames().some((r) => r.gameId === gameId)) return []
     gate.addSkips(gameId, risky)
     const wants = new Set(risky)
-    const run = async (label: string, fn: () => Promise<unknown> | unknown): Promise<void> => {
+    const run = async (label: 'gamma' | 'overlay' | 'crosshair' | 'refresh' | 'mic' | 'boost' | 'advanced' | 'bypass', fn: () => Promise<unknown> | unknown): Promise<void> => {
       try {
         await fn()
       } catch (err) {
-        this.reportError(`Skipping ${label} for ${game.name}: ${msg(err)}`)
+        this.reportError(t(`main.ctrl.skip.${label}`, { game: game.name, error: msg(err) }))
       }
     }
     const key = game.exe.toLowerCase()
@@ -1125,25 +1126,25 @@ export class AppController {
     }
     if (wants.has('overlay') && this.overlayForExe?.toLowerCase() === key) {
       this.overlayForExe = null
-      await run('the overlay', () => this.setOverlay(false))
+      await run('overlay', () => this.setOverlay(false))
     }
-    if (wants.has('crosshair')) await run('the crosshair', () => this.d.crosshair?.gameExited(game))
+    if (wants.has('crosshair')) await run('crosshair', () => this.d.crosshair?.gameExited(game))
     if (wants.has('refresh-rate')) {
-      await run('the refresh rate', () => {
+      await run('refresh', () => {
         for (const p of this.d.display?.gameExited(game) ?? []) this.reportError(p)
       })
     }
-    if (wants.has('mic-engine')) await run('the microphone preset', async () => void (await this.d.audio?.gameExited(game)))
+    if (wants.has('mic-engine')) await run('mic', async () => void (await this.d.audio?.gameExited(game)))
     if (wants.has('boost-priority') || wants.has('boost-suspend')) {
       if (this.boostSession?.gameId === game.id) {
-        await run('the boost', async () => {
+        await run('boost', async () => {
           await this.restoreBoostNow()
           if (game.boost.enabled && game.boost.auto && !isEmptyPlan(await this.previewBoost(game.id))) await this.applyBoost(game.id)
         })
       }
       if (wants.has('boost-priority')) {
         this.d.advanced?.setGateSkip?.(game.id, true)
-        await run('the advanced boost', async () => {
+        await run('advanced', async () => {
           const problems = (await this.d.advanced?.gameExited(game)) ?? []
           for (const p of problems) this.reportError(p)
           await this.d.advanced?.gameStarted(game)
@@ -1151,11 +1152,11 @@ export class AppController {
       }
     }
     if (wants.has('bypass') && this.d.bypass.status.autoStartedFor?.toLowerCase() === key) {
-      await run('the bypass', () => this.d.bypass.stop())
+      await run('bypass', () => this.d.bypass.stop())
     }
     const line = GATE_TEXTS.skippedByYou(risky)
     this.gateNotes.set(gameId, [...(this.gateNotes.get(gameId) ?? []), line])
-    this.d.ui.notify(`Risky actions skipped for ${game.name}`, line)
+    this.d.ui.notify(t('main.ctrl.gate.skipped', { game: game.name }), line)
     this.d.ui.statusChanged()
     return [...risky]
   }
@@ -1167,7 +1168,7 @@ export class AppController {
     const a = emptyApplied()
     const b = this.d.bypass.status
     if (b.state === 'running' || b.state === 'starting') {
-      const name = this.data.bypassProfiles.find((p) => p.id === b.profileId)?.name ?? b.profileId ?? 'profile'
+      const name = this.data.bypassProfiles.find((p) => p.id === b.profileId)?.name ?? b.profileId ?? t('main.ctrl.session.profile')
       a.bypass = { profileName: name.slice(0, 60), byGame: b.autoStartedFor?.toLowerCase() === game.exe.toLowerCase() }
     }
     a.boost = this.boostSession?.gameId === game.id
@@ -1185,7 +1186,7 @@ export class AppController {
     try {
       fn(s)
     } catch (err) {
-      this.reportError(`Session history (${what}): ${msg(err)}`)
+      this.reportError(t('main.ctrl.session.failed', { what, error: msg(err) }))
     }
   }
   // sessions: end
@@ -1194,7 +1195,7 @@ export class AppController {
 
   async previewBoost(gameId: string): Promise<BoostPlan> {
     const game = this.data.games.find((g) => g.id === gameId)
-    if (!game) throw new Error(`game "${gameId}" does not exist`)
+    if (!game) throw new Error(t('main.ctrl.boost.gameMissing', { id: gameId }))
     const [processes, plans] = await Promise.all([this.d.listProcesses(), this.d.listPowerPlans()])
     this.gameChildCache.delete(game.id) // a preview is read fresh: the game may have started its real program since the last look
     const children = this.gameChildren(game.id)
@@ -1211,8 +1212,8 @@ export class AppController {
       }
       const plan = buildBoostPlan(gated, processes, plans, this.d.ownPids, children)
       const left = [...skip].filter((f) => f === 'boost-priority' || f === 'boost-suspend')
-      const why = this.isProtected(game) ? `${game.name} is a protected game (anti-cheat), so the app does not touch its processes by itself` : "the game's anti-cheat documents them as risky"
-      plan.warnings.push(`Left out for this session because ${why}: ${left.map((f) => FEATURE_LABELS[f]).join(', ')}.`)
+      const why = this.isProtected(game) ? t('main.ctrl.boost.leftOutProtected', { game: game.name }) : t('main.ctrl.boost.leftOutRisky')
+      plan.warnings.push(t('main.ctrl.boost.leftOut', { why, features: left.map((f) => FEATURE_LABELS[f]).join(', ') }))
       return plan
     }
     // acgate: end
@@ -1220,26 +1221,26 @@ export class AppController {
   }
 
   async applyBoost(gameId: string): Promise<void> {
-    if (this.boostSession) throw new Error(`A boost for ${this.boostSession.gameName} is already active; restore it first.`)
+    if (this.boostSession) throw new Error(t('main.ctrl.boost.alreadyActive', { game: this.boostSession.gameName }))
     const plan = await this.previewBoost(gameId)
-    if (isEmptyPlan(plan)) throw new Error(`Nothing to do for ${plan.gameName}: ${plan.warnings.join(' ') || 'no running apps match.'}`)
+    if (isEmptyPlan(plan)) throw new Error(t('main.ctrl.boost.nothingToDo', { game: plan.gameName, why: plan.warnings.join(' ') || t('main.ctrl.boost.noAppsMatch') }))
     const file = this.path(BOOST_SESSION_FILE)
     const session = await executeBoost(plan, this.d.boostOps, (s) => writeJsonFile(file, s), undefined, this.d.restore?.recorder) // restore: recorder
     this.boostSession = session
     this.boost = { ...this.boost, pendingGameId: null, active: { gameId, gameName: plan.gameName, startedAt: session.startedAt, errors: session.errors } }
-    this.d.notices?.('boost', `Boost applied for ${plan.gameName}`, session.errors.length > 0 ? `Partly failed: ${session.errors.join('; ')}` : 'Everything it changed is put back when the game exits.') // extras
-    if (session.errors.length > 0) this.reportError(`Boost for ${plan.gameName} partly failed: ${session.errors.join('; ')}`)
+    this.d.notices?.('boost', t('main.ctrl.boost.appliedTitle', { game: plan.gameName }), session.errors.length > 0 ? t('main.ctrl.boost.partlyFailedBody', { errors: session.errors.join('; ') }) : t('main.ctrl.boost.appliedBody')) // extras
+    if (session.errors.length > 0) this.reportError(t('main.ctrl.boost.partlyFailed', { game: plan.gameName, errors: session.errors.join('; ') }))
     this.d.ui.statusChanged()
   }
 
   async restoreBoostNow(): Promise<RestoreResult> {
     const session = this.boostSession ?? readJsonFile(this.path(BOOST_SESSION_FILE), boostSessionSchema)
-    if (!session) return { errors: [], notes: ['No boost is active.'] }
+    if (!session) return { errors: [], notes: [t('main.ctrl.boost.noneActive')] }
     const result = await restoreBoost(session, this.d.boostOps, this.d.restore?.recorder) // restore: recorder
     removeFile(this.path(BOOST_SESSION_FILE))
     this.boostSession = null
     this.boost = { ...this.boost, active: null, last: { at: new Date().toISOString(), gameName: session.gameName, ...result } }
-    if (result.errors.length > 0) this.reportError(`Restore after boost: ${result.errors.join('; ')}`)
+    if (result.errors.length > 0) this.reportError(t('main.ctrl.boost.restoreFailed', { errors: result.errors.join('; ') }))
     this.d.ui.statusChanged()
     return result
   }
@@ -1441,13 +1442,13 @@ export class AppController {
     this.fpsExe = null
     this.fpsTracker.reset()
     const client = this.d.helper.connectedClient()
-    if (client) void client.request({ type: 'fps.stop' }).catch((e: unknown) => this.reportError(`Stop FPS: ${msg(e)}`))
+    if (client) void client.request({ type: 'fps.stop' }).catch((e: unknown) => this.reportError(t('main.ctrl.stopFps', { error: msg(e) })))
   }
 
   /** What the running capture can say about having no frames (counts since PresentMon started). */
   private noFramesNow(): NoFramesVerdict {
-    const exe = this.fpsProgram ?? this.fpsExe ?? 'the game'
-    if (this.fpsSpawnedAt === null) return { reason: this.fpsReason, details: [`Watching: ${exe}`], todo: null }
+    const exe = this.fpsProgram ?? this.fpsExe ?? t('main.ctrl.fps.theGame')
+    if (this.fpsSpawnedAt === null) return { reason: this.fpsReason, details: [t('main.ctrl.fps.watching', { exe })], todo: null }
     return noFramesVerdict({ exe, sinceStartMs: this.nowMs() - this.fpsSpawnedAt, stats: this.fpsStats })
   }
 
@@ -1472,9 +1473,11 @@ export class AppController {
     if (snap.fps.value !== null) {
       const watched = this.fpsProgram ?? this.fpsExe
       const child = snap.pid === null ? null : this.followedName(snap.pid)
-      const details = [`Watching: ${watched}`, `Frames from PID ${snap.pid ?? '?'}${child ? ` (${child}, started by ${watched})` : ''}`]
-      if (s) details.push(`Rows received from all programs: ${s.rows}, for the game: ${s.matchedRows}`)
-      return { stage: 'ok', headline: `FPS: ${snap.fps.value} from ${child ? `${child} (started by ${watched})` : watched}.`, details, todo: null }
+      const pid = snap.pid ?? '?'
+      const details = [t('main.ctrl.fps.watching', { exe: watched }), child ? t('main.ctrl.fps.framesFromChild', { pid, child, watched }) : t('main.ctrl.fps.framesFrom', { pid })]
+      if (s) details.push(t('main.ctrl.fps.rows', { rows: fmt().number(s.rows), matched: fmt().number(s.matchedRows) }))
+      const fps = fmt().number(snap.fps.value)
+      return { stage: 'ok', headline: child ? t('main.ctrl.fps.headlineChild', { fps, child, watched }) : t('main.ctrl.fps.headline', { fps, exe: watched }), details, todo: null }
     }
     // Frames had arrived and stopped: the tracker's own wording, with the counts behind it.
     if (snap.fps.short === FPS_REASONS.stalled.short) {
@@ -1499,11 +1502,11 @@ export class AppController {
   /** Why a test capture cannot run now, or null when it can. */
   private fpsTestBlocked(): string | null {
     const st = this.d.helper.status.state
-    if (this.d.safeMode || st === 'safe-mode') return 'Safe mode keeps the admin helper off, so there is no FPS capture to test.'
-    if (st === 'not-installed') return 'The admin helper is not set up. Set it up in Settings first.'
-    if (!this.d.helper.isConnected()) return `The admin helper is not connected (${st}).`
-    if (this.fpsTestRunning) return 'A test is already running.'
-    if (!this.runningGames().some((g) => g.pids.length > 0)) return 'No game from your list is running. Start the game, then test.'
+    if (this.d.safeMode || st === 'safe-mode') return t('main.ctrl.fps.testSafeMode')
+    if (st === 'not-installed') return t('main.ctrl.fps.testNoHelper')
+    if (!this.d.helper.isConnected()) return t('main.ctrl.fps.testNotConnected', { state: st })
+    if (this.fpsTestRunning) return t('main.ctrl.fps.testRunning')
+    if (!this.runningGames().some((g) => g.pids.length > 0)) return t('main.ctrl.fps.testNoGame')
     return null
   }
 
@@ -1516,7 +1519,7 @@ export class AppController {
     if (blocked !== null) throw new Error(blocked)
     const game = this.chosenGame()
     const client = this.d.helper.connectedClient()
-    if (!game || !client) throw new Error('No game is running or the helper is not connected.')
+    if (!game || !client) throw new Error(t('main.ctrl.fps.testCannotRun'))
     const pid = game.pids[0] as number
     this.fpsTestRunning = true
     this.fpsLog.add(this.nowMs(), `app: test capture requested for ${game.exe} (PID ${pid})`)
@@ -1554,7 +1557,7 @@ export class AppController {
   async setDns(interfaceIndex: number, preset: DnsPresetId): Promise<void> {
     const file = this.path(DNS_SNAPSHOT_FILE)
     const adapters = await this.d.readDns()
-    if (!adapters.some((a) => a.interfaceIndex === interfaceIndex)) throw new Error(`No active network adapter with index ${interfaceIndex}.`)
+    if (!adapters.some((a) => a.interfaceIndex === interfaceIndex)) throw new Error(t('main.ctrl.dns.noAdapter', { index: interfaceIndex }))
     const firstChange = !readJsonFile(file, dnsSnapshotSchema) // restore
     if (firstChange) {
       // Keep the very first state so "Restore" always goes back to before the app touched DNS.
@@ -1567,13 +1570,13 @@ export class AppController {
     const jid =
       this.d.restore?.recorder.begin({
         source: 'dns',
-        what: `Set DNS to ${action.kind === 'set' ? action.servers.join(', ') : 'automatic (DHCP)'} on ${adapter.alias}`,
+        what: action.kind === 'set' ? t('main.ctrl.dns.journalSet', { servers: action.servers.join(', '), adapter: adapter.alias }) : t('main.ctrl.dns.journalAuto', { adapter: adapter.alias }),
         target: dnsTarget,
         before: dnsWording(adapter),
         after: action.kind === 'set' ? action.servers.join(', ') : DNS_AUTOMATIC,
         reversible: firstChange ? 'yes' : 'partly',
         persistent: true,
-        ...(firstChange ? {} : { note: 'Putting it back returns to how DNS was before the app first changed it.' }),
+        ...(firstChange ? {} : { note: t('main.ctrl.dns.journalNote') }),
         ref: { interfaceIndex }
       }) ?? ''
     // restore: end
@@ -1608,7 +1611,7 @@ export class AppController {
   async restoreDns(): Promise<void> {
     const file = this.path(DNS_SNAPSHOT_FILE)
     const snap = readJsonFile(file, dnsSnapshotSchema)
-    if (!snap) throw new Error('There is no saved DNS state to restore; the app has not changed DNS.')
+    if (!snap) throw new Error(t('main.ctrl.dns.noSnapshot'))
     const errors: string[] = []
     for (const a of restoreActions(snap)) {
       const snapAdapter = snap.adapters.find((x) => x.interfaceIndex === a.interfaceIndex) // restore
@@ -1617,10 +1620,10 @@ export class AppController {
         if (snapAdapter) this.d.restore?.recorder.reverted('dns', dnsTargetOf(snapAdapter), { ok: true }) // restore
       } catch (err) {
         if (snapAdapter) this.d.restore?.recorder.reverted('dns', dnsTargetOf(snapAdapter), { ok: false, error: msg(err) }) // restore
-        errors.push(`adapter ${a.interfaceIndex}: ${msg(err)}`)
+        errors.push(t('main.ctrl.dns.adapterFailed', { index: a.interfaceIndex, error: msg(err) }))
       }
     }
-    if (errors.length > 0) throw new Error(`DNS restore failed for ${errors.join('; ')}`)
+    if (errors.length > 0) throw new Error(t('main.ctrl.dns.restoreFailed', { errors: errors.join('; ') }))
     removeFile(file)
     this.d.ui.statusChanged()
   }
@@ -1634,7 +1637,7 @@ export class AppController {
       await this.undoEverything(problems)
     } catch (err) {
       // A step that raised must not leave a quit looking like a crash: the sessions are still closed below.
-      problems.push(`shutdown: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.shutdown', { error: msg(err) }))
     }
     // sessions: begin (games still running end here, after everything was put back)
     this.finishSessionsForExit([...problems])
@@ -1656,7 +1659,7 @@ export class AppController {
     try {
       this.d.sessions?.shutdown(problems, (exe) => this.d.frames?.take(exe) ?? null) // extras: summaries
     } catch (err) {
-      this.reportError(`session history: ${msg(err)}`)
+      this.reportError(t('main.ctrl.session.failedLower', { error: msg(err) }))
     }
   }
 
@@ -1665,7 +1668,7 @@ export class AppController {
     try {
       this.d.gamma.restore()
     } catch (err) {
-      problems.push(`gamma: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.gamma', { error: msg(err) }))
     }
     if (this.boostSession) {
       const r = await this.restoreBoostNow()
@@ -1675,31 +1678,31 @@ export class AppController {
     try {
       problems.push(...((await this.d.scenes?.shutdown()) ?? []))
     } catch (err) {
-      problems.push(`scene: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.scene', { error: msg(err) }))
     }
     // scenes: end
     // boost2: begin
     try {
       problems.push(...((await this.d.advanced?.shutdown()) ?? []))
     } catch (err) {
-      problems.push(`advanced boost: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.advanced', { error: msg(err) }))
     }
     // boost2: end
     // extras: begin
     try {
       problems.push(...(this.d.display?.shutdown() ?? []))
     } catch (err) {
-      problems.push(`display: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.display', { error: msg(err) }))
     }
     // extras: end
     if (this.d.bypass.status.state === 'running') {
-      await this.d.bypass.stop().catch((err: unknown) => problems.push(`bypass: ${msg(err)}`))
+      await this.d.bypass.stop().catch((err: unknown) => problems.push(t('main.ctrl.problem.bypass', { error: msg(err) })))
     }
     this.stopFps(FPS_REASONS.hidden)
     try {
       this.d.crosshair?.shutdown()
     } catch (err) {
-      problems.push(`crosshair: ${msg(err)}`)
+      problems.push(t('main.ctrl.problem.crosshair', { error: msg(err) }))
     }
   }
 }

@@ -7,6 +7,7 @@
 import type net from 'node:net'
 import { EventEmitter } from 'node:events'
 import { encodeMessage, type HelperCommand, type HelperEvent, type HelperMessage, type HelperResults } from './protocol'
+import { t } from '../i18n'
 
 interface Pending {
   resolve: (value: unknown) => void
@@ -29,12 +30,12 @@ export class HelperClient extends EventEmitter<{ event: [HelperEvent]; close: []
   }
 
   request<C extends HelperCommand>(command: C, timeoutMs = 20000): Promise<HelperResults[C['type']]> {
-    if (this.closed) return Promise.reject(new Error('helper connection is closed'))
+    if (this.closed) return Promise.reject(new Error(t('main.helper.closed')))
     const id = this.nextId++
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error(`helper did not answer "${command.type}" in time`))
+        reject(new Error(t('main.helper.noAnswer', { command: command.type })))
       }, timeoutMs)
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
       this.socket.write(encodeMessage({ kind: 'request', id, command }))
@@ -69,7 +70,7 @@ export class HelperClient extends EventEmitter<{ event: [HelperEvent]; close: []
     this.closed = true
     for (const p of this.pending.values()) {
       clearTimeout(p.timer)
-      p.reject(new Error('helper connection closed'))
+      p.reject(new Error(t('main.helper.closedNow')))
     }
     this.pending.clear()
     this.emit('close')

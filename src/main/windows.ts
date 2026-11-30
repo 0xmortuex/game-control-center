@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { BrowserWindow, screen, shell, type WebPreferences } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { installContextMenu } from './edit'
+import { t } from './i18n'
 import type { Rect } from '../shared/crosshair-geometry'
 import type { OverlayPosition } from '../shared/schemas'
 
@@ -150,7 +151,7 @@ export function createTaskbarBarWindow(opts: { preload: string; loc: RendererLoc
     alwaysOnTop: true,
     hasShadow: false,
     show: false,
-    title: `${APP_NAME} battery bar`,
+    title: t('main.windows.batteryBar', { app: APP_NAME }),
     backgroundColor: '#00000000',
     // It sits over the taskbar and is sometimes covered for a moment: it must draw again at once.
     webPreferences: { ...securePrefs(opts.preload), backgroundThrottling: false }
