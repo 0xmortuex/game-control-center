@@ -12,7 +12,7 @@ export interface RendererLocation {
   rendererDir: string
 }
 
-export function pageUrl(loc: RendererLocation, page: 'index' | 'overlay' | 'crosshair'): string {
+export function pageUrl(loc: RendererLocation, page: 'index' | 'overlay' | 'crosshair' | 'taskbar'): string {
   if (loc.devServerUrl) return page === 'index' ? `${loc.devServerUrl}/` : `${loc.devServerUrl}/${page}.html`
   return pathToFileURL(path.join(loc.rendererDir, `${page}.html`)).href
 }
@@ -125,6 +125,44 @@ export function createOverlayWindow(opts: {
   void win.loadURL(url)
   return win
 }
+
+// battery: begin
+/**
+ * The battery bar on the Windows taskbar: transparent, frameless, always on top, never focused, not in the taskbar's
+ * own list, and click-through (a click goes to the taskbar underneath). It is created hidden; taskbar-bar.ts places
+ * and shows it. Nothing is put inside Explorer.
+ */
+export function createTaskbarBarWindow(opts: { preload: string; loc: RendererLocation }): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 72,
+    height: 48,
+    minWidth: 1,
+    minHeight: 1,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    focusable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    title: `${APP_NAME} battery bar`,
+    backgroundColor: '#00000000',
+    // It sits over the taskbar and is sometimes covered for a moment: it must draw again at once.
+    webPreferences: { ...securePrefs(opts.preload), backgroundThrottling: false }
+  })
+  win.setAlwaysOnTop(true, 'screen-saver')
+  win.setIgnoreMouseEvents(true, { forward: false })
+  const url = pageUrl(opts.loc, 'taskbar')
+  lockDown(win, url)
+  void win.loadURL(url)
+  return win
+}
+// battery: end
 
 /**
  * The crosshair window: transparent, frameless, always on top at the screen-saver level,

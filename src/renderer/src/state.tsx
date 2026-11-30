@@ -11,7 +11,7 @@ import { errorMessage, invoke, on } from './api'
 
 // audio: 'audio' is the page. 'microphone' and 'sounds' are the ids that existed before it: go()/navigate send them to the
 // Audio page on the matching tab, so old deep links, tray entries and quick actions keep working. `page` is never one of them.
-export type PageId = 'dashboard' | 'bypass' | 'boost' | 'network' | 'overlay' | 'crosshair' | 'gamma' | 'games' | 'library' | 'settings' | 'audio' | 'microphone' | 'tools' | 'sounds' | 'doctor' | 'sessions' // tools: 'tools'; doctor: 'doctor'
+export type PageId = 'dashboard' | 'bypass' | 'boost' | 'network' | 'overlay' | 'crosshair' | 'gamma' | 'games' | 'library' | 'settings' | 'audio' | 'microphone' | 'tools' | 'sounds' | 'doctor' | 'sessions' | 'battery' // tools: 'tools'; doctor: 'doctor'; battery: 'battery'
 export interface Toast {
   id: number
   kind: 'error' | 'ok'

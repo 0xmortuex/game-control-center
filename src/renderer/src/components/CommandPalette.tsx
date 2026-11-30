@@ -28,6 +28,7 @@ const PAGE_KEYWORDS: Partial<Record<PageId, string[]>> = {
   tools: ['clean', 'junk', 'disk', 'space', 'memory', 'launchers'],
   doctor: ['check', 'problems', 'backup', 'restore', 'diagnostics', 'fix'],
   sessions: ['history', 'play time', 'crash'],
+  battery: ['headset', 'mouse', 'charge', 'charging', 'wireless', 'low battery'], // battery
   settings: ['theme', 'hotkeys', 'admin helper', 'zapret folder', 'simple', 'advanced', 'mode']
 }
 

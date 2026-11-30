@@ -40,6 +40,7 @@ import { restoreIpcArgSchemas } from './restore/ipc-schemas' // restore: import
 import { nlIpcArgSchemas } from './nlcontrol/ipc-schemas' // nlcontrol: import
 import { blackboxIpcArgSchemas } from './blackbox/ipc-schemas' // blackbox: import
 import { saferunIpcArgSchemas } from './saferun/ipc-schemas' // saferun: import
+import { batteryIpcArgSchemas } from './battery/ipc-schemas' // battery: import
 // netq: begin
 import { netqGameServerSchema, netqSettingsSchema, netqTargetInputSchema } from '../shared/netq'
 // netq: end
@@ -169,6 +170,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   ...nlIpcArgSchemas, // nlcontrol: registered here
   ...blackboxIpcArgSchemas, // blackbox: registered here
   ...saferunIpcArgSchemas, // saferun: registered here
+  ...batteryIpcArgSchemas, // battery: registered here
   // netq: begin
   'netq:get': none,
   'netq:subscribe': z.tuple([z.boolean()]),

@@ -35,6 +35,7 @@ export default defineConfig({
           index: resolve(__dirname, 'src/renderer/index.html'),
           overlay: resolve(__dirname, 'src/renderer/overlay.html'),
           crosshair: resolve(__dirname, 'src/renderer/crosshair.html'),
+          taskbar: resolve(__dirname, 'src/renderer/taskbar.html'), // battery: the bar on the Windows taskbar
           // sounds: begin
           'sounds-engine': resolve(__dirname, 'src/renderer/sounds-engine.html')
           // sounds: end

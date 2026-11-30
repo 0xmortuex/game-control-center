@@ -1,0 +1,104 @@
+/* battery: the Battery page. Colours come from the theme tokens, so both themes are covered. */
+.bat-level {
+  display: grid;
+  gap: 8px;
+}
+.bat-number {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bat-zap {
+  color: var(--ok);
+}
+.bat-meter {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--input);
+  border: 1px solid var(--panel-border);
+  overflow: hidden;
+}
+.bat-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 400ms var(--ease);
+}
+.bat-level.low .bat-fill {
+  background: var(--danger);
+}
+.bat-level.charging .bat-fill {
+  background: var(--ok);
+}
+/* Not on: the level is the last one read, so it is drawn as such. */
+.bat-level.idle .bat-fill {
+  background: var(--text-faint);
+  opacity: 0.6;
+}
+.bat-level.idle .big-number {
+  color: var(--text-muted);
+}
+
+.bat-chart-plot {
+  position: relative;
+}
+.bat-chart-empty {
+  margin: 0;
+}
+.graph .bat-line {
+  stroke: var(--accent);
+}
+.graph .bat-line-gap {
+  stroke: var(--text-faint);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+  opacity: 0.7;
+}
+.graph .bat-charging {
+  fill: var(--ok);
+  opacity: 0.85;
+}
+.graph .bat-cross {
+  stroke: var(--panel-border-strong);
+  stroke-width: 1;
+}
+.bat-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--panel-solid);
+  pointer-events: none;
+}
+.bat-axis {
+  position: absolute;
+  left: 4px;
+  font-size: 11px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+.bat-axis-top {
+  top: 10px;
+}
+.bat-axis-mid {
+  top: 62px;
+}
+.bat-chart-foot {
+  margin-top: 4px;
+  flex-wrap: nowrap;
+}
+.bat-readout {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* One column when the window is narrow: two cards side by side would squeeze the charts. */
+@media (max-width: 900px) {
+  .bat-grid.grid.cols-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

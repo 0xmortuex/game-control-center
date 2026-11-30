@@ -49,6 +49,7 @@ import { HEALTH_FILE, HEALTH_FILE_VERSION, healthFileSchema } from '../../shared
 // mixer: begin
 import { MIXER_FILE, MIXER_FILE_VERSION, mixerFileSchema } from '../../shared/mixer'
 // mixer: end
+import { BATTERY_FILE, BATTERY_FILE_VERSION, BATTERY_MIGRATIONS, batteryFileSchema } from '../../shared/battery' // battery
 // extras: begin
 import { DISPLAY_FILE, DISPLAY_FILE_VERSION, displayFileSchema, NOTIFICATIONS_FILE, NOTIFICATIONS_FILE_VERSION, notificationsFileSchema, STARTUP_FILE, STARTUP_FILE_VERSION, startupFileSchema } from '../../shared/extras'
 // extras: end
@@ -132,6 +133,26 @@ export const DATA_FILES: readonly DataFileSpec[] = [
     }
   },
   // mixer: end
+  // battery: begin
+  {
+    name: BATTERY_FILE,
+    label: 'Battery page: settings and level history',
+    required: false,
+    currentVersion: BATTERY_FILE_VERSION,
+    describe(v, raw) {
+      // An older file is upgraded by the app at its next start (with its own copy), so it is valid here too.
+      let upgraded: unknown = raw
+      for (let at = v; at < BATTERY_FILE_VERSION; at++) {
+        const step = BATTERY_MIGRATIONS[at]
+        if (!step) throw new Error(`there is no upgrade from file version ${at}`)
+        upgraded = step(upgraded)
+      }
+      const d = batteryFileSchema.parse(upgraded)
+      const points = Object.values(d.devices).reduce((n, dev) => n + dev.history.length, 0)
+      return [plural(Object.keys(d.devices).length, 'device'), plural(points, 'history point')]
+    }
+  },
+  // battery: end
   {
     name: TOOLS_FILE,
     label: 'Tools page (cleaning log)',

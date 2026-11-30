@@ -452,7 +452,24 @@ export const SAFERUN_INVOKE_CHANNELS = [
 export type SaferunChannel = (typeof SAFERUN_INVOKE_CHANNELS)[number]
 // saferun: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, ConductorInvokeMap, BlackboxInvokeMap, NlInvokeMap, SaferunInvokeMap { // blackbox (conductor, nl)
+// battery: begin (types)
+import type { BatterySettingsPatch, BatterySnapshot, TaskbarPayload } from './battery'
+
+export interface BatteryInvokeMap {
+  /** The headset's and the mouse's battery as last read, with their history. Reads only. */
+  'battery:get': { args: []; result: BatterySnapshot }
+  /** Ask the devices now. */
+  'battery:refresh': { args: []; result: BatterySnapshot }
+  'battery:set': { args: [BatterySettingsPatch]; result: BatterySnapshot }
+  /** battery.json could not be read: move it aside (never deleted) and start empty. */
+  'battery:resetBroken': { args: []; result: BatterySnapshot }
+}
+
+export const BATTERY_INVOKE_CHANNELS = ['battery:get', 'battery:refresh', 'battery:set', 'battery:resetBroken'] as const satisfies readonly (keyof BatteryInvokeMap)[]
+export type BatteryChannel = (typeof BATTERY_INVOKE_CHANNELS)[number]
+// battery: end (types)
+
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, ConductorInvokeMap, BlackboxInvokeMap, NlInvokeMap, SaferunInvokeMap, BatteryInvokeMap { // blackbox (conductor, nl, battery)
   'app:info': { args: []; result: AppInfo }
   'window:minimize': { args: []; result: void }
   'window:toggleMaximize': { args: []; result: void }
@@ -886,6 +903,7 @@ export const INVOKE_CHANNELS = [
   ...CONDUCTOR_INVOKE_CHANNELS, // conductor: registered here
   ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
   ...SAFERUN_INVOKE_CHANNELS, // saferun: registered here
+  ...BATTERY_INVOKE_CHANNELS, // battery: registered here
   ...NL_INVOKE_CHANNELS, // nlcontrol: registered here
   // sounds: begin
   'sounds:get',
@@ -1044,6 +1062,9 @@ export interface EventMap {
   // voice: begin
   'voice:state': VoiceState
   // voice: end
+  'battery:snapshot': BatterySnapshot // battery: event
+  /** To the bar on the taskbar: what to draw. */
+  'battery:taskbar': TaskbarPayload // battery: event
 }
 
 export type EventChannel = keyof EventMap
@@ -1078,8 +1099,10 @@ export const EVENT_CHANNELS = [
   'quick:state',
   // quick: end
   // voice: begin
-  'voice:state'
+  'voice:state',
   // voice: end
+  'battery:snapshot', // battery: event
+  'battery:taskbar' // battery: event
 ] as const satisfies readonly EventChannel[]
 
 /** What the preload puts on window.gcc. */

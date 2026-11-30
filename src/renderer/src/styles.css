@@ -271,7 +271,8 @@ textarea {
   flex: none;
 }
 
-.nav-item .nav-dot {
+.nav-item .nav-dot,
+.nav-head .nav-dot {
   margin-left: auto;
   width: 8px;
   height: 8px;

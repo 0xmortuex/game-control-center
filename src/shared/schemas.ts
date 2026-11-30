@@ -105,6 +105,12 @@ export const settingsSchema = z.object({
    * changes. Only a new install is created with 'simple' (src/main/store.ts).
    */
   uiMode: z.enum(['simple', 'advanced']).optional(),
+  /**
+   * Advanced mode: the pages shown as plain sidebar buttons, in this order; every other page sits
+   * under "More". Absent until the owner stars or unstars a page: the built-in list is used
+   * (NAV_FAVOURITES in friendly.ts).
+   */
+  navFavourites: z.array(z.string().min(1).max(40)).max(40).optional(),
   startMinimized: z.boolean(),
   zapretDir: z.string().min(3).max(260),
   overlay: z.object({

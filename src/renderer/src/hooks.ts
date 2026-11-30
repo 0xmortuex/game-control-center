@@ -4,6 +4,7 @@ import type { QuickState } from '../../shared/quick-actions' // sessions: types
 import type { VoiceState } from '../../shared/voice' // voice: types
 import type { SessionsSnapshot } from '../../shared/sessions' // sessions: types
 import type { LagLive } from '../../shared/lag' // lag: types
+import type { BatterySnapshot } from '../../shared/battery' // battery: types
 import type { NetworkTargetData } from '../../shared/types'
 import { errorMessage, invoke, on } from './api'
 
@@ -137,3 +138,24 @@ export function useGuide(): { state: GuideState | null; error: string | null; up
   return { state, error, update, resetBroken }
 }
 // guide: end
+
+// battery: begin
+/** The wireless devices' battery levels; follows the main process while the page is open. */
+export function useBattery(): { snapshot: BatterySnapshot | null; error: string | null; setSnapshot: (s: BatterySnapshot) => void } {
+  const [snapshot, setSnapshot] = useState<BatterySnapshot | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    invoke('battery:get').then(
+      (s) => alive && setSnapshot(s),
+      (e: unknown) => alive && setError(errorMessage(e))
+    )
+    const off = on('battery:snapshot', setSnapshot)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+  return { snapshot, error, setSnapshot }
+}
+// battery: end

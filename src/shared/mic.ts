@@ -420,6 +420,59 @@ export function micEchoWarnings(s: Pick<MicSettings, 'input_name' | 'output_name
   return out
 }
 
+// ---- Windows audio systems ---------------------------------------------------------------------
+
+const SYSTEM_PREFIX = /^\s*\[([^\]]+)\]\s*/
+
+/** The Windows audio system in front of an engine device name: "[Windows WASAPI] Speakers" gives "Windows WASAPI". null when the name carries none. */
+export function deviceAudioSystem(name: string): string | null {
+  return SYSTEM_PREFIX.exec(name)?.[1]?.trim() ?? null
+}
+
+/** MME cuts a device name at 31 characters (30 when the cut leaves a space at the end), so the same device has a shorter name there. */
+const MME_NAME_LENGTH = 30
+
+function sameDevice(a: string, b: string): boolean {
+  const bare = (s: string): string => s.replace(SYSTEM_PREFIX, '').trim().toLowerCase()
+  const x = bare(a)
+  const y = bare(b)
+  if (x === y) return true
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x]
+  return short.length >= MME_NAME_LENGTH && long.startsWith(short)
+}
+
+export interface MicSystemMismatch {
+  micSystem: string
+  outputSystem: string
+  /** The same output device on the microphone's audio system, when the list has one. */
+  fix: string | null
+}
+
+/**
+ * The engine opens the microphone and "Send to" as one stream, and one stream cannot span two Windows
+ * audio systems (PortAudio refuses with "Illegal combination of I/O devices", -9993). Found from the
+ * saved names alone. null when they match, or when a name carries no system (nothing to compare).
+ */
+export function micSystemMismatch(s: Pick<MicSettings, 'input_name' | 'output_name'>, outputs: readonly string[]): MicSystemMismatch | null {
+  if (s.input_name === null || s.output_name === null) return null
+  const micSystem = deviceAudioSystem(s.input_name)
+  const outputSystem = deviceAudioSystem(s.output_name)
+  if (micSystem === null || outputSystem === null || micSystem === outputSystem) return null
+  const wanted = s.output_name
+  return { micSystem, outputSystem, fix: outputs.find((o) => deviceAudioSystem(o) === micSystem && sameDevice(o, wanted)) ?? null }
+}
+
+/** The "Send to" choices for a microphone: the ones on its audio system, and the ones that cannot start with it. Everything is usable while the microphone names no system. */
+export function splitOutputsForMic(inputName: string | null, outputs: readonly string[]): { usable: string[]; other: string[] } {
+  const system = inputName === null ? null : deviceAudioSystem(inputName)
+  if (system === null) return { usable: [...outputs], other: [] }
+  const fits = (o: string): boolean => {
+    const own = deviceAudioSystem(o)
+    return own === null || own === system
+  }
+  return { usable: outputs.filter(fits), other: outputs.filter((o) => !fits(o)) }
+}
+
 /** Meter scale: dBFS -> 0..1 for a bar. Floor -60 dB. */
 export function dbToFraction(db: number, floorDb = -60, ceilDb = 0): number {
   if (!Number.isFinite(db)) return 0

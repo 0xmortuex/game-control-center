@@ -62,7 +62,7 @@ import { listPowerPlans } from './power/powercfg'
 import { getProcessPaths, groupByName, listProcesses } from './processes/list'
 import { realScheduler } from './processes/watcher'
 import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
-import { createCrosshairWindow, createMainWindow, createOverlayWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
+import { createCrosshairWindow, createMainWindow, createOverlayWindow, createTaskbarBarWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
 import { desiredShortcut, ensureStartShortcut } from './start-shortcut'
 // mic: begin
@@ -227,6 +227,16 @@ import { fixtureJournalFile, fixtureOwners } from './restore/fixture'
 import { boost2Owner, boostOwner, displayOwner, dnsOwner, gammaOwner, micOwner, mixerOwner, startupOwner } from './restore/owners'
 import { RestoreService } from './restore/service'
 // restore: end
+// battery: begin (the wireless headset's and mouse's battery: read-only HID queries, history in battery.json)
+import { BATTERY_FILE, taskbarItems, trayLines } from '../shared/battery'
+import { TaskbarBar } from './battery/taskbar-bar'
+import { createTaskbarNative } from './battery/taskbar-win'
+import { createBatteryDrivers, presenceMark, readAllDevices } from './battery/drivers'
+import { fixtureBatteryReader } from './battery/fixture'
+import { createBatteryHandlers } from './battery/handlers'
+import { createWinHidBus } from './battery/hid-win'
+import { BatteryService } from './battery/service'
+// battery: end
 // sessions: end
 // blackbox: begin (PC Black Box: one local event timeline in the shared PCBlackBox folder)
 import { BLACKBOX_FILE } from '../shared/blackbox'
@@ -1056,8 +1066,10 @@ export async function startApp(): Promise<void> {
     if (quick) send(mainWindow, 'quick:state', quick.state())
   }
   // sessions: end
+  let battery: BatteryService | null = null // battery: set below, like `quick`
   const trayActions = {
     show: showMain,
+    batteryLines: () => battery?.trayLines() ?? [], // battery
     // audio: the tray opens the Audio page (and a tab of it) through the same navigate event the page ids use
     openPage: (page: string) => {
       showMain()
@@ -2058,6 +2070,83 @@ export async function startApp(): Promise<void> {
   }
   // lag: end
 
+  // battery: begin (the headset's and the mouse's battery. Safe mode asks no device; GCC_BATTERY_FIXTURE=<json file>,
+  // safe mode only, shows made-up devices for screenshots and probes.)
+  const batteryFixture = safeMode ? (process.env['GCC_BATTERY_FIXTURE'] ?? null) : null
+  const batteryBus = safeMode ? null : createWinHidBus()
+  // The mouse is listened to all the time: a change it reports between two rounds starts a round at once.
+  const batteryDrivers = createBatteryDrivers(() => battery?.poke())
+  const batteryCtx = batteryBus ? { bus: batteryBus, now: () => Date.now(), sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) } : null
+  let batteryTray = ''
+  // The levels on the Windows taskbar, left of the clock's icons: a small click-through window of the app's own.
+  // Not in safe mode, which shows nothing outside the app window.
+  const batteryBar = safeMode
+    ? null
+    : new TaskbarBar({
+        native: createTaskbarNative(),
+        createWindow: (onReady) => {
+          const win = createTaskbarBarWindow({ preload, loc })
+          win.webContents.once('did-finish-load', onReady)
+          return {
+            isDestroyed: () => win.isDestroyed(),
+            isVisible: () => win.isVisible(),
+            getBounds: () => win.getBounds(),
+            setBounds: (b) => win.setBounds(b),
+            showInactive: () => win.showInactive(),
+            hide: () => win.hide(),
+            handle: () => win.getNativeWindowHandle().readBigUInt64LE(0),
+            send: (payload) => send(win, 'battery:taskbar', payload),
+            destroy: () => win.destroy()
+          }
+        },
+        toDip: (r) => screen.screenToDipRect(null, { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top }),
+        scheduler: realScheduler,
+        report: (message) => controller.reportError(message)
+      })
+  const batteryService = new BatteryService({
+    filePath: path.join(dataDir, BATTERY_FILE),
+    mode: batteryFixture ? 'fixture' : safeMode ? 'safe-mode' : 'live',
+    read: batteryFixture
+      ? fixtureBatteryReader(batteryFixture)
+      : () => {
+          if (!batteryCtx) throw new Error('Safe mode: no device is asked.')
+          return readAllDevices(batteryCtx, batteryDrivers)
+        },
+    // A receiver or a charging cable that is plugged in or pulled out is noticed within two seconds.
+    ...(batteryBus ? { presence: () => presenceMark(batteryBus, batteryDrivers) } : {}),
+    now: () => Date.now(),
+    emit: (snapshot) => {
+      send(mainWindow, 'battery:snapshot', snapshot)
+      batteryBar?.update(taskbarItems(snapshot.devices), snapshot.settings.enabled && snapshot.settings.taskbar)
+      // The tray shows the levels: it is rebuilt when a line changed, not at every reading.
+      const lines = trayLines(snapshot.devices).join('\n')
+      if (lines === batteryTray) return
+      batteryTray = lines
+      if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems())
+    },
+    notify: (title, body) => {
+      recordNotice('info', title, body)
+      if (safeMode) {
+        // Safe mode shows nothing outside the app window.
+        console.log(`[safe mode] notification: ${title} - ${body}`)
+        return
+      }
+      const n = new Notification({ title, body, icon: iconPath })
+      n.on('click', () => trayActions.openPage('battery'))
+      n.show()
+    },
+    report: (message) => controller.reportError(message),
+    ...(safeMode && process.env['GCC_BATTERY_POLL_MS'] ? { pollMs: Number(process.env['GCC_BATTERY_POLL_MS']) } : {})
+  })
+  battery = batteryService
+  batteryService.start()
+  app.once('will-quit', () => {
+    batteryService.stop()
+    batteryBar?.stop()
+    for (const d of batteryDrivers) d.stop?.()
+  })
+  // battery: end
+
   const toolsHandlers = createToolsHandlers(tools) // tools: handlers (wrapped below to tell the notification centre)
   const handlers: IpcHandlers = {
     ...toolsHandlers, // tools: handlers
@@ -2082,6 +2171,7 @@ export async function startApp(): Promise<void> {
     ...createNetqHandlers(netq, wifiShield), // netq: handlers
     ...createSaferunHandlers(saferun), // saferun: handlers
     ...createIspHandlers(isp), // isp: handlers
+    ...createBatteryHandlers(batteryService), // battery: handlers
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),
     'window:toggleMaximize': () => {

@@ -42,6 +42,48 @@ export function splitNav(mode: UiMode, ids: readonly string[], current: string):
   return { primary: ids.filter((id) => !MORE_TOOLS_PAGES.includes(id)), more, moreForcedOpen: more.includes(current) }
 }
 
+// ---- Sidebar favourites (Advanced mode) --------------------------------------------------------
+
+/**
+ * Advanced mode: the pages that stay as plain buttons, in this order. Every other page (also one
+ * added later) sits under one folded "More". Simple mode does not use this; it keeps its own short
+ * list and "More tools". This is the list until the owner stars or unstars a page; from then on
+ * their own list is kept in the settings (navFavourites).
+ */
+export const NAV_FAVOURITES: readonly string[] = ['dashboard', 'games', 'audio', 'bypass', 'overlay', 'settings']
+
+export function effectiveFavourites(settings: { navFavourites?: readonly string[] | undefined }): readonly string[] {
+  return settings.navFavourites ?? NAV_FAVOURITES
+}
+
+/** Star or unstar a page. A new favourite goes to the end of the list. */
+export function toggleFavourite(favourites: readonly string[], id: string): string[] {
+  return favourites.includes(id) ? favourites.filter((f) => f !== id) : [...favourites, id]
+}
+
+export interface NavFavourites {
+  main: string[]
+  more: string[]
+  moreOpen: boolean
+  /** The page being shown lives under More, so More cannot be folded. */
+  moreForcedOpen: boolean
+  /** Something under More is switched on (shown as a dot while More is folded). */
+  moreActive: boolean
+}
+
+export function favouriteNav(ids: readonly string[], current: string, opened: boolean, activePages: readonly string[], favourites: readonly string[] = NAV_FAVOURITES): NavFavourites {
+  const more = ids.filter((id) => !favourites.includes(id))
+  const moreForcedOpen = more.includes(current)
+  return {
+    // a saved list may name a page twice, or a page this version does not have
+    main: [...new Set(favourites)].filter((id) => ids.includes(id)),
+    more,
+    moreOpen: moreForcedOpen || opened,
+    moreForcedOpen,
+    moreActive: more.some((id) => activePages.includes(id))
+  }
+}
+
 // ---- Ready check -------------------------------------------------------------------------------
 
 export type ReadyState = 'ready' | 'almost' | 'attention'
@@ -232,7 +274,20 @@ interface ErrorRule {
   todo: string
 }
 
+/** PortAudio refusing a microphone and an output that are on different Windows audio systems. The Audio page shows the same thing with a Fix button. */
+const MIC_SYSTEMS_RULE: ErrorRule = {
+  test: /Illegal combination of I\/O devices|PaErrorCode -9993/i,
+  what: 'Your microphone and the device your voice is sent to are on different Windows audio systems, and the microphone engine cannot open the two together.',
+  todo: 'On the Audio page, under Send your voice to, pick a device whose name begins with the same [...] label as your microphone.'
+}
+
+/** The engine's own error text, for the places that show it without a label. Only the audio-systems refusal is reworded; any other text comes back as it is. */
+export function plainMicEngineError(raw: string): string {
+  return MIC_SYSTEMS_RULE.test.test(raw) ? `${MIC_SYSTEMS_RULE.what} ${MIC_SYSTEMS_RULE.todo}` : raw
+}
+
 const ERROR_RULES: readonly ErrorRule[] = [
+  MIC_SYSTEMS_RULE,
   { test: /could not read the process list/i, what: 'The app could not read the list of running programs for a while.', todo: 'It keeps trying by itself. If this keeps happening, close heavy programs or run the Doctor.' },
   { test: /Win32 error 5(?!\d)|NTSTATUS 0xc0000022/i, what: 'Windows does not allow changing that program; it is probably protected by an anti-cheat.', todo: 'Nothing is wrong with the app. Leave that setting off for this game.' },
   { test: /signature not re-verified/i, what: "The check of the FPS tool's signature could not run.", todo: 'Open the Doctor to see the details; the tool itself was still checked by its fingerprint.' },

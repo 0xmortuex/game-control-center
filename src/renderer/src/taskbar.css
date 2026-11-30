@@ -1,0 +1,51 @@
+/* battery: the bar on the Windows taskbar (its own small window). The colours follow the taskbar, not the app's theme. */
+html,
+body.taskbar-body,
+body.taskbar-body #root {
+  height: 100%;
+  margin: 0;
+}
+body.taskbar-body {
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+.tb-bar {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: flex-end;
+  color: #ffffff;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tb-bar.light {
+  color: #1b1b1b;
+}
+.tb-item {
+  display: flex;
+  flex: none;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+/* Asleep or switched off: the last level, drawn faint. */
+.tb-item.dim {
+  opacity: 0.5;
+}
+.tb-item.low .tb-level {
+  color: #ff7b72;
+  font-weight: 600;
+}
+.tb-bar.light .tb-item.low .tb-level {
+  color: #c42b1c;
+}
+.tb-zap {
+  margin-left: -3px;
+  color: #6ccb5f;
+}
+.tb-bar.light .tb-zap {
+  color: #0f7b0f;
+}

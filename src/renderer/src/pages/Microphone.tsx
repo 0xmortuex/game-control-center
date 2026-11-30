@@ -4,6 +4,8 @@ import {
   applyMicPatch,
   hasVirtualCable,
   micEchoWarnings,
+  micSystemMismatch,
+  splitOutputsForMic,
   MIC_PRESET_HINTS,
   MIC_PRESET_NAMES,
   MIC_RANGES,
@@ -14,6 +16,7 @@ import {
   type MicSettingsPatch,
   type MicSnapshot
 } from '../../../shared/mic'
+import { plainMicEngineError } from '../../../shared/friendly'
 import { errorMessage, invoke, on } from '../api'
 import { AsyncButton, Badge, Button, Card, Field, Notice, Segmented, SwitchRow } from '../components/ui'
 import { MicLive } from './MicrophoneLive'
@@ -50,22 +53,68 @@ function MicSlider({ k, label, hint, value, onChange, disabled }: { k: MicNumeri
   )
 }
 
-export function DevicePicker({ label, hint, value, options, onChange }: { label: string; hint?: string; value: string | null; options: string[]; onChange: (v: string) => void }): ReactNode {
+/**
+ * `unusable`: devices that exist but cannot start together with the chosen microphone (another Windows
+ * audio system). They are listed apart and cannot be picked, so the broken pair cannot be chosen by hand.
+ */
+export function DevicePicker({ label, hint, value, options, unusable = [], onChange }: { label: string; hint?: string; value: string | null; options: string[]; unusable?: string[]; onChange: (v: string) => void }): ReactNode {
   const id = useId()
-  const missing = value !== null && value !== '' && options.length > 0 && !options.includes(value)
+  const known = options.length + unusable.length
+  const missing = value !== null && value !== '' && known > 0 && !options.includes(value) && !unusable.includes(value)
+  const usableOptions = options.map((o) => (
+    <option key={o} value={o}>
+      {o}
+    </option>
+  ))
   return (
     <Field label={label} htmlFor={id} hint={missing ? `"${value}" is not in the list right now. Pick another device or plug it in and press Refresh.` : hint}>
       <select id={id} className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
         {value === null || value === '' ? <option value="">Choose a device</option> : null}
         {missing && <option value={value}>{`${value} (not found)`}</option>}
-        {value !== null && value !== '' && options.length === 0 && <option value={value}>{value}</option>}
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
+        {value !== null && value !== '' && known === 0 && <option value={value}>{value}</option>}
+        {unusable.length === 0 ? (
+          usableOptions
+        ) : (
+          <>
+            <optgroup label="Works with your microphone">{usableOptions}</optgroup>
+            <optgroup label="Cannot be used with this microphone">
+              {unusable.map((o) => (
+                <option key={o} value={o} disabled>
+                  {o}
+                </option>
+              ))}
+            </optgroup>
+          </>
+        )}
       </select>
     </Field>
+  )
+}
+
+/**
+ * On every Audio tab: the microphone and "Send your voice to" are on different Windows audio systems,
+ * so the microphone cannot start. One button picks the same output on the microphone's system.
+ */
+export function MicSystemNotice({ snap, run }: { snap: MicSnapshot; run: <T>(label: string, action: () => Promise<T>, okText?: string) => Promise<T | undefined> }): ReactNode {
+  const mismatch = micSystemMismatch(snap.settings, snap.status.devices?.outputs ?? [])
+  if (mismatch === null) return null
+  const fix = mismatch.fix
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <Notice tone="warn" title="Your microphone and Send your voice to cannot be used together">
+        Your microphone is a [{mismatch.micSystem}] device and Send your voice to is a [{mismatch.outputSystem}] device. The microphone engine can only open two devices whose names begin with the same [...] label, so the
+        microphone cannot start like this.
+        {fix === null ? (
+          <> Under Routing and devices, pick a Send your voice to device that begins with [{mismatch.micSystem}].</>
+        ) : (
+          <div className="btn-row" style={{ marginTop: 8 }}>
+            <AsyncButton size="small" variant="primary" onRun={() => run('Microphone', () => invoke('mic:set', { output_name: fix }), 'Send your voice to now matches your microphone.')}>
+              Fix it: use {fix}
+            </AsyncButton>
+          </div>
+        )}
+      </Notice>
+    </div>
   )
 }
 
@@ -156,6 +205,7 @@ export function MicPanel({ snap, run }: { snap: MicSnapshot; run: <T>(label: str
   const busy = status.phase === 'starting' || status.phase === 'restarting' || status.phase === 'stopping'
   const noEngine = status.engine.path === null
   const cableMissing = devices !== null && !hasVirtualCable(devices.outputs)
+  const sendTo = splitOutputsForMic(s.input_name, devices?.outputs ?? [])
   const preset = s.preset
   const customPending = preset === 'Custom'
 
@@ -200,7 +250,7 @@ export function MicPanel({ snap, run }: { snap: MicSnapshot; run: <T>(label: str
         )}
         {status.error && !noEngine && status.phase !== 'failed' && status.phase !== 'restarting' && !blocked && (
           <Notice tone="danger" title="Problem">
-            {status.error}
+            {plainMicEngineError(status.error)}
           </Notice>
         )}
         {status.engineWarning && (
@@ -282,7 +332,8 @@ export function MicPanel({ snap, run }: { snap: MicSnapshot; run: <T>(label: str
               <DevicePicker
                 label="Send to (pick this as your mic in Discord)"
                 value={s.output_name}
-                options={devices?.outputs ?? []}
+                options={sendTo.usable}
+                unusable={sendTo.other}
                 onChange={(v) => change({ output_name: v })}
                 hint="Normally CABLE Input (VB-Audio Virtual Cable)."
               />

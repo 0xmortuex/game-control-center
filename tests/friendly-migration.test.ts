@@ -62,6 +62,16 @@ describe('the interface mode in data.json', () => {
     expect(adv.settings.uiMode).toBe('advanced')
     expect(settingsSchema.safeParse({ ...adv.settings, uiMode: 'expert' }).success).toBe(false)
   })
+
+  it('the sidebar favourites are absent at first, and are saved through the settings patch', () => {
+    const d = createDefaultData()
+    expect(d.settings.navFavourites).toBeUndefined()
+    const starred = applySettingsPatch(d, { navFavourites: ['dashboard', 'doctor'] })
+    expect(starred.settings.navFavourites).toEqual(['dashboard', 'doctor'])
+    expect(applySettingsPatch(starred, { navFavourites: [] }).settings.navFavourites).toEqual([])
+    expect(settingsSchema.safeParse({ ...d.settings, navFavourites: [''] }).success).toBe(false)
+    expect(settingsSchema.safeParse({ ...d.settings, navFavourites: 'doctor' }).success).toBe(false)
+  })
 })
 
 describe('the Set up card in guide.json', () => {

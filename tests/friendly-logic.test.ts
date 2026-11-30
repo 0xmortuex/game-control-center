@@ -2,14 +2,20 @@ import { describe, expect, it } from 'vitest'
 import {
   deriveReadyCheck,
   deriveSetupSteps,
+  effectiveFavourites,
   effectiveUiMode,
   explainError,
+  favouriteNav,
   GLOSSARY,
   hasOwnGame,
   MORE_TOOLS_PAGES,
+  NAV_FAVOURITES,
+  plainErrorOrNull,
+  plainMicEngineError,
   rankPalette,
   setupCardVisible,
   splitNav,
+  toggleFavourite,
   type PaletteEntry,
   type ReadyInput,
   type SetupInput
@@ -184,6 +190,69 @@ describe('Plain-language errors', () => {
   })
   it('handles an empty label', () => {
     expect(explainError('', 'timeout').what.startsWith('That did not work')).toBe(true)
+  })
+  it('explains the microphone and output on different audio systems', () => {
+    const raw = 'could not start audio: Error opening Stream: Illegal combination of I/O devices [PaErrorCode -9993]'
+    const e = plainErrorOrNull('Start microphone', raw)
+    expect(e?.what).toContain('Start microphone did not work')
+    expect(e?.what).toContain('different Windows audio systems')
+    expect(e?.todo).toContain('Send your voice to')
+    expect(e?.detail).toBe(raw)
+    expect(plainMicEngineError(raw)).toContain('different Windows audio systems')
+    expect(plainMicEngineError(raw)).not.toContain('PaErrorCode')
+  })
+  it('leaves any other engine error text as it is', () => {
+    expect(plainMicEngineError("input_name '[Windows WASAPI] No Such Mic' not found")).toBe("input_name '[Windows WASAPI] No Such Mic' not found")
+  })
+})
+
+describe('Sidebar favourites (Advanced mode)', () => {
+  const NAV_IDS = ['dashboard', 'games', 'library', 'bypass', 'boost', 'network', 'overlay', 'crosshair', 'gamma', 'audio', 'tools', 'doctor', 'sessions', 'settings']
+  it('keeps the favourites as plain buttons in their own order and puts every other page under More', () => {
+    const f = favouriteNav(NAV_IDS, 'dashboard', false, [])
+    expect(f.main).toEqual([...NAV_FAVOURITES])
+    expect(f.main.length).toBeLessThanOrEqual(6)
+    expect(f.more).toEqual(['library', 'boost', 'network', 'crosshair', 'gamma', 'tools', 'doctor', 'sessions'])
+    expect([...f.main, ...f.more].sort()).toEqual([...NAV_IDS].sort())
+  })
+  it('More starts folded and opens when asked', () => {
+    expect(favouriteNav(NAV_IDS, 'dashboard', false, []).moreOpen).toBe(false)
+    expect(favouriteNav(NAV_IDS, 'dashboard', true, []).moreOpen).toBe(true)
+  })
+  it('More stays open, and cannot be folded, while the page being shown lives in it', () => {
+    const f = favouriteNav(NAV_IDS, 'doctor', false, [])
+    expect(f.moreOpen).toBe(true)
+    expect(f.moreForcedOpen).toBe(true)
+    expect(favouriteNav(NAV_IDS, 'audio', false, []).moreForcedOpen).toBe(false)
+  })
+  it('marks More when something under it is on, and not for a favourite', () => {
+    expect(favouriteNav(NAV_IDS, 'dashboard', false, ['gamma']).moreActive).toBe(true)
+    expect(favouriteNav(NAV_IDS, 'dashboard', false, ['bypass']).moreActive).toBe(false)
+  })
+  it('uses the built-in list until the owner has their own', () => {
+    expect(effectiveFavourites({})).toEqual(NAV_FAVOURITES)
+    expect(effectiveFavourites({ navFavourites: ['doctor'] })).toEqual(['doctor'])
+    expect(effectiveFavourites({ navFavourites: [] })).toEqual([])
+  })
+  it('starring adds a page at the end, unstarring takes it out, and the list given is not changed', () => {
+    const before = ['dashboard', 'games']
+    expect(toggleFavourite(before, 'doctor')).toEqual(['dashboard', 'games', 'doctor'])
+    expect(toggleFavourite(before, 'dashboard')).toEqual(['games'])
+    expect(before).toEqual(['dashboard', 'games'])
+  })
+  it("shows the owner's own favourites in their order, once each, and skips a page that no longer exists", () => {
+    const f = favouriteNav(NAV_IDS, 'dashboard', false, [], ['doctor', 'audio', 'doctor', 'gone'])
+    expect(f.main).toEqual(['doctor', 'audio'])
+    expect(f.more).not.toContain('doctor')
+    expect(f.more).toContain('dashboard')
+    expect([...f.main, ...f.more].sort()).toEqual([...NAV_IDS].sort())
+  })
+  it('with every page starred there is nothing left under More', () => {
+    expect(favouriteNav(NAV_IDS, 'dashboard', false, [], NAV_IDS).more).toEqual([])
+  })
+  it('a page added later lands under More, and a favourite the list does not have is left out', () => {
+    expect(favouriteNav([...NAV_IDS, 'battery'], 'dashboard', false, []).more).toContain('battery')
+    expect(favouriteNav(['dashboard', 'games'], 'dashboard', false, [])).toMatchObject({ main: ['dashboard', 'games'], more: [] })
   })
 })
 

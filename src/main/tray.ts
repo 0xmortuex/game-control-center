@@ -24,6 +24,10 @@ export interface TrayActions {
   /** The global hotkeys of these items, shown next to them (display only: the app registers them, not the menu). */
   hotkeys?: Partial<Record<'bypass' | 'overlay' | 'crosshair' | 'gamma' | 'restoreBoost' | 'stopSounds', string | null>>
   // quick: end
+  // battery: begin
+  /** One line per wireless device that is on ("Arctis Nova 5: 98%"), shown in the tooltip and the menu. Absent in tests of the older menu. */
+  batteryLines?: () => string[]
+  // battery: end
   quit: () => void
 }
 
@@ -82,6 +86,9 @@ export function buildTrayMenu(status: AppStatus, data: AppData, a: TrayActions, 
         ] satisfies MenuItemConstructorOptions[])
       : []),
     // sounds: end
+    // battery: begin (one item per wireless device that is on; a click opens the Battery page)
+    ...(a.batteryLines?.() ?? []).map<MenuItemConstructorOptions>((line) => ({ label: menuText(line), click: () => a.openPage?.('battery') })),
+    // battery: end
     { type: 'separator' },
     // mic: begin (entries come from src/main/mic/tray-items.ts; empty when the feature has none)
     ...(extra.length > 0 ? [...extra, { type: 'separator' } as MenuItemConstructorOptions] : []),
@@ -99,5 +106,5 @@ export function createTray(iconPath: string, onClick: () => void): Tray {
 
 export function updateTray(tray: Tray, status: AppStatus, data: AppData, a: TrayActions, extra: MenuItemConstructorOptions[] = []): void {
   tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenu(status, data, a, extra)))
-  tray.setToolTip(`${APP_NAME}\n${bypassLabel(status, data)}`)
+  tray.setToolTip([APP_NAME, bypassLabel(status, data), ...(a.batteryLines?.() ?? [])].join('\n')) // battery: its lines come last
 }

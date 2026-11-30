@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ArrowRight, Cable, Headphones, Mic, RefreshCw } from 'lucide-react'
 import { compareCablePaths } from '../../../../shared/audio-hub'
-import { hasVirtualCable, type MicSettingsPatch, type MicSnapshot } from '../../../../shared/mic'
+import { hasVirtualCable, splitOutputsForMic, type MicSettingsPatch, type MicSnapshot } from '../../../../shared/mic'
 import { findCableDevice, resolveOutput } from '../../../../shared/sound-devices'
 import type { SoundsSnapshot } from '../../../../shared/sounds'
 import { invoke } from '../../api'
@@ -33,6 +33,7 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
     void run('Microphone', () => invoke('mic:set', patch))
   }
   const busy = status.phase === 'starting' || status.phase === 'restarting' || status.phase === 'stopping'
+  const sendTo = splitOutputsForMic(settings.input_name, micDevices?.outputs ?? [])
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -123,7 +124,8 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
             <DevicePicker
               label="Send your voice to"
               value={settings.output_name}
-              options={micDevices?.outputs ?? []}
+              options={sendTo.usable}
+              unusable={sendTo.other}
               onChange={(v) => setMic({ output_name: v })}
               hint="Normally CABLE Input (VB-Audio Virtual Cable)."
             />

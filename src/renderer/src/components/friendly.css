@@ -171,6 +171,82 @@
   gap: 2px;
 }
 
+/* Advanced mode's "More": a heading that folds the pages that are not favourites */
+.nav-group[hidden] {
+  display: none;
+}
+.nav-head {
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+/* the group's own icon on the left stays as it is; only the arrow at the right edge turns */
+.nav-head[aria-expanded='true'] svg:not(.nav-chevron) {
+  transform: none;
+}
+.nav-head .nav-chevron {
+  margin-left: auto;
+}
+.nav-head .nav-dot ~ .nav-chevron {
+  margin-left: 0;
+}
+/* the group that holds the page being shown cannot be folded */
+.nav-head:disabled,
+.nav-head:disabled:hover {
+  background: none;
+  color: var(--text-muted);
+  cursor: default;
+}
+.sidebar .nav-section .nav-item {
+  padding-left: 22px;
+}
+/* Advanced mode: a star beside each page moves it between the favourites and More. It shows on hover and on keyboard focus. */
+.nav-row {
+  position: relative;
+}
+.sidebar .nav-row .nav-item {
+  padding-right: 36px; /* room for the star, so the green "on" dot never sits under it */
+}
+.nav-star {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+.nav-row:hover .nav-star,
+.nav-star:focus-visible {
+  opacity: 1;
+}
+.nav-star:hover {
+  background: var(--panel-raised);
+  color: var(--text);
+}
+.nav-star[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+/* The tour highlights sidebar items; a folded group that holds one is shown while it does. */
+.nav-group[hidden]:has([data-tour='on']) {
+  display: grid;
+}
+.nav-section:has([data-tour='on']) .nav-head .nav-chevron {
+  transform: rotate(90deg);
+}
+
 /* Quick find */
 .palette-backdrop {
   position: fixed;

@@ -9,8 +9,11 @@ import {
   applyMicPreset,
   dbToFraction,
   defaultMicFile,
+  deviceAudioSystem,
   hasVirtualCable,
   micEchoWarnings,
+  micSystemMismatch,
+  splitOutputsForMic,
   MIC_DEFAULT_SETTINGS,
   MIC_PRESET_NAMES,
   MIC_PRESET_VALUES,
@@ -212,5 +215,47 @@ describe('echo warnings from the saved devices', () => {
   it('warns only while Hear yourself is on and points at the cable', () => {
     expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: cableIn }, true).map((x) => x.title)).toEqual(['Hear yourself plays into the cable'])
     expect(micEchoWarnings({ input_name: mic, output_name: cableIn, monitor_name: cableIn }, false)).toEqual([])
+  })
+})
+
+describe('microphone and output on different Windows audio systems', () => {
+  const mic = '[Windows WASAPI] Kulaklık Mikrofon Bölümü (SteelSeries Arctis Nova 5)'
+  const cableWasapi = '[Windows WASAPI] CABLE Input (VB-Audio Virtual Cable)'
+  const cableDs = '[Windows DirectSound] CABLE Input (VB-Audio Virtual Cable)'
+  const phonesDs = '[Windows DirectSound] Kulaklıklar (SteelSeries Arctis Nova 5)'
+  const outputs = [cableWasapi, '[Windows WASAPI] Kulaklıklar (SteelSeries Arctis Nova 5)', cableDs, phonesDs]
+
+  it('reads the audio system from a device name', () => {
+    expect(deviceAudioSystem(cableWasapi)).toBe('Windows WASAPI')
+    expect(deviceAudioSystem('[MME] Speakers')).toBe('MME')
+    expect(deviceAudioSystem('CABLE Input (VB-Audio Virtual Cable)')).toBeNull()
+  })
+  it('says nothing when both are on the same system, or when there is nothing to compare', () => {
+    expect(micSystemMismatch({ input_name: mic, output_name: cableWasapi }, outputs)).toBeNull()
+    expect(micSystemMismatch({ input_name: null, output_name: cableDs }, outputs)).toBeNull()
+    expect(micSystemMismatch({ input_name: mic, output_name: null }, outputs)).toBeNull()
+    expect(micSystemMismatch({ input_name: 'Mikrofon', output_name: cableDs }, outputs)).toBeNull()
+  })
+  it('finds the mismatch and offers the same device on the microphone system', () => {
+    expect(micSystemMismatch({ input_name: mic, output_name: cableDs }, outputs)).toEqual({ micSystem: 'Windows WASAPI', outputSystem: 'Windows DirectSound', fix: cableWasapi })
+  })
+  it('offers no fix when the microphone system has no such device', () => {
+    expect(micSystemMismatch({ input_name: mic, output_name: cableDs }, [cableDs, phonesDs])?.fix).toBeNull()
+    expect(micSystemMismatch({ input_name: mic, output_name: cableDs }, [])?.fix).toBeNull()
+  })
+  it('matches a name that MME cut short, but not a short name that only begins the same', () => {
+    const cutMic = '[MME] Kulaklık Mikrofon Bölümü (SteelSe'
+    const cutCable = '[MME] CABLE Input (VB-Audio Virtual C'
+    expect(micSystemMismatch({ input_name: cutMic, output_name: cableWasapi }, [cutCable, '[MME] CABLE'])?.fix).toBe(cutCable)
+    expect(micSystemMismatch({ input_name: cutMic, output_name: cableWasapi }, ['[MME] CABLE'])?.fix).toBeNull()
+  })
+  it('splits the Send to choices by the microphone system', () => {
+    const s = splitOutputsForMic(mic, [...outputs, 'No prefix device'])
+    expect(s.usable).toEqual([cableWasapi, '[Windows WASAPI] Kulaklıklar (SteelSeries Arctis Nova 5)', 'No prefix device'])
+    expect(s.other).toEqual([cableDs, phonesDs])
+  })
+  it('keeps every choice usable while the microphone names no system', () => {
+    expect(splitOutputsForMic(null, outputs)).toEqual({ usable: outputs, other: [] })
+    expect(splitOutputsForMic('Mikrofon', outputs)).toEqual({ usable: outputs, other: [] })
   })
 })
