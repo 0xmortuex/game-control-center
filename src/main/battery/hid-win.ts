@@ -202,7 +202,7 @@ class WinHidPort implements HidPort {
   }
 
   private featHandle(): Handle {
-    if (this.closed) throw new Error('The device port is closed')
+    if (this.closed) throw new Error(t('battery.hid.closed'))
     this.feat ??= this.openHandle(0)
     return this.feat
   }
@@ -216,7 +216,7 @@ class WinHidPort implements HidPort {
   }
 
   async read(timeoutMs: number, pollMs: number = POLL_MS): Promise<Uint8Array | null> {
-    if (this.closed) throw new Error('The device port is closed')
+    if (this.closed) throw new Error(t('battery.hid.closed'))
     if (this.c.inLen === 0) throw new Error(t('battery.hid.noInputReport'))
     const h = this.ioHandle()
     if (!this.reading) {
@@ -246,7 +246,7 @@ class WinHidPort implements HidPort {
   }
 
   async write(bytes: readonly number[]): Promise<void> {
-    if (this.closed) throw new Error('The device port is closed')
+    if (this.closed) throw new Error(t('battery.hid.closed'))
     const data = this.padded(bytes, this.c.outLen, 'output')
     const h = this.ioHandle()
     const { ov, ev } = newOverlapped(this.b)
