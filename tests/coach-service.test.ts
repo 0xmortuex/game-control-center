@@ -187,7 +187,8 @@ describe('it cannot apply anything', () => {
   it('imports nothing that could change the PC', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'coach', 'service.ts'), 'utf8')
     const imports = [...src.matchAll(/from '([^']+)'/g)].map((m) => m[1])
-    expect(imports.sort()).toEqual(['../../shared/coach', '../versioned-store'].sort())
+    // ../i18n is the main-process translator (texts only).
+    expect(imports.sort()).toEqual(['../../shared/coach', '../i18n', '../versioned-store'].sort())
     expect(src).not.toMatch(/child_process|\bexec\b|spawn|electron|boost|quick/i)
   })
 })

@@ -14,6 +14,7 @@ import {
   type DisplayState
 } from '../../shared/extras'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import { t } from '../i18n'
 import type { ChangeRecorder } from '../restore/types' // restore
 
 export interface DisplayBackend {
@@ -77,7 +78,7 @@ export class DisplayService {
         supportedHz: [],
         perGame: { ...f.perGame },
         active: f.active,
-        problem: `The display's modes could not be read: ${(err as Error).message}`,
+        problem: t('assist.display.modesUnreadable', { error: (err as Error).message }),
         safeMode: this.d.safeMode
       }
     }
@@ -88,7 +89,7 @@ export class DisplayService {
     if (hz !== null) {
       const supported = this.d.backend.supportedHz()
       if (!supported.includes(hz)) {
-        throw new Error(`${hz} Hz is not one of the refresh rates this display offers at its current resolution (${supported.join(', ')} Hz).`)
+        throw new Error(t('assist.display.notOffered', { hz, list: supported.join(', ') }))
       }
     }
     this.store.update((f) => {
@@ -135,13 +136,13 @@ export class DisplayService {
     const f = this.store.get()
     if (f.active !== null) {
       // Another game already holds a change; the display is left as it is and the earlier game restores it.
-      return `${game.name}: the refresh rate was not changed because ${f.active.gameName} already switched it.`
+      return t('assist.display.alreadySwitched', { game: game.name, other: f.active.gameName })
     }
     const current = this.d.backend.current()
     if (current.refreshHz === hz) return null
     const supported = this.d.backend.supportedHz()
     if (!supported.includes(hz)) {
-      throw new Error(`${hz} Hz is not offered by the display at ${current.width}x${current.height} any more (${supported.join(', ')} Hz), so ${game.name} keeps ${current.refreshHz} Hz.`)
+      throw new Error(t('assist.display.noLonger', { hz, size: `${current.width}x${current.height}`, list: supported.join(', '), game: game.name, keep: current.refreshHz }))
     }
     // The previous mode is on disk before Windows is asked to change anything.
     this.store.update((s) => ({ ...s, active: { gameId: game.id, gameName: game.name, previous: current, appliedHz: hz } }))
@@ -151,7 +152,7 @@ export class DisplayService {
       jid =
         (journal ? this.d.recorder : undefined)?.begin({
           source: 'display',
-          what: `Changed the refresh rate to ${hz} Hz for ${game.name}`,
+          what: t('assist.display.journalWhat', { hz, game: game.name }),
           target: 'refresh rate of the main display',
           before: `${current.refreshHz} Hz`,
           after: `${hz} Hz`,
@@ -205,7 +206,7 @@ export class DisplayService {
     const a = this.store.get().active
     if (a === null) return
     const failed = this.restoreActive()
-    if (failed.length === 0) notes.push(`The display refresh rate was put back to ${a.previous.refreshHz} Hz at the next start.`)
+    if (failed.length === 0) notes.push(t('assist.display.putBackAtStart', { hz: a.previous.refreshHz }))
     else problems.push(...failed)
   }
 
@@ -222,11 +223,12 @@ export class DisplayService {
       }
       if (now.refreshHz !== a.previous.refreshHz) {
         this.d.recorder?.reverted('display', 'refresh rate of the main display', { ok: false, error: `the refresh rate is ${now.refreshHz} Hz, not ${a.previous.refreshHz} Hz` }) // restore
-        return [`display: the refresh rate is ${now.refreshHz} Hz, not the ${a.previous.refreshHz} Hz it was before ${a.gameName}. It will be tried again at the next start.`]
+        return [t('assist.display.notBack', { now: now.refreshHz, before: a.previous.refreshHz, game: a.gameName })]
       }
     } catch (err) {
       this.d.recorder?.reverted('display', 'refresh rate of the main display', { ok: false, error: (err as Error).message }) // restore
-      return [`display: could not put the refresh rate back to ${a.previous.refreshHz} Hz: ${(err as Error).message}. It will be tried again at the next start.`]
+      return [t('assist.display.couldNotPutBack', { hz: a.previous.refreshHz, error: (err as Error).message })]
+
     }
     this.d.recorder?.reverted('display', 'refresh rate of the main display', { ok: true }) // restore
     this.store.update((s) => ({ ...s, active: null }))

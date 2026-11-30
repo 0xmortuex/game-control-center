@@ -14,16 +14,19 @@ import {
 import { RECORDER_SCRIPT } from '../src/shared/saferun-guest'
 import { buildReport, cleanText, parseResults, reportToText } from '../src/shared/saferun-report'
 import { parseEditionId, readFeatureStatus } from '../src/main/saferun/platform'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 describe('file names', () => {
   it('accepts a normal program and refuses archives, odd characters and device names', () => {
-    expect(sampleNameProblem('fps-booster.exe')).toBeNull()
-    expect(sampleNameProblem('mods.zip')).toMatch(/archive/)
-    expect(sampleNameProblem('a<b>.exe')).toMatch(/character/)
-    expect(sampleNameProblem('con.exe')).toMatch(/reserved/)
-    expect(sampleNameProblem('noext')).toMatch(/no extension/)
-    expect(sampleNameProblem('trailing .exe ')).not.toBeNull()
-    expect(sampleNameProblem('x'.repeat(120) + '.exe')).toMatch(/longer/)
+    expect(sampleNameProblem('fps-booster.exe', en.t)).toBeNull()
+    expect(sampleNameProblem('mods.zip', en.t)).toMatch(/archive/)
+    expect(sampleNameProblem('a<b>.exe', en.t)).toMatch(/character/)
+    expect(sampleNameProblem('con.exe', en.t)).toMatch(/reserved/)
+    expect(sampleNameProblem('noext', en.t)).toMatch(/no extension/)
+    expect(sampleNameProblem('trailing .exe ', en.t)).not.toBeNull()
+    expect(sampleNameProblem('x'.repeat(120) + '.exe', en.t)).toMatch(/longer/)
   })
   it('flags anti-cheat and game folders', () => {
     expect(sampleWarnings('C:\\x\\EasyAntiCheat_EOS_Setup.exe').antiCheat).toBe(true)
@@ -35,7 +38,7 @@ describe('file names', () => {
 describe('wsb generator', () => {
   const o = { inputDir: 'C:\\data\\saferun\\sr-a-0\\guest', resultsDir: 'C:\\data\\saferun\\sr-a-0\\results', allowInternet: false }
   it('is locked down by default', () => {
-    const x = buildWsb(o)
+    const x = buildWsb(o, en.t)
     expect(x).toContain('<Networking>Disable</Networking>')
     expect(x).toContain('<VGpu>Disable</VGpu>')
     expect(x).toContain('<ClipboardRedirection>Disable</ClipboardRedirection>')
@@ -47,21 +50,21 @@ describe('wsb generator', () => {
     expect(x).toMatch(/results<\/HostFolder>\s*<SandboxFolder>C:\\SafeRun\\results<\/SandboxFolder>\s*<ReadOnly>false</)
   })
   it('allows internet only when asked', () => {
-    expect(buildWsb({ ...o, allowInternet: true })).toContain('<Networking>Default</Networking>')
+    expect(buildWsb({ ...o, allowInternet: true }, en.t)).toContain('<Networking>Default</Networking>')
   })
   it('escapes XML and refuses bad paths', () => {
     expect(escapeXml(`a&b<"'>`)).toBe('a&amp;b&lt;&quot;&apos;&gt;')
-    expect(buildWsb({ ...o, inputDir: 'C:\\a&b\\guest' })).toContain('C:\\a&amp;b\\guest')
-    expect(() => assertMappableFolder('\\\\server\\share')).toThrow(SafeRunError)
-    expect(() => assertMappableFolder('C:\\a\\..\\b')).toThrow(/level/)
-    expect(() => assertMappableFolder('relative\\x')).toThrow(SafeRunError)
-    expect(() => assertMappableFolder('C:\\a"b')).toThrow(SafeRunError)
-    expect(() => buildWsb({ ...o, resultsDir: o.inputDir })).toThrow(/different/)
+    expect(buildWsb({ ...o, inputDir: 'C:\\a&b\\guest' }, en.t)).toContain('C:\\a&amp;b\\guest')
+    expect(() => assertMappableFolder('\\\\server\\share', en.t)).toThrow(SafeRunError)
+    expect(() => assertMappableFolder('C:\\a\\..\\b', en.t)).toThrow(/level/)
+    expect(() => assertMappableFolder('relative\\x', en.t)).toThrow(SafeRunError)
+    expect(() => assertMappableFolder('C:\\a"b', en.t)).toThrow(SafeRunError)
+    expect(() => buildWsb({ ...o, resultsDir: o.inputDir }, en.t)).toThrow(/different/)
   })
   it('builds the guest config only for valid names and limits', () => {
-    expect(buildGuestConfig({ runId: 'sr-a-0', fileName: 'a.exe', limitSec: 60, allowInternet: false }).shots).toEqual([5, 30])
-    expect(() => buildGuestConfig({ runId: 'sr-a-0', fileName: 'a.zip', limitSec: 60, allowInternet: false })).toThrow(SafeRunError)
-    expect(() => buildGuestConfig({ runId: 'sr-a-0', fileName: 'a.exe', limitSec: 7, allowInternet: false })).toThrow(/limit/)
+    expect(buildGuestConfig({ runId: 'sr-a-0', fileName: 'a.exe', limitSec: 60, allowInternet: false }, en.t).shots).toEqual([5, 30])
+    expect(() => buildGuestConfig({ runId: 'sr-a-0', fileName: 'a.zip', limitSec: 60, allowInternet: false }, en.t)).toThrow(SafeRunError)
+    expect(() => buildGuestConfig({ runId: 'sr-a-0', fileName: 'a.exe', limitSec: 7, allowInternet: false }, en.t)).toThrow(/limit/)
   })
   it('keeps the recorder plain ASCII so PowerShell 5.1 reads it correctly', () => {
     // eslint-disable-next-line no-control-regex
@@ -72,20 +75,20 @@ describe('wsb generator', () => {
 describe('feature detection', () => {
   const base = { platform: 'win32', windir: 'C:\\Windows', exeExists: false, edition: 'Professional', editionProblem: null }
   it('is ready when WindowsSandbox.exe exists', () => {
-    const r = interpretFeature({ ...base, exeExists: true })
+    const r = interpretFeature({ ...base, exeExists: true }, en.t)
     expect(r.state).toBe('ready')
     expect(r.exePath).toBe('C:\\Windows\\System32\\WindowsSandbox.exe')
     expect(r.steps).toEqual([])
   })
   it('explains how to turn it on itself, and does nothing else', () => {
-    const r = interpretFeature(base)
+    const r = interpretFeature(base, en.t)
     expect(r.state).toBe('not-enabled')
     expect(r.steps.join(' ')).toMatch(/Turn Windows features on or off/)
     expect(r.steps.join(' ')).toMatch(/restart/)
   })
   it('knows Home has no sandbox, and other platforms', () => {
-    expect(interpretFeature({ ...base, edition: 'Core' }).state).toBe('unsupported-edition')
-    expect(interpretFeature({ ...base, platform: 'linux' }).state).toBe('not-windows')
+    expect(interpretFeature({ ...base, edition: 'Core' }, en.t).state).toBe('unsupported-edition')
+    expect(interpretFeature({ ...base, platform: 'linux' }, en.t).state).toBe('not-windows')
   })
   it('reports an unreadable edition instead of hiding it', async () => {
     const r = await readFeatureStatus({
@@ -117,7 +120,7 @@ const done = JSON.stringify({ finished: true, elapsedSec: 61.2, sampleExited: fa
 
 describe('report from a fixture log', () => {
   const parsed = parseResults({ eventsText: `${fixtureText}\nnot json\n{"kind":"file","t":1}\n`, doneText: done, errorsText: 'dns cache: boom\n' })
-  const rep = buildReport({ parsed, fileName: 'x.exe', allowInternet: false, limitSec: 60, ended: 'self', screenshotFiles: ['shot-5s.png', '../evil.png'] })
+  const rep = buildReport({ parsed, fileName: 'x.exe', allowInternet: false, limitSec: 60, ended: 'self', screenshotFiles: ['shot-5s.png', '../evil.png'] }, en)
   it('counts rejected lines instead of hiding them', () => {
     expect(parsed.events).toHaveLength(EVENTS.length)
     expect(parsed.rejectedLines).toBe(2)
@@ -147,19 +150,19 @@ describe('report from a fixture log', () => {
       limitSec: 60,
       ended: 'self',
       screenshotFiles: []
-    })
+    }, en)
     expect(quiet.notableCount).toBe(0)
     expect(quiet.disclaimer).toMatch(/does not prove a file is safe/)
     expect(quiet.headline).not.toMatch(/\bsafe\b/i)
   })
   it('reports no data and a host close honestly', () => {
-    const none = buildReport({ parsed: parseResults({ eventsText: null, doneText: null, errorsText: null }), fileName: 'x.exe', allowInternet: false, limitSec: 60, ended: 'host-limit', screenshotFiles: [] })
+    const none = buildReport({ parsed: parseResults({ eventsText: null, doneText: null, errorsText: null }), fileName: 'x.exe', allowInternet: false, limitSec: 60, ended: 'host-limit', screenshotFiles: [] }, en)
     expect(none.outcome).toBe('no-data')
-    const cut = buildReport({ parsed: parseResults({ eventsText: fixtureText, doneText: null, errorsText: null }), fileName: 'x.exe', allowInternet: false, limitSec: 60, ended: 'host-limit', screenshotFiles: [] })
+    const cut = buildReport({ parsed: parseResults({ eventsText: fixtureText, doneText: null, errorsText: null }), fileName: 'x.exe', allowInternet: false, limitSec: 60, ended: 'host-limit', screenshotFiles: [] }, en)
     expect(cut.outcome).toBe('time-limit-closed')
   })
   it('exports text that carries the disclaimer and the hash', () => {
-    const text = reportToText(rep, { fileName: 'x.exe', sha256: 'AB', startedAt: 't', allowInternet: false, limitSec: 60, signature: null })
+    const text = reportToText(rep, { fileName: 'x.exe', sha256: 'AB', startedAt: 't', allowInternet: false, limitSec: 60, signature: null }, en)
     expect(text).toMatch(/does not prove a file is safe/)
     expect(text).toMatch(/SHA-256: AB/)
   })

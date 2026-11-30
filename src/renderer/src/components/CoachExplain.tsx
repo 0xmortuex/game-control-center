@@ -1,24 +1,27 @@
 // coach: begin
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { COACH_ACTION_LABEL, COACH_AI_LABEL, MAX_FACT_CHARS, MAX_FACTS, MAX_TITLE_CHARS, type CoachPreview, type CoachResult, type CoachStatus, type CoachSubject } from '../../../shared/coach'
+import { MAX_FACT_CHARS, MAX_FACTS, MAX_TITLE_CHARS, type CoachPreview, type CoachResult, type CoachStatus, type CoachSubject } from '../../../shared/coach'
+import type { Translate } from '../../../shared/i18n'
 import { invoke } from '../api'
+import { useT } from '../i18n'
 import { errorMessage } from '../errors'
 import { useApp } from '../state'
 import { Badge, Button, Field, Modal, Notice } from './ui'
 import './coach.css'
 
 /** Trim what the page gave so it always passes the schema: empty lines out, long ones clipped. */
-function tidy(s: CoachSubject): CoachSubject {
-  const clip = (t: string, n: number): string => (t.length <= n ? t : `${t.slice(0, n - 1)}…`)
+function tidy(s: CoachSubject, t: Translate): CoachSubject {
+  const clip = (x: string, n: number): string => (x.length <= n ? x : `${x.slice(0, n - 1)}…`)
   return {
     ...s,
-    title: clip(s.title.trim() || 'Finding', MAX_TITLE_CHARS),
+    title: clip(s.title.trim() || t('insights.coach.ui.finding'), MAX_TITLE_CHARS),
     facts: s.facts.map((f) => f.trim()).filter((f) => f !== '').slice(0, MAX_FACTS).map((f) => clip(f, MAX_FACT_CHARS))
   }
 }
 
 function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () => void }): ReactNode {
   const { go } = useApp()
+  const t = useT()
   const [status, setStatus] = useState<CoachStatus | null>(null)
   const [preview, setPreview] = useState<CoachPreview | null>(null)
   const [result, setResult] = useState<CoachResult | null>(null)
@@ -76,7 +79,7 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
   const ready = status?.state === 'ready'
   return (
     <Modal
-      title="Explain this"
+      title={t('insights.coach.ui.explain')}
       onClose={onClose}
       footer={
         <>
@@ -86,10 +89,10 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
                 void invoke('coach:cancel')
               }}
             >
-              Cancel the question
+              {t('insights.coach.ui.cancel')}
             </Button>
           )}
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={onClose}>{t('insights.coach.ui.close')}</Button>
         </>
       }
     >
@@ -99,8 +102,8 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
         </p>
 
         {subject.ruleBased && (
-          <section aria-label="What the app already found">
-            <h4 className="coach-h">What the app already found</h4>
+          <section aria-label={t('insights.coach.ui.found')}>
+            <h4 className="coach-h">{t('insights.coach.ui.found')}</h4>
             <p className="small" style={{ margin: 0 }}>
               {subject.ruleBased.summary}
             </p>
@@ -114,10 +117,10 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
           </section>
         )}
 
-        <section aria-label="What the coach sees">
-          <h4 className="coach-h">What the coach sees</h4>
+        <section aria-label={t('insights.coach.ui.sees')}>
+          <h4 className="coach-h">{t('insights.coach.ui.sees')}</h4>
           <p className="small muted" style={{ margin: 0 }}>
-            This is exactly what is sent to your model, which runs on this PC. User names, paths and addresses are masked. Nothing leaves the PC.
+            {t('insights.coach.ui.seesNote')}
           </p>
           {preview ? (
             <>
@@ -125,27 +128,27 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
                 {preview.sees}
               </pre>
               <details>
-                <summary className="small">The instructions sent with it ({preview.chars} characters in all)</summary>
+                <summary className="small">{t('insights.coach.ui.instructions', { count: preview.chars })}</summary>
                 <pre className="coach-sees mono small">{preview.instructions}</pre>
               </details>
-              {preview.truncated && <p className="small muted">Some lines were left out to keep the question short.</p>}
+              {preview.truncated && <p className="small muted">{t('insights.coach.ui.truncated')}</p>}
             </>
           ) : (
-            <p className="small muted">Preparing…</p>
+            <p className="small muted">{t('insights.coach.ui.preparing')}</p>
           )}
         </section>
 
         {status && status.state === 'no-ollama' && (
-          <Notice tone="info">Ollama is not running on this PC, so there is no AI explanation; the plain explanation above is what the app found.</Notice>
+          <Notice tone="info">{t('insights.coach.ui.noOllama')}</Notice>
         )}
         {status && status.state !== 'no-ollama' && (
-          <section aria-label="Coach status" className="coach-model">
+          <section aria-label={t('insights.coach.ui.statusAria')} className="coach-model">
             <p className="small" style={{ margin: 0 }}>
               {status.message}
             </p>
             {status.models.length > 0 && (
               <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                <Field label="Local model" htmlFor="coach-model">
+                <Field label={t('insights.coach.ui.model')} htmlFor="coach-model">
                   <select id="coach-model" value={pick} onChange={(e) => setPick(e.target.value)}>
                     {status.models.map((m) => (
                       <option key={m} value={m}>
@@ -155,11 +158,11 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
                   </select>
                 </Field>
                 <Button size="small" disabled={pick === '' || pick === status.model} onClick={() => void choose(pick)}>
-                  Use this model
+                  {t('insights.coach.ui.useModel')}
                 </Button>
                 {status.model !== null && (
                   <Button size="small" variant="ghost" onClick={() => void choose(null)}>
-                    Turn the coach off
+                    {t('insights.coach.ui.turnOff')}
                   </Button>
                 )}
               </div>
@@ -168,32 +171,29 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
         )}
 
         {error && (
-          <Notice tone="danger" title="The coach could not answer">
+          <Notice tone="danger" title={t('insights.coach.ui.error')}>
             {error}
           </Notice>
         )}
 
         <div className="row" style={{ gap: 8 }}>
           <Button variant="primary" busy={asking} disabled={!ready || preview === null} onClick={() => void ask()}>
-            Ask the coach
+            {t('insights.coach.ui.ask')}
           </Button>
-          {!ready && status && status.state !== 'no-ollama' && <span className="small muted">Choose a model first.</span>}
+          {!ready && status && status.state !== 'no-ollama' && <span className="small muted">{t('insights.coach.ui.chooseFirst')}</span>}
         </div>
 
-        {result?.kind === 'cancelled' && <p className="small muted">Stopped. Nothing was changed.</p>}
+        {result?.kind === 'cancelled' && <p className="small muted">{t('insights.coach.ui.stopped')}</p>}
         {result?.kind === 'answer' && (
-          <section aria-label="The coach's answer" className="coach-answer" aria-live="polite">
+          <section aria-label={t('insights.coach.ui.answer')} className="coach-answer" aria-live="polite">
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <Badge tone="warn">{COACH_AI_LABEL}</Badge>
-              <span className="small muted">
-                {result.model}
-                {result.cached ? ', shown again from this session' : ''}
-              </span>
+              <Badge tone="warn">{result.label}</Badge>
+              <span className="small muted">{result.cached ? t('insights.coach.ui.cached', { model: result.model }) : result.model}</span>
             </div>
             <p style={{ margin: '8px 0' }}>{result.explanation}</p>
             {result.steps.length > 0 && (
               <>
-                <h4 className="coach-h">Things to try, most useful first</h4>
+                <h4 className="coach-h">{t('insights.coach.ui.steps')}</h4>
                 <ol className="coach-steps">
                   {result.steps.map((s, i) => (
                     <li key={`${i}-${s.text}`}>
@@ -210,7 +210,7 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
                               go(a)
                             }}
                           >
-                            {COACH_ACTION_LABEL[s.action]}
+                            {t(`insights.coach.action.${s.action}`)}
                           </Button>
                         </>
                       )}
@@ -218,12 +218,12 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
                   ))}
                 </ol>
                 <p className="faint small" style={{ margin: 0 }}>
-                  The buttons only open the page; each page asks you before it changes anything. The coach itself never changes anything.
+                  {t('insights.coach.ui.buttonsNote')}
                 </p>
               </>
             )}
             <details className="coach-evidence">
-              <summary className="small">What this answer is based on ({result.evidence.length} lines)</summary>
+              <summary className="small">{t('insights.coach.ui.basedOn', { count: result.evidence.length })}</summary>
               <ul className="small">
                 {result.evidence.map((e, i) => (
                   <li key={`${i}-${e}`}>{e}</li>
@@ -238,13 +238,15 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
 }
 
 /** "Explain this" for one finding: opens the coach dialog. Nothing is asked until the person clicks "Ask the coach". */
-export function CoachExplain({ subject, label = 'Explain this' }: { subject: CoachSubject; label?: string }): ReactNode {
+export function CoachExplain({ subject, label }: { subject: CoachSubject; label?: string }): ReactNode {
+  const t = useT()
   // The subject is fixed when the dialog opens, so a page that re-renders does not restart the dialog.
   const [opened, setOpened] = useState<CoachSubject | null>(null)
   return (
     <>
-      <Button size="small" variant="ghost" onClick={() => setOpened(tidy(subject))} aria-haspopup="dialog">
-        {label}
+      <Button size="small" variant="ghost" onClick={() => setOpened(tidy(subject, t))} aria-haspopup="dialog">
+        {label ?? t('insights.coach.ui.explain')}
+
       </Button>
       {opened && <CoachDialog subject={opened} onClose={() => setOpened(null)} />}
     </>

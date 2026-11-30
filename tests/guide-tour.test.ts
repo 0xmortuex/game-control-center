@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { applyGuidePatch, createDefaultGuideFile, CURRENT_TOUR_VERSION, guideFileSchema, guidePatchSchema, shouldOfferTour, TOUR_STEPS } from '../src/shared/guide'
+import { i18nFor } from '../src/shared/i18n'
 import { GuideService } from '../src/main/guide/service'
 import { dataFileSpec, inspectDataFile } from '../src/main/doctor/data-files'
 import { validateIpcArgs } from '../src/main/ipc-validation'
@@ -102,8 +103,9 @@ describe('the tour itself', () => {
       expect(pages.has(p)).toBe(true)
     }
     for (const s of TOUR_STEPS) {
-      expect(s.text.split(/(?<=[.!?])\s/).length).toBeLessThanOrEqual(4)
-      expect(s.text.length).toBeLessThan(260)
+      const text = i18nFor('en').t(`assist.tour.${s.id}.text`)
+      expect(text.split(/(?<=[.!?])\s/).length).toBeLessThanOrEqual(4)
+      expect(text.length).toBeLessThan(260)
     }
   })
 })

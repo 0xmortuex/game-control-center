@@ -13,6 +13,7 @@ import type { QuickActionId, QuickActionView } from '../../shared/quick-actions'
 import type { AppStatus, BoostPlan, RestoreResult } from '../../shared/types'
 import type { GammaPresetId } from '../../shared/schemas'
 import type { NlActions } from './service'
+import { t } from '../i18n'
 
 export interface RealActionDeps {
   games(): { id: string; name: string; exe: string }[]
@@ -35,7 +36,8 @@ export interface RealActionDeps {
   runDoctor(): Promise<{ counts: { pass: number; warn: number; fail: number } }>
 }
 
-const noEffect = (what: string): string => `${what} (it was already like that, so nothing changed).`
+/** "<state> (it was already like that, so nothing changed)." around a whole sentence of its own. */
+const noEffect = (state: string): string => t('assist.nl.act.noEffect', { state })
 
 export function createRealActions(d: RealActionDeps): NlActions {
   const view = (id: QuickActionId): QuickActionView | undefined => d.quickViews().find((v) => v.id === id)
@@ -44,58 +46,58 @@ export function createRealActions(d: RealActionDeps): NlActions {
     switch (step.action) {
       case 'gamma.set': {
         d.applyGamma(step.args.mode as GammaPresetId)
-        return step.args.mode === 'off' ? 'Screen light is off.' : `Screen light is ${step.args.mode}.`
+        return t(`assist.nl.act.gamma.${step.args.mode}`)
       }
       case 'overlay.set': {
-        if (d.status().overlay.visible === step.args.visible) return noEffect(step.args.visible ? 'The overlay is showing' : 'The overlay is hidden')
+        if (d.status().overlay.visible === step.args.visible) return noEffect(step.args.visible ? t('assist.nl.act.overlayShowingState') : t('assist.nl.act.overlayHiddenState'))
         await d.quickRun('overlay')
-        return step.args.visible ? 'The overlay is showing.' : 'The overlay is hidden.'
+        return step.args.visible ? t('assist.nl.act.overlayShowing') : t('assist.nl.act.overlayHidden')
       }
       case 'crosshair.set': {
-        if (d.status().crosshair.visible === step.args.visible) return noEffect(step.args.visible ? 'The crosshair is showing' : 'The crosshair is hidden')
+        if (d.status().crosshair.visible === step.args.visible) return noEffect(step.args.visible ? t('assist.nl.act.crosshairShowingState') : t('assist.nl.act.crosshairHiddenState'))
         await d.quickRun('crosshair')
-        return step.args.visible ? 'The crosshair is showing.' : 'The crosshair is hidden.'
+        return step.args.visible ? t('assist.nl.act.crosshairShowing') : t('assist.nl.act.crosshairHidden')
       }
       case 'mic.set': {
         const v = view('mic')
-        if (v === undefined) throw new Error('The microphone engine was not found on this PC.')
-        if (v.on === step.args.on) return noEffect(step.args.on ? 'The microphone engine is running' : 'The microphone engine is stopped')
+        if (v === undefined) throw new Error(t('assist.nl.act.micMissing'))
+        if (v.on === step.args.on) return noEffect(step.args.on ? t('assist.nl.act.micRunningState') : t('assist.nl.act.micStoppedState'))
         await d.quickRun('mic')
-        return step.args.on ? 'The microphone engine is starting.' : 'The microphone engine is stopped.'
+        return step.args.on ? t('assist.nl.act.micStarting') : t('assist.nl.act.micStopped')
       }
       case 'bypass.set': {
         const v = view('bypass')
-        if (v?.on === step.args.on) return noEffect(step.args.on ? 'The bypass is running' : 'The bypass is stopped')
+        if (v?.on === step.args.on) return noEffect(step.args.on ? t('assist.nl.act.bypassRunningState') : t('assist.nl.act.bypassStoppedState'))
         await d.quickRun('bypass')
-        return step.args.on ? 'The bypass is starting.' : 'The bypass is stopped.'
+        return step.args.on ? t('assist.nl.act.bypassStarting') : t('assist.nl.act.bypassStopped')
       }
       case 'boost.apply':
         await d.applyBoost(step.args.gameId)
-        return 'Boost applied. It is put back when the game ends, or from the History tab.'
+        return t('assist.nl.act.boostApplied')
       case 'boost.restore': {
         const r = await d.restoreBoost()
-        if (r.errors.length > 0) throw new Error(`Restoring the boost had problems: ${r.errors.join('; ')}`)
-        return r.notes[0] ?? 'The boost was put back.'
+        if (r.errors.length > 0) throw new Error(t('assist.nl.act.boostRestoreProblems', { errors: r.errors.join('; ') }))
+        return r.notes[0] ?? t('assist.nl.act.boostRestored')
       }
       case 'boost2.apply':
         await d.applyAdvanced(step.args.gameId)
-        return 'Advanced boost applied. It is put back when the game ends, or from the History tab.'
+        return t('assist.nl.act.boost2Applied')
       case 'boost2.restore': {
         const r = await d.restoreAdvanced()
-        if (r.errors.length > 0) throw new Error(`Restoring the advanced boost had problems: ${r.errors.join('; ')}`)
-        return r.notes[0] ?? 'The advanced boost was put back.'
+        if (r.errors.length > 0) throw new Error(t('assist.nl.act.boost2RestoreProblems', { errors: r.errors.join('; ') }))
+        return r.notes[0] ?? t('assist.nl.act.boost2Restored')
       }
       case 'display.set': {
         d.setGameHz(step.args.gameId, step.args.hz)
-        return step.args.hz === null ? 'The refresh rate for this game is left alone.' : `${step.args.hz} Hz is saved for this game; the display switches when it starts.`
+        return step.args.hz === null ? t('assist.nl.act.hzLeft') : t('assist.nl.act.hzSaved', { hz: step.args.hz })
       }
       case 'startup.disable': {
         await d.setStartup(step.args.entryId, false)
-        return 'Turned off at start-up.'
+        return t('assist.nl.act.startupOff')
       }
       case 'doctor.check': {
         const r = await d.runDoctor()
-        return `Doctor: ${r.counts.fail} to fix, ${r.counts.warn} worth a look, ${r.counts.pass} fine. Open the Doctor page for the list.`
+        return t('assist.nl.act.doctor', { fail: r.counts.fail, warn: r.counts.warn, pass: r.counts.pass })
       }
     }
   }
@@ -113,7 +115,7 @@ export function createRealActions(d: RealActionDeps): NlActions {
       switch (step.action) {
         case 'mic.set': {
           const v = view('mic')
-          if (v === undefined) return 'The microphone engine was not found on this PC.'
+          if (v === undefined) return t('assist.nl.act.micMissing')
           return v.on === step.args.on || v.available ? null : v.unavailableReason
         }
         case 'bypass.set': {
@@ -123,24 +125,24 @@ export function createRealActions(d: RealActionDeps): NlActions {
         }
         case 'boost.apply': {
           const active = d.status().boost.active
-          if (active) return `A boost for ${active.gameName} is already active; restore it first.`
+          if (active) return t('assist.nl.act.boostActive', { game: active.gameName })
           const plan = await d.previewBoost(step.args.gameId)
-          return d.isEmptyBoostPlan(plan) ? `Nothing to do for ${plan.gameName}: ${plan.warnings.join(' ') || 'no running apps match.'}` : null
+          return d.isEmptyBoostPlan(plan) ? t('assist.nl.act.nothingFor', { game: plan.gameName, why: plan.warnings.join(' ') || t('assist.nl.act.noMatch') }) : null
         }
         case 'boost.restore':
-          return d.status().boost.active ? null : 'No boost is active.'
+          return d.status().boost.active ? null : t('assist.nl.act.noBoost')
         case 'startup.disable': {
           const l = await d.startupList()
           const e = l.entries.find((x) => x.id === step.args.entryId)
-          if (!e) return 'That start-up app is not in the list any more.'
-          if (e.isSelf) return 'That is this app\'s own start-up entry; it is left alone.'
-          if (!e.canChange) return e.readOnlyReason ?? 'Windows needs administrator rights to change that entry.'
-          return e.enabled ? null : 'It is already turned off.'
+          if (!e) return t('assist.nl.act.startupGone')
+          if (e.isSelf) return t('assist.nl.act.startupSelf')
+          if (!e.canChange) return e.readOnlyReason ?? t('assist.nl.act.startupAdmin')
+          return e.enabled ? null : t('assist.nl.act.startupAlready')
         }
         case 'display.set': {
           if (d.status().safeMode) return null
           const hz = step.args.hz
-          if (hz !== null && !d.displayState().supportedHz.includes(hz)) return `${hz} Hz is not one of the rates the display offers.`
+          if (hz !== null && !d.displayState().supportedHz.includes(hz)) return t('assist.nl.act.hzNotOffered', { hz })
           return null
         }
         default:
@@ -152,11 +154,12 @@ export function createRealActions(d: RealActionDeps): NlActions {
       try {
         const p = await d.previewBoost(step.args.gameId)
         const parts: string[] = []
-        if (p.close.length > 0) parts.push(`close ${p.close.length} app${p.close.length === 1 ? '' : 's'}`)
-        if (p.suspend.length > 0) parts.push(`pause ${p.suspend.length}`)
-        if (p.priority) parts.push('raise the game priority')
-        if (p.powerPlan) parts.push('switch the power plan')
-        return parts.length > 0 ? `Right now it would ${parts.join(', ')}.` : null
+        if (p.close.length > 0) parts.push(t('assist.nl.act.wouldClose', { count: p.close.length }))
+        if (p.suspend.length > 0) parts.push(t('assist.nl.act.wouldPause', { n: p.suspend.length }))
+        if (p.priority) parts.push(t('assist.nl.act.wouldPriority'))
+        if (p.powerPlan) parts.push(t('assist.nl.act.wouldPower'))
+        return parts.length > 0 ? t('assist.nl.act.wouldList', { list: parts.join(', ') }) : null
+
       } catch {
         return null
       }

@@ -16,7 +16,6 @@ import {
   buildWsb,
   createDefaultSafeRunFile,
   extensionOf,
-  GAME_NOTE,
   MAX_RUNS,
   MAX_SAMPLE_BYTES,
   RESULT_DONE,
@@ -52,6 +51,7 @@ import {
   type RunReportView
 } from '../../shared/saferun-report'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import { fmt, t } from '../i18n'
 
 // saferun: begin
 
@@ -113,7 +113,7 @@ export class SafeRunService {
     if (!this.store.loadError && this.store.get().runs.some((r) => r.state === 'running')) {
       this.store.update((f) => ({
         ...f,
-        runs: f.runs.map((r) => (r.state === 'running' ? { ...r, state: 'interrupted' as const, endedAt: d.now().toISOString(), error: 'Game Control Center was closed while this run was going.' } : r))
+        runs: f.runs.map((r) => (r.state === 'running' ? { ...r, state: 'interrupted' as const, endedAt: d.now().toISOString(), error: t('saferun.err.interrupted') } : r))
       }))
     }
   }
@@ -149,18 +149,20 @@ export class SafeRunService {
     const chosen = await this.d.choosePath()
     if (chosen === null) return null
     const st = fs.lstatSync(chosen)
-    if (!st.isFile()) throw new SafeRunError('That is not a plain file (a folder or a shortcut). Pick the program file itself.')
+    if (!st.isFile()) throw new SafeRunError(t('saferun.err.notPlainFile'))
     const name = path.basename(chosen)
-    const problem = sampleNameProblem(name)
+    const problem = sampleNameProblem(name, t)
     if (problem) throw new SafeRunError(problem)
-    if (st.size === 0) throw new SafeRunError('The file is empty.')
-    if (st.size > MAX_SAMPLE_BYTES) throw new SafeRunError(`The file is ${(st.size / 1024 / 1024).toFixed(0)} MB; Safe Run takes files up to ${MAX_SAMPLE_BYTES / 1024 / 1024} MB.`)
+    if (st.size === 0) throw new SafeRunError(t('saferun.err.emptyFile'))
+    if (st.size > MAX_SAMPLE_BYTES) {
+      throw new SafeRunError(t('saferun.err.tooBig', { size: fmt().number(Math.round(st.size / 1024 / 1024), { useGrouping: false }), max: MAX_SAMPLE_BYTES / 1024 / 1024 }))
+    }
     const warn = sampleWarnings(chosen)
     if (warn.antiCheat) {
-      throw new SafeRunError(`"${name}" is an anti-cheat program. Anti-cheat refuses to run inside a virtual machine, and it is not something to test here. ${GAME_NOTE}`)
+      throw new SafeRunError(t('saferun.err.antiCheat', { name }))
     }
     const warnings: string[] = []
-    if (warn.gamePath) warnings.push(`This file is inside a game or launcher folder. ${GAME_NOTE}`)
+    if (warn.gamePath) warnings.push(t('saferun.warn.gamePath'))
     const sha256 = await this.d.hashFile(chosen)
     let signature: PickedFile['signature']
     try {
@@ -175,21 +177,21 @@ export class SafeRunService {
   // ---- starting a run ----
 
   async start(opts: StartOptions): Promise<SafeRunSnapshot> {
-    if (this.store.loadError) throw new SafeRunError(`${this.store.loadError}. Use "Keep a copy and start fresh" first.`)
-    if (this.active) throw new SafeRunError('A run is already going. Wait for it to finish or stop it first.')
+    if (this.store.loadError) throw new SafeRunError(t('saferun.err.loadError', { error: this.store.loadError }))
+    if (this.active) throw new SafeRunError(t('saferun.err.alreadyGoing'))
     const picked = this.picked
-    if (!picked) throw new SafeRunError('Choose a file first.')
+    if (!picked) throw new SafeRunError(t('saferun.err.chooseFirst'))
     const feature = await this.d.detect()
     this.feature = feature
     if (feature.state !== 'ready') throw new SafeRunError(feature.message)
 
     const id = this.d.newId()
-    if (!RUN_ID_RE.test(id)) throw new SafeRunError(`Internal error: "${id}" is not a valid run id.`)
+    if (!RUN_ID_RE.test(id)) throw new SafeRunError(t('saferun.err.badId', { id }))
     const runDir = this.runDir(id)
     const inputDir = path.join(runDir, 'guest')
     const resultsDir = path.join(runDir, 'results')
-    const config = buildGuestConfig({ runId: id, fileName: picked.name, limitSec: opts.limitSec, allowInternet: opts.allowInternet })
-    const wsb = buildWsb({ inputDir, resultsDir, allowInternet: opts.allowInternet })
+    const config = buildGuestConfig({ runId: id, fileName: picked.name, limitSec: opts.limitSec, allowInternet: opts.allowInternet }, t)
+    const wsb = buildWsb({ inputDir, resultsDir, allowInternet: opts.allowInternet }, t)
 
     fs.mkdirSync(path.join(inputDir, 'sample'), { recursive: true })
     fs.mkdirSync(resultsDir, { recursive: true })
@@ -198,7 +200,7 @@ export class SafeRunService {
     const copyHash = await this.d.hashFile(copy)
     if (copyHash !== picked.sha256) {
       fs.rmSync(runDir, { recursive: true, force: true })
-      throw new SafeRunError('The file changed after you chose it. Choose it again.')
+      throw new SafeRunError(t('saferun.err.changed'))
     }
     fs.writeFileSync(path.join(inputDir, 'config.json'), JSON.stringify(config, null, 2), 'utf8')
     fs.writeFileSync(path.join(inputDir, 'recorder.ps1'), RECORDER_SCRIPT, 'utf8')
@@ -224,7 +226,7 @@ export class SafeRunService {
     }
     this.store.update((f) => ({ ...f, runs: [...f.runs, record] }))
     const act: ActiveState = {
-      run: { id, fileName: picked.name, phase: 'starting', startedAt: record.startedAt, limitSec: opts.limitSec, allowInternet: opts.allowInternet, note: 'Starting Windows Sandbox. It takes about half a minute to open.' },
+      run: { id, fileName: picked.name, phase: 'starting', startedAt: record.startedAt, limitSec: opts.limitSec, allowInternet: opts.allowInternet, note: t('saferun.note.starting') },
       handle: null,
       cancel: false
     }
@@ -246,7 +248,7 @@ export class SafeRunService {
   async cancel(): Promise<SafeRunSnapshot> {
     if (this.active) {
       this.active.cancel = true
-      this.active.run.note = 'Stopping.'
+      this.active.run.note = t('saferun.note.stopping')
     }
     return this.snapshot()
   }
@@ -291,11 +293,11 @@ export class SafeRunService {
         lastSize = size
         lastChangeAt = now
       }
-      if (size >= 0 && act.run.phase === 'starting') this.setPhase(act, 'running', `Running. It is watched for up to ${act.run.limitSec} seconds, or until it has finished and gone quiet.`)
+      if (size >= 0 && act.run.phase === 'starting') this.setPhase(act, 'running', t('saferun.note.running', { limit: fmt().number(act.run.limitSec) }))
       if (fs.existsSync(doneFile)) {
         if (doneSeenAt === null) {
           doneSeenAt = now
-          this.setPhase(act, 'collecting', 'Finished. Reading what it did.')
+          this.setPhase(act, 'collecting', t('saferun.note.collecting'))
         } else if (now - doneSeenAt >= 3000) {
           ended = 'self'
           break
@@ -340,7 +342,7 @@ export class SafeRunService {
           notableCount = rep.notableCount
         }
       } catch (err) {
-        error = `The results could not be read: ${(err as Error).message}`
+        error = t('saferun.err.resultsUnreadable', { error: (err as Error).message })
       }
     }
     this.store.update((f) => ({
@@ -360,7 +362,7 @@ export class SafeRunService {
       throw err
     }
     // A link or folder with this name is something the tested program made; it is not followed.
-    if (!st.isFile()) throw new SafeRunError(`${path.basename(file)} in the results folder is not a plain file, so it was not read.`)
+    if (!st.isFile()) throw new SafeRunError(t('saferun.err.notPlainResult', { name: path.basename(file) }))
     const fd = fs.openSync(file, 'r')
     try {
       const len = Math.min(st.size, max)
@@ -406,28 +408,28 @@ export class SafeRunService {
     const parsed = parseResults({ eventsText: events?.text ?? null, doneText: done?.text ?? null, errorsText: errors?.text ?? null, eventsTooBig: events?.tooBig === true })
     const shots = this.listShots(resultsDir)
     const ended = state === 'time-limit-closed' ? 'host-limit' : state === 'cancelled' ? 'cancelled' : state === 'closed-early' || state === 'interrupted' ? 'window-closed' : 'self'
-    const report = buildReport({ parsed, fileName: run.fileName, allowInternet: run.allowInternet, limitSec: run.limitSec, ended, screenshotFiles: shots })
+    const report = buildReport({ parsed, fileName: run.fileName, allowInternet: run.allowInternet, limitSec: run.limitSec, ended, screenshotFiles: shots }, { t, fmt: fmt() })
     return { report, shots }
   }
 
   private runDir(id: string): string {
-    if (!RUN_ID_RE.test(id)) throw new SafeRunError('That is not a run id.')
+    if (!RUN_ID_RE.test(id)) throw new SafeRunError(t('saferun.err.notRunId'))
     const dir = path.join(this.d.rootDir, id)
-    if (path.dirname(dir) !== path.resolve(this.d.rootDir) && path.dirname(dir) !== this.d.rootDir) throw new SafeRunError('That run folder is outside the Safe Run folder.')
+    if (path.dirname(dir) !== path.resolve(this.d.rootDir) && path.dirname(dir) !== this.d.rootDir) throw new SafeRunError(t('saferun.err.outsideFolder'))
     return dir
   }
 
   private find(id: string): RunRecord {
     const run = this.store.get().runs.find((r) => r.id === id)
-    if (!run) throw new SafeRunError('That run is not in the list any more.')
+    if (!run) throw new SafeRunError(t('saferun.err.notInList'))
     return run
   }
 
   report(id: string): RunReportView {
     const run = this.find(id)
-    if (run.state === 'running') throw new SafeRunError('That run is still going.')
+    if (run.state === 'running') throw new SafeRunError(t('saferun.err.stillGoing'))
     if (run.state === 'failed') {
-      throw new SafeRunError(run.error ?? 'That run did not start.')
+      throw new SafeRunError(run.error ?? t('saferun.err.didNotStart'))
     }
     const resultsDir = path.join(this.runDir(id), 'results')
     const { report, shots } = this.buildFor(run, run.state, resultsDir)
@@ -457,7 +459,7 @@ export class SafeRunService {
 
   remove(id: string): Promise<SafeRunSnapshot> {
     const run = this.find(id)
-    if (run.state === 'running' || this.active?.run.id === id) throw new SafeRunError('That run is still going. Stop it first.')
+    if (run.state === 'running' || this.active?.run.id === id) throw new SafeRunError(t('saferun.err.stopFirst'))
     // rmSync removes a link inside the folder without following it.
     fs.rmSync(this.runDir(id), { recursive: true, force: true })
     this.store.update((f) => ({ ...f, runs: f.runs.filter((r) => r.id !== id) }))
@@ -475,8 +477,9 @@ export class SafeRunService {
         allowInternet: view.run.allowInternet,
         limitSec: view.run.limitSec,
         signature: sig
-      })
+      }, { t, fmt: fmt() })
     )
+
     const target = await this.d.chooseSavePath(`safe-run-${view.run.id}.txt`)
     if (target === null) return null
     fs.writeFileSync(target, text, 'utf8')

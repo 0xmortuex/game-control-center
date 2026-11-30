@@ -14,6 +14,7 @@ import { HIST_BINS, histBin, sharesFromCounts } from '../../shared/runcard' // r
 import { boundSamples, classifyBottleneck, MAX_SAMPLES, throttleSeries, type BnSample } from '../../shared/bottleneck'
 // throttle: begin
 import { summarizeThrottle } from '../../shared/throttle'
+import { t } from '../i18n'
 // throttle: end
 // bottleneck: end
 
@@ -262,7 +263,8 @@ export class FrameCollector {
       avgCpuLoad: run.cpuN > 0 ? round(run.cpuSum / run.cpuN) : null,
       avgGpuLoad: run.gpuN > 0 ? round(run.gpuSum / run.gpuN) : null,
       bottleneck: classifyBottleneck(run.samples, { logicalCores: this.logicalCores }), // bottleneck
-      throttle: summarizeThrottle(throttleSeries(run.samples)), // throttle
+      throttle: summarizeThrottle(throttleSeries(run.samples), t), // throttle
+
       ...(histogram ? { histogram } : {}) // runcard
     }
   }

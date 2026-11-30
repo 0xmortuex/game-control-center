@@ -16,7 +16,16 @@
  *  - the wording says "coincides with", never "caused by".
  */
 import type { SessionRecord } from './sessions'
-import { KIND_LABEL } from './bottleneck-advice'
+import { kindLabel } from './bottleneck-advice'
+import { BOTTLENECK_KINDS, type BottleneckKind } from './bottleneck'
+import { i18nFor, type Translate } from './i18n'
+
+/**
+ * The texts are in the "insights" catalog. analyseGame and the regression-facts helpers are called
+ * from the sessions and main areas, which pass their translator once they are converted; until then
+ * they get English.
+ */
+const EN: Translate = i18nFor('en').t
 
 // ---- tunables --------------------------------------------------------------------------------------
 
@@ -48,22 +57,14 @@ export interface ChangeFact {
   /** ISO time the change was seen (for a driver: the first start of the app, or the game, with it). */
   at: string
   kind: ChangeKind
-  /** Plain English, one line. */
+  /** One plain line, in the language of the moment it was built. */
   text: string
   source: FactSource
 }
 
-export const KIND_TITLE: Readonly<Record<ChangeKind, string>> = {
-  driver: 'Graphics driver',
-  windows: 'Windows build',
-  'game-file': 'Game file',
-  'power-plan': 'Power plan',
-  refresh: 'Refresh rate',
-  boost: 'Game boost',
-  bypass: 'Bypass',
-  overlay: 'Overlay',
-  advanced: 'Advanced boost',
-  autotune: 'Auto-tune'
+/** A kind of change as a title ("Graphics driver"). */
+export function changeKindTitle(kind: ChangeKind, t: Translate): string {
+  return t(`insights.reg.kind.${kind}`)
 }
 
 // ---- small maths (exported for the tests) ----------------------------------------------------------
@@ -134,8 +135,6 @@ export type MetricId = (typeof METRIC_IDS)[number]
 
 interface MetricDef {
   id: MetricId
-  label: string
-  unit: string
   higherIsBetter: boolean
   /** A difference smaller than this (in the metric's unit) is never worth mentioning. */
   minAbs: number
@@ -146,12 +145,17 @@ interface MetricDef {
 }
 
 export const METRICS: readonly MetricDef[] = [
-  { id: 'avgFps', label: 'Typical FPS', unit: 'FPS', higherIsBetter: true, minAbs: 1, minRel: 0.03, digits: 0 },
-  { id: 'low1Fps', label: '1% low FPS', unit: 'FPS', higherIsBetter: true, minAbs: 1, minRel: 0.05, digits: 0 },
-  { id: 'spikesPerHour', label: 'Frame spikes per hour', unit: 'per hour', higherIsBetter: false, minAbs: 5, minRel: 0.25, digits: 0 },
-  { id: 'lagPerHour', label: 'Lag events per hour', unit: 'per hour', higherIsBetter: false, minAbs: 0.5, minRel: 0.25, digits: 1 },
-  { id: 'throttleShare', label: 'Time throttled', unit: '%', higherIsBetter: false, minAbs: 5, minRel: 0.2, digits: 0 }
+  { id: 'avgFps', higherIsBetter: true, minAbs: 1, minRel: 0.03, digits: 0 },
+  { id: 'low1Fps', higherIsBetter: true, minAbs: 1, minRel: 0.05, digits: 0 },
+  { id: 'spikesPerHour', higherIsBetter: false, minAbs: 5, minRel: 0.25, digits: 0 },
+  { id: 'lagPerHour', higherIsBetter: false, minAbs: 0.5, minRel: 0.25, digits: 1 },
+  { id: 'throttleShare', higherIsBetter: false, minAbs: 5, minRel: 0.2, digits: 0 }
 ]
+
+/** The unit each measure is shown in; "per hour" is words, the others are symbols. */
+function unitOf(id: MetricId, t: Translate): string {
+  return id === 'avgFps' || id === 'low1Fps' ? 'FPS' : id === 'throttleShare' ? '%' : t('insights.reg.unit.perHour')
+}
 
 const HOUR = 3_600_000
 
@@ -180,12 +184,9 @@ export function metricValue(s: SessionRecord, id: MetricId, lagCounted: boolean)
 export const CONFIDENCE_LEVELS = ['not-enough', 'noise', 'weak', 'likely', 'strong'] as const
 export type Confidence = (typeof CONFIDENCE_LEVELS)[number]
 
-export const CONFIDENCE_LABEL: Readonly<Record<Confidence, string>> = {
-  'not-enough': 'Not enough sessions yet',
-  noise: 'Probably just normal ups and downs',
-  weak: 'A weak hint, could easily be chance',
-  likely: 'Likely a real difference',
-  strong: 'Strong evidence of a real difference'
+/** How sure a result is, in words ("Likely a real difference"). */
+export function confidenceLabel(c: Confidence, t: Translate): string {
+  return t(`insights.reg.conf.${c}`)
 }
 
 export interface MetricResult {
@@ -263,7 +264,7 @@ function dayText(iso: string): string {
 }
 
 /** What the session-recorded facts say changed between consecutive sessions of one game. */
-export function factsFromSessions(sessions: readonly SessionRecord[]): ChangeFact[] {
+export function factsFromSessions(sessions: readonly SessionRecord[], t: Translate): ChangeFact[] {
   const out: ChangeFact[] = []
   const ordered = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt))
   let driver: string | undefined
@@ -275,24 +276,24 @@ export function factsFromSessions(sessions: readonly SessionRecord[]): ChangeFac
     const c = s.context
     if (!c) continue
     if (c.gpuDriver !== undefined) {
-      if (driver !== undefined && driver !== c.gpuDriver) out.push({ at: s.startedAt, kind: 'driver', text: `Graphics driver went from ${driver} to ${c.gpuDriver}`, source: 'sessions' })
+      if (driver !== undefined && driver !== c.gpuDriver) out.push({ at: s.startedAt, kind: 'driver', text: t('insights.reg.fact.driver', { from: driver, to: c.gpuDriver }), source: 'sessions' })
       driver = c.gpuDriver
     }
     if (c.osBuild !== undefined) {
-      if (build !== undefined && build !== c.osBuild) out.push({ at: s.startedAt, kind: 'windows', text: `Windows build went from ${build} to ${c.osBuild}`, source: 'sessions' })
+      if (build !== undefined && build !== c.osBuild) out.push({ at: s.startedAt, kind: 'windows', text: t('insights.reg.fact.windows', { from: build, to: c.osBuild }), source: 'sessions' })
       build = c.osBuild
     }
     if (c.powerPlan !== undefined) {
-      if (plan !== undefined && plan !== c.powerPlan) out.push({ at: s.startedAt, kind: 'power-plan', text: `Power plan went from "${plan}" to "${c.powerPlan}"`, source: 'sessions' })
+      if (plan !== undefined && plan !== c.powerPlan) out.push({ at: s.startedAt, kind: 'power-plan', text: t('insights.reg.fact.powerPlan', { from: plan, to: c.powerPlan }), source: 'sessions' })
       plan = c.powerPlan
     }
     if (c.refreshHz !== undefined) {
-      if (hz !== undefined && hz !== c.refreshHz) out.push({ at: s.startedAt, kind: 'refresh', text: `Screen refresh rate went from ${hz} Hz to ${c.refreshHz} Hz`, source: 'sessions' })
+      if (hz !== undefined && hz !== c.refreshHz) out.push({ at: s.startedAt, kind: 'refresh', text: t('insights.reg.fact.refresh', { from: hz, to: c.refreshHz }), source: 'sessions' })
       hz = c.refreshHz
     }
     if (c.exeSize !== undefined && c.exeModified !== undefined) {
       if (stamp !== undefined && (stamp.size !== c.exeSize || stamp.modified !== c.exeModified)) {
-        out.push({ at: s.startedAt, kind: 'game-file', text: `The game's program file changed (now dated ${dayText(c.exeModified)}), so it was probably updated or reinstalled`, source: 'sessions' })
+        out.push({ at: s.startedAt, kind: 'game-file', text: t('insights.reg.fact.gameFile', { day: dayText(c.exeModified) }), source: 'sessions' })
       }
       stamp = { size: c.exeSize, modified: c.exeModified }
     }
@@ -301,16 +302,14 @@ export function factsFromSessions(sessions: readonly SessionRecord[]): ChangeFac
 }
 
 interface FlagDef {
-  kind: ChangeKind
+  kind: 'boost' | 'bypass' | 'overlay'
   on: (s: SessionRecord) => boolean
-  onText: string
-  offText: string
 }
 
 const FLAGS: readonly FlagDef[] = [
-  { kind: 'boost', on: (s) => s.applied.boost, onText: 'Game boost became switched on for this game', offText: 'Game boost stopped being switched on for this game' },
-  { kind: 'bypass', on: (s) => s.applied.bypass !== null, onText: 'A bypass profile began running with this game', offText: 'The bypass stopped running with this game' },
-  { kind: 'overlay', on: (s) => s.applied.overlay, onText: 'The overlay became switched on for this game', offText: 'The overlay stopped being switched on for this game' }
+  { kind: 'boost', on: (s) => s.applied.boost },
+  { kind: 'bypass', on: (s) => s.applied.bypass !== null },
+  { kind: 'overlay', on: (s) => s.applied.overlay }
 ]
 
 /**
@@ -318,7 +317,7 @@ const FLAGS: readonly FlagDef[] = [
  * each be at least MIN_PER_SIDE sessions, so a boost that is on one game and off the next is not
  * a hundred change points.
  */
-export function factsFromApplied(sessions: readonly SessionRecord[]): ChangeFact[] {
+export function factsFromApplied(sessions: readonly SessionRecord[], t: Translate): ChangeFact[] {
   const out: ChangeFact[] = []
   const ordered = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt))
   for (const f of FLAGS) {
@@ -333,7 +332,7 @@ export function factsFromApplied(sessions: readonly SessionRecord[]): ChangeFact
       const prev = runs[r - 1] as { length: number }
       const run = runs[r] as { value: boolean; start: number; length: number }
       if (prev.length < MIN_PER_SIDE || run.length < MIN_PER_SIDE) continue
-      out.push({ at: (ordered[run.start] as SessionRecord).startedAt, kind: f.kind, text: run.value ? f.onText : f.offText, source: 'sessions' })
+      out.push({ at: (ordered[run.start] as SessionRecord).startedAt, kind: f.kind, text: run.value ? t(`insights.reg.flag.${f.kind}On`) : t(`insights.reg.flag.${f.kind}Off`), source: 'sessions' })
     }
   }
   return out
@@ -357,7 +356,7 @@ function usableSession(s: SessionRecord): boolean {
   return !s.clockWarning && s.durationMs >= MIN_SESSION_MS && s.summary !== null && s.summary.frames > 0
 }
 
-function modeLimit(sessions: readonly SessionRecord[]): string | null {
+function modeLimit(sessions: readonly SessionRecord[], t: Translate): string | null {
   const counts = new Map<string, number>()
   let n = 0
   for (const s of sessions) {
@@ -376,11 +375,11 @@ function modeLimit(sessions: readonly SessionRecord[]): string | null {
     }
   }
   if (best === null) return null
-  const label = (KIND_LABEL as Record<string, string>)[best] ?? best
-  return `${label} (${bestN} of ${n})`
+  const label = (BOTTLENECK_KINDS as readonly string[]).includes(best) ? kindLabel(best as BottleneckKind, t) : best
+  return t('insights.reg.limit', { label, count: bestN, total: n })
 }
 
-function evaluateMetric(def: MetricDef, before: readonly SessionRecord[], after: readonly SessionRecord[], lagCounted: boolean, tests: number): MetricResult {
+function evaluateMetric(def: MetricDef, before: readonly SessionRecord[], after: readonly SessionRecord[], lagCounted: boolean, tests: number, t: Translate): MetricResult {
   const pick = (list: readonly SessionRecord[]): number[] => {
     const out: number[] = []
     for (const s of list) {
@@ -393,8 +392,8 @@ function evaluateMetric(def: MetricDef, before: readonly SessionRecord[], after:
   const b = pick(after)
   const base: MetricResult = {
     id: def.id,
-    label: def.label,
-    unit: def.unit,
+    label: t(`insights.reg.metric.${def.id}`),
+    unit: unitOf(def.id, t),
     digits: def.digits,
     beforeN: a.length,
     afterN: b.length,
@@ -439,52 +438,56 @@ const OVERALL_LABEL: Record<Overall, Confidence> = {
   'not-enough': 'not-enough'
 }
 
-function overallOf(metrics: readonly MetricResult[]): { overall: Overall; label: string } {
+function overallOf(metrics: readonly MetricResult[], t: Translate): { overall: Overall; label: string } {
   const live = metrics.filter((m) => m.confidence !== 'not-enough')
-  if (live.length === 0) return { overall: 'not-enough', label: CONFIDENCE_LABEL['not-enough'] }
+  if (live.length === 0) return { overall: 'not-enough', label: confidenceLabel('not-enough', t) }
   const solid = live.filter((m) => m.confidence === 'likely' || m.confidence === 'strong')
   const worse = solid.filter((m) => m.direction === 'worse')
   const better = solid.filter((m) => m.direction === 'better')
-  if (worse.length > 0 && better.length > 0) return { overall: 'mixed', label: 'Some things got worse and some got better' }
-  if (worse.length > 0) return { overall: 'worse', label: worse.some((m) => m.confidence === 'strong') ? CONFIDENCE_LABEL.strong : CONFIDENCE_LABEL.likely }
-  if (better.length > 0) return { overall: 'better', label: better.some((m) => m.confidence === 'strong') ? CONFIDENCE_LABEL.strong : CONFIDENCE_LABEL.likely }
-  if (live.some((m) => m.confidence === 'weak')) return { overall: 'weak-signal', label: CONFIDENCE_LABEL.weak }
-  return { overall: 'no-clear-change', label: CONFIDENCE_LABEL[OVERALL_LABEL['no-clear-change']] }
+  if (worse.length > 0 && better.length > 0) return { overall: 'mixed', label: t('insights.reg.mixedLabel') }
+  if (worse.length > 0) return { overall: 'worse', label: confidenceLabel(worse.some((m) => m.confidence === 'strong') ? 'strong' : 'likely', t) }
+  if (better.length > 0) return { overall: 'better', label: confidenceLabel(better.some((m) => m.confidence === 'strong') ? 'strong' : 'likely', t) }
+  if (live.some((m) => m.confidence === 'weak')) return { overall: 'weak-signal', label: confidenceLabel('weak', t) }
+  return { overall: 'no-clear-change', label: confidenceLabel(OVERALL_LABEL['no-clear-change'], t) }
 }
 
-function fmt(v: number, digits: number): string {
+function fixed(v: number, digits: number): string {
   return v.toFixed(digits)
 }
 
-function join(parts: readonly string[]): string {
+/** "a, b and c": whole items, joined by the catalog's own "and". */
+function join(parts: readonly string[], t: Translate): string {
   if (parts.length <= 1) return parts.join('')
-  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+  return t('insights.reg.listAnd', { rest: parts.slice(0, -1).join(', '), last: parts[parts.length - 1] ?? '' })
 }
 
 /** The words for one change point. Never says "caused"; the change is only what it coincides with. */
-export function sentenceFor(facts: readonly ChangeFact[], metrics: readonly MetricResult[], overall: Overall, before: SideInfo, after: SideInfo): string {
-  const what = join(facts.map((f) => f.text.charAt(0).toLowerCase() + f.text.slice(1)))
-  const sizes = `${before.sessions} ${before.sessions === 1 ? 'session' : 'sessions'} before, ${after.sessions} after`
+export function sentenceFor(facts: readonly ChangeFact[], metrics: readonly MetricResult[], overall: Overall, before: SideInfo, after: SideInfo, t: Translate): string {
+  // The facts go inside a sentence, so their first letter is lowered (the catalog texts start with a plain letter, never with İ).
+  const what = join(
+    facts.map((f) => f.text.charAt(0).toLowerCase() + f.text.slice(1)),
+    t
+  )
+  const sizes = t('insights.reg.sizes', { count: before.sessions, after: after.sessions })
   if (overall === 'not-enough') {
-    const need = before.sessions < MIN_PER_SIDE ? 'before' : after.sessions < MIN_PER_SIDE ? 'after' : 'with frame data'
-    return `Not enough sessions yet to say anything about when ${what}: at least ${MIN_PER_SIDE} play sessions of 5 minutes or more are needed ${need === 'with frame data' ? 'with frame data on both sides' : `on the "${need}" side`} (${sizes}).`
+    const need =
+      before.sessions < MIN_PER_SIDE
+        ? t('insights.reg.needBefore', { min: MIN_PER_SIDE })
+        : after.sessions < MIN_PER_SIDE
+          ? t('insights.reg.needAfter', { min: MIN_PER_SIDE })
+          : t('insights.reg.needFrames', { min: MIN_PER_SIDE })
+    return t('insights.reg.notEnough', { what, need, sizes })
   }
   const moved = metrics.filter((m) => (m.confidence === 'likely' || m.confidence === 'strong' || (overall === 'weak-signal' && m.confidence === 'weak')) && m.delta !== null)
-  const lines = moved.map((m) => {
-    const a = fmt(m.beforeMedian as number, m.digits)
-    const b = fmt(m.afterMedian as number, m.digits)
-    const unit = m.unit === '%' ? '%' : ` ${m.unit}`
-    return `${m.label.charAt(0).toLowerCase()}${m.label.slice(1)} went from ${a}${unit} to ${b}${unit}`
-  })
-  const lead = `When ${what}`
-  if (overall === 'no-clear-change') return `${lead}, play looks about the same: no measure moved by more than normal session-to-session variation (${sizes}).`
-  if (overall === 'mixed') return `${lead} coincides with a mixed picture: ${join(lines)} (${sizes}). This is a coincidence in time, not proof of cause.`
-  const verb = overall === 'weak-signal' ? 'a weak hint only' : overall === 'worse' ? 'play looking worse' : 'play looking better'
-  return `${lead} coincides with ${verb}: ${join(lines)} (${sizes}). This is a coincidence in time, not proof of cause.`
+  const lines = moved.map((m) => t(`insights.reg.moved.${m.id}`, { a: fixed(m.beforeMedian as number, m.digits), b: fixed(m.afterMedian as number, m.digits) }))
+  if (overall === 'no-clear-change') return t('insights.reg.same', { what, sizes })
+  if (overall === 'mixed') return t('insights.reg.mixed', { what, lines: join(lines, t), sizes })
+  if (overall === 'weak-signal') return t('insights.reg.weak', { what, lines: join(lines, t), sizes })
+  return overall === 'worse' ? t('insights.reg.worse', { what, lines: join(lines, t), sizes }) : t('insights.reg.better', { what, lines: join(lines, t), sizes })
 }
 
 /** Decide the change points and measure each. */
-export function analyseGame(input: RegressionInput): RegressionReport {
+export function analyseGame(input: RegressionInput, t: Translate = EN): RegressionReport {
   const mine = input.sessions.filter((s) => s.gameId === input.gameId).sort((a, b) => a.startedAt.localeCompare(b.startedAt))
   const gameName = mine.length > 0 ? (mine[mine.length - 1] as SessionRecord).gameName : input.gameId
   const clockWarnings = mine.filter((s) => s.clockWarning).length
@@ -509,23 +512,23 @@ export function analyseGame(input: RegressionInput): RegressionReport {
     empty: null
   }
   if (mine.length === 0) {
-    report.empty = 'No sessions of this game are in the history yet.'
+    report.empty = t('insights.reg.emptyNone')
     return report
   }
   if (usable.length < MIN_PER_SIDE * 2) {
-    report.empty = `Not enough sessions yet: this needs at least ${MIN_PER_SIDE} play sessions of 5 minutes or more with frame data before a change and ${MIN_PER_SIDE} after it, so at least ${MIN_PER_SIDE * 2} in all. There ${usable.length === 1 ? 'is 1' : `are ${usable.length}`} so far.`
+    report.empty = t('insights.reg.emptyFew', { min: MIN_PER_SIDE, total: MIN_PER_SIDE * 2, count: usable.length })
     return report
   }
 
   // All facts, then each fact is placed between two usable sessions.
-  const all: ChangeFact[] = [...factsFromSessions(mine), ...factsFromApplied(usable), ...input.facts]
+  const all: ChangeFact[] = [...factsFromSessions(mine, t), ...factsFromApplied(usable, t), ...input.facts]
   const startMs = usable.map((s) => Date.parse(s.startedAt))
   const placed = new Map<number, ChangeFact[]>()
   for (const f of all) {
-    const t = Date.parse(f.at)
-    if (Number.isNaN(t)) continue
+    const atMs = Date.parse(f.at)
+    if (Number.isNaN(atMs)) continue
     let idx = 0
-    while (idx < startMs.length && (startMs[idx] as number) < t) idx++
+    while (idx < startMs.length && (startMs[idx] as number) < atMs) idx++
     // A change before the first session or after the last one has nothing to compare against.
     if (idx === 0 || idx === usable.length) continue
     const list = placed.get(idx) ?? []
@@ -543,8 +546,8 @@ export function analyseGame(input: RegressionInput): RegressionReport {
     const before = beforeAll.slice(-MAX_PER_SIDE)
     const after = afterAll.slice(0, MAX_PER_SIDE)
     const defsWithData = METRICS.filter((d) => enough(before, after, d, lagCounted))
-    const metrics = METRICS.map((d) => evaluateMetric(d, before, after, lagCounted, defsWithData.length))
-    const { overall, label } = overallOf(metrics)
+    const metrics = METRICS.map((d) => evaluateMetric(d, before, after, lagCounted, defsWithData.length, t))
+    const { overall, label } = overallOf(metrics, t)
     const facts = (placed.get(idx) as ChangeFact[]).slice().sort((a, b) => a.at.localeCompare(b.at))
     const beforeSide: SideInfo = {
       sessions: before.length,
@@ -567,14 +570,15 @@ export function analyseGame(input: RegressionInput): RegressionReport {
       metrics,
       overall,
       label,
-      sentence: sentenceFor(facts, metrics, overall, beforeSide, afterSide),
-      limit: { before: modeLimit(before), after: modeLimit(after) },
+      sentence: sentenceFor(facts, metrics, overall, beforeSide, afterSide, t),
+      limit: { before: modeLimit(before, t), after: modeLimit(after, t) },
       sameMoment: facts.length > 1 && new Set(facts.map((f) => f.kind)).size > 1
     })
   })
   report.points = points.reverse().slice(0, MAX_POINTS)
   if (report.points.length === 0) {
-    report.empty = 'No change was found between your sessions of this game: the driver, Windows build, game file, power plan, refresh rate and your switches look the same throughout. Changes are noticed from now on, one read each time the game starts.'
+    report.empty = t('insights.reg.emptyNoChange')
+
   }
   return report
 }

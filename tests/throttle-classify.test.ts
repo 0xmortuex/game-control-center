@@ -4,6 +4,7 @@
  * sessions.json 3 -> 4 migration.
  */
 import { describe, expect, it } from 'vitest'
+import { i18nFor } from '../src/shared/i18n'
 import {
   adviceFor,
   classifyThrottle,
@@ -23,6 +24,8 @@ import { classifyBottleneck, mergeSamples, throttleSeries, type BnSample } from 
 import { sessionsFileSchema } from '../src/shared/sessions'
 import { SESSIONS_MIGRATIONS } from '../src/main/sessions/service'
 import { SESSIONS_FILE_VERSION } from '../src/shared/sessions'
+
+const en = i18nFor('en')
 
 const core = (over: Partial<ThCore> = {}): ThCore => ({ gpuLoad: 98, cpuLoad: 40, gpuTemp: 70, cpuTemp: null, clock: 2400, clockMax: 2520, ...over })
 const thr = (over: Partial<ThReading> = {}): ThReading => ({ ...emptyReading(), gpuVendor: 'nvidia', gpuReasons: 0, gpuReasonsKnown: 0xff, ...over })
@@ -150,7 +153,7 @@ describe('evidence text and advice', () => {
   it('puts the numbers in a sentence', () => {
     const c = core({ gpuTemp: 83, clock: 1710, clockMax: 2520 })
     const t = thr({ gpuReasons: GPU_REASON_BITS.sw_power_cap, gpuPowerW: 115, gpuPowerLimitW: 115 })
-    const s = evidenceText(classifyThrottle(c, t), c, t)
+    const s = evidenceText(classifyThrottle(c, t), c, t, en.t)
     expect(s).toMatch(/GPU at 83 C/)
     expect(s).toMatch(/clocks 1710 of 2520 MHz/)
     expect(s).toMatch(/reason: power cap/)
@@ -159,18 +162,18 @@ describe('evidence text and advice', () => {
 
   it('every kind has advice; only the problem kinds list steps; no advice claims GCC changes settings', () => {
     for (const k of THROTTLE_KINDS) {
-      const a = adviceFor(k, 'gpu')
+      const a = adviceFor(k, 'gpu', en.t)
       expect(a.headline.length).toBeGreaterThan(5)
       expect(a.explain.length).toBeGreaterThan(5)
       expect(JSON.stringify(a)).not.toMatch(/GCC will (set|change|raise|lower)/i)
     }
-    expect(adviceFor('thermal', 'gpu').steps.join(' ')).toMatch(/dust/i)
-    expect(adviceFor('thermal', 'gpu').steps.join(' ')).toMatch(/fan curve/i)
-    expect(adviceFor('power-limit', 'gpu').steps.join(' ')).toMatch(/power limit/i)
-    expect(adviceFor('power-mode', 'cpu').steps.join(' ')).toMatch(/Plug in/i)
-    expect(adviceFor('power-mode', 'cpu').steps.join(' ')).toMatch(/Power mode/i)
-    expect(adviceFor('power-saving', null).steps).toEqual(['Nothing to fix.'])
-    expect(adviceFor('none', null).steps).toEqual([])
+    expect(adviceFor('thermal', 'gpu', en.t).steps.join(' ')).toMatch(/dust/i)
+    expect(adviceFor('thermal', 'gpu', en.t).steps.join(' ')).toMatch(/fan curve/i)
+    expect(adviceFor('power-limit', 'gpu', en.t).steps.join(' ')).toMatch(/power limit/i)
+    expect(adviceFor('power-mode', 'cpu', en.t).steps.join(' ')).toMatch(/Plug in/i)
+    expect(adviceFor('power-mode', 'cpu', en.t).steps.join(' ')).toMatch(/Power mode/i)
+    expect(adviceFor('power-saving', null, en.t).steps).toEqual(['Nothing to fix.'])
+    expect(adviceFor('none', null, en.t).steps).toEqual([])
   })
 })
 
@@ -186,7 +189,7 @@ describe('session summary', () => {
       ...sec(10, { clock: 1800 }, thr({ gpuReasons: GPU_REASON_BITS.sw_power_cap })),
       ...sec(30, { gpuLoad: 8, clock: 300 }, thr({ gpuReasons: GPU_REASON_BITS.gpu_idle }))
     ]
-    const s = summarizeThrottle(seconds)
+    const s = summarizeThrottle(seconds, en.t)
     expect(s).not.toBeNull()
     expect(throttleSummarySchema.safeParse(s).success).toBe(true)
     expect(s?.playSec).toBe(160)
@@ -201,34 +204,34 @@ describe('session summary', () => {
     expect(s?.timeline).toMatch(/^[tpbudsn-]+$/)
     expect(s?.timeline).toContain('t')
     expect(s?.timeline).toContain('s')
-    expect(summaryLine(s as NonNullable<typeof s>)).toMatch(/19%.*heat/)
+    expect(summaryLine(s as NonNullable<typeof s>, en.t)).toMatch(/19%.*heat/)
   })
 
   it('idle power saving alone gives zero throttled time', () => {
-    const s = summarizeThrottle(sec(100, { gpuLoad: 5, cpuLoad: 5, clock: 300 }, thr({ gpuReasons: GPU_REASON_BITS.gpu_idle, cpuFreqPct: 30 })))
+    const s = summarizeThrottle(sec(100, { gpuLoad: 5, cpuLoad: 5, clock: 300 }, thr({ gpuReasons: GPU_REASON_BITS.gpu_idle, cpuFreqPct: 30 })), en.t)
     expect(s?.throttledSec).toBe(0)
     expect(s?.dominant).toBeNull()
-    expect(summaryLine(s as NonNullable<typeof s>)).toMatch(/No throttling/)
+    expect(summaryLine(s as NonNullable<typeof s>, en.t)).toMatch(/No throttling/)
   })
 
   it('menus and loading (play=false) are not counted; too little play gives null', () => {
-    expect(summarizeThrottle(sec(100, { clock: 1000 }, thr({ gpuReasons: GPU_REASON_BITS.sw_thermal_slowdown }), false))).toBeNull()
-    expect(summarizeThrottle(sec(10, {}, thr()))).toBeNull()
-    expect(summarizeThrottle([])).toBeNull()
+    expect(summarizeThrottle(sec(100, { clock: 1000 }, thr({ gpuReasons: GPU_REASON_BITS.sw_thermal_slowdown }), false), en.t)).toBeNull()
+    expect(summarizeThrottle(sec(10, {}, thr()), en.t)).toBeNull()
+    expect(summarizeThrottle([], en.t)).toBeNull()
   })
 
   it('unreadable seconds are counted apart, and a missing reason field is listed', () => {
     const s = summarizeThrottle([
       ...sec(40, { clock: null, clockMax: null, gpuTemp: null }, null),
       ...sec(40, { clock: null, clockMax: null }, thr({ gpuReasons: null, gpuReasonsKnown: 0 }))
-    ])
+    ], en.t)
     expect(s?.unreadSec).toBe(80)
     expect(s?.missing).toContain('gpu-clocks')
     expect(s?.missing).toContain('cpu-counters')
   })
 
   it('non-NVIDIA is recorded as NVIDIA-only', () => {
-    const s = summarizeThrottle(sec(60, { clock: null, clockMax: null }, { ...emptyReading(), gpuVendor: 'other' }))
+    const s = summarizeThrottle(sec(60, { clock: null, clockMax: null }, { ...emptyReading(), gpuVendor: 'other' }), en.t)
     expect(s?.gpuVendor).toBe('other')
     expect(s?.missing).toContain('gpu-nvidia-only')
   })

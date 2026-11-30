@@ -13,6 +13,7 @@ import {
   type NotificationsSnapshot
 } from '../../shared/extras'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import { t as tr } from '../i18n'
 
 export const NOTIFICATIONS_SPEC: VersionedFileSpec<NotificationsFile> = {
   label: 'notifications.json',
@@ -56,7 +57,8 @@ export class NotificationsService {
   add(kind: NoticeKind, title: string, body: string): string | null {
     if (this.store.loadError) return this.store.loadError
     const at = this.d.now()
-    const t = clip(title.trim() || 'Notice', 200)
+    const t = clip(title.trim() || tr('assist.notice.defaultTitle'), 200)
+
     const b = clip(body.trim(), 600)
     const recent = this.store.get().items.slice(-RECENT_TO_COMPARE)
     if (recent.some((n) => n.kind === kind && n.title === t && n.body === b && at - Date.parse(n.at) < DEDUPE_WINDOW_MS)) return null

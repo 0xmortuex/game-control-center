@@ -18,6 +18,7 @@
 // nlcontrol: begin
 import { z } from 'zod'
 import type { GateFeature } from './acgate'
+import type { Translate } from './i18n'
 import { idSchema } from './schemas'
 
 export const NL_FILE = 'nlcontrol.json'
@@ -222,12 +223,18 @@ function startupNamedIn(text: string, entries: readonly NlStartupEntry[]): NlSta
 
 const MAX_OPTIONS = 6
 
-function askGame(text: string, games: readonly NlGame[], what: string, canonical: (g: NlGame) => string): NlInterpretation {
+/**
+ * What a question about the game is for. The words the person reads come from the "assist" catalog;
+ * the option `text` stays English, because it is a sentence fed back into this (English) reader.
+ */
+type AskWhat = 'refresh' | 'boost2' | 'ready'
+
+function askGame(text: string, games: readonly NlGame[], what: AskWhat, canonical: (g: NlGame) => string, t: Translate): NlInterpretation {
   void text
-  if (games.length === 0) return { kind: 'none', message: `There is no game on the Games page yet, so there is nothing to ${what} for. Add the game first.` }
+  if (games.length === 0) return { kind: 'none', message: t(`assist.nl.noGames.${what}`) }
   return {
     kind: 'ask',
-    question: `Which game should I ${what} for?`,
+    question: t(`assist.nl.whichGame.${what}`),
     options: games.slice(0, MAX_OPTIONS).map((g) => ({ label: g.name, text: canonical(g) }))
   }
 }
@@ -244,18 +251,18 @@ function onOff(clause: string, lex: NlLexicon): boolean | null {
   return null
 }
 
-function interpretClause(clause: string, scopeGames: readonly NlGame[], ctx: NlContext, lex: NlLexicon): ClauseResult {
+function interpretClause(clause: string, scopeGames: readonly NlGame[], ctx: NlContext, lex: NlLexicon, tr: Translate): ClauseResult {
   const t = normalizeText(clause)
   const named = gamesNamedIn(clause, ctx.games, lex)
   const games = named.length > 0 ? named : scopeGames
   const one = (step: PlanStep): ClauseResult => ({ out: { kind: 'plan', steps: [step], source: 'rules', notes: [] } })
-  const gameOrAsk = (what: string, canonical: (g: NlGame) => string): NlGame | ClauseResult => {
+  const gameOrAsk = (what: AskWhat, canonical: (g: NlGame) => string): NlGame | ClauseResult => {
     if (games.length === 1) return games[0] as NlGame
     if (games.length > 1) {
-      return { out: { kind: 'ask', question: `Which game did you mean?`, options: games.slice(0, MAX_OPTIONS).map((g) => ({ label: g.name, text: canonical(g) })) } }
+      return { out: { kind: 'ask', question: tr('assist.nl.whichGameMeant'), options: games.slice(0, MAX_OPTIONS).map((g) => ({ label: g.name, text: canonical(g) })) } }
     }
     if (ctx.games.length === 1) return ctx.games[0] as NlGame
-    return { out: askGame(clause, ctx.games, what, canonical) }
+    return { out: askGame(clause, ctx.games, what, canonical, tr) }
   }
   const isResult = (x: NlGame | ClauseResult): x is ClauseResult => 'out' in x
 
@@ -265,22 +272,22 @@ function interpretClause(clause: string, scopeGames: readonly NlGame[], ctx: NlC
   // Start-up apps.
   if (lex.startup.test(t)) {
     if (lex.startupEnable.test(t) && !lex.off.test(t)) {
-      return { out: { kind: 'none', message: 'This only turns start-up apps off. To turn one back on, use the Start-up list on the Extras page.' } }
+      return { out: { kind: 'none', message: tr('assist.nl.startupOnlyOff') } }
     }
     const pool = ctx.startup.filter((e) => e.enabled && e.canChange && !e.isSelf)
     const byName = startupNamedIn(clause, pool)
     if (byName.length > 0) return { out: { kind: 'plan', steps: byName.slice(0, NL_MAX_STEPS).map((e) => ({ action: 'startup.disable' as const, args: { entryId: e.id } })), source: 'rules', notes: [] } }
     if (lex.startupWaste.test(t)) {
       const heavy = pool.filter((e) => e.impact === 'high')
-      if (heavy.length === 0) return { out: { kind: 'none', message: 'No start-up app you can change is marked as a high impact one right now, so there is nothing to turn off.' } }
-      return { out: { kind: 'plan', steps: heavy.slice(0, NL_MAX_STEPS).map((e) => ({ action: 'startup.disable' as const, args: { entryId: e.id } })), source: 'rules', notes: heavy.length > NL_MAX_STEPS ? [`Only the first ${NL_MAX_STEPS} are in this plan; ask again afterwards for the rest.`] : [] } }
+      if (heavy.length === 0) return { out: { kind: 'none', message: tr('assist.nl.noHeavy') } }
+      return { out: { kind: 'plan', steps: heavy.slice(0, NL_MAX_STEPS).map((e) => ({ action: 'startup.disable' as const, args: { entryId: e.id } })), source: 'rules', notes: heavy.length > NL_MAX_STEPS ? [tr('assist.nl.onlyFirst', { max: NL_MAX_STEPS })] : [] } }
     }
     return {
       out: {
         kind: 'ask',
-        question: 'Which start-up apps should be turned off?',
+        question: tr('assist.nl.whichStartup'),
         options: [
-          { label: 'The ones that use the most memory', text: 'turn off startup apps that waste memory' },
+          { label: tr('assist.nl.mostMemory'), text: 'turn off startup apps that waste memory' },
           ...pool.slice(0, MAX_OPTIONS - 1).map((e) => ({ label: e.name, text: `turn off startup app ${e.name}` }))
         ]
       }
@@ -290,21 +297,21 @@ function interpretClause(clause: string, scopeGames: readonly NlGame[], ctx: NlC
   // Refresh rate.
   const hzMatch = /(\d{2,3})\s*-?\s*(?:hz|hertz)\b/.exec(clause.toLowerCase()) ?? /\brefresh(?: rate)?(?: to| at| of)?\s+(\d{2,3})\b/.exec(clause.toLowerCase())
   if (hzMatch || (/\brefresh\b/.test(t) && lex.display.test(t))) {
-    const g = gameOrAsk('set the refresh rate', (x) => (hzMatch ? `set my display to ${hzMatch[1]} Hz for ${x.name}` : `set my display refresh rate for ${x.name}`))
+    const g = gameOrAsk('refresh', (x) => (hzMatch ? `set my display to ${hzMatch[1]} Hz for ${x.name}` : `set my display refresh rate for ${x.name}`))
     if (isResult(g)) return g
     if (lex.displayDefault.test(t) && !hzMatch) return one({ action: 'display.set', args: { gameId: g.id, hz: null } })
     const sup = [...ctx.supportedHz].sort((a, b) => b - a)
-    if (sup.length === 0) return { out: { kind: 'none', message: 'The display modes could not be read, so a refresh rate cannot be chosen from here.' } }
+    if (sup.length === 0) return { out: { kind: 'none', message: tr('assist.nl.noModes') } }
     if (!hzMatch) {
       if (lex.displayMax.test(t)) return one({ action: 'display.set', args: { gameId: g.id, hz: sup[0] as number } })
-      return { out: { kind: 'ask', question: `Which refresh rate for ${g.name}?`, options: sup.slice(0, MAX_OPTIONS).map((hz) => ({ label: `${hz} Hz`, text: `set my display to ${hz} Hz for ${g.name}` })) } }
+      return { out: { kind: 'ask', question: tr('assist.nl.whichHz', { game: g.name }), options: sup.slice(0, MAX_OPTIONS).map((hz) => ({ label: `${hz} Hz`, text: `set my display to ${hz} Hz for ${g.name}` })) } }
     }
     const hz = Number(hzMatch[1])
     if (!sup.includes(hz)) {
       return {
         out: {
           kind: 'ask',
-          question: `Your display does not offer ${hz} Hz at its current resolution. Which of these?`,
+          question: tr('assist.nl.hzNotOffered', { hz }),
           options: sup.slice(0, MAX_OPTIONS).map((x) => ({ label: `${x} Hz`, text: `set my display to ${x} Hz for ${g.name}` }))
         }
       }
@@ -320,7 +327,7 @@ function interpretClause(clause: string, scopeGames: readonly NlGame[], ctx: NlC
 
   // Advanced boost.
   if (lex.boost2.test(t)) {
-    const g = gameOrAsk('apply the advanced boost', (x) => `apply the advanced boost for ${x.name}`)
+    const g = gameOrAsk('boost2', (x) => `apply the advanced boost for ${x.name}`)
     if (isResult(g)) return g
     return one({ action: 'boost2.apply', args: { gameId: g.id } })
   }
@@ -333,11 +340,11 @@ function interpretClause(clause: string, scopeGames: readonly NlGame[], ctx: NlC
     return {
       out: {
         kind: 'ask',
-        question: 'How bright should the screen light be?',
+        question: tr('assist.nl.howBright'),
         options: [
-          { label: 'Off', text: 'gamma off' },
-          { label: 'Light', text: 'gamma light' },
-          { label: 'Strong', text: 'gamma strong' }
+          { label: tr('assist.nl.gammaOff'), text: 'gamma off' },
+          { label: tr('assist.nl.gammaLight'), text: 'gamma light' },
+          { label: tr('assist.nl.gammaStrong'), text: 'gamma strong' }
         ]
       }
     }
@@ -345,28 +352,29 @@ function interpretClause(clause: string, scopeGames: readonly NlGame[], ctx: NlC
 
   // Boost for a game ("ready for ...").
   if (lex.boost.test(t)) {
-    const g = gameOrAsk('get ready', (x) => `get my PC ready for ${x.name}`)
+    const g = gameOrAsk('ready', (x) => `get my PC ready for ${x.name}`)
     if (isResult(g)) return g
     return one({ action: 'boost.apply', args: { gameId: g.id } })
   }
 
   // Overlay, crosshair, microphone, bypass: show/hide or start/stop.
-  const toggles: { re: RegExp; label: string; build: (on: boolean) => PlanStep; word: [string, string] }[] = [
-    { re: lex.crosshair, label: 'the crosshair', build: (on) => ({ action: 'crosshair.set', args: { visible: on } }), word: ['show the crosshair', 'hide the crosshair'] },
-    { re: lex.overlay, label: 'the overlay', build: (on) => ({ action: 'overlay.set', args: { visible: on } }), word: ['show the overlay', 'hide the overlay'] },
-    { re: lex.mic, label: 'the microphone engine', build: (on) => ({ action: 'mic.set', args: { on } }), word: ['start the microphone', 'stop the microphone'] },
-    { re: lex.bypass, label: 'the bypass', build: (on) => ({ action: 'bypass.set', args: { on } }), word: ['start the bypass', 'stop the bypass'] }
+  // `word` is fed back into this reader, so it stays English; `ask` is the question the person reads.
+  const toggles: { re: RegExp; ask: 'crosshair' | 'overlay' | 'mic' | 'bypass'; build: (on: boolean) => PlanStep; word: [string, string] }[] = [
+    { re: lex.crosshair, ask: 'crosshair', build: (on) => ({ action: 'crosshair.set', args: { visible: on } }), word: ['show the crosshair', 'hide the crosshair'] },
+    { re: lex.overlay, ask: 'overlay', build: (on) => ({ action: 'overlay.set', args: { visible: on } }), word: ['show the overlay', 'hide the overlay'] },
+    { re: lex.mic, ask: 'mic', build: (on) => ({ action: 'mic.set', args: { on } }), word: ['start the microphone', 'stop the microphone'] },
+    { re: lex.bypass, ask: 'bypass', build: (on) => ({ action: 'bypass.set', args: { on } }), word: ['start the bypass', 'stop the bypass'] }
   ]
   for (const tg of toggles) {
     if (!tg.re.test(t)) continue
     const v = onOff(t, lex)
     if (v === null) {
-      return { out: { kind: 'ask', question: `Turn ${tg.label} on or off?`, options: [{ label: 'On', text: tg.word[0] }, { label: 'Off', text: tg.word[1] }] } }
+      return { out: { kind: 'ask', question: tr(`assist.nl.toggle.${tg.ask}`), options: [{ label: tr('assist.nl.on'), text: tg.word[0] }, { label: tr('assist.nl.off'), text: tg.word[1] }] } }
     }
     return one(tg.build(v))
   }
 
-  return { out: { kind: 'none', message: `I could not turn "${clause.trim().slice(0, 80)}" into something this app does.` } }
+  return { out: { kind: 'none', message: tr('assist.nl.couldNotClause', { clause: clause.trim().slice(0, 80) }) } }
 }
 
 /**
@@ -374,10 +382,10 @@ function interpretClause(clause: string, scopeGames: readonly NlGame[], ctx: NlC
  * never guesses between two readings: when a sentence fits more than one game, level or setting it
  * returns a question with the options to click.
  */
-export function interpretSentence(text: string, ctx: NlContext, language = 'en'): NlInterpretation {
+export function interpretSentence(text: string, ctx: NlContext, t: Translate, language = 'en'): NlInterpretation {
   const lex = lexiconFor(language)
   const norm = normalizeText(text)
-  if (norm === '') return { kind: 'none', message: 'Type what you want done, for example "get my PC ready for Valorant".' }
+  if (norm === '') return { kind: 'none', message: t('assist.nl.typeSomething') }
   if (lex.undo.test(norm) && !/\bboost/.test(norm)) return { kind: 'undo' }
   if (lex.undo.test(norm) && /\b(that|it|this|last|everything)\b/.test(norm)) return { kind: 'undo' }
 
@@ -389,7 +397,7 @@ export function interpretSentence(text: string, ctx: NlContext, language = 'en')
   const steps: PlanStep[] = []
   const notes: string[] = []
   for (const clause of clauses) {
-    const r = interpretClause(clause, scope, ctx, lex).out
+    const r = interpretClause(clause, scope, ctx, lex, t).out
     if (r.kind === 'ask') return r
     if (r.kind === 'undo') return r
     if (r.kind === 'none') {
@@ -400,19 +408,20 @@ export function interpretSentence(text: string, ctx: NlContext, language = 'en')
         const all = whole.slice(0, MAX_OPTIONS)
         const say = (g: NlGame): string =>
           prev.action === 'boost.apply' ? `get my PC ready for ${g.name}` : prev.action === 'boost2.apply' ? `apply the advanced boost for ${g.name}` : `set my display to ${prev.args.hz ?? 60} Hz for ${g.name}`
-        return { kind: 'ask', question: 'That names more than one game, and one plan serves one game. Which one first?', options: all.map((g) => ({ label: g.name, text: say(g) })) }
+        return { kind: 'ask', question: t('assist.nl.manyGames'), options: all.map((g) => ({ label: g.name, text: say(g) })) }
       }
       // One unreadable piece makes the whole sentence unclear: say so rather than run a part of it.
-      return clauses.length > 1 ? { kind: 'none', message: `${r.message} Nothing was planned; try the parts one at a time.` } : r
+      return clauses.length > 1 ? { kind: 'none', message: t('assist.nl.nothingPlanned', { message: r.message }) } : r
     }
     notes.push(...r.notes)
     for (const s of r.steps) {
       if (!steps.some((x) => JSON.stringify(x) === JSON.stringify(s))) steps.push(s)
     }
   }
-  if (steps.length === 0) return { kind: 'none', message: 'I could not turn that into something this app does.' }
+  if (steps.length === 0) return { kind: 'none', message: t('assist.nl.couldNot') }
   const valid = planStepsSchema.safeParse(steps.slice(0, NL_MAX_STEPS))
-  if (!valid.success) return { kind: 'none', message: 'That sentence made a step the app does not accept, so nothing was planned.' }
+  if (!valid.success) return { kind: 'none', message: t('assist.nl.notAccepted') }
+
   return { kind: 'plan', steps: valid.data, source: 'rules', notes }
 }
 
@@ -434,118 +443,118 @@ export interface StepFacts {
   gameId: string | null
 }
 
-const gameName = (ctx: NlContext, id: string): string => ctx.games.find((g) => g.id === id)?.name ?? 'that game'
+const gameName = (ctx: NlContext, id: string, t: Translate): string => ctx.games.find((g) => g.id === id)?.name ?? t('assist.nl.thatGame')
 const startupName = (ctx: NlContext, id: string): string => ctx.startup.find((e) => e.id === id)?.name ?? id.replace(/^[^:]*:/, '')
 
-export function stepFacts(step: PlanStep, ctx: NlContext): StepFacts {
+export function stepFacts(step: PlanStep, ctx: NlContext, t: Translate): StepFacts {
   switch (step.action) {
     case 'gamma.set':
       return {
-        title: step.args.mode === 'off' ? 'Turn the screen light off' : `Turn the screen light to ${step.args.mode}`,
-        effect: 'Changes the screen gamma curve (brightness of dark areas) until you change it back.',
+        title: t(`assist.nl.step.gamma.${step.args.mode}`),
+        effect: t('assist.nl.step.gamma.effect'),
         risk: 'low',
         undo: 'history',
-        undoText: 'The History tab puts the screen back as it was.',
+        undoText: t('assist.nl.step.gamma.undo'),
         features: ['gamma'],
         gameId: null
       }
     case 'overlay.set':
       return {
-        title: step.args.visible ? 'Show the stats overlay' : 'Hide the stats overlay',
-        effect: 'Shows or hides the app\'s own stats window on top of your game.',
+        title: step.args.visible ? t('assist.nl.step.overlay.show') : t('assist.nl.step.overlay.hide'),
+        effect: t('assist.nl.step.overlay.effect'),
         risk: 'low',
         undo: 'setting',
-        undoText: 'Undo sets it back to how it was.',
+        undoText: t('assist.nl.step.undoSetting'),
         features: step.args.visible ? ['overlay'] : [],
         gameId: null
       }
     case 'crosshair.set':
       return {
-        title: step.args.visible ? 'Show the crosshair' : 'Hide the crosshair',
-        effect: 'Shows or hides the app\'s own crosshair window on top of your game.',
+        title: step.args.visible ? t('assist.nl.step.crosshair.show') : t('assist.nl.step.crosshair.hide'),
+        effect: t('assist.nl.step.crosshair.effect'),
         risk: 'low',
         undo: 'setting',
-        undoText: 'Undo sets it back to how it was.',
+        undoText: t('assist.nl.step.undoSetting'),
         features: step.args.visible ? ['crosshair'] : [],
         gameId: null
       }
     case 'mic.set':
       return {
-        title: step.args.on ? 'Start the microphone engine' : 'Stop the microphone engine',
-        effect: step.args.on ? 'Starts the microphone processing with the preset you chose on the Microphone page.' : 'Stops the microphone processing.',
+        title: step.args.on ? t('assist.nl.step.mic.start') : t('assist.nl.step.mic.stop'),
+        effect: step.args.on ? t('assist.nl.step.mic.effectOn') : t('assist.nl.step.mic.effectOff'),
         risk: 'low',
         undo: 'setting',
-        undoText: 'Undo starts or stops it again.',
+        undoText: t('assist.nl.step.undoStartStop'),
         features: step.args.on ? ['mic-engine'] : [],
         gameId: null
       }
     case 'bypass.set':
       return {
-        title: step.args.on ? 'Start the bypass' : 'Stop the bypass',
-        effect: step.args.on ? 'Starts the Zapret bypass with the profile chosen for the quick strip. It needs the admin helper.' : 'Stops the bypass the app started.',
+        title: step.args.on ? t('assist.nl.step.bypass.start') : t('assist.nl.step.bypass.stop'),
+        effect: step.args.on ? t('assist.nl.step.bypass.effectOn') : t('assist.nl.step.bypass.effectOff'),
         risk: 'medium',
         undo: 'setting',
-        undoText: 'Undo starts or stops it again; it is not listed in the History tab.',
+        undoText: t('assist.nl.step.bypass.undo'),
         features: step.args.on ? ['bypass'] : [],
         gameId: null
       }
     case 'boost.apply':
       return {
-        title: `Boost for ${gameName(ctx, step.args.gameId)}`,
-        effect: 'Closes or pauses the apps you listed for this game, raises its priority and may switch the power plan, until the game ends or you restore.',
+        title: t('assist.nl.step.boost.title', { game: gameName(ctx, step.args.gameId, t) }),
+        effect: t('assist.nl.step.boost.effect'),
         risk: 'medium',
         undo: 'history',
-        undoText: 'The History tab restores everything the boost changed.',
+        undoText: t('assist.nl.step.boost.undo'),
         features: ['boost-priority', 'boost-suspend'],
         gameId: step.args.gameId
       }
     case 'boost.restore':
       return {
-        title: 'Restore after the boost',
-        effect: 'Puts back what the running boost changed.',
+        title: t('assist.nl.step.boostRestore.title'),
+        effect: t('assist.nl.step.boostRestore.effect'),
         risk: 'low',
         undo: 'none',
-        undoText: 'There is nothing to undo; it only puts things back.',
+        undoText: t('assist.nl.step.nothingToUndo'),
         features: [],
         gameId: null
       }
     case 'boost2.apply':
       return {
-        title: `Advanced boost for ${gameName(ctx, step.args.gameId)}`,
-        effect: 'Applies the Advanced boost switches you saved for this game (power, priority, memory and similar settings).',
+        title: t('assist.nl.step.boost2.title', { game: gameName(ctx, step.args.gameId, t) }),
+        effect: t('assist.nl.step.boost2.effect'),
         risk: 'medium',
         undo: 'history',
-        undoText: 'The History tab restores each switch it changed.',
+        undoText: t('assist.nl.step.boost2.undo'),
         features: ['boost-priority'],
         gameId: step.args.gameId
       }
     case 'boost2.restore':
-      return { title: 'Restore after the Advanced boost', effect: 'Puts back what the Advanced boost changed.', risk: 'low', undo: 'none', undoText: 'There is nothing to undo; it only puts things back.', features: [], gameId: null }
+      return { title: t('assist.nl.step.boost2Restore.title'), effect: t('assist.nl.step.boost2Restore.effect'), risk: 'low', undo: 'none', undoText: t('assist.nl.step.nothingToUndo'), features: [], gameId: null }
     case 'display.set':
       return {
-        title: step.args.hz === null ? `Leave the refresh rate alone for ${gameName(ctx, step.args.gameId)}` : `Use ${step.args.hz} Hz for ${gameName(ctx, step.args.gameId)}`,
-        effect:
+        title:
           step.args.hz === null
-            ? 'Clears the refresh rate saved for this game; the display is left as it is when it starts.'
-            : 'Saves this refresh rate for the game. The display switches when the game starts and goes back when it ends.',
+            ? t('assist.nl.step.display.leave', { game: gameName(ctx, step.args.gameId, t) })
+            : t('assist.nl.step.display.use', { hz: step.args.hz, game: gameName(ctx, step.args.gameId, t) }),
+        effect: step.args.hz === null ? t('assist.nl.step.display.effectLeave') : t('assist.nl.step.display.effectUse'),
         risk: 'low',
         undo: 'setting',
-        undoText: 'Undo saves the previous choice again.',
+        undoText: t('assist.nl.step.display.undo'),
         features: step.args.hz === null ? [] : ['refresh-rate'],
         gameId: step.args.gameId
       }
     case 'startup.disable':
       return {
-        title: `Turn off "${startupName(ctx, step.args.entryId)}" at start-up`,
-        effect: 'Windows will no longer start this app when you sign in. The app itself is not removed.',
+        title: t('assist.nl.step.startup.title', { name: startupName(ctx, step.args.entryId) }),
+        effect: t('assist.nl.step.startup.effect'),
         risk: 'low',
         undo: 'history',
-        undoText: 'The History tab turns it back on.',
+        undoText: t('assist.nl.step.startup.undo'),
         features: [],
         gameId: null
       }
     case 'doctor.check':
-      return { title: 'Run the Doctor checks', effect: 'Reads the state of this PC and the app and lists what needs attention. Changes nothing.', risk: 'low', undo: 'none', undoText: 'Nothing to undo; it only reads.', features: [], gameId: null }
+      return { title: t('assist.nl.step.doctor.title'), effect: t('assist.nl.step.doctor.effect'), risk: 'low', undo: 'none', undoText: t('assist.nl.step.doctor.undo'), features: [], gameId: null }
   }
 }
 
@@ -723,38 +732,39 @@ export class AssistAnswerError extends Error {
  * says so): an unknown action, an extra field, a game or start-up id that is not on this PC, a refresh
  * rate the display does not offer. A question from the model is returned as a question.
  */
-export function parseAssistAnswer(raw: string, ctx: NlContext): NlInterpretation {
+export function parseAssistAnswer(raw: string, ctx: NlContext, t: Translate): NlInterpretation {
   const start = raw.indexOf('{')
   const end = raw.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new AssistAnswerError('The helper did not answer with the expected format.')
+  if (start < 0 || end <= start) throw new AssistAnswerError(t('assist.nl.ai.format'))
   let json: unknown
   try {
     json = JSON.parse(raw.slice(start, end + 1))
   } catch {
-    throw new AssistAnswerError('The helper did not answer with valid JSON.')
+    throw new AssistAnswerError(t('assist.nl.ai.json'))
   }
   const shape = z.object({ steps: z.array(z.unknown()).max(NL_MAX_STEPS), question: z.string().max(200).nullable().optional() }).strict().safeParse(json)
-  if (!shape.success) throw new AssistAnswerError('The helper answered with fields this app does not accept.')
+  if (!shape.success) throw new AssistAnswerError(t('assist.nl.ai.fields'))
   if (shape.data.steps.length === 0) {
     const q = shape.data.question?.trim()
     if (q) return { kind: 'ask', question: q, options: [] }
-    return { kind: 'none', message: 'The helper could not turn that into something this app does.' }
+    return { kind: 'none', message: t('assist.nl.ai.nothing') }
   }
   const steps = planStepsSchema.safeParse(shape.data.steps)
-  if (!steps.success) throw new AssistAnswerError('The helper suggested something that is not one of the actions this app has, so it was ignored.')
+  if (!steps.success) throw new AssistAnswerError(t('assist.nl.ai.action'))
   const gameIds = new Set(ctx.games.map((g) => g.id))
   const startupIds = new Set(ctx.startup.filter((e) => e.enabled && e.canChange && !e.isSelf).map((e) => e.id))
   for (const s of steps.data) {
     if ((s.action === 'boost.apply' || s.action === 'boost2.apply' || s.action === 'display.set') && !gameIds.has(s.args.gameId)) {
-      throw new AssistAnswerError('The helper named a game that is not on the Games page, so its answer was ignored.')
+      throw new AssistAnswerError(t('assist.nl.ai.game'))
     }
     if (s.action === 'startup.disable' && !startupIds.has(s.args.entryId)) {
-      throw new AssistAnswerError('The helper named a start-up app that is not on your list, so its answer was ignored.')
+      throw new AssistAnswerError(t('assist.nl.ai.startup'))
     }
     if (s.action === 'display.set' && s.args.hz !== null && !ctx.supportedHz.includes(s.args.hz)) {
-      throw new AssistAnswerError('The helper chose a refresh rate the display does not offer, so its answer was ignored.')
+      throw new AssistAnswerError(t('assist.nl.ai.hz'))
     }
   }
-  return { kind: 'plan', steps: steps.data, source: 'ai', notes: ['Written by a model on this PC from your sentence. It may be wrong; read each step before you run it.'] }
+  return { kind: 'plan', steps: steps.data, source: 'ai', notes: [t('assist.nl.ai.note')] }
+
 }
 // nlcontrol: end

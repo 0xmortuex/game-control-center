@@ -11,8 +11,11 @@
  *  - Advice is text only. GCC never changes GPU, BIOS or power settings.
  */
 import { z } from 'zod'
+import { i18nFor, type Translate } from './i18n'
 
 // throttle: begin
+
+const EN: Translate = i18nFor('en').t
 
 // ---- GPU throttle reasons (NVML bitmask) ------------------------------------------------------
 
@@ -41,15 +44,9 @@ export const GPU_REASON_BITS: Readonly<Record<GpuReasonId, number>> = {
 }
 export const ALL_REASON_BITS = GPU_REASON_IDS.reduce((a, id) => a | GPU_REASON_BITS[id], 0)
 
-export const REASON_LABEL: Readonly<Record<GpuReasonId, string>> = {
-  gpu_idle: 'GPU idle (nothing to do)',
-  applications_clocks_setting: 'clocks set by an application or vendor tool',
-  sw_power_cap: 'power cap',
-  hw_slowdown: 'hardware slowdown',
-  sync_boost: 'sync boost',
-  sw_thermal_slowdown: 'software thermal slowdown',
-  hw_thermal_slowdown: 'hardware thermal slowdown',
-  hw_power_brake_slowdown: 'external power brake'
+/** A driver throttle reason in words ("power cap"). */
+export function reasonLabel(id: GpuReasonId, t: Translate): string {
+  return t(`insights.th.reason.${id}`)
 }
 
 /** The reasons whose bit is set in `mask`, in a fixed order. */
@@ -99,14 +96,9 @@ export function combineReasons(active: number | null, flags: Partial<Record<GpuR
 export const THROTTLE_KINDS = ['none', 'thermal', 'power-limit', 'power-saving', 'power-mode', 'driver-managed', 'unknown'] as const
 export type ThrottleKind = (typeof THROTTLE_KINDS)[number]
 
-export const KIND_TITLE: Readonly<Record<ThrottleKind, string>> = {
-  none: 'Not throttled',
-  thermal: 'Thermal throttling',
-  'power-limit': 'Power limit',
-  'power-saving': 'Power saving (not a problem)',
-  'power-mode': 'Battery or Windows power mode',
-  'driver-managed': 'Clocks set by an application or driver',
-  unknown: 'Clocks low, no reason reported'
+/** A throttle kind as a title ("Thermal throttling"). */
+export function kindTitle(kind: ThrottleKind, t: Translate): string {
+  return t(`insights.th.kind.${kind}`)
 }
 
 /** The readings only this view needs, one second. Every member is null when it was not reported. */
@@ -301,35 +293,38 @@ export function classifyThrottle(core: ThCore, thr: ThReading | null | undefined
 
 // ---- text -------------------------------------------------------------------------------------
 
-const f0 = (v: number): string => String(Math.round(v))
+const f0 = (v: number): number => Math.round(v)
 
-/** The numbers behind a verdict as one plain sentence ("GPU at 83 C, clocks 1710 of 2520 MHz, reason: power cap"). */
-export function evidenceText(v: ThrottleVerdict, core: ThCore, thr: ThReading | null | undefined): string {
+/**
+ * The numbers behind a verdict as one plain sentence ("GPU at 83 C, clocks 1710 of 2520 MHz, reason: power cap").
+ * Each part is a whole phrase of its own in the catalog; the parts are a comma-separated list of readings.
+ */
+export function evidenceText(v: ThrottleVerdict, core: ThCore, thr: ThReading | null | undefined, t: Translate): string {
   const bits: string[] = []
   if (v.scope === 'cpu' || (v.scope === null && v.cpu)) {
-    if (core.cpuLoad !== null) bits.push(`CPU load ${f0(core.cpuLoad)}%`)
-    if (thr?.cpuFreqPct != null) bits.push(`running at ${f0(thr.cpuFreqPct)}% of its maximum frequency`)
-    else if (thr?.cpuPerfPct != null) bits.push(`performance ${f0(thr.cpuPerfPct)}% of base`)
-    if (thr?.cpuPerfLimit != null && thr.cpuPerfLimit < 100) bits.push(`performance limit ${f0(thr.cpuPerfLimit)}%`)
-    if (core.cpuTemp !== null) bits.push(`${f0(core.cpuTemp)} C`)
-    if (thr?.onBattery === true) bits.push('on battery')
-    else if (thr?.onBattery === false) bits.push('plugged in')
-    if (thr?.powerScheme) bits.push(`power plan ${thr.powerScheme}`)
-    return bits.length ? `CPU: ${bits.join(', ')}.` : 'No CPU reading.'
+    if (core.cpuLoad !== null) bits.push(t('insights.th.ev.cpuLoad', { n: f0(core.cpuLoad) }))
+    if (thr?.cpuFreqPct != null) bits.push(t('insights.th.ev.cpuFreq', { n: f0(thr.cpuFreqPct) }))
+    else if (thr?.cpuPerfPct != null) bits.push(t('insights.th.ev.cpuPerf', { n: f0(thr.cpuPerfPct) }))
+    if (thr?.cpuPerfLimit != null && thr.cpuPerfLimit < 100) bits.push(t('insights.th.ev.cpuPerfLimit', { n: f0(thr.cpuPerfLimit) }))
+    if (core.cpuTemp !== null) bits.push(t('insights.th.ev.temp', { n: f0(core.cpuTemp) }))
+    if (thr?.onBattery === true) bits.push(t('insights.th.ev.onBattery'))
+    else if (thr?.onBattery === false) bits.push(t('insights.th.ev.pluggedIn'))
+    if (thr?.powerScheme) bits.push(t('insights.th.ev.powerPlan', { plan: thr.powerScheme }))
+    return bits.length ? t('insights.th.ev.cpu', { list: bits.join(', ') }) : t('insights.th.ev.noCpu')
   }
-  if (core.gpuTemp !== null) bits.push(`GPU at ${f0(core.gpuTemp)} C`)
-  if (core.clock !== null && core.clockMax !== null) bits.push(`clocks ${f0(core.clock)} of ${f0(core.clockMax)} MHz`)
-  else if (core.clock !== null) bits.push(`clocks ${f0(core.clock)} MHz`)
-  if (core.gpuLoad !== null) bits.push(`load ${f0(core.gpuLoad)}%`)
+  if (core.gpuTemp !== null) bits.push(t('insights.th.ev.gpuTemp', { n: f0(core.gpuTemp) }))
+  if (core.clock !== null && core.clockMax !== null) bits.push(t('insights.th.ev.clocksOf', { n: f0(core.clock), max: f0(core.clockMax) }))
+  else if (core.clock !== null) bits.push(t('insights.th.ev.clocks', { n: f0(core.clock) }))
+  if (core.gpuLoad !== null) bits.push(t('insights.th.ev.load', { n: f0(core.gpuLoad) }))
   const active = v.reasons.filter((r) => r !== 'sync_boost')
-  if (active.length) bits.push(`reason: ${active.map((r) => REASON_LABEL[r]).join(' + ')}`)
-  if (thr?.gpuPowerW != null && thr.gpuPowerLimitW != null) bits.push(`power ${f0(thr.gpuPowerW)} of ${f0(thr.gpuPowerLimitW)} W`)
-  else if (thr?.gpuPowerW != null) bits.push(`power ${f0(thr.gpuPowerW)} W`)
-  if (thr?.gpuTLimit != null) bits.push(`${f0(thr.gpuTLimit)} C below its thermal limit`)
-  if (thr?.gpuFanPct != null) bits.push(`fan ${f0(thr.gpuFanPct)}%`)
-  if (thr?.onBattery === true) bits.push('on battery')
-  if (v.basis === 'inferred') bits.push('no reason reported, inferred from clocks and temperature')
-  return bits.length ? `${bits.join(', ')}.` : 'No GPU reading.'
+  if (active.length) bits.push(t('insights.th.ev.reason', { reasons: active.map((r) => reasonLabel(r, t)).join(' + ') }))
+  if (thr?.gpuPowerW != null && thr.gpuPowerLimitW != null) bits.push(t('insights.th.ev.powerOf', { n: f0(thr.gpuPowerW), max: f0(thr.gpuPowerLimitW) }))
+  else if (thr?.gpuPowerW != null) bits.push(t('insights.th.ev.power', { n: f0(thr.gpuPowerW) }))
+  if (thr?.gpuTLimit != null) bits.push(t('insights.th.ev.tlimit', { n: f0(thr.gpuTLimit) }))
+  if (thr?.gpuFanPct != null) bits.push(t('insights.th.ev.fan', { n: f0(thr.gpuFanPct) }))
+  if (thr?.onBattery === true) bits.push(t('insights.th.ev.onBattery'))
+  if (v.basis === 'inferred') bits.push(t('insights.th.ev.inferred'))
+  return bits.length ? t('insights.th.ev.gpu', { list: bits.join(', ') }) : t('insights.th.ev.noGpu')
 }
 
 export interface ThrottleAdvice {
@@ -339,102 +334,85 @@ export interface ThrottleAdvice {
 }
 
 /** Honest advice per kind. Text only: GCC never changes GPU, BIOS or power settings. */
-export function adviceFor(kind: ThrottleKind, scope: 'gpu' | 'cpu' | null, nvidiaOnlyNote = false): ThrottleAdvice {
-  const who = scope === 'cpu' ? 'processor' : 'graphics card'
+export function adviceFor(kind: ThrottleKind, scope: 'gpu' | 'cpu' | null, t: Translate, nvidiaOnlyNote = false): ThrottleAdvice {
+  const cpu = scope === 'cpu'
   switch (kind) {
     case 'thermal':
-      return {
-        headline: `Your ${who} is slowing itself down to stay cool.`,
-        explain: `Its temperature reached the point where the ${who} lowers its own speed to protect itself. That costs frame rate while it lasts.`,
-        steps:
-          scope === 'cpu'
-            ? [
-                'Clean dust from the CPU cooler and case fans, and check that the cooler is mounted firmly.',
-                'Raise the case fan speed or the CPU fan curve in the BIOS or the board maker tool.',
-                'On a laptop, use a hard flat surface or a stand, and keep the vents free.',
-                'Old thermal paste can be renewed if the machine is several years old.'
-              ]
-            : [
-                'Clean dust from the graphics card fans and the case filters, and check that the case has airflow in and out.',
-                "Raise the fan curve in the card maker's tool (for example MSI Afterburner); GCC does not change fan or clock settings.",
-                'On a laptop, use a stand or cooling pad and keep the vents free.',
-                'Lowering the graphics settings or capping the frame rate also lowers the heat.'
-              ]
-      }
+      return cpu
+        ? {
+            headline: t('insights.th.adv.thermalCpu.headline'),
+            explain: t('insights.th.adv.thermalCpu.explain'),
+            steps: [t('insights.th.adv.thermalCpu.step1'), t('insights.th.adv.thermalCpu.step2'), t('insights.th.adv.thermalCpu.step3'), t('insights.th.adv.thermalCpu.step4')]
+          }
+        : {
+            headline: t('insights.th.adv.thermalGpu.headline'),
+            explain: t('insights.th.adv.thermalGpu.explain'),
+            steps: [t('insights.th.adv.thermalGpu.step1'), t('insights.th.adv.thermalGpu.step2'), t('insights.th.adv.thermalGpu.step3'), t('insights.th.adv.thermalGpu.step4')]
+          }
     case 'power-limit':
-      return {
-        headline: scope === 'cpu' ? 'The processor is held to a power or platform limit.' : 'Your graphics card is at its power limit.',
-        explain:
-          scope === 'cpu'
-            ? 'Windows reports a performance limit on the processor (a power, current or thermal limit set by the board or laptop). It cannot say which one.'
-            : 'The card reached the power it is allowed to draw, so it lowers its clocks. This is how many cards normally behave at full load.',
-        steps:
-          scope === 'cpu'
-            ? ['Plug in the charger and check the Windows power mode.', 'On a laptop, the maker app may have a performance mode.', 'Check the BIOS for a power limit setting only if you know what it does.']
-            : [
-                "If the card allows it, raise the power limit in the maker's tool (for example MSI Afterburner). GCC never changes it for you.",
-                'A hardware slowdown or external power brake points at the power supply or its cables: check the PCIe power connectors.',
-                'A frame rate cap or lower settings reduce the power needed.'
-              ]
-      }
+      return cpu
+        ? {
+            headline: t('insights.th.adv.powerCpu.headline'),
+            explain: t('insights.th.adv.powerCpu.explain'),
+            steps: [t('insights.th.adv.powerCpu.step1'), t('insights.th.adv.powerCpu.step2'), t('insights.th.adv.powerCpu.step3')]
+          }
+        : {
+            headline: t('insights.th.adv.powerGpu.headline'),
+            explain: t('insights.th.adv.powerGpu.explain'),
+            steps: [t('insights.th.adv.powerGpu.step1'), t('insights.th.adv.powerGpu.step2'), t('insights.th.adv.powerGpu.step3')]
+          }
     case 'power-mode':
       return {
-        headline: 'Battery or the Windows power mode is holding the hardware back.',
-        explain: 'On battery, or in a power-saver mode, Windows and the drivers run the processor and graphics card slower on purpose.',
-        steps: [
-          'Plug in the charger.',
-          'Set Windows Settings > System > Power > Power mode to Best performance while you play.',
-          'Check that the active power plan is not a saver plan (GCC shows the plan name it saw).'
-        ]
+        headline: t('insights.th.adv.mode.headline'),
+        explain: t('insights.th.adv.mode.explain'),
+        steps: [t('insights.th.adv.mode.step1'), t('insights.th.adv.mode.step2'), t('insights.th.adv.mode.step3')]
       }
     case 'power-saving':
       return {
-        headline: 'Clocks are low because there is little to do. This is normal.',
-        explain: 'When the load is low the hardware lowers its clocks to save power and heat. It speeds up again when the game asks for more.',
-        steps: ['Nothing to fix.']
+        headline: t('insights.th.adv.saving.headline'),
+        explain: t('insights.th.adv.saving.explain'),
+        steps: [t('insights.th.adv.saving.step1')]
       }
     case 'driver-managed':
       return {
-        headline: 'Clocks are set by an application or the driver.',
-        explain: 'Some program or vendor tool asked the graphics card for fixed application clocks, so it does not boost freely.',
-        steps: ['Look in the vendor tool (or a tuning program) for a fixed clock or an "application clocks" setting and reset it if you did not mean it.']
+        headline: t('insights.th.adv.driver.headline'),
+        explain: t('insights.th.adv.driver.explain'),
+        steps: [t('insights.th.adv.driver.step1')]
       }
     case 'unknown':
       return {
-        headline: 'Clocks are lower than the maximum and the hardware gave no reason.',
-        explain: nvidiaOnlyNote
-          ? 'Only NVIDIA drivers report why clocks fall; this PC gave no reason. It can still be a normal voltage or reliability limit, where boost clocks are chosen by temperature and voltage.'
-          : 'No throttle reason is active. Boost clocks are often below the stated maximum because of voltage, reliability and temperature rules, which is normal.',
-        steps: ['If frame rate is fine, there is nothing to do.', 'If it is not, check temperature and the power plan, and make sure the graphics driver is current.']
+        headline: t('insights.th.adv.unknown.headline'),
+        explain: nvidiaOnlyNote ? t('insights.th.adv.unknown.explainNvidia') : t('insights.th.adv.unknown.explain'),
+        steps: [t('insights.th.adv.unknown.step1'), t('insights.th.adv.unknown.step2')]
       }
     default:
       return {
-        headline: 'Not throttled.',
-        explain: 'Clocks are not being held back by heat or a power limit.',
+        headline: t('insights.th.adv.none.headline'),
+        explain: t('insights.th.adv.none.explain'),
         steps: []
       }
   }
 }
 
 /** One short sentence for the card line and the live row. */
-export function verdictSentence(v: ThrottleVerdict): string {
-  if (v.basis === 'none' && v.scope === null) return 'Throttling cannot be read on this PC.'
-  const where = v.scope === 'cpu' ? 'CPU' : v.scope === 'gpu' ? 'GPU' : ''
+export function verdictSentence(v: ThrottleVerdict, t: Translate): string {
+  if (v.basis === 'none' && v.scope === null) return t('insights.th.vs.unreadable')
+  const s = v.scope === 'cpu' ? 'Cpu' : v.scope === 'gpu' ? 'Gpu' : 'Any'
   switch (v.kind) {
     case 'none':
-      return 'Not throttled.'
+      return t('insights.th.vs.none')
     case 'thermal':
-      return `${where} is thermal throttling.`
+      return t(`insights.th.vs.thermal${s}`)
     case 'power-limit':
-      return v.limiting ? `${where} is held back by a power limit.` : `${where} is at its power cap with clocks near maximum.`
+      return v.limiting ? t(`insights.th.vs.powerLimit${s}`) : t(`insights.th.vs.powerCap${s}`)
     case 'power-saving':
-      return `${where} clocks are low to save power (low load, normal).`
+      return t(`insights.th.vs.saving${s}`)
     case 'power-mode':
-      return 'Battery or the Windows power mode is holding performance back.'
+      return t('insights.th.vs.mode')
     case 'driver-managed':
-      return `${where} clocks are set by an application or driver.`
+      return t(`insights.th.vs.driver${s}`)
     default:
-      return `${where} clocks are low and no reason was reported.`
+      return t(`insights.th.vs.unknown${s}`)
   }
 }
 
@@ -546,7 +524,7 @@ export type ThrottleSummary = z.infer<typeof throttleSummarySchema>
 const r2 = (v: number): number => Math.round(v * 100) / 100
 
 /** The session summary, or null when there was too little play to say anything. */
-export function summarizeThrottle(seconds: readonly ThSecond[]): ThrottleSummary | null {
+export function summarizeThrottle(seconds: readonly ThSecond[], t: Translate): ThrottleSummary | null {
   if (seconds.length === 0) return null
   const bySec = { thermal: 0, powerLimit: 0, powerMode: 0, unknown: 0, driverManaged: 0, powerSaving: 0 }
   let playSec = 0
@@ -575,10 +553,11 @@ export function summarizeThrottle(seconds: readonly ThSecond[]): ThrottleSummary
     run = null
   }
 
-  let t = 0
+  let clock = 0
   for (const s of seconds) {
-    const start = t
-    t += s.w
+    const start = clock
+    clock += s.w
+
     const thr = s.thr
     if (thr) {
       if (thr.gpuVendor) vendor = thr.gpuVendor === 'nvidia' || vendor === null ? thr.gpuVendor : vendor
@@ -614,7 +593,7 @@ export function summarizeThrottle(seconds: readonly ThSecond[]): ThrottleSummary
       else if (v.kind === 'power-limit') bySec.powerLimit += s.w
       else if (v.kind === 'power-mode') bySec.powerMode += s.w
       else bySec.unknown += s.w
-      const text = evidenceText(v, s.core, thr)
+      const text = evidenceText(v, s.core, thr, t)
       if (run === null) run = { start, dur: s.w, top: v.kind, scope: v.scope, text, worstRatio: ratio ?? 1 }
       else {
         run.dur += s.w
@@ -702,27 +681,22 @@ export function summarizeThrottle(seconds: readonly ThSecond[]): ThrottleSummary
   }
 }
 
-export const MISSING_TEXT: Readonly<Record<ThrottleMissing, string>> = {
-  'gpu-reasons': 'This NVIDIA driver did not report throttle reasons, so heat and power limits are inferred from clocks and temperature only.',
-  'gpu-nvidia-only': 'Detailed throttle reasons are NVIDIA-only. For this GPU only what Windows counters give is shown.',
-  'gpu-clocks': 'GPU clock speed was not readable (it needs nvidia-smi), so GPU throttling could not be judged from clocks.',
-  'cpu-counters': 'The Windows processor frequency counters were not readable, so CPU throttling is not shown.'
+/** What a missing reading means, in words. */
+export function missingText(m: ThrottleMissing, t: Translate): string {
+  return t(`insights.th.missing.${m}`)
 }
 
 /** Names of the stored kinds for the page. */
 export const SHARE_BAND = { low: 0.05, high: 0.25 } as const
 
-/** Short line for a card: share and the main cause. */
-export function summaryLine(s: ThrottleSummary): string {
-  if (s.dominant === null) return s.unreadSec >= s.playSec ? 'Throttling could not be read this session.' : 'No throttling was seen during this session.'
-  const pct = Math.round(s.share * 100)
-  const why: Record<NonNullable<ThrottleSummary['dominant']>, string> = {
-    thermal: 'heat',
-    'power-limit': 'a power limit',
-    'power-mode': 'battery or the Windows power mode',
-    unknown: 'a limit the hardware gave no reason for'
-  }
-  return `Clocks were held back ${pct}% of the session, mostly by ${why[s.dominant]}.`
+/**
+ * Short line for a card: share and the main cause. English by default only for callers outside
+ * the insights area that are not converted yet (src/shared/forecast.ts).
+ */
+export function summaryLine(s: ThrottleSummary, t: Translate = EN): string {
+  if (s.dominant === null) return s.unreadSec >= s.playSec ? t('insights.th.sum.unread') : t('insights.th.sum.none')
+  return t(`insights.th.sum.${s.dominant}`, { pct: Math.round(s.share * 100) })
 }
+
 
 // throttle: end

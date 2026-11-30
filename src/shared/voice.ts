@@ -9,6 +9,7 @@
  * Off by default. Nothing is recorded: the recogniser returns text and a confidence, nothing else.
  */
 import { z } from 'zod'
+import type { Translate } from './i18n'
 import { acceleratorSchema } from './schemas'
 
 export const VOICE_FILE = 'voice.json'
@@ -163,38 +164,39 @@ export interface DecideInput {
   safeMode: boolean
 }
 
-export function decide(i: DecideInput): VoiceDecision {
-  if (!i.file.enabled) return { kind: 'refused', message: 'Voice commands are switched off.' }
-  if (!i.listening) return { kind: 'refused', message: 'Not listening; that phrase was ignored.' }
-  if (i.safeMode) return { kind: 'refused', message: 'Safe mode: voice commands are heard but not carried out.' }
-  if (!Number.isFinite(i.heard.confidence)) return { kind: 'low-confidence', message: "Didn't catch that." }
+export function decide(i: DecideInput, t: Translate): VoiceDecision {
+  if (!i.file.enabled) return { kind: 'refused', message: t('assist.voice.dec.off') }
+  if (!i.listening) return { kind: 'refused', message: t('assist.voice.dec.notListening') }
+  if (i.safeMode) return { kind: 'refused', message: t('assist.voice.dec.safeMode') }
+  if (!Number.isFinite(i.heard.confidence)) return { kind: 'low-confidence', message: t('assist.voice.dec.didntCatch') }
   if (i.heard.confidence < i.file.threshold) {
-    return { kind: 'low-confidence', message: `Didn't catch that (${Math.round(i.heard.confidence * 100)}% sure, ${Math.round(i.file.threshold * 100)}% needed).` }
+    return { kind: 'low-confidence', message: t('assist.voice.dec.lowConfidence', { sure: Math.round(i.heard.confidence * 100), needed: Math.round(i.file.threshold * 100) }) }
   }
   const action = phraseToAction(i.heard.text, i.file, i.sounds)
-  if (!action) return { kind: 'unknown', message: `"${spokenName(i.heard.text)}" is not one of the voice commands.` }
+  if (!action) return { kind: 'unknown', message: t('assist.voice.dec.unknown', { phrase: spokenName(i.heard.text) }) }
   return { kind: 'run', action }
 }
 
 /** A short label for the log. */
-export function actionLabel(a: VoiceAction): string {
+export function actionLabel(a: VoiceAction, t: Translate): string {
   switch (a.kind) {
     case 'mic-off':
-      return 'Stop the microphone engine'
+      return t('assist.voice.action.micOff')
     case 'mic-on':
-      return 'Start the microphone engine'
+      return t('assist.voice.action.micOn')
     case 'sound-play':
-      return `Play sound "${a.soundName}"`
+      return t('assist.voice.action.soundPlay', { name: a.soundName })
     case 'sound-stop':
-      return 'Stop all sounds'
+      return t('assist.voice.action.soundStop')
     case 'boost-on':
-      return 'Apply the boost'
+      return t('assist.voice.action.boostOn')
     case 'boost-off':
-      return 'Restore the boost'
+      return t('assist.voice.action.boostOff')
     case 'ping':
-      return 'Read the ping'
+      return t('assist.voice.action.ping')
   }
 }
+
 
 // ---- state sent to the page ---------------------------------------------------------------------
 

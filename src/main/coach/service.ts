@@ -13,7 +13,6 @@
  */
 import {
   buildCoachPrompt,
-  COACH_AI_LABEL,
   COACH_FILE,
   COACH_FILE_VERSION,
   COACH_TIMEOUT_MS,
@@ -29,6 +28,7 @@ import {
   type CoachSubject
 } from '../../shared/coach'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import { t } from '../i18n'
 
 // coach: begin
 
@@ -84,7 +84,7 @@ export class CoachService {
 
   constructor(private readonly d: CoachDeps) {
     const url = d.ollamaUrl ?? OLLAMA_DEFAULT_URL
-    if (!isLoopbackUrl(url)) throw new CoachError('The coach only talks to Ollama on this PC (an address like 127.0.0.1). It will not use any other address.')
+    if (!isLoopbackUrl(url)) throw new CoachError(t('insights.coach.err.loopback'))
     this.base = url.replace(/\/+$/, '')
     this.doFetch = d.fetchImpl ?? fetch
     this.timeoutMs = d.timeoutMs ?? COACH_TIMEOUT_MS
@@ -106,7 +106,7 @@ export class CoachService {
     const timer = setTimeout(() => ctl.abort(), TAGS_TIMEOUT_MS)
     try {
       const res = await this.doFetch(`${this.base}/api/tags`, { signal: ctl.signal })
-      if (!res.ok) throw new CoachError(`Ollama answered with an error (${res.status}).`)
+      if (!res.ok) throw new CoachError(t('insights.coach.err.ollamaStatus', { status: res.status }))
       const body = (await res.json()) as { models?: Array<{ name?: unknown }> }
       const names = (body.models ?? []).map((m) => (typeof m.name === 'string' ? m.name : '')).filter((n) => n !== '')
       return [...new Set(names)].sort()
@@ -126,7 +126,7 @@ export class CoachService {
         state: 'no-ollama',
         model,
         models: [],
-        message: 'Ollama is not running on this PC, so there is no AI explanation; the plain explanation from the app is shown instead.'
+        message: t('insights.coach.status.noOllama')
       }
     }
     if (model === null) {
@@ -134,13 +134,13 @@ export class CoachService {
         state: 'off',
         model: null,
         models,
-        message: models.length === 0 ? 'Ollama is running but has no models yet. Pull one in Ollama, then choose it here.' : 'The coach is off. Choose one of your local models to turn it on.'
+        message: models.length === 0 ? t('insights.coach.status.noModels') : t('insights.coach.status.off')
       }
     }
     if (!models.includes(model)) {
-      return { state: 'model-missing', model, models, message: `Ollama does not have the model "${model}" any more. Choose another or turn the coach off.` }
+      return { state: 'model-missing', model, models, message: t('insights.coach.status.missing', { model }) }
     }
-    return { state: 'ready', model, models, message: `The coach will ask ${model}, running on this PC.` }
+    return { state: 'ready', model, models, message: t('insights.coach.status.ready', { model }) }
   }
 
   /** Choose the model (or null to turn the coach off). A model Ollama does not list is refused. */
@@ -150,9 +150,9 @@ export class CoachService {
       try {
         models = await this.listModels()
       } catch {
-        throw new CoachError('Ollama is not running on this PC, so a model cannot be chosen yet.')
+        throw new CoachError(t('insights.coach.err.noOllamaChoose'))
       }
-      if (!models.includes(model)) throw new CoachError(`Ollama does not have a model called "${model}".`)
+      if (!models.includes(model)) throw new CoachError(t('insights.coach.err.noSuchModel', { model }))
     }
     this.store.update((f) => ({ ...f, model }))
     this.cache.clear()
@@ -181,8 +181,8 @@ export class CoachService {
 
   async explain(subject: CoachSubject): Promise<CoachResult> {
     const model = this.model
-    if (model === null) throw new CoachError('The coach is off. Choose a local model first; nothing was sent.')
-    if (this.current) throw new CoachError('The coach is already answering another question. Wait for it or cancel it.')
+    if (model === null) throw new CoachError(t('insights.coach.err.off'))
+    if (this.current) throw new CoachError(t('insights.coach.err.busy'))
     const prompt = buildCoachPrompt(subject, this.d.redact)
     const key = `${model}\n${prompt.system}\n${prompt.user}`
     const hit = this.cache.get(key)
@@ -196,14 +196,14 @@ export class CoachService {
       { numPredict: MAX_ANSWER_TOKENS }
     )
     if (r.kind === 'cancelled') return { kind: 'cancelled' }
-    const parsed = parseCoachAnswer(r.text, subject.actions, this.d.redact)
+    const parsed = parseCoachAnswer(r.text, subject.actions, this.d.redact, t)
     const out: Extract<CoachResult, { kind: 'answer' }> = {
       kind: 'answer',
       explanation: parsed.explanation,
       steps: parsed.steps,
       evidence: prompt.facts,
       model,
-      label: COACH_AI_LABEL,
+      label: t('insights.coach.aiLabel'),
       cached: false,
       ms: r.ms
     }
@@ -226,8 +226,8 @@ export class CoachService {
     opts: { numPredict: number; numCtx?: number }
   ): Promise<{ kind: 'text'; text: string; model: string; ms: number } | { kind: 'cancelled' }> {
     const model = this.model
-    if (model === null) throw new CoachError('The coach is off. Choose a local model first; nothing was sent.')
-    if (this.current) throw new CoachError('The coach is already answering another question. Wait for it or cancel it.')
+    if (model === null) throw new CoachError(t('insights.coach.err.off'))
+    if (this.current) throw new CoachError(t('insights.coach.err.busy'))
     const ctl = new AbortController()
     this.current = ctl
     this.cancelled = false
@@ -253,22 +253,23 @@ export class CoachService {
         })
       } catch (e) {
         if (this.cancelled) return { kind: 'cancelled' }
-        if (timedOut) throw new CoachError(`The model did not answer within ${Math.round(this.timeoutMs / 1000)} seconds. Nothing was changed. A smaller model may be faster.`)
-        throw new CoachError(`Ollama is not reachable on this PC (${e instanceof Error ? e.message : String(e)}).`)
+        if (timedOut) throw new CoachError(t('insights.coach.err.timeout', { seconds: Math.round(this.timeoutMs / 1000) }))
+        throw new CoachError(t('insights.coach.err.unreachable', { error: e instanceof Error ? e.message : String(e) }))
       }
       if (!res.ok) {
         const text = (await res.text().catch(() => '')).slice(0, 300)
-        throw new CoachError(`Ollama refused the question (${res.status}). ${maskCoachText(text, this.d.redact)}`.trim())
+        throw new CoachError(t('insights.coach.err.refused', { status: res.status, text: maskCoachText(text, this.d.redact) }).trim())
       }
       const raw = await res.text()
-      if (raw.length > MAX_RESPONSE_BYTES) throw new CoachError('The model sent back far more than expected, so it was ignored.')
+      if (raw.length > MAX_RESPONSE_BYTES) throw new CoachError(t('insights.coach.err.tooLong'))
       let content: unknown
       try {
         content = (JSON.parse(raw) as { message?: { content?: unknown } }).message?.content
       } catch {
-        throw new CoachError('Ollama sent back something that is not an answer.')
+        throw new CoachError(t('insights.coach.err.notAnswer'))
       }
-      if (typeof content !== 'string') throw new CoachError('Ollama sent back something that is not an answer.')
+      if (typeof content !== 'string') throw new CoachError(t('insights.coach.err.notAnswer'))
+
       return { kind: 'text', text: content, model, ms: Math.max(0, (this.d.now ?? Date.now)() - started) }
     } finally {
       clearTimeout(timer)

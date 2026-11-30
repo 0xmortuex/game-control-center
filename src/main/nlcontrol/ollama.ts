@@ -8,6 +8,7 @@
  */
 // nlcontrol: begin
 import type { NlAssistClient } from './service'
+import { t } from '../i18n'
 
 export const OLLAMA_DEFAULT_URL = 'http://127.0.0.1:11434'
 const TAGS_TIMEOUT_MS = 4000
@@ -25,7 +26,7 @@ export function isLoopbackUrl(url: string): boolean {
 
 export function createOllamaAssist(opts: { url?: string; fetchImpl?: typeof fetch } = {}): NlAssistClient {
   const base = (opts.url ?? OLLAMA_DEFAULT_URL).replace(/\/+$/, '')
-  if (!isLoopbackUrl(base)) throw new Error('The sentence helper only talks to Ollama on this PC (an address like 127.0.0.1).')
+  if (!isLoopbackUrl(base)) throw new Error(t('assist.nl.ollama.loopback'))
   const doFetch = opts.fetchImpl ?? fetch
   async function timed(path: string, init: RequestInit, ms: number): Promise<Response> {
     const ctl = new AbortController()
@@ -39,7 +40,7 @@ export function createOllamaAssist(opts: { url?: string; fetchImpl?: typeof fetc
   return {
     async models() {
       const res = await timed('/api/tags', {}, TAGS_TIMEOUT_MS)
-      if (!res.ok) throw new Error(`Ollama answered with an error (${res.status}).`)
+      if (!res.ok) throw new Error(t('assist.nl.ollama.status', { status: res.status }))
       const body = (await res.json()) as { models?: { name?: unknown }[] }
       return (body.models ?? []).map((m) => m.name).filter((n): n is string => typeof n === 'string')
     },
@@ -62,10 +63,11 @@ export function createOllamaAssist(opts: { url?: string; fetchImpl?: typeof fetc
         },
         CHAT_TIMEOUT_MS
       )
-      if (!res.ok) throw new Error(`Ollama refused the question (${res.status}).`)
+      if (!res.ok) throw new Error(t('assist.nl.ollama.refused', { status: res.status }))
       const body = (await res.json()) as { message?: { content?: unknown } }
       const content = body.message?.content
-      if (typeof content !== 'string' || content.trim() === '') throw new Error('Ollama sent back an empty answer.')
+      if (typeof content !== 'string' || content.trim() === '') throw new Error(t('assist.nl.ollama.empty'))
+
       return content
     }
   }

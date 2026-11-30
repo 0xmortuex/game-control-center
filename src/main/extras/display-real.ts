@@ -11,6 +11,7 @@
 import koffi from 'koffi'
 import type { DisplayModeInfo } from '../../shared/extras'
 import type { DisplayBackend } from './display'
+import { t } from '../i18n'
 
 const ENUM_CURRENT_SETTINGS = 0xffffffff
 const DM_BITSPERPEL = 0x00040000
@@ -104,14 +105,15 @@ export function createRealDisplayBackend(): DisplayBackend {
       view.setUint32(OFF_FIELDS, DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY, true)
       view.setUint32(OFF_FREQ, hz, true)
       const test = w.changeSettings(null, raw, null, CDS_TEST, null)
-      if (test !== DISP_CHANGE_SUCCESSFUL) throw new Error(`Windows says ${hz} Hz is not possible right now (display change code ${test})`)
+      if (test !== DISP_CHANGE_SUCCESSFUL) throw new Error(t('assist.display.notPossible', { hz, code: test }))
       const r = w.changeSettings(null, raw, null, CDS_FULLSCREEN, null)
-      if (r !== DISP_CHANGE_SUCCESSFUL) throw new Error(`Windows did not switch the display to ${hz} Hz (display change code ${r})`)
+      if (r !== DISP_CHANGE_SUCCESSFUL) throw new Error(t('assist.display.didNotSwitch', { hz, code: r }))
     },
 
     resetToSaved(): void {
       const r = load().changeSettings(null, null, null, 0, null)
-      if (r !== DISP_CHANGE_SUCCESSFUL) throw new Error(`Windows did not return the display to its saved mode (display change code ${r})`)
+      if (r !== DISP_CHANGE_SUCCESSFUL) throw new Error(t('assist.display.didNotReturn', { code: r }))
+
     }
   }
 }

@@ -8,15 +8,17 @@ import {
   decodeGpuReasons,
   evidenceText,
   GPU_REASON_IDS,
-  KIND_TITLE,
-  MISSING_TEXT,
-  REASON_LABEL,
+  kindTitle,
+  missingText,
+  reasonLabel,
   summaryLine,
   verdictSentence,
   type ThCore,
   type ThrottleKind,
   type ThrottleSummary
 } from '../../../shared/throttle'
+import type { Translate } from '../../../shared/i18n'
+import { useI18n, useT } from '../i18n'
 import { Badge, Card, Notice } from './ui'
 import { CoachExplain } from './CoachExplain' // coach
 import { throttleSubject } from '../../../shared/coach-subjects' // coach
@@ -35,36 +37,28 @@ const KIND_CLASS: Record<ThrottleKind | 'nodata', string> = {
   none: 'th-fine',
   nodata: 'th-nodata'
 }
-const KIND_SHORT: Record<ThrottleKind | 'nodata', string> = {
-  thermal: 'heat',
-  'power-limit': 'power limit',
-  'power-mode': 'battery or power mode',
-  unknown: 'no reason given',
-  'driver-managed': 'set by an app',
-  'power-saving': 'power saving',
-  none: 'fine',
-  nodata: 'no play'
-}
+const kindShort = (k: ThrottleKind | 'nodata', t: Translate): string => t(`insights.th.short.${k}`)
 
 const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`
 
 /** The strip: one block per time bucket, colour AND a hatch/height cue, with a text summary for screen readers. */
 export function ThrottleStrip({ timeline, totalSec }: { timeline: string; totalSec?: number }): ReactNode {
+  const { t, fmt } = useI18n()
   const kinds = [...timeline].map((c) => CHAR_KIND[c] ?? 'nodata')
-  const counts = new Map<string, number>()
+  const counts = new Map<ThrottleKind | 'nodata', number>()
   for (const k of kinds) counts.set(k, (counts.get(k) ?? 0) + 1)
-  const label = [...counts.entries()].map(([k, n]) => `${KIND_SHORT[k as ThrottleKind | 'nodata']} ${Math.round((n / Math.max(1, kinds.length)) * 100)}%`).join(', ')
+  const label = [...counts.entries()].map(([k, n]) => t('insights.th.card.stripPart', { kind: kindShort(k, t), pct: fmt.percent((n / Math.max(1, kinds.length)) * 100) })).join(', ')
   return (
     <div>
-      <div className="th-strip" role="img" aria-label={`Timeline of the session: ${label}`}>
+      <div className="th-strip" role="img" aria-label={t('insights.th.card.stripAria', { parts: label })}>
         {kinds.map((k, i) => (
-          <span key={i} className={`th-seg ${KIND_CLASS[k]}`} title={`${KIND_SHORT[k]}${totalSec ? ` (about ${mmss((i / kinds.length) * totalSec)})` : ''}`} />
+          <span key={i} className={`th-seg ${KIND_CLASS[k]}`} title={totalSec ? t('insights.th.card.segAt', { kind: kindShort(k, t), at: mmss((i / kinds.length) * totalSec) }) : kindShort(k, t)} />
         ))}
       </div>
       <ul className="th-legend small muted" aria-hidden="true">
         {[...counts.keys()].map((k) => (
           <li key={k}>
-            <span className={`th-key ${KIND_CLASS[k as ThrottleKind | 'nodata']}`} /> {KIND_SHORT[k as ThrottleKind | 'nodata']}
+            <span className={`th-key ${KIND_CLASS[k]}`} /> {kindShort(k, t)}
           </li>
         ))}
       </ul>
@@ -91,6 +85,7 @@ const WINDOW_SEC = 60
 
 /** Live card on the Overlay page: the verdict now, the numbers, what each reason says, and the last minute. */
 export function ThrottleLive({ metrics }: { metrics: OverlayMetrics | null }): ReactNode {
+  const { t: tr, fmt } = useI18n()
   const ring = useRef<ThrottleKind[]>([])
   const [, bump] = useState(0)
   const at = metrics?.at ?? null
@@ -104,40 +99,40 @@ export function ThrottleLive({ metrics }: { metrics: OverlayMetrics | null }): R
   }, [at]) // eslint-disable-line react-hooks/exhaustive-deps -- one entry per new reading
   if (!metrics || !core || !v) {
     return (
-      <Card title="Throttling" icon={Thermometer}>
+      <Card title={tr('insights.th.card.title')} icon={Thermometer}>
         <p className="muted small" style={{ margin: 0 }}>
-          Show the overlay to read clocks and throttle reasons live. This explains why clocks fall during a game: heat, a power limit, battery or the Windows power mode, or simply nothing to do.
+          {tr('insights.th.card.showOverlay')}
         </p>
       </Card>
     )
   }
   const reasons = decodeGpuReasons(t?.reading.gpuReasons ?? null)
-  const advice = adviceFor(v.kind, v.scope, t?.reading.gpuVendor === 'nvidia')
+  const advice = adviceFor(v.kind, v.scope, tr, t?.reading.gpuVendor === 'nvidia')
   const limitingNow = ring.current.filter((k) => k === 'thermal' || k === 'power-limit' || k === 'power-mode' || k === 'unknown').length
   return (
-    <Card title="Throttling" icon={Thermometer}>
+    <Card title={tr('insights.th.card.title')} icon={Thermometer}>
       <div className="stack">
         <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Badge tone={tone(v.kind, v.limiting)}>{v.basis === 'none' ? 'Cannot be read' : KIND_TITLE[v.kind]}</Badge>
-          <span aria-live="polite">{verdictSentence(v)}</span>
+          <Badge tone={tone(v.kind, v.limiting)}>{v.basis === 'none' ? tr('insights.th.card.cannotRead') : kindTitle(v.kind, tr)}</Badge>
+          <span aria-live="polite">{verdictSentence(v, tr)}</span>
         </div>
-        {v.basis !== 'none' && <p className="small" style={{ margin: 0 }}>{evidenceText(v, core, t?.reading)}</p>}
+        {v.basis !== 'none' && <p className="small" style={{ margin: 0 }}>{evidenceText(v, core, t?.reading, tr)}</p>}
         {ring.current.length > 1 && (
           <p className="small muted" style={{ margin: 0 }}>
-            Last {ring.current.length} seconds: held back {Math.round((limitingNow / ring.current.length) * 100)}% of the time.
+            {tr('insights.th.card.lastSeconds', { count: ring.current.length, pct: fmt.percent((limitingNow / ring.current.length) * 100) })}
           </p>
         )}
         {t?.gpuNote && <p className="small muted" style={{ margin: 0 }}>{t.gpuNote}</p>}
         {t?.cpuNote && <p className="small muted" style={{ margin: 0 }}>{t.cpuNote}</p>}
         {t && t.reading.gpuVendor === 'nvidia' && t.reading.gpuReasons !== null && (
           <details>
-            <summary>GPU throttle reasons from the driver</summary>
+            <summary>{tr('insights.th.card.reasonsTitle')}</summary>
             <ul className="th-reasons">
               {GPU_REASON_IDS.map((id) => {
                 const reported = !t.notReported.includes(id)
                 return (
                   <li key={id}>
-                    <strong>{REASON_LABEL[id]}</strong>: {reported ? (reasons.includes(id) ? 'active' : 'not active') : 'not reported by this driver'}
+                    <strong>{reasonLabel(id, tr)}</strong>: {reported ? (reasons.includes(id) ? tr('insights.th.card.active') : tr('insights.th.card.notActive')) : tr('insights.th.card.notReported')}
                   </li>
                 )
               })}
@@ -155,7 +150,7 @@ export function ThrottleLive({ metrics }: { metrics: OverlayMetrics | null }): R
                 ))}
               </ul>
             )}
-            <p className="small muted" style={{ margin: 0 }}>Game Control Center only tells you this. It never changes GPU, BIOS or power settings.</p>
+            <p className="small muted" style={{ margin: 0 }}>{tr('insights.th.card.onlyTells')}</p>
           </details>
         )}
       </div>
@@ -165,6 +160,7 @@ export function ThrottleLive({ metrics }: { metrics: OverlayMetrics | null }): R
 
 /** Sessions detail: the share, the worst stretch and the timeline of one finished session. */
 export function ThrottleBody({ session }: { session: SessionRecord }): ReactNode {
+  const { t, fmt } = useI18n()
   const s = session.summary
   if (!s) return null
   const th: ThrottleSummary | null | undefined = s.throttle
@@ -172,53 +168,51 @@ export function ThrottleBody({ session }: { session: SessionRecord }): ReactNode
     return (
       <p className="muted small" style={{ margin: 0 }}>
         {th === null && s.bottleneck !== undefined && s.bottleneck !== null
-          ? 'No throttle summary: this session was too short, or recorded before the throttle view existed.'
-          : 'No throttle summary for this session (recorded before the throttle view existed, or too short).'}
+          ? t('insights.th.card.noSummaryShort')
+          : t('insights.th.card.noSummary')}
       </p>
     )
   }
-  const advice = th.dominant ? adviceFor(th.dominant, th.worst?.scope ?? null, th.gpuVendor === 'nvidia') : null
+  const advice = th.dominant ? adviceFor(th.dominant, th.worst?.scope ?? null, t, th.gpuVendor === 'nvidia') : null
   const total = Math.max(th.playSec, 1)
   return (
     <div className="stack">
       <p style={{ margin: 0 }}>
-        <strong>{summaryLine(th)}</strong>
+        <strong>{summaryLine(th, t)}</strong>
       </p>
-      {th.dominant !== null && <div><CoachExplain subject={throttleSubject(th)} /></div>} {/* coach */}
+      {th.dominant !== null && <div><CoachExplain subject={throttleSubject(th, t)} /></div>} {/* coach */}
       <dl className="th-facts small">
-        <dt>Held back</dt>
-        <dd>
-          {mmss(th.throttledSec)} of {mmss(th.playSec)} of play ({Math.round(th.share * 100)}%)
-        </dd>
-        {th.bySec.thermal > 0 && (<><dt>Heat</dt><dd>{mmss(th.bySec.thermal)}</dd></>)}
-        {th.bySec.powerLimit > 0 && (<><dt>Power limit</dt><dd>{mmss(th.bySec.powerLimit)}</dd></>)}
-        {th.bySec.powerMode > 0 && (<><dt>Battery or power mode</dt><dd>{mmss(th.bySec.powerMode)}</dd></>)}
-        {th.bySec.unknown > 0 && (<><dt>No reason reported</dt><dd>{mmss(th.bySec.unknown)}</dd></>)}
-        {th.bySec.powerSaving > 0 && (<><dt>Power saving (normal)</dt><dd>{mmss(th.bySec.powerSaving)}</dd></>)}
-        {th.bySec.driverManaged > 0 && (<><dt>Set by an application</dt><dd>{mmss(th.bySec.driverManaged)}</dd></>)}
+        <dt>{t('insights.th.card.heldBack')}</dt>
+        <dd>{t('insights.th.card.heldBackValue', { held: mmss(th.throttledSec), play: mmss(th.playSec), pct: fmt.percent(th.share * 100) })}</dd>
+        {th.bySec.thermal > 0 && (<><dt>{t('insights.th.card.heat')}</dt><dd>{mmss(th.bySec.thermal)}</dd></>)}
+        {th.bySec.powerLimit > 0 && (<><dt>{t('insights.th.card.powerLimit')}</dt><dd>{mmss(th.bySec.powerLimit)}</dd></>)}
+        {th.bySec.powerMode > 0 && (<><dt>{t('insights.th.card.powerMode')}</dt><dd>{mmss(th.bySec.powerMode)}</dd></>)}
+        {th.bySec.unknown > 0 && (<><dt>{t('insights.th.card.noReason')}</dt><dd>{mmss(th.bySec.unknown)}</dd></>)}
+        {th.bySec.powerSaving > 0 && (<><dt>{t('insights.th.card.powerSaving')}</dt><dd>{mmss(th.bySec.powerSaving)}</dd></>)}
+        {th.bySec.driverManaged > 0 && (<><dt>{t('insights.th.card.setByApp')}</dt><dd>{mmss(th.bySec.driverManaged)}</dd></>)}
         {th.worst && (
           <>
-            <dt>Worst stretch</dt>
+            <dt>{t('insights.th.card.worst')}</dt>
             <dd>
-              {mmss(th.worst.atSec)} for {mmss(th.worst.durSec)}: {KIND_TITLE[th.worst.kind]}. {th.worst.text}
+              {t('insights.th.card.worstValue', { at: mmss(th.worst.atSec), dur: mmss(th.worst.durSec), kind: kindTitle(th.worst.kind, t) })} {th.worst.text}
             </dd>
           </>
         )}
         {th.evidence.reasonsSeen.length > 0 && (
           <>
-            <dt>Reasons seen</dt>
-            <dd>{th.evidence.reasonsSeen.map((r) => REASON_LABEL[r]).join(', ')}</dd>
+            <dt>{t('insights.th.card.reasonsSeen')}</dt>
+            <dd>{th.evidence.reasonsSeen.map((r) => reasonLabel(r, t)).join(', ')}</dd>
           </>
         )}
         {th.evidence.onBatterySec > 0 && (
           <>
-            <dt>On battery</dt>
+            <dt>{t('insights.th.card.onBattery')}</dt>
             <dd>{mmss(th.evidence.onBatterySec)}</dd>
           </>
         )}
         {th.evidence.powerScheme && (
           <>
-            <dt>Power plan</dt>
+            <dt>{t('insights.th.card.powerPlan')}</dt>
             <dd>{th.evidence.powerScheme}</dd>
           </>
         )}
@@ -235,10 +229,10 @@ export function ThrottleBody({ session }: { session: SessionRecord }): ReactNode
         </details>
       )}
       {th.missing.length > 0 && (
-        <Notice tone="info" title="What this view could not read">
+        <Notice tone="info" title={t('insights.th.card.missingTitle')}>
           <ul className="th-steps">
             {th.missing.map((m) => (
-              <li key={m}>{MISSING_TEXT[m]}</li>
+              <li key={m}>{missingText(m, t)}</li>
             ))}
           </ul>
         </Notice>
@@ -249,13 +243,15 @@ export function ThrottleBody({ session }: { session: SessionRecord }): ReactNode
 
 /** One line for the Game boost coach card (the latest session of the game). */
 export function ThrottleLine({ session }: { session: SessionRecord | null }): ReactNode {
+  const t = useT()
   const th = session?.summary?.throttle
   if (!session || !th) return null
   return (
     <p className="small th-line" style={{ margin: '10px 0 0' }}>
-      <strong>Throttling:</strong> {summaryLine(th)}
-      {th.worst && th.share > 0 ? ` Worst: ${mmss(th.worst.atSec)} for ${mmss(th.worst.durSec)} (${KIND_SHORT[th.worst.kind]}).` : ''}
+      <strong>{t('insights.th.card.lineLabel')}</strong> {summaryLine(th, t)}
+      {th.worst && th.share > 0 ? ` ${t('insights.th.card.lineWorst', { at: mmss(th.worst.atSec), dur: mmss(th.worst.durSec), kind: kindShort(th.worst.kind, t) })}` : ''}
     </p>
+
   )
 }
 

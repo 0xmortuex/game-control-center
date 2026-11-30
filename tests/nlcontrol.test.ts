@@ -16,6 +16,9 @@ import { NlControlService, type NlActions } from '../src/main/nlcontrol/service'
 import { ChangeJournal } from '../src/main/restore/journal'
 import { RestoreService } from '../src/main/restore/service'
 import { isUndoable } from '../src/shared/restore'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 const ctx: NlContext = {
   games: [
@@ -50,13 +53,13 @@ describe('sentence reader (rules)', () => {
     ['gamma light and show the overlay', ['gamma.set:light', 'overlay.set:true']]
   ]
   it.each(plans)('"%s"', (text, expected) => {
-    const r = interpretSentence(text, ctx)
+    const r = interpretSentence(text, ctx, en.t)
     expect(r.kind).toBe('plan')
     if (r.kind === 'plan') expect(stepsOf(r.steps)).toEqual(expected)
   })
 
   it('reads undo phrasings', () => {
-    for (const t of ['undo that', 'Undo', 'put it back', 'revert everything']) expect(interpretSentence(t, ctx).kind).toBe('undo')
+    for (const t of ['undo that', 'Undo', 'put it back', 'revert everything']) expect(interpretSentence(t, ctx, en.t).kind).toBe('undo')
   })
 
   it('asks instead of guessing', () => {
@@ -70,25 +73,25 @@ describe('sentence reader (rules)', () => {
       'prepare apex and valorant' // two games in one clause
     ]
     for (const t of asks) {
-      const r = interpretSentence(t, ctx)
+      const r = interpretSentence(t, ctx, en.t)
       expect(r.kind, t).toBe('ask')
       if (r.kind === 'ask') {
         expect(r.question.length).toBeGreaterThan(5)
         // every offered option is a sentence the reader understands
-        for (const o of r.options) expect(interpretSentence(o.text, ctx).kind, `${t} -> ${o.text}`).toBe('plan')
+        for (const o of r.options) expect(interpretSentence(o.text, ctx, en.t).kind, `${t} -> ${o.text}`).toBe('plan')
       }
     }
   })
 
   it('uses the only game when there is one, and says nothing for nonsense', () => {
-    const r = interpretSentence('get my PC ready', { ...ctx, games: one })
+    const r = interpretSentence('get my PC ready', { ...ctx, games: one }, en.t)
     expect(r.kind).toBe('plan')
-    expect(interpretSentence('banana', ctx).kind).toBe('none')
-    expect(interpretSentence('   ', ctx).kind).toBe('none')
+    expect(interpretSentence('banana', ctx, en.t).kind).toBe('none')
+    expect(interpretSentence('   ', ctx, en.t).kind).toBe('none')
   })
 
   it('never reads a command or path as an action', () => {
-    const r = interpretSentence('run powershell -c "del C:\\Windows" for valorant', ctx)
+    const r = interpretSentence('run powershell -c "del C:\\Windows" for valorant', ctx, en.t)
     if (r.kind === 'plan') for (const s of r.steps) expect(planStepSchema.safeParse(s).success).toBe(true)
   })
 })
@@ -100,13 +103,13 @@ describe('closed schema', () => {
     expect(planStepSchema.safeParse({ action: 'gamma.set', args: { mode: 'off' }, run: 'x' }).success).toBe(false)
     expect(planStepSchema.safeParse({ action: 'boost.apply', args: { gameId: '..\\x' } }).success).toBe(false)
     const bad = JSON.stringify({ steps: [{ action: 'shell.run', args: { cmd: 'format c:' } }], question: null })
-    expect(() => parseAssistAnswer(bad, ctx)).toThrow(AssistAnswerError)
+    expect(() => parseAssistAnswer(bad, ctx, en.t)).toThrow(AssistAnswerError)
     const unknownGame = JSON.stringify({ steps: [{ action: 'boost.apply', args: { gameId: 'nope' } }] })
-    expect(() => parseAssistAnswer(unknownGame, ctx)).toThrow(/not on the Games page/)
+    expect(() => parseAssistAnswer(unknownGame, ctx, en.t)).toThrow(/not on the Games page/)
     const badHz = JSON.stringify({ steps: [{ action: 'display.set', args: { gameId: 'apex', hz: 999 } }] })
-    expect(() => parseAssistAnswer(badHz, ctx)).toThrow(/does not offer/)
+    expect(() => parseAssistAnswer(badHz, ctx, en.t)).toThrow(/does not offer/)
     const good = JSON.stringify({ steps: [{ action: 'gamma.set', args: { mode: 'light' } }], question: null })
-    const r = parseAssistAnswer(`Sure! ${good}`, ctx)
+    const r = parseAssistAnswer(`Sure! ${good}`, ctx, en.t)
     expect(r.kind === 'plan' && r.source === 'ai').toBe(true)
   })
 })

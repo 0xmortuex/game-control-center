@@ -12,6 +12,7 @@
  *    page from a fixed list; the page opens that page's own preview or confirm. Nothing is applied.
  */
 import { z } from 'zod'
+import type { Translate } from './i18n'
 
 // coach: begin
 
@@ -22,6 +23,7 @@ export const COACH_FILE_VERSION = 1
 export const COACH_SUBJECT_KINDS = ['doctor-finding', 'lag-incident', 'flight-cause', 'throttle', 'bottleneck', 'boost-failure'] as const
 export type CoachSubjectKind = (typeof COACH_SUBJECT_KINDS)[number]
 
+/** English on purpose: this goes into the prompt for the model (the page shows insights.coach.* texts). */
 export const COACH_KIND_LABEL: Readonly<Record<CoachSubjectKind, string>> = {
   'doctor-finding': 'A Doctor finding',
   'lag-incident': 'A lag incident',
@@ -38,6 +40,7 @@ export const COACH_KIND_LABEL: Readonly<Record<CoachSubjectKind, string>> = {
 export const COACH_ACTION_IDS = ['boost', 'doctor', 'overlay', 'network', 'sessions', 'settings', 'tools', 'bypass'] as const
 export type CoachActionId = (typeof COACH_ACTION_IDS)[number]
 
+/** English on purpose: the prompt names the pages with these (the buttons use insights.coach.action.*). */
 export const COACH_ACTION_LABEL: Readonly<Record<CoachActionId, string>> = {
   boost: 'Open Game boost',
   doctor: 'Open Doctor',
@@ -49,7 +52,6 @@ export const COACH_ACTION_LABEL: Readonly<Record<CoachActionId, string>> = {
   bypass: 'Open Bypass'
 }
 
-export const COACH_AI_LABEL = 'AI-written by a model on this PC. It may be wrong.'
 
 // ---- limits -------------------------------------------------------------------------------------
 
@@ -274,9 +276,9 @@ const OPEN_TAG = /\[\s*open\s*:\s*([A-Za-z-]+)\s*\]/gi
  * Reads the model's text. Tolerant of a model that ignores the format: the whole text becomes the
  * explanation. An "open" tag is kept only when its id is one the finding allowed.
  */
-export function parseCoachAnswer(raw: string, allowed: readonly CoachActionId[], redact: (t: string) => string): { explanation: string; steps: CoachStep[] } {
+export function parseCoachAnswer(raw: string, allowed: readonly CoachActionId[], redact: (t: string) => string, t: Translate): { explanation: string; steps: CoachStep[] } {
   const text = raw.replace(/\r\n?/g, '\n').trim()
-  if (text === '') throw new CoachAnswerError('The model sent back an empty answer.')
+  if (text === '') throw new CoachAnswerError(t('insights.coach.err.empty'))
   const allow = new Set<string>(allowed)
   const tryIdx = text.search(/^\s*TRY\s*:?\s*$/im)
   const head = tryIdx >= 0 ? text.slice(0, tryIdx) : text
@@ -300,7 +302,8 @@ export function parseCoachAnswer(raw: string, allowed: readonly CoachActionId[],
     if (clean !== '') steps.push({ text: clean, action })
     if (steps.length >= 5) break
   }
-  if (explanation === '' && steps.length === 0) throw new CoachAnswerError('The model sent back nothing readable.')
+  if (explanation === '' && steps.length === 0) throw new CoachAnswerError(t('insights.coach.err.unreadable'))
+
   return { explanation, steps }
 }
 

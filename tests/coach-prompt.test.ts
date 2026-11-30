@@ -15,6 +15,9 @@ import type { LagIncident } from '../src/shared/lag'
 import type { DoctorCheck } from '../src/shared/doctor'
 import type { BottleneckVerdict } from '../src/shared/bottleneck'
 import { emptyReading, summarizeThrottle } from '../src/shared/throttle'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 const redact = createRedactor({ userName: 'FadiRaad', homeDir: 'C:\\Users\\FadiRaad', computerName: 'FADI-DESKTOP' })
 
@@ -96,23 +99,23 @@ describe('reading the answer', () => {
       'EXPLANATION: The helper is off.\nTRY:\n1. Start it. [open: settings]\n2. Reboot [open: delete-everything]\n3. Look at the network [open: network]',
       ['settings'],
       redact
-    )
+    , en.t)
     expect(r.explanation).toBe('The helper is off.')
     expect(r.steps.map((s) => s.action)).toEqual(['settings', null, null])
     expect(r.steps[1]?.text).toBe('Reboot')
   })
 
   it('accepts a model that ignores the format, masks its answer and refuses an empty one', () => {
-    const r = parseCoachAnswer('It is probably the disk. See C:\\Users\\FadiRaad\\x and 10.1.2.3', [], redact)
+    const r = parseCoachAnswer('It is probably the disk. See C:\\Users\\FadiRaad\\x and 10.1.2.3', [], redact, en.t)
     expect(r.steps).toEqual([])
     expect(r.explanation).toContain('<ip>')
     expect(r.explanation).not.toContain('FadiRaad')
-    expect(() => parseCoachAnswer('   ', [], redact)).toThrow(CoachAnswerError)
+    expect(() => parseCoachAnswer('   ', [], redact, en.t)).toThrow(CoachAnswerError)
   })
 
   it('caps the steps', () => {
     const many = ['EXPLANATION: x', 'TRY:', ...Array.from({ length: 12 }, (_, i) => `${i + 1}. step ${i}`)].join('\n')
-    expect(parseCoachAnswer(many, [], redact).steps.length).toBe(5)
+    expect(parseCoachAnswer(many, [], redact, en.t).steps.length).toBe(5)
   })
 })
 
@@ -155,10 +158,10 @@ describe('the pages build valid subjects from what they already show', () => {
       missing: [],
       evidence: { fpsAvg: 80, frametimeCv: 0.1, gpuAvg: 97, gpuHighSec: 400, maxCoreP95: 50, cpuAvg: 40, ramFreeMinPct: 40, commitMaxPct: 50, diskAvg: 5, diskP95: 10, spikeSec: 0, spikeDiskSec: 0, gpuTempMax: 70, cpuTempMax: null, clockRatioMin: 0.99, pingAvg: null, pingP95: null, capFps: null }
     } as unknown as BottleneckVerdict
-    expect(coachSubjectSchema.safeParse(bottleneckSubject(verdict)).success).toBe(true)
+    expect(coachSubjectSchema.safeParse(bottleneckSubject(verdict, en.t)).success).toBe(true)
     const sec = { w: 1, play: true, core: { gpuLoad: 99, cpuLoad: 30, gpuTemp: 88, cpuTemp: null, clock: 1000, clockMax: 2000 }, thr: { ...emptyReading(), gpuVendor: 'nvidia' as const } }
-    const th = summarizeThrottle(Array.from({ length: 60 }, () => sec))
+    const th = summarizeThrottle(Array.from({ length: 60 }, () => sec), en.t)
     expect(th).not.toBeNull()
-    if (th) expect(coachSubjectSchema.safeParse(throttleSubject(th)).success).toBe(true)
+    if (th) expect(coachSubjectSchema.safeParse(throttleSubject(th, en.t)).success).toBe(true)
   })
 })

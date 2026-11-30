@@ -17,6 +17,9 @@ import {
 import { FakeRecogniser } from '../src/main/voice/fake'
 import { VoiceService, type VoiceDeps } from '../src/main/voice/service'
 import { checkAssignmentKey } from '../src/main/voice/key-check'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 const sounds = [
   { id: 's1', name: 'Airhorn!' },
@@ -71,22 +74,22 @@ describe('phrase to action', () => {
 describe('threshold and refusal logic', () => {
   const base = { file: push, sounds, listening: true, safeMode: false }
   it('runs a confident known phrase', () => {
-    expect(decide({ ...base, heard: { text: 'boost on', confidence: 0.9 } })).toEqual({ kind: 'run', action: { kind: 'boost-on' } })
+    expect(decide({ ...base, heard: { text: 'boost on', confidence: 0.9 } }, en.t)).toEqual({ kind: 'run', action: { kind: 'boost-on' } })
   })
   it('refuses below the threshold with didn\'t catch that', () => {
-    const d = decide({ ...base, heard: { text: 'boost on', confidence: 0.6 } })
+    const d = decide({ ...base, heard: { text: 'boost on', confidence: 0.6 } }, en.t)
     expect(d.kind).toBe('low-confidence')
     expect(d.kind === 'low-confidence' && d.message).toMatch(/Didn't catch that/)
   })
   it('accepts exactly the threshold', () => {
-    expect(decide({ ...base, heard: { text: 'boost on', confidence: 0.8 } }).kind).toBe('run')
+    expect(decide({ ...base, heard: { text: 'boost on', confidence: 0.8 } }, en.t).kind).toBe('run')
   })
   it('refuses when off, not listening, safe mode, NaN confidence or unknown text', () => {
-    expect(decide({ ...base, file: { ...push, enabled: false }, heard: { text: 'boost on', confidence: 1 } }).kind).toBe('refused')
-    expect(decide({ ...base, listening: false, heard: { text: 'boost on', confidence: 1 } }).kind).toBe('refused')
-    expect(decide({ ...base, safeMode: true, heard: { text: 'boost on', confidence: 1 } }).kind).toBe('refused')
-    expect(decide({ ...base, heard: { text: 'boost on', confidence: Number.NaN } }).kind).toBe('low-confidence')
-    expect(decide({ ...base, heard: { text: 'format disk', confidence: 1 } }).kind).toBe('unknown')
+    expect(decide({ ...base, file: { ...push, enabled: false }, heard: { text: 'boost on', confidence: 1 } }, en.t).kind).toBe('refused')
+    expect(decide({ ...base, listening: false, heard: { text: 'boost on', confidence: 1 } }, en.t).kind).toBe('refused')
+    expect(decide({ ...base, safeMode: true, heard: { text: 'boost on', confidence: 1 } }, en.t).kind).toBe('refused')
+    expect(decide({ ...base, heard: { text: 'boost on', confidence: Number.NaN } }, en.t).kind).toBe('low-confidence')
+    expect(decide({ ...base, heard: { text: 'format disk', confidence: 1 } }, en.t).kind).toBe('unknown')
   })
 })
 
