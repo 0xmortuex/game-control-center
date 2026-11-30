@@ -1,4 +1,40 @@
 /** English texts of the "gamma" area. The files it covers are listed in docs/I18N.md. */
 import type { AreaCatalog } from '../types'
 
-export const gamma = {} as const satisfies AreaCatalog
+export const gamma = {
+  title: 'Gamma light',
+  sub: "Brightens shadows in dark games by changing the display's gamma ramp. Your original ramp is saved first and always put back: on Off, on quit, after a crash, or at the next start.",
+  applyFailed: 'Gamma could not be applied',
+  presets: 'Presets',
+  'preset.off': 'Off',
+  'preset.light': 'Light',
+  'preset.strong': 'Strong',
+  'preset.custom': 'Custom',
+  'presetDesc.off': 'Your normal screen',
+  'presetDesc.light': 'Lifts dark corners a little',
+  'presetDesc.strong': 'For very dark maps',
+  'presetDesc.custom': 'Your own curve',
+  presetCurve: '{name} curve',
+  run: 'Gamma',
+  customCurve: 'Custom curve',
+  customPreview: 'Custom curve preview',
+  gammaValue: 'Gamma {value}',
+  gammaHint: 'Above 1 lifts shadows.',
+  brightnessValue: 'Brightness {value}',
+  contrastValue: 'Contrast {value}',
+  saveCurve: 'Save curve',
+  curveSaved: 'Custom curve saved',
+  applyCustom: 'Apply custom',
+  saveApply: 'Save and apply',
+  graphNote: 'The graph shows what Windows will accept: very strong curves are limited to a safe band around the normal line, so the screen can never go blank.',
+  hotkeyCard: 'Hotkey and games',
+  toggleHotkey: 'Toggle hotkey',
+  hotkeyLabel: 'Gamma hotkey',
+  saveHotkey: 'Save hotkey',
+  hotkeySwitches: 'The hotkey switches between Off and',
+  hotkeyPreset: 'Hotkey preset',
+  perGameNote:
+    'Per-game presets are set on the Games page; they turn on when the game starts and off when it exits. Only the primary display is changed. Night light, HDR or some drivers can block gamma changes; the app then shows the error instead of guessing.',
+  'journal.changed': 'Changed the screen colours ({preset})',
+  'journal.putBack': 'Put back at the next start.'
+} as const satisfies AreaCatalog

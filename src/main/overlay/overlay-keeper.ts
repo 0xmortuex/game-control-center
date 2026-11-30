@@ -11,6 +11,7 @@
  */
 import type { OverlayWindowState } from '../../shared/fps-diag'
 import type { Scheduler } from '../processes/watcher'
+import { fmt, t } from '../i18n'
 
 export interface PixelRect {
   x: number
@@ -65,8 +66,7 @@ const QUNS_D3D_FULL_SCREEN = 3
 
 /** What the Overlay page and the Doctor say; a hint, because Windows reports 3 for some borderless games too. */
 export function exclusiveFullscreenNotice(exe: string): string {
-  const base = `Windows reports ${exe} as a full-screen Direct3D program. The overlay cannot be drawn over a game in exclusive fullscreen. In ${exe}, set Display Mode to Fullscreen Windowed (borderless).`
-  return /^cs2(\.exe)?$/i.test(exe.trim()) ? `${base} In Counter-Strike 2: Settings > Video > Display Mode > Fullscreen Windowed.` : base
+  return /^cs2(\.exe)?$/i.test(exe.trim()) ? t('overlay.keeper.exclusiveCs2', { exe }) : t('overlay.keeper.exclusive', { exe })
 }
 
 export class OverlayKeeper {
@@ -117,7 +117,7 @@ export class OverlayKeeper {
         this.setExclusive(null)
       }
     } catch (err) {
-      const text = `Could not read which window is in front, so the overlay stays on its display: ${(err as Error).message}`
+      const text = t('overlay.keeper.foregroundFailed', { message: (err as Error).message })
       if (this.lastFgProblem !== text) {
         this.lastFgProblem = text
         this.d.problem(text)
@@ -148,7 +148,7 @@ export class OverlayKeeper {
     try {
       state = this.d.notificationState()
     } catch (err) {
-      const text = `Could not read whether the game is in exclusive fullscreen: ${(err as Error).message}`
+      const text = t('overlay.keeper.exclusiveFailed', { message: (err as Error).message })
       if (this.lastStateProblem !== text) {
         this.lastStateProblem = text
         this.d.problem(text)
@@ -166,7 +166,7 @@ export class OverlayKeeper {
       return
     }
     if (this.exclusive?.pid === pid) return
-    let exe = 'the game'
+    let exe = t('overlay.keeper.theGame')
     try {
       exe = this.d.programName?.(pid) ?? exe
     } catch {
@@ -202,16 +202,29 @@ export class OverlayKeeper {
         onScreen: null,
         reasserts: this.reasserts,
         repaired: this.repaired,
-        summary: wanted ? 'The overlay window does not exist yet although the overlay is on.' : 'The overlay window does not exist (it is created the first time the overlay is shown).'
+        summary: wanted ? t('overlay.keeper.missingWanted') : t('overlay.keeper.missing')
       }
     }
     const bounds = win.getBounds()
     const visible = win.isVisible()
     const displays = this.d.displays()
     const containing = displays.find((x) => intersects(bounds, x.workArea)) ?? null
-    const where = containing ? containing.label : 'no display (off-screen)'
-    const last = this.lastReassertAt === null ? 'never' : `${Math.max(0, Math.round((this.d.now() - this.lastReassertAt) / 1000))} s ago`
-    const summary = `Overlay window: exists, Windows reports it ${visible ? 'visible' : 'hidden'}, ${wanted ? 'the app wants it shown' : 'the app wants it hidden'}; at ${bounds.x},${bounds.y} size ${bounds.width}x${bounds.height} on ${where}; kept on top ${this.reasserts} times (last ${last}), shown again ${this.repaired} times, moved ${this.moved} times.`
+    const n = (v: number): string => fmt().number(v)
+    const where = containing ? containing.label : t('overlay.keeper.offScreen')
+    const last = this.lastReassertAt === null ? t('overlay.keeper.never') : t('overlay.keeper.secondsAgo', { seconds: n(Math.max(0, Math.round((this.d.now() - this.lastReassertAt) / 1000))) })
+    const summary = t('overlay.keeper.summary', {
+      visible: visible ? t('overlay.keeper.visible') : t('overlay.keeper.hidden'),
+      wanted: wanted ? t('overlay.keeper.wantedShown') : t('overlay.keeper.wantedHidden'),
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      where,
+      reasserts: n(this.reasserts),
+      last,
+      repaired: n(this.repaired),
+      moved: n(this.moved)
+    })
     return {
       exists: true,
       wanted,
@@ -222,7 +235,7 @@ export class OverlayKeeper {
       reasserts: this.reasserts,
       repaired: this.repaired,
       ...(this.exclusive !== null ? { exclusiveNotice: exclusiveFullscreenNotice(this.exclusive.exe) } : {}),
-      summary: this.skippedExclusive > 0 ? `${summary} Not re-asserted ${this.skippedExclusive} times while the game was reported as full-screen Direct3D.` : summary
+      summary: this.skippedExclusive > 0 ? t('overlay.keeper.skipped', { summary, count: this.skippedExclusive }) : summary
     }
   }
 }

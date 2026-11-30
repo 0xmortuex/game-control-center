@@ -18,6 +18,7 @@ import path from 'node:path'
 import type { Readable } from 'node:stream'
 import readline from 'node:readline'
 import { parseCsvLine } from '../processes/list'
+import { t } from '../i18n'
 
 export const CPU_UTILITY_EN = '\\Processor Information(_Total)\\% Processor Utility'
 export const GPU_ENGINE_EN = '\\GPU Engine(*)\\Utilization Percentage'
@@ -141,12 +142,14 @@ export class CounterStream {
     child.once('exit', (code) => {
       if (this.child === child) this.child = null
       if (!this.stoppedOnPurpose.has(child)) {
-        this.handlers.onProblem(`typeperf stopped on its own (exit code ${code ?? 'none'})${stderrTail.trim() ? `: ${stderrTail.trim()}` : ''}`)
+        const error = stderrTail.trim()
+        const exit = code ?? t('overlay.counter.none')
+        this.handlers.onProblem(error ? t('overlay.counter.stoppedErr', { code: exit, error }) : t('overlay.counter.stopped', { code: exit }))
       }
     })
     child.once('error', (err) => {
       if (this.child === child) this.child = null
-      this.handlers.onProblem(`typeperf could not be started: ${err.message}`)
+      this.handlers.onProblem(t('overlay.counter.notStarted', { message: err.message }))
     })
     child.stderr?.on('data', (d: Buffer | string) => {
       stderrTail = (stderrTail + d.toString()).slice(-400)
@@ -227,7 +230,7 @@ export class CpuUtilitySampler {
       localPath = this.deps.localPath(CPU_UTILITY_EN)
     } catch (err) {
       this.unresolvable = true
-      this.problem = `the CPU counter could not be resolved for this Windows language: ${(err as Error).message}`
+      this.problem = t('overlay.counter.cpuUnresolved', { message: (err as Error).message })
       return
     }
     this.stream = new CounterStream(
@@ -312,7 +315,7 @@ export class GpuEngineSampler {
         this.localPath = this.deps.localPath(GPU_ENGINE_EN)
       } catch (err) {
         this.unresolvable = true
-        this.problem = `the GPU counter could not be resolved for this Windows language: ${(err as Error).message}`
+        this.problem = t('overlay.counter.gpuUnresolved', { message: (err as Error).message })
         return
       }
     }

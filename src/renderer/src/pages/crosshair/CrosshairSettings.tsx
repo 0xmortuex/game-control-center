@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { KeyRound, RefreshCw } from 'lucide-react'
-import { STOCK_CROSSHAIRS } from '../../../../shared/crosshair-presets'
+import { crosshairName, STOCK_CROSSHAIRS } from '../../../../shared/crosshair-presets'
 import { CROSSHAIR_LIMITS, type DisplayInfo } from '../../../../shared/schemas'
 import { errorMessage, invoke } from '../../api'
+import { useI18n } from '../../i18n'
 import { useApp } from '../../state'
 import { Button, Card, Field, HotkeyInput, Notice, SwitchRow } from '../../components/ui'
 
 export function CrosshairSettings(): ReactNode {
+  const { t, fmt } = useI18n()
   const { data, status, run } = useApp()
   const s = data.settings.crosshair
   const [displays, setDisplays] = useState<DisplayInfo[] | null>(null)
@@ -22,7 +24,7 @@ export function CrosshairSettings(): ReactNode {
   }
   useEffect(load, [])
   const save = (patch: Partial<typeof s>): void => {
-    void run('Save the crosshair settings', () => invoke('settings:update', { crosshair: { ...s, ...patch } }))
+    void run(t('crosshair.settings.saveAction'), () => invoke('settings:update', { crosshair: { ...s, ...patch } }))
   }
   const chosenGone = s.displayId !== null && displays !== null && !displays.some((d) => d.id === s.displayId)
   const lim = CROSSHAIR_LIMITS.offset
@@ -33,19 +35,19 @@ export function CrosshairSettings(): ReactNode {
   }
   const defaultMissing = s.defaultPresetId !== null && !data.crosshairs.some((c) => c.id === s.defaultPresetId) && !STOCK_CROSSHAIRS.some((c) => c.id === s.defaultPresetId)
   return (
-    <Card title="Crosshair settings" icon={KeyRound} className="span-all">
+    <Card title={t('crosshair.settings.title')} icon={KeyRound} className="span-all">
       <div className="grid cols-2">
         <div className="stack">
-          <Field label="Show or hide hotkey" hint="Works while a game has focus.">
-            <HotkeyInput label="Crosshair hotkey" value={s.hotkey} onChange={(hotkey) => save({ hotkey })} />
+          <Field label={t('crosshair.settings.hotkey')} hint={t('crosshair.settings.hotkeyHint')}>
+            <HotkeyInput label={t('crosshair.settings.hotkeyLabel')} value={s.hotkey} onChange={(hotkey) => save({ hotkey })} />
           </Field>
           {status.hotkeys.crosshair && <Notice tone="warn">{status.hotkeys.crosshair}</Notice>}
-          <Field label="Default crosshair" htmlFor="xh-default" hint="What the hotkey and the tray show.">
+          <Field label={t('crosshair.settings.default')} htmlFor="xh-default" hint={t('crosshair.settings.defaultHint')}>
             <select id="xh-default" className="input" value={s.defaultPresetId ?? ''} onChange={(e) => save({ defaultPresetId: e.target.value === '' ? null : e.target.value })}>
-              <option value="">None chosen</option>
-              {defaultMissing && <option value={s.defaultPresetId ?? ''}>(deleted crosshair)</option>}
+              <option value="">{t('crosshair.settings.noneChosen')}</option>
+              {defaultMissing && <option value={s.defaultPresetId ?? ''}>{t('crosshair.deletedCrosshair')}</option>}
               {data.crosshairs.length > 0 && (
-                <optgroup label="Your crosshairs">
+                <optgroup label={t('crosshair.yourCrosshairs')}>
                   {data.crosshairs.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -53,28 +55,28 @@ export function CrosshairSettings(): ReactNode {
                   ))}
                 </optgroup>
               )}
-              <optgroup label="Stock crosshairs">
+              <optgroup label={t('crosshair.stockCrosshairs')}>
                 {STOCK_CROSSHAIRS.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {crosshairName(c, t)}
                   </option>
                 ))}
               </optgroup>
             </select>
           </Field>
-          {defaultMissing && <Notice tone="warn">The default crosshair was deleted. The hotkey will say so until you pick another.</Notice>}
+          {defaultMissing && <Notice tone="warn">{t('crosshair.settings.defaultDeleted')}</Notice>}
           <SwitchRow
-            title="Start with the app minimised to the tray"
-            desc="The same setting as under Settings, Appearance and startup: the window stays hidden at start and the hotkey still works."
+            title={t('crosshair.settings.startMinimized')}
+            desc={t('crosshair.settings.startMinimizedDesc')}
             checked={data.settings.startMinimized}
-            onChange={(v) => void run('Save', () => invoke('settings:update', { startMinimized: v }))}
+            onChange={(v) => void run(t('common.save'), () => invoke('settings:update', { startMinimized: v }))}
           />
         </div>
         <div className="stack">
           <Field
-            label="Display"
+            label={t('crosshair.settings.display')}
             htmlFor="xh-display"
-            hint="Automatic uses the display of the game window that is in front when the crosshair shows (read only), otherwise the main display."
+            hint={t('crosshair.settings.displayHint')}
           >
             <div className="row">
               <select
@@ -84,30 +86,30 @@ export function CrosshairSettings(): ReactNode {
                 value={s.displayId === null ? '' : String(s.displayId)}
                 onChange={(e) => save({ displayId: e.target.value === '' ? null : Number(e.target.value) })}
               >
-                <option value="">Automatic</option>
-                {chosenGone && <option value={String(s.displayId)}>(a display that is not connected)</option>}
+                <option value="">{t('crosshair.settings.automatic')}</option>
+                {chosenGone && <option value={String(s.displayId)}>{t('crosshair.settings.notConnectedOption')}</option>}
                 {(displays ?? []).map((d) => (
                   <option key={d.id} value={String(d.id)}>
                     {d.label}
                   </option>
                 ))}
               </select>
-              <Button iconOnly icon={RefreshCw} aria-label="Look for displays again" title="Look for displays again" onClick={load} />
+              <Button iconOnly icon={RefreshCw} aria-label={t('crosshair.settings.lookAgain')} title={t('crosshair.settings.lookAgain')} onClick={load} />
             </div>
           </Field>
-          {chosenGone && <Notice tone="danger">The display you chose is not connected, so the crosshair will not show. Pick another one, or choose Automatic.</Notice>}
-          {displayError && <Notice tone="danger" title="Could not list the displays">{displayError}</Notice>}
-          {displays !== null && displays.length === 0 && <Notice tone="danger" title="No display was found">There is nowhere to draw the crosshair.</Notice>}
+          {chosenGone && <Notice tone="danger">{t('crosshair.settings.chosenGone')}</Notice>}
+          {displayError && <Notice tone="danger" title={t('crosshair.settings.listError')}>{displayError}</Notice>}
+          {displays !== null && displays.length === 0 && <Notice tone="danger" title={t('crosshair.settings.noDisplayTitle')}>{t('crosshair.settings.noDisplayBody')}</Notice>}
           <div className="grid cols-2">
-            <Field label="Offset right (pixels)" htmlFor="xh-ox" hint="Negative moves it left.">
+            <Field label={t('crosshair.settings.offsetX')} htmlFor="xh-ox" hint={t('crosshair.settings.offsetXHint')}>
               <input id="xh-ox" className="input" type="number" min={lim.min} max={lim.max} value={s.offsetX} onChange={(e) => offset(e.target.value, 'offsetX')} />
             </Field>
-            <Field label="Offset down (pixels)" htmlFor="xh-oy" hint="Negative moves it up.">
+            <Field label={t('crosshair.settings.offsetY')} htmlFor="xh-oy" hint={t('crosshair.settings.offsetYHint')}>
               <input id="xh-oy" className="input" type="number" min={lim.min} max={lim.max} value={s.offsetY} onChange={(e) => offset(e.target.value, 'offsetY')} />
             </Field>
           </div>
           <p className="small muted" style={{ margin: 0 }}>
-            The offset is in screen pixels from the exact centre; on a display scaled to 125% or 150% it moves in steps of whole Windows units.
+            {t('crosshair.settings.offsetNote', { a: fmt.percent(125), b: fmt.percent(150) })}
           </p>
         </div>
       </div>

@@ -14,6 +14,7 @@ import type { RendererLocation } from '../windows'
 import { EngineBridge } from './engine-bridge'
 import { EngineWindow, installSoundsPermissions } from './engine-window'
 import { SoundsService } from './service'
+import { t } from '../i18n'
 import { detectSoundpadExe, launchSoundpad, SoundpadBridge } from './soundpad'
 
 export type SoundsChannel = Extract<InvokeChannel, `sounds:${string}`>
@@ -70,11 +71,11 @@ export function startSounds(o: StartSoundsOptions): SoundsRuntime {
     pickFiles: async () => {
       const win = o.mainWindow()
       const options = {
-        title: 'Add sounds',
+        title: t('sounds.board.addSounds'),
         properties: ['openFile' as const, 'multiSelections' as const],
         filters: [
-          { name: 'Sounds', extensions: [...SOUND_EXTENSIONS] },
-          { name: 'All files', extensions: ['*'] }
+          { name: t('sounds.dlg.sounds'), extensions: [...SOUND_EXTENSIONS] },
+          { name: t('sounds.dlg.allFiles'), extensions: ['*'] }
         ]
       }
       const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
@@ -85,17 +86,17 @@ export function startSounds(o: StartSoundsOptions): SoundsRuntime {
       if (o.safeMode) {
         const forced = process.env['GCC_SOUNDS_IMPORT_FOLDER']
         if (forced) return forced
-        throw new Error('Safe mode: file dialogs are disabled.')
+        throw new Error(t('sounds.err.safeDialogs'))
       }
       const win = o.mainWindow()
-      const options = { title: 'Add every sound in a folder', properties: ['openDirectory' as const] }
+      const options = { title: t('sounds.dlg.addFolderTitle'), properties: ['openDirectory' as const] }
       const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
       return r.canceled || r.filePaths.length === 0 ? null : (r.filePaths[0] ?? null)
     },
     soundpad,
     openSoundpad: async () => {
       const exe = findExe()
-      if (exe === null) throw new Error('Soundpad.exe was not found in the usual folders, so there is nothing to start.')
+      if (exe === null) throw new Error(t('sounds.sp.err.notFound'))
       await launchSoundpad(exe, { findExe })
     },
     emit: o.sendSnapshot,

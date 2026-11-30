@@ -6,6 +6,7 @@
 import { planOutputs, type OutputDevice } from './sound-devices'
 import { playbackWindow } from './sound-trim'
 import type { SoundsSettings } from './sounds'
+import { i18nFor, type Language } from './i18n'
 
 export interface StartVoiceParams {
   soundId: string
@@ -40,6 +41,8 @@ export interface PlayRequest {
   trimEndMs: number | null
   durationMs: number
   settings: SoundsSettings
+  /** The app's language: the player window has no setting of its own, so each request says it. */
+  lang: Language
 }
 
 export interface PlayResult {
@@ -77,22 +80,23 @@ export class PlaybackController {
   }
 
   async play(req: PlayRequest): Promise<PlayResult> {
-    const win = playbackWindow(req.trimStartMs, req.trimEndMs, req.durationMs)
+    const { t } = i18nFor(req.lang)
+    const win = playbackWindow(req.trimStartMs, req.trimEndMs, req.durationMs, t)
     const devices = await this.backend.listOutputs()
-    const plan = planOutputs(req.settings, devices, req.volume)
+    const plan = planOutputs(req.settings, devices, req.volume, t)
     if (plan.targets.length === 0) throw new PlaybackError(plan.problems.join(' '))
 
     const warnings = [...plan.problems]
     const voice: Voice = { id: this.nextId++, soundId: req.soundId, handles: [], alive: 0 }
-    for (const t of plan.targets) {
+    for (const target of plan.targets) {
       voice.alive++
       let ended = false
       try {
         const handle = await this.backend.startVoice({
           soundId: req.soundId,
           signature: req.signature,
-          sinkId: t.sinkId,
-          gain: t.gain,
+          sinkId: target.sinkId,
+          gain: target.gain,
           offsetSec: win.offsetSec,
           lengthSec: win.lengthSec,
           loop: req.loop,
@@ -106,7 +110,7 @@ export class PlaybackController {
       } catch (err) {
         ended = true
         voice.alive--
-        warnings.push(`Could not play on ${t.label}: ${err instanceof Error ? err.message : String(err)}`)
+        warnings.push(t('sounds.player.couldNotPlay', { device: target.label, error: err instanceof Error ? err.message : String(err) }))
       }
     }
     if (voice.handles.length === 0) throw new PlaybackError(warnings.join(' '))

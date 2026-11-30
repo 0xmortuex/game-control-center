@@ -2,26 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Activity, Gauge } from 'lucide-react'
 import type { FpsDiagState, FpsStage, FpsTestResult } from '../../../shared/fps-diag'
 import { invoke } from '../api'
+import { useI18n } from '../i18n'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Card, Notice } from './ui'
 import './fps-diag.css'
-
-const STAGE_LABEL: Record<FpsStage, string> = {
-  hidden: 'Overlay hidden',
-  'no-game': 'No game running',
-  'safe-mode': 'Safe mode',
-  'helper-missing': 'Helper not set up',
-  'helper-waiting': 'Waiting for helper',
-  'helper-error': 'Helper problem',
-  'launch-failed': 'PresentMon did not start',
-  starting: 'Starting',
-  exited: 'PresentMon exited',
-  'no-rows': 'No frames from any program',
-  'no-match': 'Frames, but not from the game',
-  'no-usable': 'Frame times unreadable',
-  stalled: 'Frames stopped',
-  ok: 'Working'
-}
 
 function stageTone(stage: FpsStage): 'ok' | 'warn' | 'danger' | 'default' {
   if (stage === 'ok') return 'ok'
@@ -30,35 +14,28 @@ function stageTone(stage: FpsStage): 'ok' | 'warn' | 'danger' | 'default' {
   return 'default'
 }
 
-const VERDICT_LABEL: Record<FpsTestResult['verdict'], string> = {
-  ok: 'Works',
-  'not-started': 'PresentMon did not start',
-  exited: 'PresentMon ended by itself',
-  'no-rows': 'No frames from any program',
-  'no-match': 'Frames, but not from the game',
-  'no-usable': 'Frame times unreadable',
-  'game-exited': 'The game closed'
-}
-
 function TestResult({ r }: { r: FpsTestResult }): ReactNode {
+  const { t, fmt } = useI18n()
   const tone = r.verdict === 'ok' ? 'ok' : 'warn'
   return (
-    <Notice tone={tone} title={`Test result: ${VERDICT_LABEL[r.verdict]}`}>
+    <Notice tone={tone} title={t('overlay.diagPanel.testResult', { verdict: t(`overlay.verdict.${r.verdict}`) })}>
       <div className="stack tight">
         <span>{r.summary}</span>
         <ul className="fps-diag-facts">
-          <li>Program: {r.exe}</li>
-          <li>PresentMon started: {r.started ? 'yes' : 'no'}</li>
-          <li>Exit code: {r.exitCode === null ? 'still running when the test stopped it' : r.exitCode}</li>
+          <li>{t('overlay.diagPanel.program', { exe: r.exe })}</li>
+          <li>{r.started ? t('overlay.diagPanel.startedYes') : t('overlay.diagPanel.startedNo')}</li>
+          <li>{r.exitCode === null ? t('overlay.diagPanel.exitCodeRunning') : t('overlay.diagPanel.exitCode', { code: r.exitCode })}</li>
+          <li>{t('overlay.diagPanel.rows', { rows: fmt.number(r.rows), bytes: fmt.number(r.bytes), frames: fmt.number(r.frames) })}</li>
+          <li>{r.avgFps === null ? t('overlay.diagPanel.avgFpsNone') : t('overlay.diagPanel.avgFps', { fps: fmt.number(Math.round(r.avgFps)) })}</li>
           <li>
-            Rows received: {r.rows} ({r.bytes} bytes), frames counted for the game: {r.frames}
+            {r.apps.length === 0
+              ? t('overlay.diagPanel.appsNone')
+              : t('overlay.diagPanel.apps', { list: r.apps.map((a) => t('overlay.diag.appRows', { name: a.name, count: a.rows })).join(', ') })}
           </li>
-          <li>Average FPS: {r.avgFps === null ? 'none measured' : Math.round(r.avgFps)}</li>
-          <li>Programs seen presenting: {r.apps.length === 0 ? 'none' : r.apps.map((a) => `${a.name} (${a.rows})`).join(', ')}</li>
-          {r.stderr.length > 0 && <li>PresentMon said: {r.stderr.join(' | ')}</li>}
+          {r.stderr.length > 0 && <li>{t('overlay.diagPanel.stderr', { text: r.stderr.join(' | ') })}</li>}
         </ul>
         <span>
-          <em>What to try:</em> {r.todo}
+          <em>{t('overlay.diagPanel.whatToTry')}</em> {r.todo}
         </span>
       </div>
     </Notice>
@@ -70,6 +47,7 @@ function TestResult({ r }: { r: FpsTestResult }): ReactNode {
  * and the capture log. Used on the Doctor page and on the Overlay page.
  */
 export function FpsDiagPanel(): ReactNode {
+  const { t } = useI18n()
   const { run } = useApp()
   const [state, setState] = useState<FpsDiagState | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -100,13 +78,13 @@ export function FpsDiagPanel(): ReactNode {
 
   const d = state?.diagnosis
   return (
-    <Card title="FPS capture" icon={Gauge}>
+    <Card title={t('overlay.diagPanel.title')} icon={Gauge}>
       <div className="stack">
         {error && <Notice tone="danger">{error}</Notice>}
         {d && (
           <div className="stack tight">
             <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              <Badge tone={stageTone(d.stage)}>{STAGE_LABEL[d.stage]}</Badge>
+              <Badge tone={stageTone(d.stage)}>{t(`overlay.stage.${d.stage}`)}</Badge>
             </div>
             <p className="small" style={{ margin: 0 }}>
               {d.headline}
@@ -120,7 +98,7 @@ export function FpsDiagPanel(): ReactNode {
             )}
             {d.todo && (
               <p className="small" style={{ margin: 0 }}>
-                <em>What to try:</em> {d.todo}
+                <em>{t('overlay.diagPanel.whatToTry')}</em> {d.todo}
               </p>
             )}
           </div>
@@ -134,7 +112,7 @@ export function FpsDiagPanel(): ReactNode {
           <p className="small" style={{ margin: 0 }}>
             {state.overlayWindow.summary}
             {state.overlayWindow.wanted && (state.overlayWindow.isVisible === false || state.overlayWindow.onScreen === false) && (
-              <strong> The overlay should be on screen but Windows says it is not: this is the problem.</strong>
+              <strong>{t('overlay.diagPanel.windowProblem')}</strong>
             )}
           </p>
         )}
@@ -149,18 +127,18 @@ export function FpsDiagPanel(): ReactNode {
             disabled={!state || !state.test.allowed}
             onRun={async () => {
               setResult(null)
-              const r = await run('Test FPS capture', () => invoke('doctor:fpsTest'))
+              const r = await run(t('overlay.diagPanel.test'), () => invoke('doctor:fpsTest'))
               if (r) setResult(r)
             }}
           >
-            Test FPS capture (5 s)
+            {t('overlay.diagPanel.testButton')}
           </AsyncButton>
           {state && !state.test.allowed && state.test.reason && <span className="small muted">{state.test.reason}</span>}
         </div>
         {result && <TestResult r={result} />}
         <details className="fps-diag-log">
-          <summary>Capture log ({state?.log.length ?? 0} lines)</summary>
-          {state && state.log.length > 0 ? <pre className="mono small">{state.log.join('\n')}</pre> : <p className="small muted">Nothing yet: the log fills when a capture starts. It is also part of the diagnostics report.</p>}
+          <summary>{t('overlay.diagPanel.log', { count: state?.log.length ?? 0 })}</summary>
+          {state && state.log.length > 0 ? <pre className="mono small">{state.log.join('\n')}</pre> : <p className="small muted">{t('overlay.diagPanel.logEmpty')}</p>}
         </details>
       </div>
     </Card>

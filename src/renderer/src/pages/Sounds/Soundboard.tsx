@@ -1,8 +1,10 @@
 import { useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import { AlertTriangle, ArrowLeft, ArrowRight, FilePlus2, FolderPlus, Keyboard, Play, Repeat, Search, Shuffle, SkipForward, Square, Star, Volume2 } from 'lucide-react'
 import { normaliseVolume, SOUND_ROUTE_LABELS } from '../../../../shared/audio-hub'
-import { SOUND_COLORS, type AddSoundsResult, type ImportFolderResult, type Sound, type SoundColor, type SoundRoute, type SoundsSnapshot } from '../../../../shared/sounds'
+import { SOUND_COLORS, type AddSoundsResult, type ImportFolderResult, type Sound, type SoundsSnapshot } from '../../../../shared/sounds'
 import { invoke } from '../../api'
+import { useI18n, useT } from '../../i18n'
+import { nodeMark, withNodes } from '../../overlay-view'
 import { AsyncButton, Button, CheckRow, Field, HotkeyInput, Notice } from '../../components/ui'
 import { pretty } from '../../format'
 import { SoundEditor, fmtMs } from './SoundEditor'
@@ -11,9 +13,6 @@ type Run = <T>(label: string, action: () => Promise<T>, okText?: string) => Prom
 
 const DRAG_TYPE = 'application/x-gcc-sound'
 const CATEGORY_DRAG_TYPE = 'application/x-gcc-category'
-const COLOR_NAMES: Record<SoundColor, string> = { violet: 'Violet', cyan: 'Cyan', green: 'Green', amber: 'Amber', red: 'Red', pink: 'Pink', blue: 'Blue', slate: 'Slate' }
-
-const ROUTE_TAG: Record<SoundRoute, string | null> = { both: null, headphones: 'You only', mic: 'Call only' }
 
 function Pad({
   sound,
@@ -36,8 +35,10 @@ function Pad({
   onFavourite: () => void
   onDropOn: (draggedId: string) => void
 }): ReactNode {
+  const t = useT()
   const [over, setOver] = useState(false)
   const toggle = playing && sound.loop
+  const routeTag = sound.route === 'headphones' ? t('sounds.pad.youOnly') : sound.route === 'mic' ? t('sounds.pad.callOnly') : null
   return (
     <div
       className={`snd-pad snd-${sound.color} ${playing ? 'is-playing' : ''} ${missing ? 'is-missing' : ''} ${over ? 'is-over' : ''}`}
@@ -67,7 +68,7 @@ function Pad({
         type="button"
         className="snd-pad-main"
         disabled={missing}
-        aria-label={`${toggle ? 'Stop' : 'Play'} ${sound.name}`}
+        aria-label={toggle ? t('sounds.pad.stopAria', { name: sound.name }) : t('sounds.pad.playAria', { name: sound.name })}
         aria-pressed={playing}
         onClick={toggle ? onStop : onPlay}
       >
@@ -75,27 +76,27 @@ function Pad({
         <span className="snd-pad-meta">
           {sound.durationMs !== null && <span className="mono">{fmtMs(sound.durationMs)}</span>}
           {sound.loop && (
-            <span title="Loops" className="snd-tag">
+            <span title={t('sounds.pad.loops')} className="snd-tag">
               <Repeat size={12} aria-hidden="true" />
-              <span className="sr-only">Loops</span>
+              <span className="sr-only">{t('sounds.pad.loops')}</span>
             </span>
           )}
           {sound.hotkey && (
-            <span className={`snd-tag ${problem ? 'bad' : ''}`} title={problem ?? 'Global hotkey'}>
+            <span className={`snd-tag ${problem ? 'bad' : ''}`} title={problem ?? t('sounds.pad.globalHotkey')}>
               <Keyboard size={12} aria-hidden="true" />
               {pretty(sound.hotkey)}
             </span>
           )}
-          {(sound.trimStartMs !== null || sound.trimEndMs !== null) && <span className="snd-tag">trimmed</span>}
-          {ROUTE_TAG[sound.route] && (
+          {(sound.trimStartMs !== null || sound.trimEndMs !== null) && <span className="snd-tag">{t('sounds.pad.trimmed')}</span>}
+          {routeTag && (
             <span className="snd-tag" title={SOUND_ROUTE_LABELS[sound.route]}>
-              {ROUTE_TAG[sound.route]}
+              {routeTag}
             </span>
           )}
         </span>
         {missing && (
           <span className="snd-missing">
-            <AlertTriangle size={13} aria-hidden="true" /> File missing
+            <AlertTriangle size={13} aria-hidden="true" /> {t('sounds.pad.fileMissing')}
           </span>
         )}
       </button>
@@ -103,20 +104,20 @@ function Pad({
         <button
           type="button"
           className="btn small icon-only ghost"
-          aria-label={`${sound.favourite ? 'Remove from' : 'Add to'} favourites: ${sound.name}`}
+          aria-label={sound.favourite ? t('sounds.pad.favRemoveAria', { name: sound.name }) : t('sounds.pad.favAddAria', { name: sound.name })}
           aria-pressed={sound.favourite}
-          title={sound.favourite ? 'Remove from favourites' : 'Add to favourites'}
+          title={sound.favourite ? t('sounds.pad.favRemove') : t('sounds.pad.favAdd')}
           onClick={onFavourite}
         >
           <Star size={14} aria-hidden="true" fill={sound.favourite ? 'currentColor' : 'none'} />
         </button>
         {playing && (
-          <button type="button" className="btn small icon-only ghost" aria-label={`Stop ${sound.name}`} onClick={onStop}>
+          <button type="button" className="btn small icon-only ghost" aria-label={t('sounds.pad.stopAria', { name: sound.name })} onClick={onStop}>
             <Square size={14} aria-hidden="true" />
           </button>
         )}
-        <button type="button" className="btn small ghost" aria-label={`Edit ${sound.name}`} onClick={onEdit}>
-          Edit
+        <button type="button" className="btn small ghost" aria-label={t('sounds.pad.editAria', { name: sound.name })} onClick={onEdit}>
+          {t('sounds.pad.edit')}
         </button>
       </div>
     </div>
@@ -124,6 +125,7 @@ function Pad({
 }
 
 export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; onSnapshot: (s: SoundsSnapshot) => void; run: Run }): ReactNode {
+  const { t, fmt } = useI18n()
   const { file } = snap
   const [category, setCategory] = useState<string>('all')
   const [query, setQuery] = useState('')
@@ -144,7 +146,7 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
   }, [file.sounds, category, query])
   const favourites = useMemo(() => file.sounds.filter((s) => s.favourite), [file.sounds])
   const setFavourite = (s: Sound): void => {
-    void run('Favourite', () => invoke('sounds:update', s.id, { favourite: !s.favourite })).then((n) => n && onSnapshot(n))
+    void run(t('sounds.run.favourite'), () => invoke('sounds:update', s.id, { favourite: !s.favourite })).then((n) => n && onSnapshot(n))
   }
   /** Peak-based: each shown sound's volume is set so its loudest moment is about -3 dBFS. Sounds that cannot be read are listed, not skipped silently. */
   const normaliseShown = async (): Promise<void> => {
@@ -163,7 +165,8 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
         problems.push(`${s.name}: ${(e as Error).message}`)
       }
     }
-    setNormaliseNote(`Volume matched on ${done} of ${shown.length} sounds.${problems.length > 0 ? ` Not changed: ${problems.join(' ')}` : ''}`)
+    const counts = { done: fmt.number(done), total: fmt.number(shown.length) }
+    setNormaliseNote(problems.length > 0 ? t('sounds.board.matchedProblems', { ...counts, problems: problems.join(' ') }) : t('sounds.board.matched', counts))
   }
   const moveCategory = async (id: string, delta: -1 | 1): Promise<void> => {
     const ids = file.categories.map((c) => c.id)
@@ -172,14 +175,14 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
     if (at < 0 || to < 0 || to >= ids.length) return
     const [item] = ids.splice(at, 1)
     ids.splice(to, 0, item as string)
-    const s = await run('Reorder categories', () => invoke('sounds:categoryReorder', ids))
+    const s = await run(t('sounds.run.reorderCategories'), () => invoke('sounds:categoryReorder', ids))
     if (s) onSnapshot(s)
   }
   const dropCategory = async (draggedId: string, ontoId: string): Promise<void> => {
     if (draggedId === ontoId) return
     const ids = file.categories.map((c) => c.id).filter((i) => i !== draggedId)
     ids.splice(ids.indexOf(ontoId), 0, draggedId)
-    const s = await run('Reorder categories', () => invoke('sounds:categoryReorder', ids))
+    const s = await run(t('sounds.run.reorderCategories'), () => invoke('sounds:categoryReorder', ids))
     if (s) onSnapshot(s)
   }
   const order = useMemo(() => file.sounds.map((s) => s.id), [file.sounds])
@@ -191,18 +194,18 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
     setReport(r.report)
   }
   const play = async (id: string): Promise<void> => {
-    const r = await run('Play', () => invoke('sounds:play', id))
+    const r = await run(t('sounds.run.play'), () => invoke('sounds:play', id))
     setWarnings(r?.warnings ?? [])
   }
   const playIn = async (mode: 'next' | 'random'): Promise<void> => {
-    const r = await run('Play', () => invoke('sounds:playInCategory', categoryId, mode))
+    const r = await run(t('sounds.run.play'), () => invoke('sounds:playInCategory', categoryId, mode))
     setWarnings(r?.warnings ?? [])
   }
   const move = async (draggedId: string, ontoId: string): Promise<void> => {
     if (draggedId === ontoId) return
     const next = order.filter((i) => i !== draggedId)
     next.splice(next.indexOf(ontoId), 0, draggedId)
-    const s = await run('Reorder', () => invoke('sounds:reorder', next))
+    const s = await run(t('sounds.run.reorder'), () => invoke('sounds:reorder', next))
     if (s) onSnapshot(s)
   }
   const onBoardDrop = async (e: DragEvent): Promise<void> => {
@@ -214,12 +217,12 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
     const missingPath = paths.filter((p) => p === '').length
     const real = paths.filter((p) => p !== '')
     if (real.length === 0) {
-      setReport({ added: [], skipped: [{ path: files[0]?.name ?? 'dropped item', reason: 'it is not a file on disk' }] })
+      setReport({ added: [], skipped: [{ path: files[0]?.name ?? t('sounds.board.droppedItem'), reason: t('sounds.board.notFileOnDisk') }] })
       return
     }
-    const r = await run('Add sounds', () => invoke('sounds:addFiles', real, { copy, categoryId }))
+    const r = await run(t('sounds.run.addSounds'), () => invoke('sounds:addFiles', real, { copy, categoryId }))
     afterAdd(r)
-    if (r && missingPath > 0) setReport({ ...r.report, skipped: [...r.report.skipped, { path: `${missingPath} dropped item(s)`, reason: 'not files on disk' }] })
+    if (r && missingPath > 0) setReport({ ...r.report, skipped: [...r.report.skipped, { path: t('sounds.board.droppedItems', { n: fmt.number(missingPath) }), reason: t('sounds.board.notFilesOnDisk') }] })
   }
 
   return (
@@ -237,14 +240,14 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
       onDrop={(e) => void onBoardDrop(e)}
     >
       <div className="snd-toolbar">
-        <Button variant="primary" icon={FilePlus2} onClick={() => void run('Add sounds', () => invoke('sounds:pickFiles', { copy, categoryId })).then(afterAdd)}>
-          Add sounds
+        <Button variant="primary" icon={FilePlus2} onClick={() => void run(t('sounds.run.addSounds'), () => invoke('sounds:pickFiles', { copy, categoryId })).then(afterAdd)}>
+          {t('sounds.board.addSounds')}
         </Button>
         <Button
           icon={FolderPlus}
-          title="Adds every sound file in a folder you choose (sub-folders too). Only files already on this PC."
+          title={t('sounds.board.addFolderTitle')}
           onClick={() =>
-            void run('Add a folder', () => invoke('sounds:importFolder', { copy, categoryId })).then((r) => {
+            void run(t('sounds.run.addFolder'), () => invoke('sounds:importFolder', { copy, categoryId })).then((r) => {
               if (!r) return
               onSnapshot(r.snapshot)
               setFolderResult(r)
@@ -252,35 +255,35 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
             })
           }
         >
-          Add a folder
+          {t('sounds.board.addFolder')}
         </Button>
         <div className="lib-search" style={{ flex: '1 1 180px', maxWidth: 320 }}>
           <Search size={16} aria-hidden="true" />
-          <input className="input" type="search" role="searchbox" aria-label="Search sounds" placeholder="Search sounds" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="input" type="search" role="searchbox" aria-label={t('sounds.board.search')} placeholder={t('sounds.board.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         {shown.length > 0 && (
           <AsyncButton
             icon={Volume2}
-            title="Sets each sound shown here to a volume that puts its loudest moment at about -3 dB, so quiet and loud files sound alike. Your files are not changed."
+            title={t('sounds.board.matchVolumesTitle')}
             onRun={normaliseShown}
           >
-            Match volumes
+            {t('sounds.board.matchVolumes')}
           </AsyncButton>
         )}
         <CheckRow
-          label="Copy files into the app's data folder"
-          desc="Off: the sound stays where it is and is played from there."
+          label={t('sounds.board.copyLabel')}
+          desc={t('sounds.board.copyDesc')}
           checked={copy}
           onChange={(v) => {
             setCopy(v)
-            void run('Save setting', () => invoke('sounds:settings', { copyIntoDataFolder: v })).then((s) => s && onSnapshot(s))
+            void run(t('sounds.run.saveSetting'), () => invoke('sounds:settings', { copyIntoDataFolder: v })).then((s) => s && onSnapshot(s))
           }}
         />
       </div>
 
-      <div className="lib-chips" role="group" aria-label="Categories">
+      <div className="lib-chips" role="group" aria-label={t('sounds.board.categories')}>
         <button type="button" className="chip-btn" aria-pressed={category === 'all'} onClick={() => setCategory('all')}>
-          All sounds ({file.sounds.length})
+          {t('sounds.board.allSoundsCount', { count: file.sounds.length })}
         </button>
         {file.categories.map((c) => (
           <button
@@ -289,7 +292,7 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
             className={`chip-btn snd-chip snd-${c.color}`}
             aria-pressed={category === c.id}
             draggable
-            title="Drag to change the order of the categories"
+            title={t('sounds.board.dragCategory')}
             onDragStart={(e) => {
               e.dataTransfer.setData(CATEGORY_DRAG_TYPE, c.id)
               e.dataTransfer.effectAllowed = 'move'
@@ -318,7 +321,7 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
             e.preventDefault()
             const name = newCategory.trim()
             if (name === '') return
-            void run('Add category', () => invoke('sounds:categoryAdd', name)).then((s) => {
+            void run(t('sounds.run.addCategory'), () => invoke('sounds:categoryAdd', name)).then((s) => {
               if (!s) return
               onSnapshot(s)
               setNewCategory('')
@@ -327,16 +330,16 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
             })
           }}
         >
-          <input className="input" style={{ height: 30, minHeight: 30, width: 150 }} placeholder="New category" aria-label="New category name" maxLength={40} value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+          <input className="input" style={{ height: 30, minHeight: 30, width: 150 }} placeholder={t('sounds.board.newCategory')} aria-label={t('sounds.board.newCategoryAria')} maxLength={40} value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
           <Button size="small" type="submit" disabled={newCategory.trim() === ''}>
-            Add
+            {t('sounds.board.add')}
           </Button>
         </form>
       </div>
 
       {cat && (
         <div className="snd-catbar">
-          <Field label="Category name" htmlFor="snd-catname">
+          <Field label={t('sounds.board.categoryName')} htmlFor="snd-catname">
             <input
               id="snd-catname"
               key={cat.id + cat.name}
@@ -345,29 +348,37 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
               maxLength={40}
               onBlur={(e) => {
                 const v = e.target.value.trim()
-                if (v !== '' && v !== cat.name) void run('Rename category', () => invoke('sounds:categoryUpdate', cat.id, { name: v })).then((s) => s && onSnapshot(s))
+                if (v !== '' && v !== cat.name) void run(t('sounds.run.renameCategory'), () => invoke('sounds:categoryUpdate', cat.id, { name: v })).then((s) => s && onSnapshot(s))
               }}
             />
           </Field>
-          <Field label="Play next hotkey">
+          <Field label={t('sounds.board.playNextHotkey')}>
             <div className="row" style={{ gap: 6 }}>
-              <HotkeyInput value={cat.nextHotkey ?? 'None'} label="Play next hotkey" onChange={(a) => void run('Hotkey', () => invoke('sounds:categoryUpdate', cat.id, { nextHotkey: a })).then((s) => s && onSnapshot(s))} />
-              <Button size="small" variant="ghost" disabled={cat.nextHotkey === null} onClick={() => void run('Hotkey', () => invoke('sounds:categoryUpdate', cat.id, { nextHotkey: null })).then((s) => s && onSnapshot(s))}>
-                Clear
+              <HotkeyInput
+                value={cat.nextHotkey ?? t('sounds.board.none')}
+                label={t('sounds.board.playNextHotkey')}
+                onChange={(a) => void run(t('sounds.run.hotkey'), () => invoke('sounds:categoryUpdate', cat.id, { nextHotkey: a })).then((s) => s && onSnapshot(s))}
+              />
+              <Button size="small" variant="ghost" disabled={cat.nextHotkey === null} onClick={() => void run(t('sounds.run.hotkey'), () => invoke('sounds:categoryUpdate', cat.id, { nextHotkey: null })).then((s) => s && onSnapshot(s))}>
+                {t('sounds.board.clear')}
               </Button>
             </div>
           </Field>
-          <Field label="Play random hotkey">
+          <Field label={t('sounds.board.playRandomHotkey')}>
             <div className="row" style={{ gap: 6 }}>
-              <HotkeyInput value={cat.randomHotkey ?? 'None'} label="Play random hotkey" onChange={(a) => void run('Hotkey', () => invoke('sounds:categoryUpdate', cat.id, { randomHotkey: a })).then((s) => s && onSnapshot(s))} />
-              <Button size="small" variant="ghost" disabled={cat.randomHotkey === null} onClick={() => void run('Hotkey', () => invoke('sounds:categoryUpdate', cat.id, { randomHotkey: null })).then((s) => s && onSnapshot(s))}>
-                Clear
+              <HotkeyInput
+                value={cat.randomHotkey ?? t('sounds.board.none')}
+                label={t('sounds.board.playRandomHotkey')}
+                onChange={(a) => void run(t('sounds.run.hotkey'), () => invoke('sounds:categoryUpdate', cat.id, { randomHotkey: a })).then((s) => s && onSnapshot(s))}
+              />
+              <Button size="small" variant="ghost" disabled={cat.randomHotkey === null} onClick={() => void run(t('sounds.run.hotkey'), () => invoke('sounds:categoryUpdate', cat.id, { randomHotkey: null })).then((s) => s && onSnapshot(s))}>
+                {t('sounds.board.clear')}
               </Button>
             </div>
           </Field>
           <div className="field">
             <span className="label" id="snd-catcolour">
-              Category colour
+              {t('sounds.board.categoryColour')}
             </span>
             <div className="row" role="radiogroup" aria-labelledby="snd-catcolour" style={{ gap: 6, flexWrap: 'wrap' }}>
               {SOUND_COLORS.map((c) => (
@@ -376,30 +387,30 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
                   type="button"
                   role="radio"
                   aria-checked={c === cat.color}
-                  aria-label={COLOR_NAMES[c]}
+                  aria-label={t(`sounds.color.${c}`)}
                   className={`snd-swatch snd-${c}`}
-                  onClick={() => void run('Category colour', () => invoke('sounds:categoryUpdate', cat.id, { color: c })).then((s) => s && onSnapshot(s))}
+                  onClick={() => void run(t('sounds.run.categoryColour'), () => invoke('sounds:categoryUpdate', cat.id, { color: c })).then((s) => s && onSnapshot(s))}
                 />
               ))}
             </div>
           </div>
           <div className="row" style={{ gap: 8, alignSelf: 'end' }}>
             <Button size="small" icon={ArrowLeft} disabled={file.categories[0]?.id === cat.id} onClick={() => void moveCategory(cat.id, -1)}>
-              Move earlier
+              {t('sounds.board.moveEarlier')}
             </Button>
             <Button size="small" icon={ArrowRight} disabled={file.categories[file.categories.length - 1]?.id === cat.id} onClick={() => void moveCategory(cat.id, 1)}>
-              Move later
+              {t('sounds.board.moveLater')}
             </Button>
           </div>
           <div className="row" style={{ gap: 8, alignSelf: 'end' }}>
             <Button size="small" icon={SkipForward} onClick={() => void playIn('next')}>
-              Play next
+              {t('sounds.board.playNext')}
             </Button>
             <Button size="small" icon={Shuffle} onClick={() => void playIn('random')}>
-              Play random
+              {t('sounds.board.playRandom')}
             </Button>
-            <Button size="small" variant="danger" onClick={() => void run('Delete category', () => invoke('sounds:categoryDelete', cat.id)).then((s) => (s ? (onSnapshot(s), setCategory('all')) : undefined))}>
-              Delete category
+            <Button size="small" variant="danger" onClick={() => void run(t('sounds.run.deleteCategory'), () => invoke('sounds:categoryDelete', cat.id)).then((s) => (s ? (onSnapshot(s), setCategory('all')) : undefined))}>
+              {t('sounds.board.deleteCategory')}
             </Button>
           </div>
           {file.categories.length > 0 && cat.nextHotkey && snap.hotkeyProblems[`category-next:${cat.id}`] && <span className="small" style={{ color: 'var(--warn)' }}>{snap.hotkeyProblems[`category-next:${cat.id}`]}</span>}
@@ -408,7 +419,12 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
       )}
 
       {report && (report.added.length > 0 || report.skipped.length > 0) && (
-        <Notice tone={report.skipped.length > 0 ? 'warn' : 'ok'} title={`${report.added.length} added${report.skipped.length > 0 ? `, ${report.skipped.length} skipped` : ''}`}>
+        <Notice tone={report.skipped.length > 0 ? 'warn' : 'ok'} title={
+            report.skipped.length > 0
+              ? t('sounds.board.reportAddedSkipped', { added: fmt.number(report.added.length), skipped: fmt.number(report.skipped.length) })
+              : t('sounds.board.reportAdded', { added: fmt.number(report.added.length) })
+          }
+        >
           {report.skipped.map((s) => (
             <div key={s.path}>
               <span className="mono">{s.path.split(/[\\/]/).pop()}</span>: {s.reason}
@@ -418,16 +434,16 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
       )}
       {folderResult && folderResult.folder !== null && (
         <p className="small muted" style={{ margin: 0 }}>
-          Read <span className="mono">{folderResult.folder}</span>: {folderResult.found} sound file{folderResult.found === 1 ? '' : 's'} found.
+          {withNodes(t('sounds.board.folderRead', { count: folderResult.found, folder: nodeMark('folder') }), { folder: <span className="mono">{folderResult.folder}</span> })}
         </p>
       )}
       {normaliseNote && (
-        <Notice tone="info" title="Volumes matched">
+        <Notice tone="info" title={t('sounds.board.volumesMatched')}>
           {normaliseNote}
         </Notice>
       )}
       {warnings.length > 0 && (
-        <Notice tone="warn" title="Played with a problem">
+        <Notice tone="warn" title={t('sounds.board.playedWithProblem')}>
           {warnings.map((w) => (
             <div key={w}>{w}</div>
           ))}
@@ -436,19 +452,19 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
 
       {file.sounds.length === 0 ? (
         <div className="empty snd-empty">
-          <h2>Drop sound files here</h2>
-          <p className="muted">Or press Add sounds. mp3, wav, ogg, flac, m4a, aac and opus files work. They are your own files; nothing is downloaded or searched for.</p>
+          <h2>{t('sounds.board.dropHere')}</h2>
+          <p className="muted">{t('sounds.board.emptyHint')}</p>
         </div>
       ) : shown.length === 0 ? (
         <div className="empty">
-          <p className="muted">No sound matches{query ? ` "${query}"` : ''} in this category.</p>
+          <p className="muted">{query ? t('sounds.board.noMatchQuery', { query }) : t('sounds.board.noMatch')}</p>
         </div>
       ) : (
         <>
           {favourites.length > 0 && query.trim() === '' && (
-            <section aria-label="Favourites">
+            <section aria-label={t('sounds.board.favourites')}>
               <h3 className="snd-section">
-                <Star size={15} aria-hidden="true" /> Favourites
+                <Star size={15} aria-hidden="true" /> {t('sounds.board.favourites')}
               </h3>
               <div className="snd-grid">
                 {favourites.map((s) => (
@@ -459,7 +475,7 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
                     missing={snap.missing.includes(s.id)}
                     problem={snap.hotkeyProblems[`sound:${s.id}`] ?? null}
                     onPlay={() => void play(s.id)}
-                    onStop={() => void run('Stop', () => invoke('sounds:stop', s.id))}
+                    onStop={() => void run(t('sounds.run.stop'), () => invoke('sounds:stop', s.id))}
                     onEdit={() => setEditing(s.id)}
                     onFavourite={() => setFavourite(s)}
                     onDropOn={(dragged) => void move(dragged, s.id)}
@@ -469,9 +485,9 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
             </section>
           )}
           {favourites.length > 0 && query.trim() === '' && (
-            <h3 className="snd-section">{cat ? cat.name : 'All sounds'}</h3>
+            <h3 className="snd-section">{cat ? cat.name : t('sounds.board.allSounds')}</h3>
           )}
-          <div className="snd-grid" aria-label="Sounds">
+          <div className="snd-grid" aria-label={t('sounds.board.sounds')}>
             {shown.map((s) => (
               <Pad
                 key={s.id}
@@ -480,7 +496,7 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
                 missing={snap.missing.includes(s.id)}
                 problem={snap.hotkeyProblems[`sound:${s.id}`] ?? null}
                 onPlay={() => void play(s.id)}
-                onStop={() => void run('Stop', () => invoke('sounds:stop', s.id))}
+                onStop={() => void run(t('sounds.run.stop'), () => invoke('sounds:stop', s.id))}
                 onEdit={() => setEditing(s.id)}
                 onFavourite={() => setFavourite(s)}
                 onDropOn={(dragged) => void move(dragged, s.id)}
@@ -491,7 +507,7 @@ export function Soundboard({ snap, onSnapshot, run }: { snap: SoundsSnapshot; on
       )}
       {dropping && (
         <div className="snd-dropveil" aria-hidden="true">
-          <Play size={22} /> Drop to add
+          <Play size={22} /> {t('sounds.board.dropToAdd')}
         </div>
       )}
       {editingSound && (

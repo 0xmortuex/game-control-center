@@ -3,6 +3,7 @@ import { SlidersHorizontal, SunMedium } from 'lucide-react'
 import type { GammaPresetId, GammaSettings } from '../../../shared/schemas'
 import { curveValue, GAMMA_PRESETS, MAX_DEVIATION, settingsForPreset } from '../../../shared/gamma-curve'
 import { invoke } from '../api'
+import { useI18n } from '../i18n'
 import { useApp } from '../state'
 import { AsyncButton, Card, curvePath, Field, HotkeyInput, Notice, PageHead, Segmented } from '../components/ui'
 
@@ -30,14 +31,13 @@ function CurveGraph({ s, size = 220, label }: { s: GammaSettings; size?: number;
   )
 }
 
-const PRESETS: { id: GammaPresetId; name: string; desc: string }[] = [
-  { id: 'off', name: 'Off', desc: 'Your normal screen' },
-  { id: 'light', name: 'Light', desc: 'Lifts dark corners a little' },
-  { id: 'strong', name: 'Strong', desc: 'For very dark maps' },
-  { id: 'custom', name: 'Custom', desc: 'Your own curve' }
-]
+/** The preset cards; each id has a name `gamma.preset.<id>` and a description `gamma.presetDesc.<id>`. */
+const PRESETS: readonly GammaPresetId[] = ['off', 'light', 'strong', 'custom']
+
+const TWO_DECIMALS: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 2 }
 
 export function GammaPage(): ReactNode {
+  const { t, fmt } = useI18n()
   const { data, status, run } = useApp()
   const g = data.settings.gamma
   const [custom, setCustom] = useState<GammaSettings>(g.custom)
@@ -46,87 +46,85 @@ export function GammaPage(): ReactNode {
 
   return (
     <div className="page">
-      <PageHead
-        title="Gamma light"
-        sub="Brightens shadows in dark games by changing the display's gamma ramp. Your original ramp is saved first and always put back: on Off, on quit, after a crash, or at the next start."
-      />
+      <PageHead title={t('gamma.title')} sub={t('gamma.sub')} />
       {status.gamma.error && (
         <div style={{ marginBottom: 16 }}>
-          <Notice tone="danger" title="Gamma could not be applied">
+          <Notice tone="danger" title={t('gamma.applyFailed')}>
             {status.gamma.error}
           </Notice>
         </div>
       )}
-      <Card title="Presets" icon={SunMedium}>
+      <Card title={t('gamma.presets')} icon={SunMedium}>
         <div className="preset-grid">
-          {PRESETS.map((p) => {
-            const s = settingsForPreset(p.id, g.custom)
+          {PRESETS.map((id) => {
+            const s = settingsForPreset(id, g.custom)
+            const name = t(`gamma.preset.${id}`)
             return (
-              <button key={p.id} type="button" className="preset" aria-pressed={status.gamma.active === p.id} onClick={() => void run('Gamma', () => invoke('gamma:apply', p.id))}>
-                <CurveGraph s={p.id === 'off' ? GAMMA_PRESETS.off : s} size={140} label={`${p.name} curve`} />
-                <span className="name">{p.name}</span>
-                <span className="small muted">{p.desc}</span>
+              <button key={id} type="button" className="preset" aria-pressed={status.gamma.active === id} onClick={() => void run(t('gamma.run'), () => invoke('gamma:apply', id))}>
+                <CurveGraph s={id === 'off' ? GAMMA_PRESETS.off : s} size={140} label={t('gamma.presetCurve', { name })} />
+                <span className="name">{name}</span>
+                <span className="small muted">{t(`gamma.presetDesc.${id}`)}</span>
               </button>
             )
           })}
         </div>
       </Card>
       <div className="grid cols-2" style={{ marginTop: 16 }}>
-        <Card title="Custom curve" icon={SlidersHorizontal}>
+        <Card title={t('gamma.customCurve')} icon={SlidersHorizontal}>
           <div className="row" style={{ alignItems: 'flex-start', gap: 22 }}>
-            <CurveGraph s={custom} size={180} label="Custom curve preview" />
+            <CurveGraph s={custom} size={180} label={t('gamma.customPreview')} />
             <div className="stack" style={{ flex: 1, minWidth: 180 }}>
-              <Field label={`Gamma ${custom.gamma.toFixed(2)}`} htmlFor="g-gamma" hint="Above 1 lifts shadows.">
+              <Field label={t('gamma.gammaValue', { value: fmt.number(custom.gamma, TWO_DECIMALS) })} htmlFor="g-gamma" hint={t('gamma.gammaHint')}>
                 <input id="g-gamma" type="range" min={0.5} max={2.5} step={0.05} value={custom.gamma} onChange={(e) => setCustom({ ...custom, gamma: Number(e.target.value) })} />
               </Field>
-              <Field label={`Brightness ${custom.brightness >= 0 ? '+' : ''}${custom.brightness.toFixed(2)}`} htmlFor="g-bright">
+              <Field label={t('gamma.brightnessValue', { value: fmt.number(custom.brightness, { ...TWO_DECIMALS, signDisplay: 'always' }) })} htmlFor="g-bright">
                 <input id="g-bright" type="range" min={-0.3} max={0.3} step={0.01} value={custom.brightness} onChange={(e) => setCustom({ ...custom, brightness: Number(e.target.value) })} />
               </Field>
-              <Field label={`Contrast ${custom.contrast.toFixed(2)}`} htmlFor="g-contrast">
+              <Field label={t('gamma.contrastValue', { value: fmt.number(custom.contrast, TWO_DECIMALS) })} htmlFor="g-contrast">
                 <input id="g-contrast" type="range" min={0.5} max={1.5} step={0.01} value={custom.contrast} onChange={(e) => setCustom({ ...custom, contrast: Number(e.target.value) })} />
               </Field>
               <div className="btn-row">
-                <AsyncButton variant="primary" disabled={!dirty} onRun={() => run('Save curve', () => invoke('gamma:saveCustom', custom), 'Custom curve saved')}>
-                  Save curve
+                <AsyncButton variant="primary" disabled={!dirty} onRun={() => run(t('gamma.saveCurve'), () => invoke('gamma:saveCustom', custom), t('gamma.curveSaved'))}>
+                  {t('gamma.saveCurve')}
                 </AsyncButton>
                 <AsyncButton
                   onRun={() =>
-                    run('Apply custom', async () => {
+                    run(t('gamma.applyCustom'), async () => {
                       if (dirty) await invoke('gamma:saveCustom', custom)
                       await invoke('gamma:apply', 'custom')
                     })
                   }
                 >
-                  Save and apply
+                  {t('gamma.saveApply')}
                 </AsyncButton>
               </div>
               <p className="faint small" style={{ margin: 0 }}>
-                The graph shows what Windows will accept: very strong curves are limited to a safe band around the normal line, so the screen can never go blank.
+                {t('gamma.graphNote')}
               </p>
             </div>
           </div>
         </Card>
-        <Card title="Hotkey and games" icon={SunMedium}>
+        <Card title={t('gamma.hotkeyCard')} icon={SunMedium}>
           <div className="stack">
-            <Field label="Toggle hotkey">
-              <HotkeyInput label="Gamma hotkey" value={g.hotkey} onChange={(hotkey) => void run('Save hotkey', () => invoke('settings:update', { gamma: { ...g, hotkey } }))} />
+            <Field label={t('gamma.toggleHotkey')}>
+              <HotkeyInput label={t('gamma.hotkeyLabel')} value={g.hotkey} onChange={(hotkey) => void run(t('gamma.saveHotkey'), () => invoke('settings:update', { gamma: { ...g, hotkey } }))} />
             </Field>
             {status.hotkeys.gamma && <Notice tone="warn">{status.hotkeys.gamma}</Notice>}
             <div className="field">
-              <span className="label">The hotkey switches between Off and</span>
+              <span className="label">{t('gamma.hotkeySwitches')}</span>
               <Segmented
-                label="Hotkey preset"
+                label={t('gamma.hotkeyPreset')}
                 value={g.hotkeyPreset}
-                onChange={(v) => void run('Save', () => invoke('settings:update', { gamma: { ...g, hotkeyPreset: v } }))}
+                onChange={(v) => void run(t('common.save'), () => invoke('settings:update', { gamma: { ...g, hotkeyPreset: v } }))}
                 options={[
-                  { value: 'light', label: 'Light' },
-                  { value: 'strong', label: 'Strong' },
-                  { value: 'custom', label: 'Custom' }
+                  { value: 'light', label: t('gamma.preset.light') },
+                  { value: 'strong', label: t('gamma.preset.strong') },
+                  { value: 'custom', label: t('gamma.preset.custom') }
                 ]}
               />
             </div>
             <p className="muted small" style={{ margin: 0 }}>
-              Per-game presets are set on the Games page; they turn on when the game starts and off when it exits. Only the primary display is changed. Night light, HDR or some drivers can block gamma changes; the app then shows the error instead of guessing.
+              {t('gamma.perGameNote')}
             </p>
           </div>
         </Card>

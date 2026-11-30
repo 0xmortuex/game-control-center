@@ -4,6 +4,8 @@
  * data.json (only the owner's own presets are).
  */
 import type { CrosshairSpec } from './crosshair-schema'
+import type { Translate } from './i18n'
+import { crosshair as enCrosshair } from './i18n/en/crosshair'
 
 export interface StockCrosshair {
   id: string
@@ -103,19 +105,37 @@ export function stockCrosshair(id: string): StockCrosshair | undefined {
   return STOCK_CROSSHAIRS.find((c) => c.id === id)
 }
 
-/** The colour swatches offered in the designer (the hex box takes any colour). */
-export const COLOR_PALETTE: readonly { name: string; hex: string }[] = [
-  { name: 'White', hex: '#ffffff' },
-  { name: 'Green', hex: '#00ff66' },
-  { name: 'Cyan', hex: '#00e5ff' },
-  { name: 'Yellow', hex: '#ffe600' },
-  { name: 'Orange', hex: '#ff9f1a' },
-  { name: 'Red', hex: '#ff3b3b' },
-  { name: 'Pink', hex: '#ff4fd8' },
-  { name: 'Purple', hex: '#a78bfa' },
-  { name: 'Blue', hex: '#3b82f6' },
-  { name: 'Black', hex: '#000000' }
-]
+type StockSuffix<K> = K extends `stock.${infer S}` ? S : never
+/** The part after "stock-" of every stock crosshair that has a translated name ("small-dot-green"). */
+type StockNameId = StockSuffix<keyof typeof enCrosshair>
+
+function isStockNameId(s: string): s is StockNameId {
+  return Object.hasOwn(enCrosshair, `stock.${s}`)
+}
+
+/**
+ * The name to show for a crosshair: a stock one's name in the app's language (the data keeps the English
+ * name), the owner's own crosshairs exactly as they named them.
+ */
+export function crosshairName(c: { id: string; name: string }, t: Translate): string {
+  if (!c.id.startsWith(STOCK_ID_PREFIX) || !stockCrosshair(c.id)) return c.name
+  const suffix = c.id.slice(STOCK_ID_PREFIX.length)
+  return isStockNameId(suffix) ? t(`crosshair.stock.${suffix}`) : c.name
+}
+
+/** The colour swatches offered in the designer (the hex box takes any colour). Each has a name `crosshair.color.<id>`. */
+export const COLOR_PALETTE = [
+  { id: 'white', hex: '#ffffff' },
+  { id: 'green', hex: '#00ff66' },
+  { id: 'cyan', hex: '#00e5ff' },
+  { id: 'yellow', hex: '#ffe600' },
+  { id: 'orange', hex: '#ff9f1a' },
+  { id: 'red', hex: '#ff3b3b' },
+  { id: 'pink', hex: '#ff4fd8' },
+  { id: 'purple', hex: '#a78bfa' },
+  { id: 'blue', hex: '#3b82f6' },
+  { id: 'black', hex: '#000000' }
+] as const
 
 /** A crosshair by id: a stock one, or one of the owner's saved ones. */
 export function findCrosshair(saved: readonly { id: string; name: string; spec: CrosshairSpec }[], id: string): { id: string; name: string; spec: CrosshairSpec } | null {
@@ -145,14 +165,7 @@ export function toggleCell(grid: { size: number; cells: string }, row: number, c
   return { size: grid.size, cells: `${grid.cells.slice(0, i)}${grid.cells[i] === '1' ? '0' : '1'}${grid.cells.slice(i + 1)}` }
 }
 
-/** Plain names of the styles, for lists and menus. */
-export const CROSSHAIR_STYLE_LABELS: Record<CrosshairSpec['style'], string> = {
-  cross: 'Cross',
-  'gap-cross': 'Cross with a gap in the centre',
-  dot: 'Dot',
-  ring: 'Circle / ring',
-  't-shape': 'T-shape',
-  chevron: 'Chevron',
-  square: 'Square',
-  grid: 'Custom pixel grid'
+/** Plain name of a style, for lists and menus. */
+export function crosshairStyleLabel(style: CrosshairSpec['style'], t: Translate): string {
+  return t(`crosshair.style.${style}`)
 }

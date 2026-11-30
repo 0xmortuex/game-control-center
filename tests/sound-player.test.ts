@@ -53,6 +53,7 @@ function request(over: Partial<PlayRequest> = {}): PlayRequest {
     trimStartMs: null,
     trimEndMs: null,
     durationMs: 5000,
+    lang: 'en',
     settings: s,
     ...over
   }

@@ -15,6 +15,7 @@
 // battery: begin
 import { parseNova5Reply, parseW1Model, parseW1Status, W1_MODEL_COMMAND, W1_REPORT, W1_STATUS_COMMAND, type BatteryReading } from '../../shared/battery'
 import type { HidBus, HidCollection, HidId, HidPort } from './hid'
+import { t } from '../i18n'
 
 export interface DriverContext {
   bus: HidBus
@@ -276,7 +277,7 @@ export async function readAllDevices(ctx: DriverContext, drivers: readonly Batte
     try {
       readings.push(...(await d.read(own, ctx)))
     } catch (err) {
-      problems.push(`${d.label} could not be asked: ${(err as Error).message}`)
+      problems.push(t('battery.problemAsk', { device: d.label, error: (err as Error).message }))
     }
   }
   return { readings, problems }

@@ -3,6 +3,7 @@ import { Play, Trash2, Volume2 } from 'lucide-react'
 import { normaliseVolume, SOUND_ROUTE_LABELS } from '../../../../shared/audio-hub'
 import { SOUND_COLORS, SOUND_ROUTES, type Sound, type SoundCategory, type SoundColor, type SoundPatch, type SoundRoute, type SoundsSnapshot, type SoundPeaks } from '../../../../shared/sounds'
 import { errorMessage, invoke } from '../../api'
+import { useI18n } from '../../i18n'
 import { Button, Field, HotkeyInput, Modal, Notice, Spinner, SwitchRow } from '../../components/ui'
 import { Waveform } from './Waveform'
 
@@ -10,17 +11,6 @@ export function fmtMs(ms: number): string {
   const s = ms / 1000
   const m = Math.floor(s / 60)
   return `${m}:${(s - m * 60).toFixed(2).padStart(5, '0')}`
-}
-
-const COLOR_NAMES: Record<SoundColor, string> = {
-  violet: 'Violet',
-  cyan: 'Cyan',
-  green: 'Green',
-  amber: 'Amber',
-  red: 'Red',
-  pink: 'Pink',
-  blue: 'Blue',
-  slate: 'Slate'
 }
 
 export function SoundEditor({
@@ -41,6 +31,7 @@ export function SoundEditor({
   onSnapshot: (s: SoundsSnapshot) => void
   run: <T>(label: string, action: () => Promise<T>, okText?: string) => Promise<T | undefined>
 }): ReactNode {
+  const { t, fmt } = useI18n()
   const [name, setName] = useState(sound.name)
   const [categoryId, setCategoryId] = useState(sound.categoryId)
   const [volume, setVolume] = useState(Math.round(sound.volume * 100))
@@ -83,7 +74,7 @@ export function SoundEditor({
   const at = order.indexOf(sound.id)
 
   const save = async (): Promise<void> => {
-    const snap = await run('Save sound', () => (dirty ? invoke('sounds:update', sound.id, patch) : Promise.resolve(null)))
+    const snap = await run(t('sounds.run.saveSound'), () => (dirty ? invoke('sounds:update', sound.id, patch) : Promise.resolve(null)))
     if (snap === undefined) return
     if (snap) onSnapshot(snap)
     onClose()
@@ -94,41 +85,41 @@ export function SoundEditor({
     if (to < 0 || to >= next.length) return
     const [item] = next.splice(at, 1)
     next.splice(to, 0, item as string)
-    const snap = await run('Move sound', () => invoke('sounds:reorder', next))
+    const snap = await run(t('sounds.run.moveSound'), () => invoke('sounds:reorder', next))
     if (snap) onSnapshot(snap)
   }
 
   return (
     <Modal
-      title={`Edit sound: ${sound.name}`}
+      title={t('sounds.editor.title', { name: sound.name })}
       onClose={onClose}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('sounds.editor.cancel')}
           </Button>
           <Button
             icon={Play}
             disabled={dirty}
-            title={dirty ? 'Save first: the sound plays as it is saved' : 'Play it as saved'}
-            onClick={() => void run('Play', () => invoke('sounds:play', sound.id))}
+            title={dirty ? t('sounds.editor.saveFirst') : t('sounds.editor.playSaved')}
+            onClick={() => void run(t('sounds.run.play'), () => invoke('sounds:play', sound.id))}
           >
-            Test
+            {t('sounds.editor.test')}
           </Button>
           <Button variant="primary" disabled={!dirty || name.trim() === ''} onClick={() => void save()}>
-            Save
+            {t('common.save')}
           </Button>
         </>
       }
     >
       <div className="stack" style={{ minWidth: 520 }}>
-        <Field label="Name" htmlFor="snd-name">
+        <Field label={t('sounds.editor.name')} htmlFor="snd-name">
           <input id="snd-name" className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
         </Field>
         <div className="grid cols-2">
-          <Field label="Category" htmlFor="snd-cat">
+          <Field label={t('sounds.editor.category')} htmlFor="snd-cat">
             <select id="snd-cat" className="input" value={categoryId ?? ''} onChange={(e) => setCategoryId(e.target.value === '' ? null : e.target.value)}>
-              <option value="">None (All sounds only)</option>
+              <option value="">{t('sounds.editor.noCategory')}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -136,33 +127,33 @@ export function SoundEditor({
               ))}
             </select>
           </Field>
-          <Field label={`Volume ${volume}%`} htmlFor="snd-vol" hint="Above 100% boosts a quiet file. On top of the master and output volumes.">
+          <Field label={t('sounds.volume', { value: fmt.percent(volume) })} htmlFor="snd-vol" hint={t('sounds.editor.volumeHint')}>
             <input id="snd-vol" type="range" min={0} max={200} step={1} value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
             <div className="row" style={{ gap: 8, marginTop: 6 }}>
               <Button
                 size="small"
                 icon={Volume2}
                 disabled={!wave}
-                title={wave ? 'Set the volume so the loudest moment of this sound lands at about -3 dB' : 'Waiting for the file to be read'}
+                title={wave ? t('sounds.editor.matchTitle') : t('sounds.editor.waitingRead')}
                 onClick={() => {
                   if (!wave) return
                   try {
                     const r = normaliseVolume(wave.peaks)
                     setVolume(Math.round(r.volume * 100))
-                    setNormNote(r.limited ? 'This file is very quiet: the volume reached the 200% limit and it may still sound quiet.' : `Set to ${Math.round(r.volume * 100)}%.`)
+                    setNormNote(r.limited ? t('sounds.editor.tooQuiet') : t('sounds.editor.setTo', { value: fmt.percent(Math.round(r.volume * 100)) }))
                   } catch (e) {
                     setNormNote((e as Error).message)
                   }
                 }}
               >
-                Match volume
+                {t('sounds.editor.matchVolume')}
               </Button>
               {normNote && <span className="small muted">{normNote}</span>}
             </div>
           </Field>
         </div>
         <div className="grid cols-2">
-          <Field label="Plays to" htmlFor="snd-route" hint="Headphones only is for sounds you want for yourself. Microphone cable only is for the call alone.">
+          <Field label={t('sounds.editor.playsTo')} htmlFor="snd-route" hint={t('sounds.editor.playsToHint')}>
             <select id="snd-route" className="input" value={route} onChange={(e) => setRoute(e.target.value as SoundRoute)}>
               {SOUND_ROUTES.map((r) => (
                 <option key={r} value={r}>
@@ -171,26 +162,26 @@ export function SoundEditor({
               ))}
             </select>
           </Field>
-          <SwitchRow title="Favourite" desc="Shown in the favourites row at the top of the board." checked={favourite} onChange={setFavourite} />
+          <SwitchRow title={t('sounds.editor.favourite')} desc={t('sounds.editor.favouriteDesc')} checked={favourite} onChange={setFavourite} />
         </div>
 
-        <Field label="Hotkey" hint="A global shortcut. It starts the sound; Windows cannot report when you let go, so there is no play-while-held.">
+        <Field label={t('sounds.editor.hotkey')} hint={t('sounds.editor.hotkeyHint')}>
           <div className="row" style={{ gap: 8 }}>
             <div style={{ flex: 1 }}>
-              <HotkeyInput value={hotkey ?? 'None'} label="Sound hotkey" onChange={setHotkey} />
+              <HotkeyInput value={hotkey ?? t('sounds.board.none')} label={t('sounds.editor.soundHotkey')} onChange={setHotkey} />
             </div>
             <Button size="small" variant="ghost" disabled={hotkey === null} onClick={() => setHotkey(null)}>
-              Clear
+              {t('sounds.board.clear')}
             </Button>
           </div>
           {problem && hotkey === sound.hotkey && <span className="small" style={{ color: 'var(--warn)' }}>{problem}</span>}
         </Field>
 
-        <SwitchRow title="Loop" desc="Repeats until you press Stop all or stop this sound." checked={loop} onChange={setLoop} />
+        <SwitchRow title={t('sounds.editor.loop')} desc={t('sounds.editor.loopDesc')} checked={loop} onChange={setLoop} />
 
         <div className="field">
           <span className="label" id="snd-colour">
-            Colour
+            {t('sounds.editor.colour')}
           </span>
           <div className="row" role="radiogroup" aria-labelledby="snd-colour" style={{ gap: 8, flexWrap: 'wrap' }}>
             {SOUND_COLORS.map((c) => (
@@ -199,7 +190,7 @@ export function SoundEditor({
                 type="button"
                 role="radio"
                 aria-checked={c === color}
-                aria-label={COLOR_NAMES[c]}
+                aria-label={t(`sounds.color.${c}`)}
                 className={`snd-swatch snd-${c}`}
                 onClick={() => setColor(c)}
               />
@@ -208,23 +199,23 @@ export function SoundEditor({
         </div>
 
         <div className="field">
-          <span className="label">Trim: play only a part</span>
+          <span className="label">{t('sounds.editor.trim')}</span>
           {waveError && (
-            <Notice tone="warn" title="The waveform could not be shown">
+            <Notice tone="warn" title={t('sounds.editor.waveFailed')}>
               {waveError}
             </Notice>
           )}
           {!wave && !waveError && (
             <div className="row" style={{ gap: 8 }}>
-              <Spinner label="Reading the file" />
-              <span className="small muted">Reading the file...</span>
+              <Spinner label={t('sounds.editor.reading')} />
+              <span className="small muted">{t('sounds.editor.readingDots')}</span>
             </div>
           )}
           {wave && duration !== null && (
             <>
-              <Waveform peaks={wave.peaks} durationMs={duration} startMs={start} endMs={end} onChange={(s, e) => (setStart(s), setEnd(e))} label={`Waveform of ${sound.name}, ${fmtMs(duration)} long`} />
+              <Waveform peaks={wave.peaks} durationMs={duration} startMs={start} endMs={end} onChange={(s, e) => (setStart(s), setEnd(e))} label={t('sounds.editor.waveLabel', { name: sound.name, length: fmtMs(duration) })} />
               <div className="grid cols-2">
-                <Field label="Start (seconds)" htmlFor="snd-start">
+                <Field label={t('sounds.editor.start')} htmlFor="snd-start">
                   <input
                     id="snd-start"
                     className="input mono"
@@ -238,7 +229,7 @@ export function SoundEditor({
                     }}
                   />
                 </Field>
-                <Field label={`End (seconds, file is ${(duration / 1000).toFixed(2)})`} htmlFor="snd-end">
+                <Field label={t('sounds.editor.end', { length: fmt.number(duration / 1000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })} htmlFor="snd-end">
                   <input
                     id="snd-end"
                     className="input mono"
@@ -254,10 +245,10 @@ export function SoundEditor({
                 </Field>
               </div>
               <span className="small muted">
-                Plays {fmtMs((end ?? duration) - (start ?? 0))} of {fmtMs(duration)}.{' '}
+                {t('sounds.editor.plays', { part: fmtMs((end ?? duration) - (start ?? 0)), total: fmtMs(duration) })}{' '}
                 {(start !== null || end !== null) && (
                   <button type="button" className="link-btn" onClick={() => (setStart(null), setEnd(null))}>
-                    Reset trim
+                    {t('sounds.editor.resetTrim')}
                   </button>
                 )}
               </span>
@@ -267,26 +258,26 @@ export function SoundEditor({
 
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <Button size="small" disabled={at <= 0} onClick={() => void move(-1)}>
-            Move earlier
+            {t('sounds.board.moveEarlier')}
           </Button>
           <Button size="small" disabled={at < 0 || at >= order.length - 1} onClick={() => void move(1)}>
-            Move later
+            {t('sounds.board.moveLater')}
           </Button>
           {!sound.file.copied && (
-            <Button size="small" onClick={() => void run('Copy file', () => invoke('sounds:copyIn', sound.id)).then((s) => s && onSnapshot(s))}>
-              Copy file into the app folder
+            <Button size="small" onClick={() => void run(t('sounds.run.copyFile'), () => invoke('sounds:copyIn', sound.id)).then((s) => s && onSnapshot(s))}>
+              {t('sounds.editor.copyIn')}
             </Button>
           )}
           <div className="grow" />
           {confirmRemove ? (
             <>
-              <span className="small">{sound.file.copied ? 'Remove and delete the app’s copy?' : 'Remove from the soundboard? (your file stays)'}</span>
+              <span className="small">{sound.file.copied ? t('sounds.editor.confirmRemoveCopy') : t('sounds.editor.confirmRemove')}</span>
               <Button
                 size="small"
                 variant="danger"
                 icon={Trash2}
                 onClick={() =>
-                  void run('Remove sound', () => invoke('sounds:remove', sound.id)).then((s) => {
+                  void run(t('sounds.run.removeSound'), () => invoke('sounds:remove', sound.id)).then((s) => {
                     if (s) {
                       onSnapshot(s)
                       onClose()
@@ -294,20 +285,20 @@ export function SoundEditor({
                   })
                 }
               >
-                Yes, remove
+                {t('sounds.editor.yesRemove')}
               </Button>
               <Button size="small" variant="ghost" onClick={() => setConfirmRemove(false)}>
-                No
+                {t('sounds.editor.no')}
               </Button>
             </>
           ) : (
             <Button size="small" variant="danger" icon={Trash2} onClick={() => setConfirmRemove(true)}>
-              Remove
+              {t('sounds.editor.remove')}
             </Button>
           )}
         </div>
         <span className="small faint mono" style={{ overflowWrap: 'anywhere' }}>
-          {sound.file.path} {sound.file.copied ? '(the app’s copy)' : '(your original file, used in place)'}
+          {sound.file.copied ? t('sounds.editor.appCopy', { path: sound.file.path }) : t('sounds.editor.original', { path: sound.file.path })}
         </span>
       </div>
     </Modal>

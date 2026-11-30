@@ -11,6 +11,7 @@
  */
 import type { FpsStage } from '../../shared/fps-diag'
 import type { Metric } from '../../shared/types'
+import { t } from '../i18n'
 
 export const AVG_WINDOW_MS = 1000
 export const LOW_WINDOW_MS = 60_000
@@ -38,6 +39,8 @@ export interface FpsSnapshot {
   pid: number | null
   /** Frames behind the 1% low (the last minute of the chosen stream). */
   frames: number
+  /** The FPS number is missing because frames had arrived and then stopped (FPS_REASONS.stalled). */
+  stalled: boolean
 }
 
 /** FPS from a list of frame times in ms; null for an empty or zero list. */
@@ -71,27 +74,68 @@ export function lowFps(frametimesMs: readonly number[], fraction: number): numbe
   return mean > 0 ? 1000 / mean : null
 }
 
+/** The texts are read when they are shown (getters on FPS_REASONS), so they follow the app's language. */
 export interface FpsReason {
-  long: string
-  short: string
+  readonly long: string
+  readonly short: string
   /** Which step of the capture this reason belongs to (the diagnostics panel groups by it). */
   stage: FpsStage
 }
 
 export const FPS_REASONS = {
-  noGame: { short: 'no game running', long: 'FPS: waiting for a game from your list to start.', stage: 'no-game' },
-  safeMode: { short: 'off in safe mode', long: 'FPS: off in safe mode (the admin helper is disabled there).', stage: 'safe-mode' },
+  noGame: {
+    get short() {
+      return t('overlay.reason.noGame.short')
+    },
+    get long() {
+      return t('overlay.reason.noGame.long')
+    },
+    stage: 'no-game'
+  },
+  safeMode: {
+    get short() {
+      return t('overlay.reason.safeMode.short')
+    },
+    get long() {
+      return t('overlay.reason.safeMode.long')
+    },
+    stage: 'safe-mode'
+  },
   setupHelper: {
-    short: 'set up helper first',
-    long: 'FPS: set up the admin helper first (Settings). PresentMon needs admin rights to read Windows frame events.',
+    get short() {
+      return t('overlay.reason.setupHelper.short')
+    },
+    get long() {
+      return t('overlay.reason.setupHelper.long')
+    },
     stage: 'helper-missing'
   },
-  waitingHelper: { short: 'waiting for helper', long: 'FPS: waiting for the admin helper to start.', stage: 'helper-waiting' },
-  startingCapture: { short: 'starting capture', long: 'FPS: starting the frame capture.', stage: 'starting' },
+  waitingHelper: {
+    get short() {
+      return t('overlay.reason.waitingHelper.short')
+    },
+    get long() {
+      return t('overlay.reason.waitingHelper.long')
+    },
+    stage: 'helper-waiting'
+  },
+  startingCapture: {
+    get short() {
+      return t('overlay.reason.startingCapture.short')
+    },
+    get long() {
+      return t('overlay.reason.startingCapture.long')
+    },
+    stage: 'starting'
+  },
   /** A protected game (anti-cheat) has only just started: the ETW capture waits so it cannot disturb the game's login. */
   protectedWait: {
-    short: 'waiting for the game',
-    long: 'FPS: the game is guarded by an anti-cheat, so the frame capture (an ETW trace) starts only after the game has been running for a while.',
+    get short() {
+      return t('overlay.reason.protectedWait.short')
+    },
+    get long() {
+      return t('overlay.reason.protectedWait.long')
+    },
     stage: 'starting'
   },
   /**
@@ -99,26 +143,49 @@ export const FPS_REASONS = {
    * specific no-rows / no-match / no-usable reason from the helper's counts (see fps-diag.ts).
    */
   notPresenting: {
-    short: 'no frames yet',
-    long: 'FPS: PresentMon is running but has not reported a frame yet. It shows as soon as the game draws frames (a launcher or a loading screen sends none).',
+    get short() {
+      return t('overlay.reason.notPresenting.short')
+    },
+    get long() {
+      return t('overlay.reason.notPresenting.long')
+    },
     stage: 'no-rows'
   },
-  stalled: { short: 'no new frames', long: 'FPS: no new frames in the last seconds (the game is paused, minimised or stopped presenting).', stage: 'stalled' },
-  hidden: { short: 'overlay hidden', long: 'FPS: the capture only runs while the overlay is shown.', stage: 'hidden' }
+  stalled: {
+    get short() {
+      return t('overlay.reason.stalled.short')
+    },
+    get long() {
+      return t('overlay.reason.stalled.long')
+    },
+    stage: 'stalled'
+  },
+  hidden: {
+    get short() {
+      return t('overlay.reason.hidden.short')
+    },
+    get long() {
+      return t('overlay.reason.hidden.long')
+    },
+    stage: 'hidden'
+  }
 } as const satisfies Record<string, FpsReason>
 
 export function helperErrorReason(message: string): FpsReason {
-  return { short: 'helper problem', long: `FPS: the admin helper has a problem: ${message}`, stage: 'helper-error' }
+  return { short: t('overlay.reason.helperError.short'), long: t('overlay.reason.helperError.long', { message }), stage: 'helper-error' }
 }
 
 export function captureRefusedReason(message: string): FpsReason {
-  return { short: 'capture refused', long: `FPS: ${message}`, stage: 'launch-failed' }
+  return { short: t('overlay.reason.refused.short'), long: t('overlay.reason.refused.long', { message }), stage: 'launch-failed' }
 }
 
 /** PresentMon ended on its own. `code` is its exit code, `detail` the last thing it wrote to stderr. */
 export function captureStoppedReason(detail: string | null, code: number | null = null): FpsReason {
-  const exit = code === null ? '' : ` (exit code ${code})`
-  return { short: code === null ? 'capture stopped' : `PresentMon exited (${code})`, long: `FPS: the capture stopped${exit}${detail ? `: ${detail}` : '.'}`, stage: 'exited' }
+  const short = code === null ? t('overlay.reason.stopped.short') : t('overlay.reason.stoppedCode.short', { code })
+  let long: string
+  if (code === null) long = detail ? t('overlay.reason.stoppedDetail.long', { detail }) : t('overlay.reason.stopped.long')
+  else long = detail ? t('overlay.reason.stoppedCodeDetail.long', { code, detail }) : t('overlay.reason.stoppedCode.long', { code })
+  return { short, long, stage: 'exited' }
 }
 
 export function missing(reason: FpsReason): Metric {
@@ -222,29 +289,30 @@ export class FpsTracker {
     const entry = key === null ? null : this.streams.get(key)
     if (!entry || entry.frames.length === 0) {
       const none = missing(idleReason)
-      return { fps: none, low1: none, low01: none, pid: null, frames: 0 }
+      return { fps: none, low1: none, low01: none, pid: null, frames: 0, stalled: idleReason === FPS_REASONS.stalled }
     }
     const newest = entry.frames[entry.frames.length - 1] as Stored
     const times = entry.frames.map((f) => f.ms)
     if (now - newest.at > STALE_AFTER_MS) {
       const none = missing(FPS_REASONS.stalled)
-      return { fps: none, low1: none, low01: none, pid: entry.pid, frames: times.length }
+      return { fps: none, low1: none, low01: none, pid: entry.pid, frames: times.length, stalled: true }
     }
     const avg = fpsFromFrametimes(trimToWindow(times, AVG_WINDOW_MS))
     const n = times.length
     const low = (fraction: number, min: number, label: string): Metric => {
       if (n < min) {
-        return { value: null, unavailable: `${label} needs ${min} frames; ${n} so far.`, short: `collecting (${n}/${min})` }
+        return { value: null, unavailable: t('overlay.reason.collecting.long', { label, min, count: n }), short: t('overlay.reason.collecting.short', { count: n, min }) }
       }
       const v = lowFps(times, fraction)
       return v === null ? missing(FPS_REASONS.stalled) : ok(Math.round(v))
     }
     return {
       fps: avg === null ? missing(FPS_REASONS.stalled) : ok(Math.round(avg)),
-      low1: low(0.01, MIN_FRAMES_LOW1, '1% low'),
-      low01: low(0.001, MIN_FRAMES_LOW01, '0.1% low'),
+      low1: low(0.01, MIN_FRAMES_LOW1, t('overlay.row.low1')),
+      low01: low(0.001, MIN_FRAMES_LOW01, t('overlay.row.low01')),
       pid: entry.pid,
-      frames: n
+      frames: n,
+      stalled: avg === null
     }
   }
 }

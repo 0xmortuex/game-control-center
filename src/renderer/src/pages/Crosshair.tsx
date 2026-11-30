@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Eye, EyeOff, Gamepad2, Info, TriangleAlert } from 'lucide-react'
-import { DEFAULT_CROSSHAIR_SPEC, findCrosshair } from '../../../shared/crosshair-presets'
-import { CROSSHAIR_RULES_NOTE, EXCLUSIVE_FULLSCREEN_NOTE } from '../../../shared/crosshair-native'
+import { crosshairName, DEFAULT_CROSSHAIR_SPEC, findCrosshair } from '../../../shared/crosshair-presets'
+import { crosshairRulesNote, exclusiveFullscreenNote } from '../../../shared/crosshair-native'
 import type { CrosshairSpec } from '../../../shared/schemas'
 import { invoke } from '../api'
+import { useT } from '../i18n'
 import { useApp } from '../state'
 import { slug } from '../format'
 import { AsyncButton, Badge, Button, Card, Notice, PageHead } from '../components/ui'
@@ -20,12 +21,13 @@ interface DesignerState {
   editingId: string | null
 }
 
-// The design survives moving to another page and back (the page is rebuilt each time).
-let remembered: DesignerState = { spec: DEFAULT_CROSSHAIR_SPEC, name: 'My crosshair', editingId: null }
+// The design survives moving to another page and back (the page is rebuilt each time). Null until the page is first shown.
+let remembered: DesignerState | null = null
 
 export function CrosshairPage(): ReactNode {
+  const t = useT()
   const { data, status, run } = useApp()
-  const [state, setState] = useState<DesignerState>(remembered)
+  const [state, setState] = useState<DesignerState>(() => remembered ?? { spec: DEFAULT_CROSSHAIR_SPEC, name: t('crosshair.myCrosshair'), editingId: null })
   const [loadedNote, setLoadedNote] = useState<string | null>(null)
   useEffect(() => {
     remembered = state
@@ -39,9 +41,9 @@ export function CrosshairPage(): ReactNode {
   // While the designer's design is on the screen, keep it in step with the edits.
   useEffect(() => {
     if (!previewing) return
-    const t = setTimeout(() => void run('Update the crosshair on screen', () => invoke('crosshair:preview', state.spec)), 150)
-    return () => clearTimeout(t)
-  }, [previewing, state.spec, run])
+    const timer = setTimeout(() => void run(t('crosshair.updateOnScreen'), () => invoke('crosshair:preview', state.spec)), 150)
+    return () => clearTimeout(timer)
+  }, [previewing, state.spec, run, t])
 
   const newId = (name: string): string => {
     const base = `user-${slug(name)}`.slice(0, 52)
@@ -49,48 +51,52 @@ export function CrosshairPage(): ReactNode {
       const id = `${base}-${Math.random().toString(36).slice(2, 6)}`
       if (!data.crosshairs.some((c) => c.id === id)) return id
     }
-    throw new Error('Could not find a free id for the crosshair; try again.')
+    throw new Error(t('crosshair.noFreeId'))
   }
 
   const saveNew = async (): Promise<void> => {
     const name = state.name.trim()
     const id = newId(name)
-    const r = await run('Save the crosshair', () => invoke('crosshair:save', { id, name, spec: state.spec }), `"${name}" saved to your crosshairs.`)
+    const r = await run(t('crosshair.saveAction'), () => invoke('crosshair:save', { id, name, spec: state.spec }), t('crosshair.savedNew', { name }))
     if (r) setState({ ...state, editingId: id, name })
   }
   const saveChanges = async (): Promise<void> => {
     if (!editing) return
     const name = state.name.trim()
-    await run('Save the crosshair', () => invoke('crosshair:save', { id: editing.id, name, spec: state.spec }), `"${name}" saved.`)
+    await run(t('crosshair.saveAction'), () => invoke('crosshair:save', { id: editing.id, name, spec: state.spec }), t('crosshair.saved', { name }))
   }
 
-  const showText = xh.visible
-    ? `Showing "${xh.presetName ?? ''}"${xh.gameName ? ` for ${xh.gameName}` : ''} on ${xh.displayLabel ?? 'a display'}${xh.displayHow === 'game-window' ? ' (where the game window is)' : xh.displayHow === 'primary' ? ' (the main display)' : ''}.`
-    : 'The crosshair is hidden.'
+  const how = xh.displayHow === 'game-window' ? 'gameWindow' : xh.displayHow === 'primary' ? 'primary' : 'plain'
+  const shown = { name: xh.presetName ?? '', display: xh.displayLabel ?? t('crosshair.aDisplay') }
+  const showText = !xh.visible
+    ? t('crosshair.hiddenText')
+    : xh.gameName
+      ? t(`crosshair.showingGame.${how}`, { ...shown, game: xh.gameName })
+      : t(`crosshair.showing.${how}`, shown)
 
   return (
     <div className="page">
       <PageHead
-        title="Crosshair"
-        sub="Design a crosshair, keep a library of them, and give a game its own. It is drawn by a separate click-through window over the game. Nothing is injected into any game."
+        title={t('crosshair.title')}
+        sub={t('crosshair.sub')}
         actions={
-          <AsyncButton variant={xh.visible && xh.source !== 'preview' ? 'default' : 'primary'} icon={xh.visible ? EyeOff : Eye} onRun={() => run('Crosshair', () => invoke(xh.visible ? 'crosshair:hide' : 'crosshair:toggle'))}>
-            {xh.visible ? 'Hide the crosshair' : 'Show the default crosshair'}
+          <AsyncButton variant={xh.visible && xh.source !== 'preview' ? 'default' : 'primary'} icon={xh.visible ? EyeOff : Eye} onRun={() => run(t('crosshair.title'), () => invoke(xh.visible ? 'crosshair:hide' : 'crosshair:toggle'))}>
+            {xh.visible ? t('crosshair.hide') : t('crosshair.showDefault')}
           </AsyncButton>
         }
       />
 
       <div className="grid cols-2">
-        <Card title="State and limits" icon={Info} className="span-all">
+        <Card title={t('crosshair.stateTitle')} icon={Info} className="span-all">
           <div className="stack">
             <div className="row">
               <Badge tone={xh.visible ? 'ok' : 'default'} live={xh.visible}>
-                {xh.visible ? 'Showing' : 'Hidden'}
+                {xh.visible ? t('crosshair.badge.showing') : t('crosshair.badge.hidden')}
               </Badge>
               <span role="status">{showText}</span>
             </div>
             {xh.error && (
-              <Notice tone="danger" title="The crosshair has a problem">
+              <Notice tone="danger" title={t('crosshair.problemTitle')}>
                 {xh.error}
               </Notice>
             )}
@@ -101,17 +107,17 @@ export function CrosshairPage(): ReactNode {
                   {loadedNote}
                   <div className="row" style={{ marginTop: 6 }}>
                     <Button size="small" variant="ghost" onClick={() => setLoadedNote(null)}>
-                      Dismiss
+                      {t('common.dismiss')}
                     </Button>
                   </div>
                 </div>
               </div>
             )}
-            <Notice tone="warn" title="Works over borderless and windowed-fullscreen games">
-              {EXCLUSIVE_FULLSCREEN_NOTE}
+            <Notice tone="warn" title={t('crosshair.fullscreenTitle')}>
+              {exclusiveFullscreenNote(t)}
             </Notice>
             <p className="small muted" style={{ margin: 0 }}>
-              <TriangleAlert size={14} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> {CROSSHAIR_RULES_NOTE}
+              <TriangleAlert size={14} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> {crosshairRulesNote(t)}
             </p>
           </div>
         </Card>
@@ -126,8 +132,8 @@ export function CrosshairPage(): ReactNode {
           previewOnScreen={previewing}
           onSave={() => void saveChanges()}
           onSaveNew={() => void saveNew()}
-          onShow={() => void run('Show the crosshair', () => invoke('crosshair:preview', state.spec))}
-          onHide={() => void run('Hide the crosshair', () => invoke('crosshair:hide'))}
+          onShow={() => void run(t('crosshair.showAction'), () => invoke('crosshair:preview', state.spec))}
+          onHide={() => void run(t('crosshair.hide'), () => invoke('crosshair:hide'))}
         />
 
         <PresetLibrary
@@ -135,12 +141,12 @@ export function CrosshairPage(): ReactNode {
           newId={newId}
           onEdit={(e) => {
             setState(e.stock ? { spec: e.spec, name: e.name.slice(0, 40), editingId: null } : { spec: e.spec, name: e.name, editingId: e.id })
-            setLoadedNote(e.stock ? `"${e.name}" is loaded in the designer as a new design. Save it to keep your own copy.` : `"${e.name}" is open in the designer.`)
+            setLoadedNote(e.stock ? t('crosshair.loaded.stock', { name: e.name }) : t('crosshair.loaded.saved', { name: e.name }))
             document.getElementById('xh-style')?.scrollIntoView({ block: 'center' })
           }}
           onImported={(name, spec) => {
             setState({ spec, name: name.slice(0, 40), editingId: null })
-            setLoadedNote(`Loaded "${name}" in the designer as a new design. Look at the preview, then "Save as a new crosshair" to keep it.`)
+            setLoadedNote(t('crosshair.loaded.imported', { name }))
             document.getElementById('xh-style')?.scrollIntoView({ block: 'center' })
           }}
         />
@@ -149,19 +155,19 @@ export function CrosshairPage(): ReactNode {
           spec={state.spec}
           onImported={(name, spec) => {
             setState({ spec, name: name.slice(0, 40), editingId: null })
-            setLoadedNote(`Loaded "${name}" in the designer as a new design. It is an approximation: compare it with the game, then save it.`)
+            setLoadedNote(t('crosshair.loaded.native', { name }))
           }}
         />
 
-        <Card title="Crosshair for each game" icon={Gamepad2} className="span-all">
+        <Card title={t('crosshair.perGame.title')} icon={Gamepad2} className="span-all">
           {data.games.length === 0 ? (
             <p className="muted" style={{ margin: 0 }}>
-              No games yet. Add one on the Games page or from the Library, then choose its crosshair here.
+              {t('crosshair.perGame.none')}
             </p>
           ) : (
             <div className="stack">
               <p className="small muted" style={{ margin: 0 }}>
-                "Show when this game runs" is off until you turn it on for a game. A game whose program name is shared or generic never gets anything applied automatically.
+                {t('crosshair.perGame.intro')}
               </p>
               {data.games.map((g) => {
                 const c = g.crosshair ? findCrosshair(data.crosshairs, g.crosshair.presetId) : null
@@ -170,7 +176,9 @@ export function CrosshairPage(): ReactNode {
                     <summary>
                       <span className="xh-gamerow-name">{g.name}</span>
                       <span className="small muted">
-                        {g.crosshair ? `${c?.name ?? '(deleted crosshair)'}, ${g.crosshair.show ? 'shows when it runs' : 'does not show by itself'}` : 'no crosshair'}
+                        {g.crosshair
+                          ? t(g.crosshair.show ? 'crosshair.perGame.shows' : 'crosshair.perGame.manual', { name: c ? crosshairName(c, t) : t('crosshair.deletedCrosshair') })
+                          : t('crosshair.perGame.noCrosshair')}
                       </span>
                     </summary>
                     <CrosshairGameChoice game={g} />

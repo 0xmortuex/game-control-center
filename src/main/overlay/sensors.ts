@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import si from 'systeminformation'
 import type { Metric, SensorReading } from '../../shared/types'
 import { runFile, runPowerShell } from '../exec'
+import { fmt, t } from '../i18n'
 import { CpuUtilitySampler, GpuEngineSampler } from './counters'
 // bottleneck: begin
 import { CoreLoadSampler } from './core-counters'
@@ -143,16 +144,6 @@ export function pickLhmGpuTemp(sensors: readonly LhmSensor[]): number | null {
 
 export const NVIDIA_SMI = 'C:\\Windows\\System32\\nvidia-smi.exe'
 
-const LHM_NEEDED = {
-  cpu: {
-    long: 'CPU temperature needs LibreHardwareMonitor running as administrator. Windows does not expose CPU temperature to normal apps, so start LibreHardwareMonitor (as admin) and keep it open; the overlay then reads it.',
-    short: 'needs LibreHardwareMonitor'
-  },
-  gpu: {
-    long: 'GPU temperature on AMD or Intel needs LibreHardwareMonitor running as administrator. Windows does not expose it to normal apps, so start LibreHardwareMonitor (as admin) and keep it open; the overlay then reads it.',
-    short: 'needs LibreHardwareMonitor'
-  }
-} as const
 
 /** What the reader needs from the outside; the defaults are the real thing, tests pass fakes. */
 export interface SensorDeps {
@@ -252,14 +243,14 @@ export class SensorReader {
       out.cpuMaxCore =
         core !== null
           ? ok(core)
-          : missing(why === null ? 'Per-core CPU load: reading started, the first value comes within a second.' : `Per-core CPU load: ${why}`, why === null ? 'starting' : 'counter error')
+          : missing(why === null ? t('overlay.sensor.coreStarting') : t('overlay.sensor.coreFailed', { why }), why === null ? t('overlay.sensor.starting') : t('overlay.sensor.counterError'))
       const disk = cores.readDisk()
       out.diskBusy =
         disk !== null
           ? ok(disk)
-          : missing(cores.diskWhy ?? (why === null ? 'Disk activity: reading started, the first value comes within a second.' : `Disk activity: ${why}`), 'not read')
+          : missing(cores.diskWhy ?? (why === null ? t('overlay.sensor.diskStarting') : t('overlay.sensor.diskFailed', { why })), t('overlay.sensor.notRead'))
     }
-    const noClock = missing('GPU clock speed is only readable with nvidia-smi (NVIDIA cards).', 'needs NVIDIA')
+    const noClock = missing(t('overlay.sensor.noClock'), t('overlay.sensor.needsNvidia'))
     out.gpuClock = clocks && clocks.clock !== null ? ok(clocks.clock) : noClock
     out.gpuClockMax = clocks && clocks.clockMax !== null ? ok(clocks.clockMax) : noClock
     return out
@@ -279,7 +270,7 @@ export class SensorReader {
     try {
       name = await read()
     } catch (err) {
-      this.tell(`Power plan: ${(err as Error).message}`)
+      this.tell(t('overlay.sensor.powerPlan', { message: (err as Error).message }))
     }
     this.scheme = { at: now, name }
     return name
@@ -295,9 +286,9 @@ export class SensorReader {
     reading.gpuVendor = gpu.vendor ?? null
     let gpuNote: string | null = gpu.thNote ?? null
     if (gpu.vendor === 'other') {
-      gpuNote = 'Detailed throttle reasons are NVIDIA-only. For this GPU only what Windows counters give (load, and temperature through LibreHardwareMonitor) is shown.'
+      gpuNote = t('overlay.sensor.thOtherGpu')
     } else if (gpu.vendor === null || gpu.vendor === undefined) {
-      gpuNote = gpuNote ?? 'No GPU reading was available, so GPU throttling cannot be judged.'
+      gpuNote = gpuNote ?? t('overlay.sensor.thNoGpu')
     }
     let notReported: GpuReasonId[] = []
     if (gpu.th) {
@@ -308,7 +299,7 @@ export class SensorReader {
       reading.gpuPowerLimitW = gpu.th.gpuPowerLimitW
       reading.gpuFanPct = gpu.th.gpuFanPct
       notReported = gpu.th.notReported
-      if (gpu.th.gpuReasons === null) gpuNote = 'This driver did not report throttle reasons (not reported, which is not the same as not throttled).'
+      if (gpu.th.gpuReasons === null) gpuNote = t('overlay.sensor.thNotReported')
     }
     let cpuNote: string | null = null
     const cores = this.deps.cores
@@ -319,16 +310,16 @@ export class SensorReader {
         reading.cpuPerfPct = f.perfPct
         reading.cpuPerfLimit = f.limitPct
       } else {
-        cpuNote = cores.failure ? `CPU frequency counters: ${cores.failure}` : 'CPU frequency counters: reading started, the first value comes within a second.'
+        cpuNote = cores.failure ? t('overlay.sensor.freqFailed', { why: cores.failure }) : t('overlay.sensor.freqStarting')
       }
       if (cores.freqWhy) cpuNote = cores.freqWhy
     } else {
-      cpuNote = 'CPU frequency counters are not available.'
+      cpuNote = t('overlay.sensor.freqUnavailable')
     }
     try {
       reading.onBattery = this.deps.onBattery ? this.deps.onBattery() : null
     } catch (err) {
-      this.tell(`Power source: ${(err as Error).message}`)
+      this.tell(t('overlay.sensor.powerSource', { message: (err as Error).message }))
     }
     reading.powerScheme = await this.schemeName()
     return { reading, notReported, gpuNote, cpuNote }
@@ -349,18 +340,18 @@ export class SensorReader {
       // and the overlay show it capped at 100. The uncapped number is kept as a note, never hidden.
       const raw = this.deps.cpu.readRaw?.() ?? null
       if (raw !== null && raw > 100) {
-        return ok(v, `Windows' CPU Utility counter reads ${raw}% (above 100 while the CPU runs faster than its base clock). It is shown capped at 100, like Task Manager shows it.`)
+        return ok(v, t('overlay.sensor.cpuCapped', { raw: fmt().percent(raw) }))
       }
       return ok(v)
     }
     const why = this.deps.cpu.failure
-    if (why === null) return missing('CPU load: reading started, the first value comes within a second.', 'starting')
-    this.tell(`CPU load: ${why}. Showing the older estimate instead (it reads higher under game load than Task Manager).`)
+    if (why === null) return missing(t('overlay.sensor.cpuStarting'), t('overlay.sensor.starting'))
+    this.tell(t('overlay.sensor.cpuFallback', { why }))
     try {
       const old = await this.deps.legacyCpuLoad()
-      return ok(Math.round(old), `Windows counters unavailable (${why}); this is the older estimate and reads higher under game load than Task Manager.`)
+      return ok(Math.round(old), t('overlay.sensor.cpuOldEstimate', { why }))
     } catch (err) {
-      return missing(`CPU load: ${why}; the fallback failed too: ${(err as Error).message}`, 'unreadable')
+      return missing(t('overlay.sensor.cpuFallbackFailed', { why, message: (err as Error).message }), t('overlay.sensor.unreadable'))
     }
   }
 
@@ -375,10 +366,10 @@ export class SensorReader {
           try {
             extra = await this.deps.nvidiaFields()
           } catch (err) {
-            thNote = `The NVIDIA driver's list of readable fields could not be read (${(err as Error).message}), so throttle reasons are not shown.`
-            this.tell(`Throttle fields: ${(err as Error).message}`)
+            thNote = t('overlay.sensor.thFieldsFailed', { message: (err as Error).message })
+            this.tell(t('overlay.sensor.thFieldsProblem', { message: (err as Error).message }))
           }
-          if (extra.length === 0 && thNote === null) thNote = 'This NVIDIA driver lists none of the throttle-reason fields.'
+          if (extra.length === 0 && thNote === null) thNote = t('overlay.sensor.thNoFields')
         }
         const text = await this.deps.nvidiaSmi(extra)
         const r = parseNvidiaSmi(text)
@@ -387,18 +378,18 @@ export class SensorReader {
           try {
             th = parseNvidiaThrottle(text, extra)
           } catch (err) {
-            thNote = `Throttle reasons could not be read: ${(err as Error).message}`
-            this.tell(`Throttle reasons: ${(err as Error).message}`)
+            thNote = t('overlay.sensor.thReasonsFailed', { message: (err as Error).message })
+            this.tell(t('overlay.sensor.thReasonsProblem', { message: (err as Error).message }))
           }
         }
         // throttle: end
-        const na = missing('GPU: nvidia-smi reports N/A for this value (the driver gives no reading).', 'n/a from driver')
+        const na = missing(t('overlay.sensor.nvidiaNa'), t('overlay.sensor.nvidiaNaShort'))
         const load = r.load === null ? na : ok(r.load)
         const temp = r.temp === null ? na : ok(r.temp)
         return { load, temp, clock: { clock: r.clock ?? null, clockMax: r.clockMax ?? null }, th, thNote, vendor: 'nvidia' } // throttle
       } catch (err) {
-        this.tell(`GPU (nvidia-smi): ${(err as Error).message}`)
-        const m = missing(`GPU: nvidia-smi failed: ${(err as Error).message}`, 'nvidia-smi failed')
+        this.tell(t('overlay.sensor.nvidiaProblem', { message: (err as Error).message }))
+        const m = missing(t('overlay.sensor.nvidiaFailed', { message: (err as Error).message }), t('overlay.sensor.nvidiaFailedShort'))
         return { load: m, temp: m, clock: null }
       }
     }
@@ -407,19 +398,19 @@ export class SensorReader {
     if (v !== null) return { load: ok(v), temp: null, clock: null, vendor: 'other' } // throttle
     const why = this.deps.gpu.failure
     if (why !== null) {
-      this.tell(`GPU load: ${why}`)
-      return { load: missing(`GPU load: ${why}`, 'counter error'), temp: null, clock: null }
+      this.tell(t('overlay.sensor.gpuLoadFailed', { why }))
+      return { load: missing(t('overlay.sensor.gpuLoadFailed', { why }), t('overlay.sensor.counterError')), temp: null, clock: null }
     }
     if (this.deps.gpu.hasNoEngines) {
-      return { load: missing('GPU load: Windows lists no GPU engine counters on this PC (the graphics driver may be too old or a basic display driver is in use).', 'no GPU counters'), temp: null, clock: null }
+      return { load: missing(t('overlay.sensor.gpuNoEngines'), t('overlay.sensor.noGpuCounters')), temp: null, clock: null }
     }
-    return { load: missing('GPU load: reading started, the first value comes within a few seconds.', 'starting'), temp: null, clock: null }
+    return { load: missing(t('overlay.sensor.gpuStarting'), t('overlay.sensor.starting')), temp: null, clock: null }
   }
 
   /** Temperatures from LibreHardwareMonitor, with the reason for each missing one. */
   private async lhmReading(): Promise<{ cpu: number | null; gpu: number | null; cpuWhy: Metric; gpuWhy: Metric }> {
-    const cpuNeeded = missing(LHM_NEEDED.cpu.long, LHM_NEEDED.cpu.short)
-    const gpuNeeded = missing(LHM_NEEDED.gpu.long, LHM_NEEDED.gpu.short)
+    const cpuNeeded = missing(t('overlay.sensor.lhmCpu'), t('overlay.sensor.lhmShort'))
+    const gpuNeeded = missing(t('overlay.sensor.lhmGpu'), t('overlay.sensor.lhmShort'))
     const now = this.deps.now()
     try {
       if (!this.lhm || (!this.lhm.present && now - this.lhm.at >= LHM_RECHECK_MS)) {
@@ -432,12 +423,12 @@ export class SensorReader {
       const sensors = this.lhmSensors.sensors
       const cpu = pickLhmCpuTemp(sensors)
       const gpu = pickLhmGpuTemp(sensors)
-      const noCpu = missing('LibreHardwareMonitor is running but reports no CPU temperature. Run it as administrator, or this CPU has no sensor it can read.', 'LHM: run as admin')
-      const noGpu = missing('LibreHardwareMonitor is running but reports no GPU temperature. Run it as administrator.', 'LHM: run as admin')
+      const noCpu = missing(t('overlay.sensor.lhmNoCpu'), t('overlay.sensor.lhmRunAsAdmin'))
+      const noGpu = missing(t('overlay.sensor.lhmNoGpu'), t('overlay.sensor.lhmRunAsAdmin'))
       return { cpu, gpu, cpuWhy: noCpu, gpuWhy: noGpu }
     } catch (err) {
-      this.tell(`Temperatures (LibreHardwareMonitor): ${(err as Error).message}`)
-      const m = missing(`LibreHardwareMonitor could not be read: ${(err as Error).message}`, 'LHM unreadable')
+      this.tell(t('overlay.sensor.lhmProblem', { message: (err as Error).message }))
+      const m = missing(t('overlay.sensor.lhmFailed', { message: (err as Error).message }), t('overlay.sensor.lhmUnreadable'))
       return { cpu: null, gpu: null, cpuWhy: m, gpuWhy: m }
     }
   }

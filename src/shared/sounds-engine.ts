@@ -4,6 +4,7 @@
  */
 import type { OutputDevice } from './sound-devices'
 import type { SoundsSettings } from './sounds'
+import type { Language } from './i18n'
 
 export const ENGINE_REQUEST = 'sounds-engine:request'
 export const ENGINE_RESPONSE = 'sounds-engine:response'
@@ -19,6 +20,8 @@ export interface EnginePlayParams {
   trimStartMs: number | null
   trimEndMs: number | null
   settings: SoundsSettings
+  /** The app's language, for the messages the player window writes (it has no setting of its own). */
+  lang: Language
 }
 
 export type EngineRequest =

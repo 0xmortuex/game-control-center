@@ -8,6 +8,7 @@
  */
 import { collectBindings, findProblems, ownerKey, prettyAccelerator, type AppHotkey, type HotkeyOwner } from '../../shared/sound-hotkeys'
 import type { SoundsFile } from '../../shared/sounds'
+import { t } from '../i18n'
 
 export interface Registrar {
   /** Returns false when Windows (another app) already owns the key. */
@@ -39,7 +40,7 @@ export class SoundHotkeys {
       for (const b of bindings) result[ownerKey(b.owner)] = input.off
       return result
     }
-    const static_ = findProblems(input.file, input.app)
+    const static_ = findProblems(input.file, input.app, t)
     for (const b of bindings) {
       const key = ownerKey(b.owner)
       const problem = static_.get(key)
@@ -52,7 +53,7 @@ export class SoundHotkeys {
         this.registered.push(b.accelerator)
         result[key] = null
       } else {
-        result[key] = `${prettyAccelerator(b.accelerator)} is already taken by another app; choose another key.`
+        result[key] = t('sounds.hk.takenByApp', { key: prettyAccelerator(b.accelerator) })
       }
     }
     return result

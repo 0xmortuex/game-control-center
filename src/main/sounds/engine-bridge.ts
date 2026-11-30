@@ -4,6 +4,7 @@
  * The actual window is behind `EngineTransport` so this logic is tested with a fake.
  */
 import type { OutputDevice } from '../../shared/sound-devices'
+import { t } from '../i18n'
 import type {
   EngineDevicesResult,
   EngineEvent,
@@ -75,7 +76,7 @@ export class EngineBridge {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(reqId)
-        reject(new EngineError(`The sound player did not answer ${request.type} within ${this.timeoutMs} ms.`))
+        reject(new EngineError(t('sounds.err.engineTimeout', { request: request.type, ms: this.timeoutMs })))
       }, this.timeoutMs)
       this.pending.set(reqId, { resolve, reject, timer })
       try {

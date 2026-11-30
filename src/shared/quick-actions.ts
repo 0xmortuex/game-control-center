@@ -21,6 +21,11 @@ import { z } from 'zod'
 import { acceleratorSchema, idSchema, type AppData } from './schemas'
 import type { AppStatus } from './types'
 import { normalizeAccelerator, prettyAccelerator, reservedReason, type AppHotkey } from './sound-hotkeys'
+import { i18nFor } from './i18n'
+
+// The quick actions ("dashboard" area) are not translated yet: their sentences, and the reserved-key reason they
+// reuse from the sounds area, stay English until that area takes a translator.
+const english = i18nFor('en').t
 
 export const QUICK_FILE = 'quick.json'
 export const QUICK_FILE_VERSION = 1
@@ -90,7 +95,7 @@ export function ownHotkeyBindings(f: QuickFile): { id: QuickOwnId; accelerator: 
  * `others` are the keys the rest of the app owns, already named for a sentence.
  */
 export function checkQuickHotkey(accel: string, id: QuickOwnId, file: QuickFile, others: readonly AppHotkey[]): string | null {
-  const reserved = reservedReason(accel)
+  const reserved = reservedReason(accel, english)
   if (reserved) return reserved
   const n = normalizeAccelerator(accel)
   const pretty = prettyAccelerator(accel)
@@ -110,7 +115,7 @@ export function findQuickProblems(file: QuickFile, others: readonly AppHotkey[])
   for (const b of ownHotkeyBindings(file)) {
     const n = normalizeAccelerator(b.accelerator)
     const pretty = prettyAccelerator(b.accelerator)
-    const reserved = reservedReason(b.accelerator)
+    const reserved = reservedReason(b.accelerator, english)
     const hit = others.find((o) => normalizeAccelerator(o.accelerator) === n)
     const first = seen.get(n)
     if (reserved) problems.set(b.id, reserved)

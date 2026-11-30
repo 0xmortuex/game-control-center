@@ -3,6 +3,8 @@ import { ClipboardCopy, Download, Gamepad2, TriangleAlert } from 'lucide-react'
 import { cs2Commands, IN_GAME_EDITOR_GAMES, inGameEditorHints, nativeHelperFor, parseValorantCode, ValorantCodeError } from '../../../../shared/crosshair-native'
 import type { CrosshairSpec } from '../../../../shared/schemas'
 import { invoke } from '../../api'
+import { useI18n } from '../../i18n'
+import { nodeMark, withNodes } from '../../overlay-view'
 import { useApp } from '../../state'
 import { AsyncButton, Badge, Button, Card, Field, Notice, Segmented } from '../../components/ui'
 import { CrosshairNote } from '../../components/CrosshairGame'
@@ -10,24 +12,26 @@ import { CrosshairNote } from '../../components/CrosshairGame'
 type Which = 'cs2' | 'valorant' | 'other'
 
 export function Cs2Block({ spec }: { spec: CrosshairSpec }): ReactNode {
+  const i18n = useI18n()
+  const { t } = i18n
   const { run } = useApp()
-  const r = cs2Commands(spec)
-  const copy = (text: string, ok: string): Promise<unknown> => run('Copy', () => invoke('crosshair:copy', text), ok)
+  const r = cs2Commands(spec, i18n)
+  const copy = (text: string, ok: string): Promise<unknown> => run(t('crosshair.copyAction'), () => invoke('crosshair:copy', text), ok)
   return (
     <div className="stack">
       <div className="row">
-        <Badge tone="warn">Approximate</Badge>
-        <span className="small muted">{r.exact ? 'Every command maps to the design; the sizes are converted by an assumed scale.' : 'Parts of this design have no Counter-Strike 2 equivalent; see the notes.'}</span>
+        <Badge tone="warn">{t('crosshair.approximate')}</Badge>
+        <span className="small muted">{r.exact ? t('crosshair.cs2.exact') : t('crosshair.cs2.inexact')}</span>
       </div>
-      <pre className="xh-code" aria-label="Counter-Strike 2 crosshair commands">
+      <pre className="xh-code" aria-label={t('crosshair.cs2.codeAria')}>
         {r.cfg}
       </pre>
       <div className="row">
-        <AsyncButton icon={ClipboardCopy} variant="primary" onRun={() => copy(r.cfg, 'Commands copied, one per line (for autoexec.cfg).')}>
-          Copy the commands (one per line)
+        <AsyncButton icon={ClipboardCopy} variant="primary" onRun={() => copy(r.cfg, t('crosshair.cs2.copiedLines'))}>
+          {t('crosshair.cs2.copyLines')}
         </AsyncButton>
-        <AsyncButton icon={ClipboardCopy} onRun={() => copy(r.consoleLine, 'Copied as one line. Paste it into the game console.')}>
-          Copy as one line for the console
+        <AsyncButton icon={ClipboardCopy} onRun={() => copy(r.consoleLine, t('crosshair.cs2.copiedLine'))}>
+          {t('crosshair.cs2.copyLine')}
         </AsyncButton>
       </div>
       <ul className="xh-notes small muted">
@@ -40,22 +44,23 @@ export function Cs2Block({ spec }: { spec: CrosshairSpec }): ReactNode {
 }
 
 function ValorantBlock({ onImported }: { onImported: (name: string, spec: CrosshairSpec) => void }): ReactNode {
+  const i18n = useI18n()
+  const { t } = i18n
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<ReturnType<typeof parseValorantCode> | null>(null)
   return (
     <div className="stack">
       <div className="row">
-        <Badge tone="warn">Approximate, import only</Badge>
+        <Badge tone="warn">{t('crosshair.val.badge')}</Badge>
       </div>
       <p className="small" style={{ margin: 0 }}>
-        Paste a VALORANT crosshair profile code (it looks like <span className="mono">0;P;c;5;h;0;0l;4;0o;2;...</span>). It is read into a design here. The result is an approximation of the
-        in-game crosshair, not a copy, and nothing is written back to the game.
+        {withNodes(t('crosshair.val.intro', { example: nodeMark('example') }), { example: <span className="mono">0;P;c;5;h;0;0l;4;0o;2;...</span> })}
       </p>
       <p className="small muted" style={{ margin: 0 }}>
-        Why import only: Riot does not publish the code format, and without the game running a code made here cannot be checked, so none is offered.
+        {t('crosshair.val.why')}
       </p>
-      <Field label="VALORANT profile code" htmlFor="xh-val">
+      <Field label={t('crosshair.val.field')} htmlFor="xh-val">
         <textarea
           id="xh-val"
           className="input mono"
@@ -71,7 +76,7 @@ function ValorantBlock({ onImported }: { onImported: (name: string, spec: Crossh
         />
       </Field>
       {error && (
-        <Notice tone="danger" title="That code was not accepted">
+        <Notice tone="danger" title={t('crosshair.notAccepted')}>
           {error}
         </Notice>
       )}
@@ -82,30 +87,30 @@ function ValorantBlock({ onImported }: { onImported: (name: string, spec: Crossh
           disabled={text.trim() === ''}
           onClick={() => {
             try {
-              const r = parseValorantCode(text)
+              const r = parseValorantCode(text, i18n)
               setResult(r)
               setError(null)
-              onImported('VALORANT import (approximate)', r.spec)
+              onImported(t('crosshair.val.importName'), r.spec)
             } catch (err) {
               setResult(null)
               setError(err instanceof ValorantCodeError ? err.message : String(err))
             }
           }}
         >
-          Import into the designer
+          {t('crosshair.importIntoDesigner')}
         </Button>
       </div>
       {result && (
         <div className="stack tight" role="status">
-          <Notice tone="warn" title="Imported as an approximation">
-            Check the preview against the game. These parts were not carried over or were assumed:
+          <Notice tone="warn" title={t('crosshair.val.importedTitle')}>
+            {t('crosshair.val.importedBody')}
           </Notice>
           <ul className="xh-notes small muted">
             {result.notes.map((n) => (
               <li key={n}>{n}</li>
             ))}
             {result.ignored.map((n) => (
-              <li key={n}>Ignored: {n}</li>
+              <li key={n}>{t('crosshair.val.ignoredItem', { item: n })}</li>
             ))}
           </ul>
         </div>
@@ -115,15 +120,17 @@ function ValorantBlock({ onImported }: { onImported: (name: string, spec: Crossh
 }
 
 function OtherBlock({ spec }: { spec: CrosshairSpec }): ReactNode {
+  const i18n = useI18n()
+  const { t } = i18n
   const [id, setId] = useState(IN_GAME_EDITOR_GAMES[0]?.id ?? 'overwatch-2')
-  const hints = inGameEditorHints(spec)
+  const hints = inGameEditorHints(spec, i18n)
   const name = IN_GAME_EDITOR_GAMES.find((g) => g.id === id)?.name ?? id
   return (
     <div className="stack">
       <div className="row">
-        <Badge tone="warn">Unverified setting names</Badge>
+        <Badge tone="warn">{t('crosshair.other.badge')}</Badge>
       </div>
-      <Field label="Game" htmlFor="xh-other">
+      <Field label={t('crosshair.other.game')} htmlFor="xh-other">
         <select id="xh-other" className="input" value={id} onChange={(e) => setId(e.target.value)}>
           {IN_GAME_EDITOR_GAMES.map((g) => (
             <option key={g.id} value={g.id}>
@@ -133,7 +140,7 @@ function OtherBlock({ spec }: { spec: CrosshairSpec }): ReactNode {
         </select>
       </Field>
       <p className="small" style={{ margin: 0 }}>
-        Set this in {name}'s own settings (look for a crosshair or reticle section). These are the numbers of the design that is open in the designer:
+        {t('crosshair.other.setIn', { name })}
       </p>
       <dl className="xh-dl">
         {hints.values.map((v) => (
@@ -143,7 +150,7 @@ function OtherBlock({ spec }: { spec: CrosshairSpec }): ReactNode {
           </div>
         ))}
       </dl>
-      <Notice tone="warn" title="Not verified">
+      <Notice tone="warn" title={t('crosshair.other.notVerified')}>
         {hints.caveat}
       </Notice>
       <CrosshairNote presetId={id} gameName={name} />
@@ -152,21 +159,22 @@ function OtherBlock({ spec }: { spec: CrosshairSpec }): ReactNode {
 }
 
 export function NativeHelpers({ spec, onImported }: { spec: CrosshairSpec; onImported: (name: string, spec: CrosshairSpec) => void }): ReactNode {
+  const { t } = useI18n()
   const [which, setWhich] = useState<Which>('cs2')
   return (
-    <Card title="In the game itself" icon={Gamepad2} className="span-all">
+    <Card title={t('crosshair.native.title')} icon={Gamepad2} className="span-all">
       <div className="stack">
         <p className="small muted" style={{ margin: 0 }}>
-          The no-overlay way: some games have their own crosshair settings. Nothing here runs against the game; you type or paste it yourself.
+          {t('crosshair.native.intro')}
         </p>
         <Segmented<Which>
-          label="Game"
+          label={t('crosshair.other.game')}
           value={which}
           onChange={setWhich}
           options={[
             { value: 'cs2', label: 'Counter-Strike 2' },
             { value: 'valorant', label: 'VALORANT' },
-            { value: 'other', label: 'Other games' }
+            { value: 'other', label: t('crosshair.other.games') }
           ]}
         />
         {which === 'cs2' && (
@@ -183,7 +191,7 @@ export function NativeHelpers({ spec, onImported }: { spec: CrosshairSpec; onImp
         )}
         {which === 'other' && <OtherBlock spec={spec} />}
         <p className="small muted" style={{ margin: 0 }}>
-          <TriangleAlert size={14} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> Some games and tournaments have rules about crosshairs, including their own in-game ones. Check them.
+          <TriangleAlert size={14} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> {t('crosshair.native.rules')}
         </p>
       </div>
     </Card>
@@ -192,13 +200,15 @@ export function NativeHelpers({ spec, onImported }: { spec: CrosshairSpec; onImp
 
 /** The in-game way for one game, inside its Library page. Nothing for games without their own editor. */
 export function GameNativeHelper({ presetId, spec }: { presetId: string; spec: CrosshairSpec }): ReactNode {
+  const i18n = useI18n()
+  const { t } = i18n
   const { go } = useApp()
   const kind = nativeHelperFor(presetId)
   if (kind === 'none') return null
   if (kind === 'cs2') {
     return (
       <div className="stack">
-        <h3 className="xh-h">In the game itself: console commands</h3>
+        <h3 className="xh-h">{t('crosshair.native.consoleTitle')}</h3>
         <Cs2Block spec={spec} />
       </div>
     )
@@ -206,24 +216,24 @@ export function GameNativeHelper({ presetId, spec }: { presetId: string; spec: C
   if (kind === 'valorant') {
     return (
       <div className="stack">
-        <h3 className="xh-h">In the game itself</h3>
+        <h3 className="xh-h">{t('crosshair.native.title')}</h3>
         <p className="small" style={{ margin: 0 }}>
-          VALORANT keeps its crosshair in its own settings. A VALORANT profile code can be imported into the designer as an approximation.
+          {t('crosshair.native.valorant')}
         </p>
         <div className="row">
           <Button size="small" onClick={() => go('crosshair')}>
-            Open the Crosshair page
+            {t('crosshair.openPage')}
           </Button>
         </div>
       </div>
     )
   }
-  const hints = inGameEditorHints(spec)
+  const hints = inGameEditorHints(spec, i18n)
   return (
     <div className="stack">
-      <h3 className="xh-h">In the game itself</h3>
+      <h3 className="xh-h">{t('crosshair.native.title')}</h3>
       <div className="row">
-        <Badge tone="warn">Unverified setting names</Badge>
+        <Badge tone="warn">{t('crosshair.other.badge')}</Badge>
       </div>
       <dl className="xh-dl">
         {hints.values.map((v) => (

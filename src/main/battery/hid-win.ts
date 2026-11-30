@@ -13,6 +13,7 @@
 // battery: begin
 import koffi from 'koffi'
 import type { HidBus, HidCollection, HidId, HidPort } from './hid'
+import { t } from '../i18n'
 
 const GENERIC_READ = 0x80000000
 const GENERIC_WRITE = 0x40000000
@@ -109,7 +110,7 @@ function bytesType(len: number): unknown {
 /** A zeroed OVERLAPPED with its own manual-reset event, at a fixed address. */
 function newOverlapped(b: Bindings): { ov: unknown; ev: Handle } {
   const ev = b.CreateEventW(null, 1, 0, null)
-  if (!ev) throw new Error('Windows could not create an event for a device read')
+  if (!ev) throw new Error(t('battery.hid.noEvent'))
   const ov: unknown = koffi.alloc('uint8_t', OVERLAPPED_SIZE)
   return { ov, ev }
 }
@@ -124,7 +125,7 @@ function listPaths(b: Bindings): string[] {
   const guid = new Uint8Array(16)
   b.HidD_GetHidGuid(guid)
   const set = b.SetupDiGetClassDevsW(guid, null, null, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE)
-  if (set === INVALID_HANDLE) throw new Error('Windows could not list the HID devices (SetupDiGetClassDevs failed)')
+  if (set === INVALID_HANDLE) throw new Error(t('battery.hid.noList'))
   const paths: string[] = []
   try {
     for (let i = 0; ; i++) {
@@ -191,7 +192,7 @@ class WinHidPort implements HidPort {
 
   private openHandle(flags: number): Handle {
     const h = this.b.CreateFileW(this.c.path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ_WRITE, null, OPEN_EXISTING, flags, 0)
-    if (h === INVALID_HANDLE) throw new Error('Windows refused to open the device (it was unplugged, or another program holds it exclusively)')
+    if (h === INVALID_HANDLE) throw new Error(t('battery.hid.openRefused'))
     return h
   }
 
@@ -201,22 +202,22 @@ class WinHidPort implements HidPort {
   }
 
   private featHandle(): Handle {
-    if (this.closed) throw new Error('The device port is closed')
+    if (this.closed) throw new Error(t('battery.hid.closed'))
     this.feat ??= this.openHandle(0)
     return this.feat
   }
 
-  private padded(bytes: readonly number[], len: number, what: string): Buffer {
-    if (len === 0) throw new Error(`This device collection has no ${what} report`)
-    if (bytes.length > len) throw new Error(`A ${what} report of ${bytes.length} bytes does not fit this device (${len} bytes)`)
+  private padded(bytes: readonly number[], len: number, what: 'output' | 'feature'): Buffer {
+    if (len === 0) throw new Error(t(what === 'output' ? 'battery.hid.noOutputReport' : 'battery.hid.noFeatureReport'))
+    if (bytes.length > len) throw new Error(t(what === 'output' ? 'battery.hid.outputTooLong' : 'battery.hid.featureTooLong', { bytes: bytes.length, len }))
     const buf = Buffer.alloc(len)
     buf.set(bytes)
     return buf
   }
 
   async read(timeoutMs: number, pollMs: number = POLL_MS): Promise<Uint8Array | null> {
-    if (this.closed) throw new Error('The device port is closed')
-    if (this.c.inLen === 0) throw new Error('This device collection has no input report')
+    if (this.closed) throw new Error(t('battery.hid.closed'))
+    if (this.c.inLen === 0) throw new Error(t('battery.hid.noInputReport'))
     const h = this.ioHandle()
     if (!this.reading) {
       this.readOv ??= newOverlapped(this.b)
@@ -232,7 +233,7 @@ class WinHidPort implements HidPort {
       if (this.b.WaitForSingleObject(ov.ev, 0) === WAIT_OBJECT_0) {
         this.reading = false
         const n = new Uint32Array(1)
-        if (!this.b.GetOverlappedResult(h, ov.ov, n, 0)) throw new Error('Reading from the device failed (it was probably unplugged)')
+        if (!this.b.GetOverlappedResult(h, ov.ov, n, 0)) throw new Error(t('battery.hid.readFailed'))
         const len = n[0] ?? 0
         return len === 0 ? new Uint8Array(0) : Uint8Array.from(koffi.decode(this.readBuf, bytesType(len) as never) as ArrayLike<number>)
       }
@@ -245,7 +246,7 @@ class WinHidPort implements HidPort {
   }
 
   async write(bytes: readonly number[]): Promise<void> {
-    if (this.closed) throw new Error('The device port is closed')
+    if (this.closed) throw new Error(t('battery.hid.closed'))
     const data = this.padded(bytes, this.c.outLen, 'output')
     const h = this.ioHandle()
     const { ov, ev } = newOverlapped(this.b)
@@ -257,12 +258,12 @@ class WinHidPort implements HidPort {
       this.b.WriteFile(h, buf, data.length, null, ov)
       const until = Date.now() + WRITE_TIMEOUT_MS
       while (this.b.WaitForSingleObject(ev, 0) !== WAIT_OBJECT_0) {
-        if (Date.now() >= until) throw new Error('The device did not take the request in time')
+        if (Date.now() >= until) throw new Error(t('battery.hid.timeout'))
         await sleep(5)
       }
       finished = true
       const n = new Uint32Array(1)
-      if (!this.b.GetOverlappedResult(h, ov, n, 0)) throw new Error('Sending to the device failed (it was probably unplugged)')
+      if (!this.b.GetOverlappedResult(h, ov, n, 0)) throw new Error(t('battery.hid.sendFailed'))
     } finally {
       if (!finished) {
         // Windows may still write to the OVERLAPPED: cancel and wait for that to be over before the memory goes.
@@ -277,12 +278,12 @@ class WinHidPort implements HidPort {
 
   async setFeature(bytes: readonly number[]): Promise<void> {
     const data = this.padded(bytes, this.c.featLen, 'feature')
-    if (!(await callAsync(this.b.HidD_SetFeature, this.featHandle(), data, data.length))) throw new Error('The device refused a feature report')
+    if (!(await callAsync(this.b.HidD_SetFeature, this.featHandle(), data, data.length))) throw new Error(t('battery.hid.featureRefused'))
   }
 
   async getFeature(reportId: number): Promise<Uint8Array> {
     const data = this.padded([reportId], this.c.featLen, 'feature')
-    if (!(await callAsync(this.b.HidD_GetFeature, this.featHandle(), data, data.length))) throw new Error('The device did not return its feature report')
+    if (!(await callAsync(this.b.HidD_GetFeature, this.featHandle(), data, data.length))) throw new Error(t('battery.hid.noFeature'))
     return new Uint8Array(data)
   }
 

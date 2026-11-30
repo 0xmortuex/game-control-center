@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultSoundsFile } from '../src/shared/sounds'
 import { findCableDevice, isCableLabel, planOutputs, resolveOutput, type OutputDevice } from '../src/shared/sound-devices'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 const devices: OutputDevice[] = [
   { deviceId: 'default', label: 'Default - Speakers (Realtek Audio)' },
@@ -28,38 +31,38 @@ describe('virtual cable detection', () => {
 
 describe('resolving one output', () => {
   it('cable: finds the saved device by id, then by label when the id changed', () => {
-    const byId = resolveOutput('cable', { deviceId: 'id-cable-a', deviceLabel: null }, devices)
+    const byId = resolveOutput('cable', { deviceId: 'id-cable-a', deviceLabel: null }, devices, en.t)
     expect(byId).toMatchObject({ ok: true, sinkId: 'id-cable-a', how: 'saved-id' })
-    const byLabel = resolveOutput('cable', { deviceId: 'old-id', deviceLabel: 'CABLE Input (VB-Audio Virtual Cable)' }, devices)
+    const byLabel = resolveOutput('cable', { deviceId: 'old-id', deviceLabel: 'CABLE Input (VB-Audio Virtual Cable)' }, devices, en.t)
     expect(byLabel).toMatchObject({ ok: true, sinkId: 'id-cable', how: 'saved-label' })
   })
 
   it('cable: automatic pick when nothing is saved, and a clear problem when there is no cable', () => {
-    expect(resolveOutput('cable', { deviceId: null, deviceLabel: null }, devices)).toMatchObject({ ok: true, sinkId: 'id-cable', how: 'auto-cable' })
-    const none = resolveOutput('cable', { deviceId: null, deviceLabel: null }, devices.filter((d) => !d.label.includes('CABLE')))
+    expect(resolveOutput('cable', { deviceId: null, deviceLabel: null }, devices, en.t)).toMatchObject({ ok: true, sinkId: 'id-cable', how: 'auto-cable' })
+    const none = resolveOutput('cable', { deviceId: null, deviceLabel: null }, devices.filter((d) => !d.label.includes('CABLE')), en.t)
     expect(none.ok).toBe(false)
     if (!none.ok) expect(none.problem).toMatch(/No virtual cable found/)
   })
 
   it('cable: a saved device that is unplugged is a problem naming it, never a silent switch', () => {
-    const r = resolveOutput('cable', { deviceId: 'gone', deviceLabel: 'CABLE-B Input' }, devices)
+    const r = resolveOutput('cable', { deviceId: 'gone', deviceLabel: 'CABLE-B Input' }, devices, en.t)
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.problem).toMatch(/CABLE-B Input/)
   })
 
   it('headphones: system default when nothing is saved', () => {
-    expect(resolveOutput('headphones', { deviceId: null, deviceLabel: null }, devices)).toMatchObject({ ok: true, sinkId: '', how: 'system-default' })
+    expect(resolveOutput('headphones', { deviceId: null, deviceLabel: null }, devices, en.t)).toMatchObject({ ok: true, sinkId: '', how: 'system-default' })
   })
 
   it('headphones: refuses the virtual cable, because you would hear nothing', () => {
-    const r = resolveOutput('headphones', { deviceId: 'id-cable', deviceLabel: null }, devices)
+    const r = resolveOutput('headphones', { deviceId: 'id-cable', deviceLabel: null }, devices, en.t)
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.problem).toMatch(/virtual cable/)
   })
 
   it('headphones: refuses the system default when the system default is the cable', () => {
     const cableDefault = [{ deviceId: 'default', label: 'Default - CABLE Input (VB-Audio Virtual Cable)' }, ...devices.slice(1)]
-    const r = resolveOutput('headphones', { deviceId: null, deviceLabel: null }, cableDefault)
+    const r = resolveOutput('headphones', { deviceId: null, deviceLabel: null }, cableDefault, en.t)
     expect(r.ok).toBe(false)
   })
 })
@@ -71,7 +74,7 @@ describe('planning both outputs', () => {
     s.cable.volume = 1
     s.headphones.volume = 0.4
     s.headphones.deviceId = 'id-headset'
-    const plan = planOutputs(s, devices, 0.8)
+    const plan = planOutputs(s, devices, 0.8, en.t)
     expect(plan.problems).toEqual([])
     expect(plan.targets).toEqual([
       { role: 'cable', sinkId: 'id-cable', label: 'CABLE Input (VB-Audio Virtual Cable)', gain: 0.5 * 1 * 0.8 },
@@ -82,14 +85,14 @@ describe('planning both outputs', () => {
   it('an output turned off is skipped without a problem', () => {
     const s = createDefaultSoundsFile().settings
     s.cable.enabled = false
-    const plan = planOutputs(s, devices, 1)
+    const plan = planOutputs(s, devices, 1, en.t)
     expect(plan.targets.map((t) => t.role)).toEqual(['headphones'])
     expect(plan.problems).toEqual([])
   })
 
   it('one broken output is a warning while the other still plays', () => {
     const s = createDefaultSoundsFile().settings
-    const plan = planOutputs(s, devices.filter((d) => !d.label.includes('CABLE')), 1)
+    const plan = planOutputs(s, devices.filter((d) => !d.label.includes('CABLE')), 1, en.t)
     expect(plan.targets.map((t) => t.role)).toEqual(['headphones'])
     expect(plan.problems).toHaveLength(1)
   })
@@ -98,7 +101,7 @@ describe('planning both outputs', () => {
     const s = createDefaultSoundsFile().settings
     s.cable.enabled = false
     s.headphones.enabled = false
-    const plan = planOutputs(s, devices, 1)
+    const plan = planOutputs(s, devices, 1, en.t)
     expect(plan.targets).toEqual([])
     expect(plan.problems[0]).toMatch(/both outputs are off/i)
   })
@@ -107,7 +110,7 @@ describe('planning both outputs', () => {
     const s = createDefaultSoundsFile().settings
     s.cable.deviceId = 'id-speakers'
     s.headphones.deviceId = 'id-speakers'
-    const plan = planOutputs(s, devices, 1)
+    const plan = planOutputs(s, devices, 1, en.t)
     expect(plan.targets).toHaveLength(1)
     expect(plan.problems.join(' ')).toMatch(/same device/)
   })

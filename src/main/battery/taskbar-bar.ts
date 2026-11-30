@@ -12,6 +12,7 @@
 // battery: begin
 import { placeTaskbarBar, type ScreenRect, type TaskbarItem, type TaskbarPayload } from '../../shared/battery'
 import type { Scheduler } from '../processes/watcher'
+import { t } from '../i18n'
 import type { PhysicalRect, TaskbarNative } from './taskbar-win'
 
 export interface BarWindow {
@@ -94,7 +95,7 @@ export class TaskbarBar {
       this.place()
       this.lastFailure = null
     } catch (err) {
-      const text = `Battery on the taskbar: ${err instanceof Error ? err.message : String(err)}`
+      const text = t('battery.report.taskbar', { error: err instanceof Error ? err.message : String(err) })
       if (text !== this.lastFailure) this.d.report(text)
       this.lastFailure = text
     }

@@ -23,6 +23,7 @@ import {
   type SoundpadCommand,
   type SoundpadState
 } from '../../shared/soundpad'
+import { fmt, t } from '../i18n'
 
 export type PipeErrorKind = 'missing' | 'access-denied' | 'busy' | 'timeout' | 'closed' | 'io'
 
@@ -62,7 +63,7 @@ interface Timing {
 class Session {
   constructor(
     private readonly socket: net.Socket,
-    private readonly t: Timing
+    private readonly timing: Timing
   ) {}
 
   /** Write one command and read its reply (the reply has no terminator: we wait until the pipe goes quiet). */
@@ -85,16 +86,16 @@ class Session {
         const text = Buffer.concat(chunks).toString('utf8')
         if (isCompleteXmlReply(text)) return finish()
         // An XML reply that has not closed yet gets more patience than a one-line answer.
-        idle = setTimeout(finish, text.trimStart().startsWith('<') ? Math.max(this.t.idleMs, 250) : this.t.idleMs)
+        idle = setTimeout(finish, text.trimStart().startsWith('<') ? Math.max(this.timing.idleMs, 250) : this.timing.idleMs)
       }
       const onClose = (): void => {
         if (chunks.length > 0) finish()
-        else done(() => reject(new SoundpadPipeError('closed', 'Soundpad closed the connection without answering.')))
+        else done(() => reject(new SoundpadPipeError('closed', t('sounds.sp.err.closed'))))
       }
       const onError = (err: Error): void => done(() => reject(new SoundpadPipeError('io', err.message)))
       const overall = setTimeout(
-        () => done(() => reject(new SoundpadPipeError('timeout', `Soundpad did not answer "${command}" within ${this.t.timeoutMs} ms.`))),
-        this.t.timeoutMs
+        () => done(() => reject(new SoundpadPipeError('timeout', t('sounds.sp.err.timeout', { command, ms: this.timing.timeoutMs })))),
+        this.timing.timeoutMs
       )
       this.socket.on('data', onData)
       this.socket.on('close', onClose)
@@ -110,19 +111,19 @@ class Session {
   }
 }
 
-function connect(pipePath: string, t: Timing): Promise<Session> {
+function connect(pipePath: string, timing: Timing): Promise<Session> {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ path: pipePath })
     const timer = setTimeout(() => {
       socket.destroy()
-      reject(new SoundpadPipeError('timeout', `Could not open Soundpad's pipe within ${t.timeoutMs} ms.`))
-    }, t.timeoutMs)
+      reject(new SoundpadPipeError('timeout', t('sounds.sp.err.openTimeout', { ms: timing.timeoutMs })))
+    }, timing.timeoutMs)
     socket.once('connect', () => {
       clearTimeout(timer)
       socket.removeAllListeners('error')
       // Late socket errors are reported through request(); this keeps one from becoming an uncaught exception.
       socket.on('error', () => undefined)
-      resolve(new Session(socket, t))
+      resolve(new Session(socket, timing))
     })
     socket.once('error', (err: NodeJS.ErrnoException) => {
       clearTimeout(timer)
@@ -166,15 +167,15 @@ export interface LaunchDeps {
 /** Starts exactly the detected Soundpad.exe: no shell, no arguments. Any other path is refused. */
 export async function launchSoundpad(exe: string, deps: LaunchDeps): Promise<void> {
   const detected = deps.findExe()
-  if (detected === null) throw new Error('Soundpad.exe was not found in the usual folders, so there is nothing to start.')
+  if (detected === null) throw new Error(t('sounds.sp.err.notFound'))
   if (exe !== detected || path.win32.basename(exe).toLowerCase() !== 'soundpad.exe') {
-    throw new Error(`${exe} is not the detected Soundpad.exe (${detected}); nothing was started.`)
+    throw new Error(t('sounds.sp.err.notDetected', { exe, detected }))
   }
   const spawn = deps.spawn ?? ((file, args, options) => nodeSpawn(file, args, options) as unknown as ChildLike)
   const child = spawn(exe, [], { shell: false, detached: true, stdio: 'ignore', cwd: path.win32.dirname(exe) })
   await new Promise<void>((resolve, reject) => {
     child.once('spawn', () => resolve())
-    child.once('error', (err) => reject(new Error(`Soundpad could not be started: ${err.message}`)))
+    child.once('error', (err) => reject(new Error(t('sounds.sp.err.startFailed', { error: err.message }))))
   })
   child.unref()
 }
@@ -208,7 +209,7 @@ export class SoundpadBridge {
     if (this.d.pipePath === null) {
       return emptySoundpadState({
         connection: 'safe-mode',
-        message: 'Safe mode: the Soundpad bridge is off. Nothing outside the app is contacted.',
+        message: t('sounds.sp.msg.safeMode'),
         exePath: this.d.findExe()
       })
     }
@@ -232,7 +233,7 @@ export class SoundpadBridge {
   /** Run one command, then read the play state, volume and mute so the page shows what Soundpad did. */
   async run(cmd: SoundpadCommand): Promise<SoundpadState> {
     if (cmd.op === 'refresh') return this.getState()
-    if (this.d.pipePath === null) throw new Error('Safe mode: the Soundpad bridge is off.')
+    if (this.d.pipePath === null) throw new Error(t('sounds.sp.err.safeOff'))
     let session: Session
     try {
       session = await connect(this.d.pipePath, this.timing())
@@ -242,7 +243,7 @@ export class SoundpadBridge {
     try {
       const text = this.commandText(cmd)
       const reply = await session.request(text)
-      if (!isSuccessReply(reply)) throw new SoundpadCommandError(errorOfReply(reply) ?? `Soundpad gave an unexpected answer to ${text}: "${reply.slice(0, 80)}"`)
+      if (!isSuccessReply(reply)) throw new SoundpadCommandError(errorOfReply(reply, t) ?? t('sounds.sp.err.unexpected', { command: text, reply: reply.slice(0, 80) }))
       const base = this.last ?? (await this.readAll(session))
       const [status, volume, muted] = [
         parsePlayStatus(await session.request(spCommand.playStatus())),
@@ -282,9 +283,9 @@ export class SoundpadBridge {
     const warnings: string[] = []
     const text = async (cmd: string, what: string): Promise<string | null> => {
       const r = await s.request(cmd)
-      const e = errorOfReply(r)
+      const e = errorOfReply(r, t)
       if (e) {
-        warnings.push(`Could not read the ${what}: ${e}`)
+        warnings.push(t('sounds.sp.warn.read', { what, error: e }))
         return null
       }
       return r
@@ -293,43 +294,43 @@ export class SoundpadBridge {
       const r = await text(cmd, what)
       if (r === null) return null
       const n = parseNumberReply(r)
-      if (n === null) warnings.push(`Could not read the ${what}: unexpected answer "${r.slice(0, 40)}"`)
+      if (n === null) warnings.push(t('sounds.sp.warn.unexpected', { what, reply: r.slice(0, 40) }))
       return n
     }
-    const version = await text(spCommand.version(), 'Soundpad version')
-    const rcVersion = await text(spCommand.rcVersion(), 'remote-control version')
-    const trial = await num(spCommand.isTrial(), 'trial flag')
-    const status = await text(spCommand.playStatus(), 'play status')
-    const volume = await num(spCommand.volume(), 'volume')
-    const muted = await num(spCommand.isMuted(), 'mute state')
+    const version = await text(spCommand.version(), t('sounds.sp.what.version'))
+    const rcVersion = await text(spCommand.rcVersion(), t('sounds.sp.what.rcVersion'))
+    const trial = await num(spCommand.isTrial(), t('sounds.sp.what.trial'))
+    const status = await text(spCommand.playStatus(), t('sounds.sp.what.playStatus'))
+    const volume = await num(spCommand.volume(), t('sounds.sp.what.volume'))
+    const muted = await num(spCommand.isMuted(), t('sounds.sp.what.muted'))
     let sounds: SoundpadState['sounds'] = []
-    const list = await text(spCommand.soundlist(), 'sound list')
+    const list = await text(spCommand.soundlist(), t('sounds.sp.what.soundList'))
     if (list !== null) {
       try {
         sounds = parseSoundlist(list)
       } catch (err) {
-        warnings.push(`Could not read the sound list: ${err instanceof Error ? err.message : String(err)}`)
+        warnings.push(t('sounds.sp.warn.read', { what: t('sounds.sp.what.soundList'), error: err instanceof Error ? err.message : String(err) }))
       }
     }
     let categories: SoundpadState['categories'] = []
-    const cats = await text(spCommand.categories(true, false), 'category list')
+    const cats = await text(spCommand.categories(true, false), t('sounds.sp.what.categoryList'))
     if (cats !== null) {
       try {
         categories = parseCategories(cats)
       } catch (err) {
-        warnings.push(`Could not read the categories: ${err instanceof Error ? err.message : String(err)}`)
+        warnings.push(t('sounds.sp.warn.read', { what: t('sounds.sp.what.categories'), error: err instanceof Error ? err.message : String(err) }))
       }
     }
     if (list === null && cats === null && version === null) {
-      throw new SoundpadCommandError('Soundpad answered, but not to any remote-control query. It may not support remote control.')
+      throw new SoundpadCommandError(t('sounds.sp.err.noRc'))
     }
     const rc = rcVersion?.trim() ?? null
     if (rc !== null && rc !== SOUNDPAD_RC_VERSION) {
-      warnings.push(`Soundpad reports remote control ${rc}; this app was written against ${SOUNDPAD_RC_VERSION}. Newer versions are expected to stay compatible.`)
+      warnings.push(t('sounds.sp.warn.rcVersion', { rc, expected: SOUNDPAD_RC_VERSION }))
     }
     return emptySoundpadState({
       connection: 'connected',
-      message: 'Connected to Soundpad.',
+      message: t('sounds.sp.msg.connected'),
       exePath: this.d.findExe(),
       version: version?.trim() ?? null,
       rcVersion: rc,
@@ -352,62 +353,50 @@ export class SoundpadBridge {
         if (exePath === null) {
           return emptySoundpadState({
             connection: 'not-installed',
-            message: 'Soundpad is not running and was not found in the usual folders.',
-            steps: [
-              'Install Soundpad (leppsoft.com/soundpad, or Steam), or start it if it is installed somewhere unusual.',
-              `This app looks for Soundpad.exe in ${soundpadExeCandidates(process.env).join(' and ')}.`,
-              'Then press Refresh.'
-            ]
+            message: t('sounds.sp.msg.notInstalled'),
+            steps: [t('sounds.sp.step.install'), t('sounds.sp.step.looksFor', { paths: fmt().list(soundpadExeCandidates(process.env)) }), t('sounds.sp.step.refresh')]
           })
         }
         return emptySoundpadState({
           connection: 'not-running',
-          message: 'Soundpad is not running.',
+          message: t('sounds.sp.msg.notRunning'),
           exePath,
-          steps: ['Press Open Soundpad to start the copy found on this PC (or start Soundpad yourself).', 'Wait until its window is open, then press Refresh.']
+          steps: [t('sounds.sp.step.open'), t('sounds.sp.step.waitWindow')]
         })
       }
       return emptySoundpadState({
         connection: 'pipe-missing',
-        message: `Soundpad ${running === true ? 'is running' : 'may be running'}, but its remote-control pipe (${pipe}) does not exist.`,
+        message: running === true ? t('sounds.sp.msg.pipeMissingRunning', { pipe }) : t('sounds.sp.msg.pipeMissingMaybe', { pipe }),
         exePath,
-        steps: [
-          'Wait a few seconds after starting Soundpad: the remote-control interface starts with the program, then press Refresh.',
-          'Close Soundpad completely (also from its tray icon) and start it again with Open Soundpad.',
-          "Update Soundpad to its current version. Soundpad's documentation describes no setting that switches the remote-control interface on or off, so there is nothing to enable in its Settings.",
-          'If it still fails, another program may be running a copy of Soundpad under another Windows account; the pipe belongs to that session.'
-        ]
+        steps: [t('sounds.sp.step.waitStart'), t('sounds.sp.step.restart'), t('sounds.sp.step.update'), t('sounds.sp.step.otherAccount')]
       })
     }
     if (err instanceof SoundpadPipeError && err.kind === 'access-denied') {
       return emptySoundpadState({
         connection: 'access-denied',
-        message: "Windows refused access to Soundpad's remote-control pipe.",
+        message: t('sounds.sp.msg.accessDenied'),
         exePath,
-        steps: [
-          'Soundpad and this app must run at the same privilege level. If Soundpad runs as administrator, start it normally (or start this app as administrator too).',
-          'Then press Refresh.'
-        ]
+        steps: [t('sounds.sp.step.samePrivilege'), t('sounds.sp.step.refresh')]
       })
     }
     if (err instanceof SoundpadPipeError && err.kind === 'busy') {
       return emptySoundpadState({
         connection: 'busy',
-        message: 'Soundpad is busy: another program is using its remote-control pipe right now.',
+        message: t('sounds.sp.msg.busy'),
         exePath,
-        steps: ['Close the other program that controls Soundpad (a Stream Deck plugin, a web interface), or wait a moment, then press Refresh.']
+        steps: [t('sounds.sp.step.closeOther')]
       })
     }
     if (err instanceof SoundpadPipeError && err.kind === 'timeout') {
       return emptySoundpadState({
         connection: 'error',
-        message: 'Soundpad did not answer in time.',
+        message: t('sounds.sp.msg.timeout'),
         exePath,
-        steps: ['Soundpad may be busy (loading a big sound list) or stuck. Wait a moment and press Refresh.'],
+        steps: [t('sounds.sp.step.busyWait')],
         warnings: [err.message]
       })
     }
     const message = err instanceof Error ? err.message : String(err)
-    return emptySoundpadState({ connection: 'error', message: `Soundpad connection problem: ${message}`, exePath })
+    return emptySoundpadState({ connection: 'error', message: t('sounds.sp.err.connection', { error: message }), exePath })
   }
 }

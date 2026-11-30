@@ -4,12 +4,13 @@
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { Crosshair as CrosshairIcon } from 'lucide-react'
-import { STOCK_CROSSHAIRS, findCrosshair } from '../../../shared/crosshair-presets'
-import { crosshairGameNote, EXCLUSIVE_FULLSCREEN_NOTE, nativeHelperFor } from '../../../shared/crosshair-native'
+import { crosshairName, STOCK_CROSSHAIRS, findCrosshair } from '../../../shared/crosshair-presets'
+import { crosshairGameNote, exclusiveFullscreenNote, nativeHelperFor } from '../../../shared/crosshair-native'
 import type { GamePreset } from '../../../shared/preset-schema'
 import type { GameProfile } from '../../../shared/schemas'
 import type { LibrarySnapshot } from '../../../shared/types'
 import { errorMessage, invoke } from '../api'
+import { useT } from '../i18n'
 import { useApp } from '../state'
 import { Button, Field, Notice, Switch } from './ui'
 import { CrosshairSvg } from './CrosshairSvg'
@@ -59,10 +60,11 @@ export function CrosshairThumb({ spec, size = 48 }: { spec: CrosshairSpec; size?
 
 /** The honest note for a game: anti-cheat, overlay concerns as the research states them, and the rules. */
 export function CrosshairNote({ presetId, gameName }: { presetId: string | null | undefined; gameName?: string }): ReactNode {
+  const t = useT()
   const { preset, loading, error } = useLibraryPreset(presetId)
-  if (loading) return <p className="small muted">Reading what the research says about {gameName ?? 'this game'}...</p>
-  if (error) return <Notice tone="warn" title="Could not read the game library">{error}</Notice>
-  const note = crosshairGameNote(preset)
+  if (loading) return <p className="small muted">{gameName ? t('crosshair.note.reading', { game: gameName }) : t('crosshair.note.readingThis')}</p>
+  if (error) return <Notice tone="warn" title={t('crosshair.note.libraryError')}>{error}</Notice>
+  const note = crosshairGameNote(preset, t)
   return (
     <div className="xh-note stack tight">
       <p className="small" style={{ margin: 0 }}>
@@ -71,36 +73,37 @@ export function CrosshairNote({ presetId, gameName }: { presetId: string | null 
       <p className="small" style={{ margin: 0 }}>
         {note.overlayLine}
       </p>
-      {note.dataNote && <p className="small muted" style={{ margin: 0 }}>Research note: {note.dataNote}</p>}
+      {note.dataNote && <p className="small muted" style={{ margin: 0 }}>{t('crosshair.note.research', { note: note.dataNote })}</p>}
       <p className="small muted" style={{ margin: 0 }}>{note.rules}</p>
-      <p className="small muted" style={{ margin: 0 }}>{EXCLUSIVE_FULLSCREEN_NOTE}</p>
+      <p className="small muted" style={{ margin: 0 }}>{exclusiveFullscreenNote(t)}</p>
     </div>
   )
 }
 
 /** The crosshair choice of one game profile. Turning it on is always the owner's click. */
 export function CrosshairGameChoice({ game, showNote = true }: { game: GameProfile; showNote?: boolean }): ReactNode {
+  const t = useT()
   const { data, run, go } = useApp()
   const choice = game.crosshair ?? null
   const found = choice ? findCrosshair(data.crosshairs, choice.presetId) : null
   const save = (crosshair: GameProfile['crosshair']): void => {
-    void run('Save the crosshair choice', () => invoke('games:save', { ...game, crosshair }))
+    void run(t('crosshair.game.saveAction'), () => invoke('games:save', { ...game, crosshair }))
   }
   const helper = nativeHelperFor(game.presetId)
   const selectId = `xh-game-${game.id}`
   return (
     <div className="xh-game stack">
-      <Field label="Crosshair" htmlFor={selectId} hint="Drawn by a separate window over the game. Nothing is injected into it.">
+      <Field label={t('crosshair.title')} htmlFor={selectId} hint={t('crosshair.game.hint')}>
         <select
           id={selectId}
           className="input"
           value={choice?.presetId ?? ''}
           onChange={(e) => save(e.target.value === '' ? null : { presetId: e.target.value, show: choice?.show ?? false })}
         >
-          <option value="">None</option>
-          {choice && !found && <option value={choice.presetId}>(deleted crosshair)</option>}
+          <option value="">{t('crosshair.game.none')}</option>
+          {choice && !found && <option value={choice.presetId}>{t('crosshair.deletedCrosshair')}</option>}
           {data.crosshairs.length > 0 && (
-            <optgroup label="Your crosshairs">
+            <optgroup label={t('crosshair.yourCrosshairs')}>
               {data.crosshairs.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -108,30 +111,30 @@ export function CrosshairGameChoice({ game, showNote = true }: { game: GameProfi
               ))}
             </optgroup>
           )}
-          <optgroup label="Stock crosshairs">
+          <optgroup label={t('crosshair.stockCrosshairs')}>
             {STOCK_CROSSHAIRS.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {crosshairName(c, t)}
               </option>
             ))}
           </optgroup>
         </select>
       </Field>
-      {choice && !found && <Notice tone="warn">The chosen crosshair was deleted, so nothing will show for this game. Pick another, or undo the delete on the Crosshair page.</Notice>}
+      {choice && !found && <Notice tone="warn">{t('crosshair.game.deleted')}</Notice>}
       <div className="switch-row">
         <div className="text">
-          <span>Show it when {game.name} runs</span>
-          <span className="desc">Off unless you turn it on. It is hidden again when the game exits.</span>
+          <span>{t('crosshair.game.showWhen', { game: game.name })}</span>
+          <span className="desc">{t('crosshair.game.showWhenDesc')}</span>
         </div>
-        <Switch label={`Show the crosshair when ${game.name} runs`} checked={choice?.show ?? false} disabled={!choice} onChange={(show) => choice && save({ presetId: choice.presetId, show })} />
+        <Switch label={t('crosshair.game.switch', { game: game.name })} checked={choice?.show ?? false} disabled={!choice} onChange={(show) => choice && save({ presetId: choice.presetId, show })} />
       </div>
       {showNote && <CrosshairNote presetId={game.presetId} gameName={game.name} />}
       <div className="row">
         <Button size="small" icon={CrosshairIcon} onClick={() => go('crosshair')}>
-          Open the Crosshair page
+          {t('crosshair.openPage')}
         </Button>
         {helper !== 'none' && (
-          <span className="small muted">This game has its own crosshair settings: see "In the game itself" on that page.</span>
+          <span className="small muted">{t('crosshair.game.ownSettings')}</span>
         )}
       </div>
     </div>

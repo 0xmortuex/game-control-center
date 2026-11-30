@@ -12,6 +12,9 @@ import {
   SOUNDPAD_PIPE
 } from '../src/shared/soundpad'
 import { FAKE_CATEGORIES, FAKE_SOUNDLIST } from './fixtures/fake-soundpad'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 describe('command strings (as in the official Java client)', () => {
   it('uses the documented pipe name', () => {
@@ -60,9 +63,9 @@ describe('replies', () => {
   it('knows success and error replies', () => {
     expect(isSuccessReply('R-200')).toBe(true)
     expect(isSuccessReply('R-404')).toBe(false)
-    expect(errorOfReply('R-404 sound not found')).toBe('Soundpad answered R-404: sound not found')
-    expect(errorOfReply('R-200')).toBeNull()
-    expect(errorOfReply('42')).toBeNull()
+    expect(errorOfReply('R-404 sound not found', en.t)).toBe('Soundpad answered R-404: sound not found')
+    expect(errorOfReply('R-200', en.t)).toBeNull()
+    expect(errorOfReply('42', en.t)).toBeNull()
   })
 
   it('reads numbers and the play status', () => {

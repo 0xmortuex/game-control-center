@@ -4,6 +4,7 @@
  * will be used.
  */
 import type { OutputSettings, SoundsSettings } from './sounds'
+import type { Translate } from './i18n'
 
 export interface OutputDevice {
   /** Chromium's id; usable as a sink id. 'default' and 'communications' are Windows' own picks. */
@@ -60,18 +61,18 @@ function savedMatch(pref: OutputPreference, devices: readonly OutputDevice[]): {
   return null
 }
 
-export function resolveOutput(role: OutputRole, pref: OutputPreference, devices: readonly OutputDevice[]): Resolution {
+export function resolveOutput(role: OutputRole, pref: OutputPreference, devices: readonly OutputDevice[], t: Translate): Resolution {
   const saved = pref.deviceId !== null || pref.deviceLabel !== null
   if (saved) {
     const m = savedMatch(pref, devices)
     if (!m) {
       return {
         ok: false,
-        problem: `The ${role === 'cable' ? 'cable' : 'headphones'} output "${pref.deviceLabel ?? pref.deviceId ?? ''}" is not connected right now. Plug it in or choose another device.`
+        problem: t(role === 'cable' ? 'sounds.dev.cableNotConnected' : 'sounds.dev.phonesNotConnected', { device: pref.deviceLabel ?? pref.deviceId ?? '' })
       }
     }
     if (role === 'headphones' && isCableLabel(m.device.label)) {
-      return { ok: false, problem: 'The headphones output is set to the virtual cable, so you would hear nothing. Choose your headphones or speakers.' }
+      return { ok: false, problem: t('sounds.dev.phonesIsCable') }
     }
     return { ok: true, sinkId: m.device.deviceId, label: m.device.label, how: m.how }
   }
@@ -80,7 +81,7 @@ export function resolveOutput(role: OutputRole, pref: OutputPreference, devices:
     if (!cable) {
       return {
         ok: false,
-        problem: 'No virtual cable found (looking for "CABLE Input" / "VB-Audio Virtual Cable"). Install VB-Audio Virtual Cable or choose another device for the cable output.'
+        problem: t('sounds.dev.noCable')
       }
     }
     return { ok: true, sinkId: cable.deviceId, label: cable.label, how: 'auto-cable' }
@@ -89,10 +90,10 @@ export function resolveOutput(role: OutputRole, pref: OutputPreference, devices:
   if (def && isCableLabel(def.label)) {
     return {
       ok: false,
-      problem: "Windows' default playback device is the virtual cable, so you would not hear the sound. Choose your headphones for the headphones output."
+      problem: t('sounds.dev.defaultIsCable')
     }
   }
-  return { ok: true, sinkId: '', label: def?.label ?? 'System default', how: 'system-default' }
+  return { ok: true, sinkId: '', label: def?.label ?? t('sounds.dev.systemDefault'), how: 'system-default' }
 }
 
 function sameSink(a: string, b: string): boolean {
@@ -104,11 +105,11 @@ function sameSink(a: string, b: string): boolean {
  * Which outputs a sound plays on, at which gain (master x output x sound). Problems are things
  * the owner should see; targets can still be non-empty (one output down, the other plays).
  */
-export function planOutputs(settings: SoundsSettings, devices: readonly OutputDevice[], soundVolume: number): OutputPlan {
+export function planOutputs(settings: SoundsSettings, devices: readonly OutputDevice[], soundVolume: number, t: Translate): OutputPlan {
   const targets: PlannedTarget[] = []
   const problems: string[] = []
   if (!settings.cable.enabled && !settings.headphones.enabled) {
-    return { targets, problems: ['Both outputs are off. Turn on the virtual cable output or the headphones output.'] }
+    return { targets, problems: [t('sounds.dev.bothOff')] }
   }
   const outputs: [OutputRole, OutputSettings][] = [
     ['cable', settings.cable],
@@ -116,14 +117,14 @@ export function planOutputs(settings: SoundsSettings, devices: readonly OutputDe
   ]
   for (const [role, out] of outputs) {
     if (!out.enabled) continue
-    const r = resolveOutput(role, { deviceId: out.deviceId, deviceLabel: out.deviceLabel }, devices)
+    const r = resolveOutput(role, { deviceId: out.deviceId, deviceLabel: out.deviceLabel }, devices, t)
     if (!r.ok) {
       problems.push(r.problem)
       continue
     }
     const dup = targets.find((t) => sameSink(t.sinkId, r.sinkId))
     if (dup) {
-      problems.push(`Both outputs use the same device (${r.label}); the sound plays once on it. Choose your headphones for the headphones output.`)
+      problems.push(t('sounds.dev.sameDevice', { device: r.label }))
       continue
     }
     targets.push({ role, sinkId: r.sinkId, label: r.label, gain: settings.masterVolume * out.volume * soundVolume })

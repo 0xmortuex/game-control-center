@@ -10,6 +10,7 @@ import path from 'node:path'
 import { routeSettings } from '../../shared/audio-hub'
 import { checkAssignment, type AppHotkey, type HotkeyOwner } from '../../shared/sound-hotkeys'
 import { normalizeTrim } from '../../shared/sound-trim'
+import { mainLanguage, t } from '../i18n'
 import {
   IMPORT_FOLDER_MAX_DEPTH,
   isAllowedSoundPath,
@@ -87,8 +88,8 @@ async function collectSoundFiles(root: string, maxDepth: number): Promise<{ file
     try {
       entries = await fs.promises.readdir(dir, { withFileTypes: true })
     } catch (err) {
-      if (depth === 0) throw new Error(`The folder ${dir} cannot be read: ${errText(err)}`, { cause: err })
-      problems.push({ path: dir, reason: `the folder cannot be read: ${errText(err)}` })
+      if (depth === 0) throw new Error(t('sounds.err.folderUnreadable', { folder: dir, error: errText(err) }), { cause: err })
+      problems.push({ path: dir, reason: t('sounds.skip.folderUnreadable', { error: errText(err) }) })
       continue
     }
     entries.sort((a, b) => a.name.localeCompare(b.name))
@@ -102,8 +103,22 @@ async function collectSoundFiles(root: string, maxDepth: number): Promise<{ file
       }
     }
   }
-  if (files.length >= MAX_FOLDER_FILES) problems.push({ path: root, reason: `only the first ${MAX_FOLDER_FILES} sound files were looked at` })
+  if (files.length >= MAX_FOLDER_FILES) problems.push({ path: root, reason: t('sounds.skip.onlyFirst', { max: MAX_FOLDER_FILES }) })
   return { files, problems }
+}
+
+/** Why the sound hotkeys are not registered right now. */
+type HotkeyGate = 'safe-mode' | 'off' | 'wait-game'
+
+function gateText(gate: HotkeyGate): string {
+  switch (gate) {
+    case 'safe-mode':
+      return t('sounds.gate.safeMode')
+    case 'off':
+      return t('sounds.gate.off')
+    case 'wait-game':
+      return t('sounds.gate.waitGame')
+  }
 }
 
 export class SoundsService {
@@ -115,20 +130,20 @@ export class SoundsService {
   private hotkeyProblems: Record<string, string | null> = {}
   private hotkeysActive = false
   private hotkeysNote: string | null = null
-  private appliedGate: string | null | undefined = undefined
+  private appliedGate: HotkeyGate | null | undefined = undefined
   private readonly lastInCategory = new Map<string, string>()
 
   constructor(private readonly d: SoundsDeps) {
     this.store = SoundsStore.open(path.join(d.dataDir, SOUNDS_FILE))
     this.filesDir = path.join(d.dataDir, 'sounds', 'files')
-    this.ducking = new DuckingBus((err) => d.reportError(`A voice-ducking adapter failed: ${errText(err)}`), d.now)
+    this.ducking = new DuckingBus((err) => d.reportError(t('sounds.err.duckAdapter', { error: errText(err) })), d.now)
     this.hotkeys = new SoundHotkeys(d.registrar, (owner) => this.runHotkey(owner))
     d.engine.onState((playing) => {
       this.playing = playing
       this.ducking.setPlaying(playing)
       this.push()
     })
-    d.engine.onEngineError((m) => d.reportError(`Sound player: ${m}`))
+    d.engine.onEngineError((m) => d.reportError(t('sounds.err.player', { message: m })))
     d.engine.onDevicesChanged(() => this.push())
   }
 
@@ -183,12 +198,12 @@ export class SoundsService {
 
   // ---- hotkeys ----------------------------------------------------------------------
 
-  /** Why no hotkey is registered right now, or null when they should be. */
-  private gate(): string | null {
+  /** Why no hotkey is registered right now (a code, compared by syncGate), or null when they should be. */
+  private gate(): HotkeyGate | null {
     const s = this.file().settings
-    if (this.d.safeMode) return 'Hotkeys are off in safe mode.'
-    if (!s.hotkeysEnabled) return 'All sound hotkeys are switched off.'
-    if (!s.hotkeysAlways && !this.d.isGameActive()) return 'Sound hotkeys wait for a configured game to be running (the "always" option is off).'
+    if (this.d.safeMode) return 'safe-mode'
+    if (!s.hotkeysEnabled) return 'off'
+    if (!s.hotkeysAlways && !this.d.isGameActive()) return 'wait-game'
     return null
   }
 
@@ -196,9 +211,10 @@ export class SoundsService {
   applyHotkeys(): void {
     const off = this.gate()
     this.appliedGate = off
-    this.hotkeyProblems = this.hotkeys.apply({ file: this.file(), app: this.d.appHotkeys(), off })
+    const note = off === null ? null : gateText(off)
+    this.hotkeyProblems = this.hotkeys.apply({ file: this.file(), app: this.d.appHotkeys(), off: note })
     this.hotkeysActive = off === null
-    this.hotkeysNote = off
+    this.hotkeysNote = note
     this.push()
   }
 
@@ -209,26 +225,28 @@ export class SoundsService {
 
   private runHotkey(owner: HotkeyOwner): void {
     if (this.gate() !== null) return
-    const fail = (what: string) => (err: unknown) => this.d.reportError(`Sound hotkey (${what}): ${errText(err)}`)
+    const fail = (text: (error: string) => string) => (err: unknown) => this.d.reportError(text(errText(err)))
     switch (owner.kind) {
-      case 'sound':
-        void this.play(owner.id).catch(fail(this.file().sounds.find((s) => s.id === owner.id)?.name ?? owner.id))
+      case 'sound': {
+        const name = this.file().sounds.find((s) => s.id === owner.id)?.name ?? owner.id
+        void this.play(owner.id).catch(fail((error) => t('sounds.err.hotkeySound', { name, error })))
         return
+      }
       case 'stop-all':
-        void this.stop(null).catch(fail('Stop all'))
+        void this.stop(null).catch(fail((error) => t('sounds.err.hotkeyStopAll', { error })))
         return
       case 'category-next':
-        void this.playInCategory(owner.id, 'next').catch(fail('next in category'))
+        void this.playInCategory(owner.id, 'next').catch(fail((error) => t('sounds.err.hotkeyNext', { error })))
         return
       case 'category-random':
-        void this.playInCategory(owner.id, 'random').catch(fail('random in category'))
+        void this.playInCategory(owner.id, 'random').catch(fail((error) => t('sounds.err.hotkeyRandom', { error })))
         return
     }
   }
 
   private checkKey(accel: string | null, owner: HotkeyOwner): void {
     if (accel === null) return
-    const reason = checkAssignment(accel, owner, this.file(), this.d.appHotkeys())
+    const reason = checkAssignment(accel, owner, this.file(), this.d.appHotkeys(), t)
     if (reason) throw new Error(reason)
   }
 
@@ -236,40 +254,40 @@ export class SoundsService {
 
   async addFiles(paths: string[], opts: AddOptions): Promise<{ snapshot: SoundsSnapshot; report: AddSoundsResult }> {
     const report: AddSoundsResult = { added: [], skipped: [] }
-    if (opts.categoryId !== null && !this.file().categories.some((c) => c.id === opts.categoryId)) throw new Error(`category "${opts.categoryId}" does not exist`)
+    if (opts.categoryId !== null && !this.file().categories.some((c) => c.id === opts.categoryId)) throw new Error(t('sounds.err.categoryMissing', { id: opts.categoryId }))
     const toAdd: Sound[] = []
     const known = new Set(this.file().sounds.map((s) => s.file.path.toLowerCase()))
     for (const p of paths) {
       const skip = (reason: string): void => void report.skipped.push({ path: p, reason })
       if (!isAllowedSoundPath(p)) {
-        skip('not an absolute path to an mp3, wav, ogg, flac, m4a, aac or opus file')
+        skip(t('sounds.skip.notSoundPath'))
         continue
       }
       if (known.has(p.toLowerCase())) {
-        skip('already in your sounds')
+        skip(t('sounds.skip.already'))
         continue
       }
       if (this.file().sounds.length + toAdd.length >= 500) {
-        skip('the library is full (500 sounds)')
+        skip(t('sounds.skip.full'))
         continue
       }
       let stat: fs.Stats
       try {
         stat = await fs.promises.stat(p)
       } catch (err) {
-        skip(`cannot be read: ${errText(err)}`)
+        skip(t('sounds.skip.unreadable', { error: errText(err) }))
         continue
       }
       if (!stat.isFile()) {
-        skip('not a file')
+        skip(t('sounds.skip.notFile'))
         continue
       }
       if (stat.size > MAX_SOUND_FILE_BYTES) {
-        skip(`too big (${Math.round(stat.size / 1048576)} MB; the limit is ${MAX_SOUND_FILE_BYTES / 1048576} MB)`)
+        skip(t('sounds.skip.tooBig', { size: Math.round(stat.size / 1048576), limit: MAX_SOUND_FILE_BYTES / 1048576 }))
         continue
       }
       if (stat.size === 0) {
-        skip('the file is empty')
+        skip(t('sounds.skip.empty'))
         continue
       }
       const id = this.newId('s')
@@ -315,17 +333,17 @@ export class SoundsService {
    * checks as a single add, so the report says what was skipped and why.
    */
   async importFolder(opts: AddOptions): Promise<ImportFolderResult> {
-    if (!this.d.pickFolder) throw new Error('Choosing a folder is not available here.')
+    if (!this.d.pickFolder) throw new Error(t('sounds.err.noFolderPicker'))
     const folder = await this.d.pickFolder()
     if (folder === null) return { snapshot: this.snapshot(), report: { added: [], skipped: [] }, folder: null, found: 0 }
     return this.importFolderPath(folder, opts)
   }
 
   async importFolderPath(folder: string, opts: AddOptions): Promise<ImportFolderResult> {
-    if (!path.win32.isAbsolute(folder) && !path.isAbsolute(folder)) throw new Error('The folder must be an absolute path.')
+    if (!path.win32.isAbsolute(folder) && !path.isAbsolute(folder)) throw new Error(t('sounds.err.folderNotAbsolute'))
     const { files, problems } = await collectSoundFiles(folder, IMPORT_FOLDER_MAX_DEPTH)
     if (files.length === 0) {
-      const none = { path: folder, reason: `no ${SOUND_EXTENSIONS.join(', ')} files in this folder` }
+      const none = { path: folder, reason: t('sounds.skip.noFiles', { extensions: SOUND_EXTENSIONS.join(', ') }) }
       return { snapshot: this.snapshot(), report: { added: [], skipped: [none, ...problems] }, folder, found: 0 }
     }
     const r = await this.addFiles(files, opts)
@@ -334,20 +352,20 @@ export class SoundsService {
 
   private sound(id: string): Sound {
     const s = this.file().sounds.find((x) => x.id === id)
-    if (!s) throw new Error(`sound "${id}" does not exist`)
+    if (!s) throw new Error(t('sounds.err.soundMissing', { id }))
     return s
   }
 
   updateSound(id: string, patch: SoundPatch): SoundsSnapshot {
     const s = this.sound(id)
     if (patch.categoryId !== undefined && patch.categoryId !== null && !this.file().categories.some((c) => c.id === patch.categoryId)) {
-      throw new Error(`category "${patch.categoryId}" does not exist`)
+      throw new Error(t('sounds.err.categoryMissing', { id: patch.categoryId }))
     }
     if (patch.hotkey !== undefined && patch.hotkey !== s.hotkey) this.checkKey(patch.hotkey, { kind: 'sound', id })
     let trim: { trimStartMs?: number | null; trimEndMs?: number | null } = {}
     if (patch.trimStartMs !== undefined || patch.trimEndMs !== undefined) {
-      const t = normalizeTrim(patch.trimStartMs === undefined ? s.trimStartMs : patch.trimStartMs, patch.trimEndMs === undefined ? s.trimEndMs : patch.trimEndMs, s.durationMs)
-      trim = { trimStartMs: t.startMs, trimEndMs: t.endMs }
+      const n = normalizeTrim(patch.trimStartMs === undefined ? s.trimStartMs : patch.trimStartMs, patch.trimEndMs === undefined ? s.trimEndMs : patch.trimEndMs, s.durationMs, t)
+      trim = { trimStartMs: n.startMs, trimEndMs: n.endMs }
     }
     return this.mutate((f) => ({ ...f, sounds: f.sounds.map((x) => (x.id === id ? { ...x, ...patch, ...trim } : x)) }))
   }
@@ -357,7 +375,7 @@ export class SoundsService {
     if (s.file.copied) {
       const dir = path.resolve(this.filesDir) + path.sep
       const full = path.resolve(s.file.path)
-      if (!full.toLowerCase().startsWith(dir.toLowerCase())) throw new Error(`The copy ${s.file.path} is outside the app's sounds folder; it was not deleted and the sound was not removed.`)
+      if (!full.toLowerCase().startsWith(dir.toLowerCase())) throw new Error(t('sounds.err.copyOutside', { path: s.file.path }))
       try {
         await fs.promises.unlink(full)
       } catch (err) {
@@ -371,13 +389,13 @@ export class SoundsService {
   reorder(ids: string[]): SoundsSnapshot {
     const current = this.file().sounds
     const same = ids.length === current.length && new Set(ids).size === ids.length && current.every((s) => ids.includes(s.id))
-    if (!same) throw new Error('The new order must list every sound exactly once.')
+    if (!same) throw new Error(t('sounds.err.orderSounds'))
     return this.mutate((f) => ({ ...f, sounds: ids.map((id) => f.sounds.find((s) => s.id === id) as Sound) }))
   }
 
   async copyIntoFolder(id: string): Promise<SoundsSnapshot> {
     const s = this.sound(id)
-    if (s.file.copied) throw new Error(`"${s.name}" is already a copy in the app's folder.`)
+    if (s.file.copied) throw new Error(t('sounds.err.alreadyCopy', { name: s.name }))
     await fs.promises.mkdir(this.filesDir, { recursive: true })
     const stored = path.join(this.filesDir, `${id}${path.extname(s.file.path).toLowerCase()}`)
     await fs.promises.copyFile(s.file.path, stored, fs.constants.COPYFILE_EXCL)
@@ -388,9 +406,9 @@ export class SoundsService {
 
   addCategory(name: string): SoundsSnapshot {
     const clean = name.trim()
-    if (clean === '') throw new Error('A category needs a name.')
-    if (this.file().categories.some((c) => c.name.toLowerCase() === clean.toLowerCase())) throw new Error(`There is already a category called "${clean}".`)
-    if (this.file().categories.length >= 30) throw new Error('There can be at most 30 categories.')
+    if (clean === '') throw new Error(t('sounds.err.categoryNeedsName'))
+    if (this.file().categories.some((c) => c.name.toLowerCase() === clean.toLowerCase())) throw new Error(t('sounds.err.categoryExists', { name: clean }))
+    if (this.file().categories.length >= 30) throw new Error(t('sounds.err.maxCategories'))
     const id = this.newId('c')
     const color = SOUND_COLORS[this.file().categories.length % SOUND_COLORS.length] ?? 'slate'
     return this.mutate((f) => ({ ...f, categories: [...f.categories, { id, name: clean, nextHotkey: null, randomHotkey: null, color }] }))
@@ -400,15 +418,15 @@ export class SoundsService {
   reorderCategories(ids: string[]): SoundsSnapshot {
     const current = this.file().categories
     const same = ids.length === current.length && new Set(ids).size === ids.length && current.every((c) => ids.includes(c.id))
-    if (!same) throw new Error('The new order must list every category exactly once.')
+    if (!same) throw new Error(t('sounds.err.orderCategories'))
     return this.mutate((f) => ({ ...f, categories: ids.map((id) => f.categories.find((c) => c.id === id) as SoundCategory) }))
   }
 
   updateCategory(id: string, patch: CategoryPatch): SoundsSnapshot {
     const c = this.file().categories.find((x) => x.id === id)
-    if (!c) throw new Error(`category "${id}" does not exist`)
+    if (!c) throw new Error(t('sounds.err.categoryMissing', { id }))
     if (patch.name !== undefined && this.file().categories.some((x) => x.id !== id && x.name.toLowerCase() === patch.name?.trim().toLowerCase())) {
-      throw new Error(`There is already a category called "${patch.name}".`)
+      throw new Error(t('sounds.err.categoryExists', { name: patch.name }))
     }
     if (patch.nextHotkey !== undefined && patch.nextHotkey !== c.nextHotkey) this.checkKey(patch.nextHotkey, { kind: 'category-next', id })
     if (patch.randomHotkey !== undefined && patch.randomHotkey !== c.randomHotkey) this.checkKey(patch.randomHotkey, { kind: 'category-random', id })
@@ -417,7 +435,7 @@ export class SoundsService {
 
   /** Deleting a category keeps its sounds (they stay in "All sounds"). */
   deleteCategory(id: string): SoundsSnapshot {
-    if (!this.file().categories.some((c) => c.id === id)) throw new Error(`category "${id}" does not exist`)
+    if (!this.file().categories.some((c) => c.id === id)) throw new Error(t('sounds.err.categoryMissing', { id }))
     return this.mutate((f) => ({
       ...f,
       categories: f.categories.filter((c) => c.id !== id),
@@ -440,11 +458,11 @@ export class SoundsService {
     try {
       stat = await fs.promises.stat(s.file.path)
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`The file for "${s.name}" is missing: ${s.file.path}`, { cause: err })
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(t('sounds.err.fileMissing', { name: s.name, path: s.file.path }), { cause: err })
       throw err
     }
-    if (!stat.isFile()) throw new Error(`"${s.file.path}" is not a file.`)
-    if (stat.size > MAX_SOUND_FILE_BYTES) throw new Error(`"${s.name}" is too big to play (${Math.round(stat.size / 1048576)} MB; the limit is ${MAX_SOUND_FILE_BYTES / 1048576} MB).`)
+    if (!stat.isFile()) throw new Error(t('sounds.err.notFile', { path: s.file.path }))
+    if (stat.size > MAX_SOUND_FILE_BYTES) throw new Error(t('sounds.err.tooBigToPlay', { name: s.name, size: Math.round(stat.size / 1048576), limit: MAX_SOUND_FILE_BYTES / 1048576 }))
     return `${s.file.path}|${stat.size}|${stat.mtimeMs}`
   }
 
@@ -457,11 +475,20 @@ export class SoundsService {
   async play(id: string): Promise<{ warnings: string[] }> {
     const s = this.sound(id)
     const settings = this.file().settings
-    if (s.route === 'mic' && !settings.cable.enabled) throw new Error(`"${s.name}" is set to play to the microphone only, but the virtual cable output is off. Turn it on under Routing and devices, or change this sound to play to both.`)
-    if (s.route === 'headphones' && !settings.headphones.enabled) throw new Error(`"${s.name}" is set to play to your headphones only, but the headphones output is off. Turn it on under Routing and devices, or change this sound to play to both.`)
+    if (s.route === 'mic' && !settings.cable.enabled) throw new Error(t('sounds.err.micOnlyOff', { name: s.name }))
+    if (s.route === 'headphones' && !settings.headphones.enabled) throw new Error(t('sounds.err.phonesOnlyOff', { name: s.name }))
     const signature = await this.signature(s)
     const r = await this.d.engine.play(
-      { soundId: s.id, signature, volume: s.volume, loop: s.loop, trimStartMs: s.trimStartMs, trimEndMs: s.trimEndMs, settings: routeSettings(this.file().settings, s.route) },
+      {
+        soundId: s.id,
+        signature,
+        volume: s.volume,
+        loop: s.loop,
+        trimStartMs: s.trimStartMs,
+        trimEndMs: s.trimEndMs,
+        settings: routeSettings(this.file().settings, s.route),
+        lang: mainLanguage()
+      },
       async () => new Uint8Array(await fs.promises.readFile(s.file.path))
     )
     this.rememberDuration(id, r.durationMs)
@@ -470,12 +497,12 @@ export class SoundsService {
 
   async playInCategory(categoryId: string | null, mode: PlayInCategory): Promise<{ soundId: string; warnings: string[] }> {
     const file = this.file()
-    if (categoryId !== null && !file.categories.some((c) => c.id === categoryId)) throw new Error(`category "${categoryId}" does not exist`)
+    if (categoryId !== null && !file.categories.some((c) => c.id === categoryId)) throw new Error(t('sounds.err.categoryMissing', { id: categoryId }))
     const present = file.sounds.filter((s) => (categoryId === null || s.categoryId === categoryId) && fs.existsSync(s.file.path)).map((s) => s.id)
     const key = categoryId ?? '*'
     const last = this.lastInCategory.get(key) ?? null
     const pick = mode === 'next' ? pickNext(present, last) : pickRandom(present, last, this.d.random ?? Math.random)
-    if (pick === null) throw new Error(categoryId === null ? 'There are no sounds to play.' : 'This category has no playable sounds (empty, or their files are missing).')
+    if (pick === null) throw new Error(categoryId === null ? t('sounds.err.noSounds') : t('sounds.err.categoryEmpty'))
     this.lastInCategory.set(key, pick)
     const r = await this.play(pick)
     return { soundId: pick, warnings: r.warnings }
@@ -515,7 +542,7 @@ export class SoundsService {
   }
 
   openSoundpad(): Promise<void> {
-    if (this.d.safeMode) return Promise.reject(new Error('Safe mode: nothing is opened outside the app window.'))
+    if (this.d.safeMode) return Promise.reject(new Error(t('sounds.err.safeOpen')))
     return this.d.openSoundpad()
   }
 }

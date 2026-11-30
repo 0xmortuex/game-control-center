@@ -7,6 +7,7 @@
  * sample offsets on the AudioBufferSourceNode.
  */
 import { PlaybackController, PlaybackError, type AudioBackend, type StartVoiceParams, type VoiceHandle } from '../../shared/sound-player'
+import { i18nFor, type Language } from '../../shared/i18n'
 import { peaksFromChannels } from '../../shared/sound-trim'
 import type { OutputDevice } from '../../shared/sound-devices'
 import type { EngineDevicesResult, EnginePeaksResult, EnginePlayResult, EngineRequest, SoundsEngineApi } from '../../shared/sounds-engine'
@@ -29,6 +30,8 @@ function bytesOf(b: AudioBuffer): number {
 }
 
 class WebAudioBackend implements AudioBackend {
+  /** The language of the last play request (for the messages this window writes). */
+  lang: Language = 'en'
   private readonly contexts = new Map<string, AudioContext>()
   private readonly cache = new Map<string, AudioBuffer>()
   private readonly decoder = new OfflineAudioContext(2, 1, 48000)
@@ -76,7 +79,7 @@ class WebAudioBackend implements AudioBackend {
 
   async startVoice(p: StartVoiceParams): Promise<VoiceHandle> {
     const buffer = this.cached(p.signature)
-    if (!buffer) throw new Error('The decoded sound is no longer in memory.')
+    if (!buffer) throw new Error(i18nFor(this.lang).t('sounds.player.notInMemory'))
     const ctx = await this.contextFor(p.sinkId)
     const source = ctx.createBufferSource()
     source.buffer = buffer
@@ -128,6 +131,8 @@ async function handle(req: EngineRequest): Promise<unknown> {
       return r
     }
     case 'play': {
+      // This window has no language setting: the main process says it with every play request.
+      backend.lang = req.params.lang
       const buffer = await bufferFor(req.params.signature, req.bytes)
       const durationMs = Math.max(1, Math.round(buffer.duration * 1000))
       const res = await controller.play({
@@ -138,7 +143,8 @@ async function handle(req: EngineRequest): Promise<unknown> {
         trimStartMs: req.params.trimStartMs,
         trimEndMs: req.params.trimEndMs,
         durationMs,
-        settings: req.params.settings
+        settings: req.params.settings,
+        lang: req.params.lang
       })
       const r: EnginePlayResult = { warnings: res.warnings, durationMs }
       return r

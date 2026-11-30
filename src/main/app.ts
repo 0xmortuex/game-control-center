@@ -64,7 +64,7 @@ import { realScheduler } from './processes/watcher'
 import { addRobloxPreset, applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
 import { createCrosshairWindow, createMainWindow, createOverlayWindow, createTaskbarBarWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
-import { mainLanguage, setMainLanguage } from './i18n'
+import { fmt, mainLanguage, setMainLanguage, t } from './i18n'
 import { languageFromLocales, type Language } from '../shared/i18n'
 import { desiredShortcut, ensureStartShortcut } from './start-shortcut'
 // mic: begin
@@ -1929,7 +1929,7 @@ export async function startApp(): Promise<void> {
     },
     soundHotkeys: () => {
       const file = soundsRuntime.service.snapshot().file
-      return [...collectBindings(file).map((b) => ({ name: ownerLabel(file, b.owner), accelerator: b.accelerator })), ...(voice?.ownHotkeysNamed() ?? [])] // voice
+      return [...collectBindings(file).map((b) => ({ name: ownerLabel(file, b.owner, t), accelerator: b.accelerator })), ...(voice?.ownHotkeysNamed() ?? [])] // voice
     },
     mic: () => {
       const st = mic.status()
@@ -1966,7 +1966,7 @@ export async function startApp(): Promise<void> {
     },
     sounds: () => soundsRuntime.service.snapshot().file.sounds.map((s) => ({ id: s.id, name: s.name })),
     others: () => [
-      ...otherHotkeys(store.get(), collectBindings(soundsRuntime.service.snapshot().file).map((b) => ({ name: ownerLabel(soundsRuntime.service.snapshot().file, b.owner), accelerator: b.accelerator }))),
+      ...otherHotkeys(store.get(), collectBindings(soundsRuntime.service.snapshot().file).map((b) => ({ name: ownerLabel(soundsRuntime.service.snapshot().file, b.owner, t), accelerator: b.accelerator }))),
       ...quickService.ownHotkeysNamed()
     ],
     execute: async (action) => {
@@ -2172,7 +2172,7 @@ export async function startApp(): Promise<void> {
       send(mainWindow, 'battery:snapshot', snapshot)
       batteryBar?.update(taskbarItems(snapshot.devices), snapshot.settings.enabled && snapshot.settings.taskbar)
       // The tray shows the levels: it is rebuilt when a line changed, not at every reading.
-      const lines = trayLines(snapshot.devices).join('\n')
+      const lines = trayLines(snapshot.devices, { t, fmt: fmt() }).join('\n')
       if (lines === batteryTray) return
       batteryTray = lines
       if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems())
@@ -2325,7 +2325,7 @@ export async function startApp(): Promise<void> {
     'crosshair:delete': (id) => commit(store.update((d) => removeCrosshair(d, id))),
     'crosshair:displays': () => displayProvider.list(),
     'crosshair:encode': (spec) => encodeShareCode(spec),
-    'crosshair:decode': (text) => parseCrosshairText(text),
+    'crosshair:decode': (text) => parseCrosshairText(text, t),
     'crosshair:copy': (text) => clipboard.writeText(text),
     'crosshair:exportFile': async (name, spec) => {
       if (safeMode) throw new Error('Safe mode: file dialogs are disabled.')
@@ -2346,7 +2346,7 @@ export async function startApp(): Promise<void> {
       const file = r.filePaths[0]
       if (r.canceled || !file) return null
       if (fs.statSync(file).size > 20000) throw new Error('That file is too big to be a crosshair file (over 20 KB).')
-      const parsed = parseCrosshairFileText(fs.readFileSync(file, 'utf8'))
+      const parsed = parseCrosshairFileText(fs.readFileSync(file, 'utf8'), t)
       return { name: parsed.name, spec: parsed.spec }
     },
     'library:get': () => library.snapshot(),

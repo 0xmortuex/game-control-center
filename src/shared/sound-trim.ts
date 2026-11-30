@@ -1,5 +1,6 @@
 /** Trim (start/end) maths and waveform helpers. Pure: used by the player, the editor and tests. */
 import { MIN_TRIM_MS } from './sounds'
+import type { Translate } from './i18n'
 
 export class TrimError extends Error {
   override name = 'TrimError'
@@ -15,23 +16,24 @@ export interface Trim {
  * "not trimmed on that side" and becomes null. Raises TrimError for a window that is backwards,
  * shorter than MIN_TRIM_MS, or starts after the end of the file.
  */
-export function normalizeTrim(startMs: number | null, endMs: number | null, durationMs: number | null): Trim {
+export function normalizeTrim(startMs: number | null, endMs: number | null, durationMs: number | null, t: Translate): Trim {
   let start = startMs === null ? null : Math.round(startMs)
   let end = endMs === null ? null : Math.round(endMs)
-  if (start !== null && (!Number.isFinite(start) || start < 0)) throw new TrimError(`The trim start must be 0 or more (got ${startMs}).`)
-  if (end !== null && (!Number.isFinite(end) || end <= 0)) throw new TrimError(`The trim end must be more than 0 (got ${endMs}).`)
+  if (start !== null && (!Number.isFinite(start) || start < 0)) throw new TrimError(t('sounds.trim.startNegative', { value: String(startMs) }))
+  if (end !== null && (!Number.isFinite(end) || end <= 0)) throw new TrimError(t('sounds.trim.endNotPositive', { value: String(endMs) }))
   if (durationMs !== null) {
-    if (start !== null && start >= durationMs) throw new TrimError(`The trim start (${start} ms) is after the end of the sound (${durationMs} ms).`)
+    if (start !== null && start >= durationMs) throw new TrimError(t('sounds.trim.startAfterEnd', { start, duration: durationMs }))
     if (end !== null && end >= durationMs) end = null
   }
   if (start === 0) start = null
+  const tooShort = (): TrimError => new TrimError(t('sounds.trim.tooShort', { min: MIN_TRIM_MS }))
   if (start !== null && end !== null) {
-    if (end <= start) throw new TrimError(`The trim ends (${end} ms) before it starts (${start} ms).`)
-    if (end - start < MIN_TRIM_MS) throw new TrimError(`The trimmed part must be at least ${MIN_TRIM_MS} ms long.`)
+    if (end <= start) throw new TrimError(t('sounds.trim.endsBeforeStart', { end, start }))
+    if (end - start < MIN_TRIM_MS) throw tooShort()
   } else if (end !== null && end < MIN_TRIM_MS) {
-    throw new TrimError(`The trimmed part must be at least ${MIN_TRIM_MS} ms long.`)
+    throw tooShort()
   } else if (start !== null && durationMs !== null && durationMs - start < MIN_TRIM_MS) {
-    throw new TrimError(`The trimmed part must be at least ${MIN_TRIM_MS} ms long.`)
+    throw tooShort()
   }
   return { startMs: start, endMs: end }
 }
@@ -44,11 +46,11 @@ export interface PlaybackWindow {
 }
 
 /** Where in the decoded file to start and for how long. Raises TrimError if the start is past the end. */
-export function playbackWindow(startMs: number | null, endMs: number | null, durationMs: number): PlaybackWindow {
+export function playbackWindow(startMs: number | null, endMs: number | null, durationMs: number, t: Translate): PlaybackWindow {
   const start = startMs ?? 0
-  if (start >= durationMs) throw new TrimError(`The trim start (${start} ms) is after the end of the sound (${durationMs} ms).`)
+  if (start >= durationMs) throw new TrimError(t('sounds.trim.startAfterEnd', { start, duration: durationMs }))
   const end = endMs === null || endMs >= durationMs ? null : endMs
-  if (end !== null && end <= start) throw new TrimError(`The trim ends (${end} ms) before it starts (${start} ms).`)
+  if (end !== null && end <= start) throw new TrimError(t('sounds.trim.endsBeforeStart', { end, start }))
   return {
     offsetSec: start / 1000,
     lengthSec: end === null ? null : (end - start) / 1000,

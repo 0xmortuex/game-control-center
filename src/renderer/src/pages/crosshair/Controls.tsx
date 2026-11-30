@@ -1,5 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { COLOR_PALETTE } from '../../../../shared/crosshair-presets'
+import { useI18n } from '../../i18n'
+
+/** The unit a NumberField shows its value in. */
+export type FieldUnit = 'px' | 'degrees' | 'cells' | 'percent' | 'scale'
 
 /** A slider and a number box for one value. Both are native inputs, so they work with the keyboard. */
 export function NumberField({
@@ -8,7 +12,7 @@ export function NumberField({
   min,
   max,
   step = 1,
-  unit = '',
+  unit,
   hint,
   onChange
 }: {
@@ -17,16 +21,32 @@ export function NumberField({
   min: number
   max: number
   step?: number
-  unit?: string
+  unit?: FieldUnit
   hint?: string
   onChange: (v: number) => void
 }): ReactNode {
+  const { t, fmt } = useI18n()
   const id = useId()
   const clamp = (n: number): number => Math.min(max, Math.max(min, n))
+  const n = fmt.number(value)
+  const shown =
+    unit === 'px'
+      ? t('crosshair.unit.px', { value: n })
+      : unit === 'degrees'
+        ? t('crosshair.unit.degrees', { value: n })
+        : unit === 'cells'
+          ? t('crosshair.unit.cells', { value: n })
+          : unit === 'scale'
+            ? t('crosshair.unit.scale', { value: n })
+            : unit === 'percent'
+              ? fmt.percent(value)
+              : n
+  const unitName =
+    unit === 'px' ? 'px' : unit === 'degrees' ? t('crosshair.unitName.degrees') : unit === 'cells' ? t('crosshair.unitName.cells') : unit === 'percent' ? '%' : unit === 'scale' ? 'x' : null
   return (
     <div className="field">
       <label htmlFor={id}>
-        {label}: <strong>{`${value}${unit}`}</strong>
+        {label}: <strong>{shown}</strong>
       </label>
       <div className="row xh-num">
         <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(clamp(Number(e.target.value)))} />
@@ -37,7 +57,7 @@ export function NumberField({
           max={max}
           step={step}
           value={value}
-          aria-label={`${label}, exact value${unit ? ` in ${unit.trim()}` : ''}`}
+          aria-label={unitName === null ? t('crosshair.field.exact', { label }) : t('crosshair.field.exactIn', { label, unit: unitName })}
           onChange={(e) => {
             if (e.target.value === '') return
             const n = Number(e.target.value)
@@ -54,6 +74,7 @@ const HEX_RE = /^#?([0-9a-fA-F]{6})$/
 
 /** A colour: palette buttons, a hex box that says when it is not valid, and the system colour picker. */
 export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }): ReactNode {
+  const { t } = useI18n()
   const id = useId()
   const [text, setText] = useState(value)
   useEffect(() => setText(value), [value])
@@ -71,8 +92,8 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
             type="button"
             className="xh-swatch"
             style={{ background: c.hex }}
-            aria-label={`${c.name} ${c.hex}`}
-            title={`${c.name} ${c.hex}`}
+            aria-label={`${t(`crosshair.color.${c.id}`)} ${c.hex}`}
+            title={`${t(`crosshair.color.${c.id}`)} ${c.hex}`}
             aria-pressed={c.hex === value}
             onClick={() => onChange(c.hex)}
           />
@@ -84,7 +105,7 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
           value={text}
           maxLength={7}
           spellCheck={false}
-          aria-label={`${label} as a hex colour, for example #00ff66`}
+          aria-label={t('crosshair.color.hexAria', { label })}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? `${id}-err` : undefined}
           onChange={(e) => {
@@ -93,11 +114,11 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
             if (mm?.[1]) onChange(`#${mm[1].toLowerCase()}`)
           }}
         />
-        <input type="color" className="xh-picker" value={value} aria-label={`${label}: open the colour picker`} onChange={(e) => onChange(e.target.value.toLowerCase())} />
+        <input type="color" className="xh-picker" value={value} aria-label={t('crosshair.color.pickerAria', { label })} onChange={(e) => onChange(e.target.value.toLowerCase())} />
       </div>
       {invalid && (
         <span className="hint xh-error" id={`${id}-err`} role="alert">
-          That is not a colour. Use six hex digits, like #00ff66.
+          {t('crosshair.color.invalid')}
         </span>
       )}
     </div>
@@ -109,6 +130,7 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
  * Home/End go to the row's ends.
  */
 export function PixelGrid({ size, cells, onToggle }: { size: number; cells: string; onToggle: (row: number, col: number) => void }): ReactNode {
+  const { t } = useI18n()
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   const [active, setActive] = useState(0)
   const clampedActive = Math.min(active, size * size - 1)
@@ -134,7 +156,7 @@ export function PixelGrid({ size, cells, onToggle }: { size: number; cells: stri
     <div
       className="xh-grid"
       role="group"
-      aria-label={`Pixel grid, ${size} by ${size}. Use the arrow keys to move and Space to switch a pixel on or off.`}
+      aria-label={t('crosshair.grid.aria', { size })}
       style={{ gridTemplateColumns: `repeat(${size}, 1fr)` }}
     >
       {Array.from({ length: size * size }, (_, i) => {
@@ -150,7 +172,7 @@ export function PixelGrid({ size, cells, onToggle }: { size: number; cells: stri
             className="xh-cell"
             tabIndex={i === clampedActive ? 0 : -1}
             aria-pressed={cells[i] === '1'}
-            aria-label={`Row ${r + 1}, column ${c + 1}`}
+            aria-label={t('crosshair.grid.cell', { row: r + 1, col: c + 1 })}
             onFocus={() => setActive(i)}
             onKeyDown={(e) => onKey(e, i)}
             onClick={() => onToggle(r, c)}
