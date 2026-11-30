@@ -470,7 +470,28 @@ export const BATTERY_INVOKE_CHANNELS = ['battery:get', 'battery:refresh', 'batte
 export type BatteryChannel = (typeof BATTERY_INVOKE_CHANNELS)[number]
 // battery: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, ConductorInvokeMap, BlackboxInvokeMap, NlInvokeMap, SaferunInvokeMap, BatteryInvokeMap { // blackbox (conductor, nl, battery)
+// deps: begin (types)
+import type { DepId, DepLink, DepStatus } from './deps'
+
+export interface DepsInvokeMap {
+  /** What the card shows now (no side effect, except that an imported Zapret download is tidied up). */
+  'deps:status': { args: [DepId]; result: DepStatus }
+  /** Download the pinned file, verify its SHA-256, unpack and verify again. Failures come back in the status. */
+  'deps:download': { args: [DepId]; result: DepStatus }
+  'deps:cancel': { args: [DepId]; result: DepStatus }
+  /** VB-Cable: run its own installer elevated (one UAC prompt). */
+  'deps:install': { args: [DepId]; result: DepStatus }
+  /** Look for the dependency again (VB-Cable: its audio devices). */
+  'deps:recheck': { args: [DepId]; result: DepStatus }
+  /** Open one of the manifest's addresses for that dependency (never a free URL). */
+  'deps:open': { args: [DepId, DepLink]; result: void }
+}
+
+export const DEPS_INVOKE_CHANNELS = ['deps:status', 'deps:download', 'deps:cancel', 'deps:install', 'deps:recheck', 'deps:open'] as const satisfies readonly (keyof DepsInvokeMap)[]
+export type DepsChannel = (typeof DEPS_INVOKE_CHANNELS)[number]
+// deps: end (types)
+
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, ConductorInvokeMap, BlackboxInvokeMap, NlInvokeMap, SaferunInvokeMap, BatteryInvokeMap, DepsInvokeMap { // blackbox (conductor, nl, battery)
   'app:info': { args: []; result: AppInfo }
   /** The language the app is shown in now (the setting, or the Windows display language when there is none). */
   'i18n:get': { args: []; result: Language }
@@ -910,6 +931,7 @@ export const INVOKE_CHANNELS = [
   ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
   ...SAFERUN_INVOKE_CHANNELS, // saferun: registered here
   ...BATTERY_INVOKE_CHANNELS, // battery: registered here
+  ...DEPS_INVOKE_CHANNELS, // deps: registered here
   ...NL_INVOKE_CHANNELS, // nlcontrol: registered here
   // sounds: begin
   'sounds:get',
@@ -1072,7 +1094,8 @@ export interface EventMap {
   // voice: end
   'battery:snapshot': BatterySnapshot // battery: event
   /** To the bar on the taskbar: what to draw. */
-  'battery:taskbar': TaskbarPayload // battery: event
+  'battery:taskbar': TaskbarPayload, // battery: event
+  'deps:state': DepStatus // deps: event (progress and every change of a dependency card)
 }
 
 export type EventChannel = keyof EventMap
@@ -1111,7 +1134,8 @@ export const EVENT_CHANNELS = [
   'voice:state',
   // voice: end
   'battery:snapshot', // battery: event
-  'battery:taskbar' // battery: event
+  'battery:taskbar', // battery: event
+  'deps:state' // deps: event
 ] as const satisfies readonly EventChannel[]
 
 /** What the preload puts on window.gcc. */

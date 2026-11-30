@@ -6,6 +6,7 @@ import { findCableDevice, resolveOutput } from '../../../../shared/sound-devices
 import type { SoundsSnapshot } from '../../../../shared/sounds'
 import { invoke } from '../../api'
 import { AsyncButton, Badge, Card, Notice, SwitchRow } from '../../components/ui'
+import { DependencyCard } from '../../components/DependencyCard' // deps
 import { DevicePicker } from '../Microphone'
 import { DuckingCard, MasterCard, SoundOutputs, useOutputDevices, useSoundSettings } from '../Sounds/Outputs'
 
@@ -104,6 +105,7 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
             <Notice tone="warn" title="VB-Audio Virtual Cable not found">
               Without it there is nothing to send your voice or your sounds to. Install the VB-Audio Virtual Cable (a free driver; Windows asks for permission once), restart Windows if it asks, then press Refresh devices.
             </Notice>
+            <DependencyCard id="vbcable" /> {/* deps */}
           </div>
         )}
       </Card>

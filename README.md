@@ -176,9 +176,22 @@ The app and the helper are the same exe. Started with `--admin-helper` (only the
 - The log shows winws stdout and stderr together with the app's own events.
 - If you quit the app, the bypass it started stops too, because the helper exits with the app.
 
+### Getting what a feature needs
+
+When something a feature needs is missing, the page shows a card that offers to get it. Nothing is downloaded, opened or installed until you click, and all of it is off in safe mode.
+
+| Missing | Where the card shows | What the button does |
+| --- | --- | --- |
+| Zapret (Bypass) | top of the Bypass page while nothing is imported; Doctor row "Zapret files" | Downloads `zapret-v72.13.zip` (7.96 MB) from the bol-van/zapret GitHub release, checks its SHA-256 (`c493e33a...e2e0c`, the digest GitHub publishes), unpacks only `binaries/windows-x86_64` with Windows' `tar.exe`, checks `winws.exe`, `WinDivert.dll`, `WinDivert64.sys` and `cygwin1.dll` against the release's `sha256sum.txt`, adds a starter `list.txt` (Discord domains, as the release has no hostlist) and hands the folder to the normal import below, where you see every file and hash and confirm. |
+| VB-Audio Virtual Cable (Microphone, Audio routing, soundboard) | Microphone and Audio routing tabs; Doctor row "Virtual audio cable" | Downloads `VBCABLE_Driver_Pack46.zip` (1.29 MB) from VB-Audio's server, checks the SHA-256 pinned in the app (`bc44e897...6eb90`; VB-Audio publishes none), unpacks it, checks `VBCABLE_Setup_x64.exe` again right before it starts it with one admin prompt. You click **Install Driver** in VB-Audio's window, then restart Windows and press **Check again**. VB-CABLE is donationware by VB-Audio (Vincent Burel), vb-cable.com; the card links to its page and its donation page. |
+| Ollama (AI explanations, storage chat) | where those features say Ollama is not running | Opens ollama.com/download/windows (the installer is about 1.95 GB). Not downloaded by the app. |
+| English speech recogniser (voice commands) | the voice panel when Windows has none | Opens Windows Settings > Speech (`ms-settings:speech`). |
+
+Every download is one fixed URL, size and SHA-256 written into the app (`src/shared/deps.ts`); it never follows a "latest" link, so a new upstream release needs an app update. Each attempt goes into a fresh folder under `%APPDATA%\game-control-center\downloads`; a wrong size or hash, a cancel or a failed unpack deletes it and says why (offline, proxy, HTTP error, size, hash). Antivirus programs often flag WinDivert and `winws.exe` as "HackTool" or "RiskWare"; when files vanish after unpacking the card says they were probably quarantined and how to restore them in Windows Security.
+
 ### Zapret inside the app
 
-The **Zapret in the app** section at the bottom of the Bypass page makes the app self-contained, so a separate Zapret folder and your own scheduled tasks are no longer needed. It has four parts. The app never downloads anything, and it never changes your original Zapret folder.
+The **Zapret in the app** section at the bottom of the Bypass page makes the app self-contained, so a separate Zapret folder and your own scheduled tasks are no longer needed. It has four parts. The app downloads nothing on its own (see *Getting what a feature needs* below: only on your click, one pinned and verified release), and it never changes your original Zapret folder.
 
 **1. Zapret files (own copy).** *Import Zapret from a folder* (type the folder, or Browse) first only **reads** the folder and shows every file that would be copied with its size, file version (when the file has one) and full SHA-256. You tick a confirmation and the app copies exactly those files into `%APPDATA%\game-control-center\zapret\binaries\windows-x86_64`:
 
@@ -525,7 +538,7 @@ Controls the micboost sound engine (`micboost-engine.exe`, the window-less build
 **Limits.**
 
 - The sounds are **your own files**. The app does not ship, download or search for sound clips.
-- The virtual cable device (for example VB-Audio Virtual Cable) must already be installed; the app does not install it. In Discord or a game, choose "CABLE Output (VB-Audio Virtual Cable)" as the microphone to let the cable carry your voice and the sounds.
+- The virtual cable device (for example VB-Audio Virtual Cable) must be installed. When it is missing, the Microphone and Audio routing tabs offer VB-Audio's own installer (see *Getting what a feature needs*); the app never installs it without your click. In Discord or a game, choose "CABLE Output (VB-Audio Virtual Cable)" as the microphone to let the cable carry your voice and the sounds.
 - A file is decoded to raw samples in memory when it first plays: files over 150 MB are refused, and the player keeps about 600 MB of decoded audio at most.
 - Playback, device routing and ducking were covered by tests against a fake audio backend and the fake microphone engine (real pipes, no audio) and by safe-mode runs that play nothing; how it sounds on your real cable and headphones, and whether your real engine lowers smoothly, is for you to hear. Real audio devices were not exercised by the build that added the Audio page.
 - Ducking changes the engine's loudness number in steps of about 40 ms; it is a level change, not a mixer: it cannot make your voice duck by the sound's own level (no side-chain).
@@ -826,7 +839,8 @@ Everything is stored in `%APPDATA%\game-control-center\`:
 | `coach.json` | The local AI coach: only the name of the model you chose (`{ "version": 1, "model": null }` while it is off). Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `storage-history.json` | The storage chat's compact scan totals (see [Storage chat](#storage-chat-tools--space-viewer)): bytes per category and file type, free space and time for at most 30 scans, never a file or folder name. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it. |
 | `scenes.json` | Your scenes (see [Scenes](#scenes)): at most 30 scenes of at most 40 steps, which game has which scene, and which scene is on right now. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The Doctor lists it and its backup includes it; it is never in `data.json`. |
-| `saferun.json` | The runs of Safe Run (see [Safe Run](#safe-run)): at most 20, each with its file name, SHA-256, options and a one-line result. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The recorded results live in `saferun<id>esults`. The Doctor lists it and its backup includes it. |
+| `saferun.json` | The runs of Safe Run (see [Safe Run](#safe-run)): at most 20, each with its file name, SHA-256, options and a one-line result. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. The recorded results live in `saferun<id>
+esults`. The Doctor lists it and its backup includes it. |
 | `startup.json` | The Startup tab's change history (see [Tools](#tools)): the last 100 on/off changes with the bytes that were there before, for undo. Its **own version** (1), same handling of a damaged or newer file as `sessions.json`. |
 | `conductor.json` | The Game Conductor (see [Game Conductor](#game-conductor)): per game, the steps switched off, the order of the movable steps and the record of the last run. Its **own version** (1). |
 | `display.json` | The refresh rate chosen per game and, while a game holds a change, the display mode from before it (so a crash can be undone at the next start). Its **own version** (1). |

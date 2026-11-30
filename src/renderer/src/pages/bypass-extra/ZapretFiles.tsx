@@ -5,6 +5,7 @@ import { invoke } from '../../api'
 import { useApp } from '../../state'
 import { AsyncButton, Badge, Button, Card, CheckRow, Field, Notice } from '../../components/ui'
 import { canConfirmImport, confirmationOf, formatBytes, groupPlanFiles, PLAN_STATE_LABEL, summarizePlan } from './logic'
+import { useReadyDownload } from '../../components/dependency-hooks' // deps
 
 function PlanTable({ plan }: { plan: ImportPlan }): ReactNode {
   const groups = groupPlanFiles(plan.files)
@@ -67,6 +68,11 @@ export function ZapretFiles({ overview, reload }: { overview: ZapretOverview | n
     },
     [run]
   )
+  // deps: a Zapret release the app downloaded and verified goes through this same check and confirm screen.
+  useReadyDownload('zapret', (dir) => {
+    setSource(dir)
+    void check(dir)
+  })
 
   const bundle = overview?.bundle ?? null
   const record = bundle?.record ?? null
@@ -76,7 +82,7 @@ export function ZapretFiles({ overview, reload }: { overview: ZapretOverview | n
   return (
     <div className="stack">
       <Notice tone="info" title="Your original Zapret folder is only ever read">
-        The app copies winws.exe and the files it needs into its own folder and runs from there. Nothing is downloaded: to update Zapret, import again from a newer folder. When the admin helper is set up, an import that changes winws.exe ends with one Windows admin prompt so the helper pins the new file.
+        The app copies winws.exe and the files it needs into its own folder and runs from there. Nothing is downloaded unless you click Download at the top of the page: to update Zapret, import again from a newer folder. When the admin helper is set up, an import that changes winws.exe ends with one Windows admin prompt so the helper pins the new file.
       </Notice>
 
       <Card title="The app's own copy" icon={PackageCheck}>

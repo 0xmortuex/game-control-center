@@ -30,6 +30,7 @@ import { sessions } from './sessions'
 import { blackbox } from './blackbox'
 import { runcard } from './runcard'
 import { assist } from './assist'
+import { deps } from './deps'
 
 export const en = {
   common,
@@ -62,5 +63,6 @@ export const en = {
   sessions,
   blackbox,
   runcard,
-  assist
+  assist,
+  deps
 } as const

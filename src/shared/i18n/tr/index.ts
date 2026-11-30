@@ -32,6 +32,7 @@ import { sessions } from './sessions'
 import { blackbox } from './blackbox'
 import { runcard } from './runcard'
 import { assist } from './assist'
+import { deps } from './deps'
 
 export const tr = {
   common,
@@ -64,5 +65,6 @@ export const tr = {
   sessions,
   blackbox,
   runcard,
-  assist
+  assist,
+  deps
 } satisfies { [A in keyof typeof en]: AreaTranslation<(typeof en)[A]> }

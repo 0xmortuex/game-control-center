@@ -5,6 +5,7 @@ import { invoke } from '../api'
 import { errorMessage } from '../errors'
 import { useApp } from '../state'
 import { Badge, Button, Field, Modal, Notice } from './ui'
+import { DependencyCard } from './DependencyCard' // deps
 import './coach.css'
 
 /** Trim what the page gave so it always passes the schema: empty lines out, long ones clipped. */
@@ -138,6 +139,7 @@ function CoachDialog({ subject, onClose }: { subject: CoachSubject; onClose: () 
         {status && status.state === 'no-ollama' && (
           <Notice tone="info">Ollama is not running on this PC, so there is no AI explanation; the plain explanation above is what the app found.</Notice>
         )}
+        {status && status.state === 'no-ollama' && <DependencyCard id="ollama" /> /* deps */}
         {status && status.state !== 'no-ollama' && (
           <section aria-label="Coach status" className="coach-model">
             <p className="small" style={{ margin: 0 }}>

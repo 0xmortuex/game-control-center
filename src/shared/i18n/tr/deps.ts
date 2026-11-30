@@ -1,0 +1,76 @@
+/** Turkish texts of the "deps" area: exactly the keys of ../en/deps.ts. Style guide and glossary: docs/I18N.md. */
+import type { AreaTranslation } from '../types'
+import type { deps as en } from '../en/deps'
+
+export const deps = {
+  'card.title': '{name} yüklü değil',
+  'card.version': 'Sürüm {version}',
+  'card.download': 'İndirme: {size}',
+  'card.approx': 'Resmi sayfadan yaklaşık {size} indirilir',
+  'card.needsAdmin': 'Bir kez Windows yönetici onayı gerekir.',
+  'card.needsReboot': 'Tamamlamak için Windows\'u yeniden başlatmanız gerekir.',
+  'card.pinned': 'Uygulama tam olarak bu dosyayı yalnızca İndir\'e tıkladığınızda indirir ve herhangi bir şey kullanmadan önce SHA-256 değerini denetler:',
+  'card.source': 'Kaynak: {url}',
+  'card.progress': '{received} / {total}',
+  'unit.mb': '{n} MB',
+  'unit.gb': '{n} GB',
+
+  'button.download': 'İndir',
+  'button.cancel': 'İptal',
+  'button.retry': 'Yeniden dene',
+  'button.openPage': 'İndirme sayfasını aç',
+  'button.openSettings': 'Konuşma ayarlarını aç',
+  'button.homepage': 'Proje sayfası',
+  'button.donate': 'VB-Audio\'ya bağış yap',
+  'button.runInstaller': 'Kurulumu çalıştır',
+  'button.recheck': 'Yeniden denetle',
+  'button.reviewImport': 'İncele ve içe aktar',
+
+  'phase.downloading': 'İndiriliyor...',
+  'phase.verifying': 'SHA-256 denetleniyor...',
+  'phase.extracting': 'Arşivden çıkarılıyor...',
+  'phase.installing': 'VB-Audio kurulumu bekleniyor. Penceresinde "Install Driver" düğmesine tıklayın ve bittiğini söyleyene kadar bekleyin.',
+  'phase.readyZapretHere': 'İndirildi ve doğrulandı. Aşağıdaki "Zapret dosyaları" bölümünde dosyaları inceleyin ve içe aktarmayı onaylayın.',
+  'phase.readyZapretElsewhere': 'İndirildi ve doğrulandı. Dosyaları incelemek ve içe aktarmayı onaylamak için Bypass sayfasını açın.',
+  'phase.readyVbcable': 'İndirildi ve doğrulandı. Kurulumu çalıştırın: Windows yönetici onayı ister, ardından VB-Audio penceresinde "Install Driver" düğmesine tıklayın.',
+  'phase.rebootNeeded': 'Kurulum çalıştı. Tamamlamak için Windows\'u yeniden başlatın, sonra "Yeniden denetle" düğmesine basın.',
+  'phase.installed': '{name} yüklü.',
+
+  'error.title': 'İşlem başarısız oldu',
+  'error.offline': 'Bu bilgisayar çevrimdışı görünüyor. İnternet bağlantınızı denetleyip yeniden deneyin.',
+  'error.proxy': 'Bir proxy indirmeyi durdurdu. Windows\'taki proxy ayarlarını denetleyip yeniden deneyin.',
+  'error.network': 'İndirme yarıda kesildi. Yeniden deneyin.',
+  'error.http': 'Sunucu dosyayı göndermedi.',
+  'error.size': 'Dosyanın boyutu beklenenden farklı. Dosya silindi ve hiçbir şey kullanılmadı.',
+  'error.hash': 'Dosya beklenen dosya değil (SHA-256 değeri farklı). Dosya silindi ve hiçbir şey kullanılmadı. Bu tekrarlanıyorsa sunucudaki dosya değişmiştir: uygulama güncellemesini bekleyin.',
+  'error.extract': 'Dosya arşivden çıkarılamadı. Dosya silindi.',
+  'error.quarantined': 'Arşivden çıkarıldıktan sonra bazı dosyalar eksik. Büyük olasılıkla bir virüsten koruma programı onları sildi veya karantinaya aldı.',
+  'error.cancelled': 'İptal edildi. Yarım kalan dosya silindi.',
+  'error.disk': 'Dosya kaydedilemedi. Diskte boş yer olduğunu denetleyin.',
+  'error.install-cancelled': 'Windows yönetici onayı iptal edildi. Hiçbir şey kurulmadı.',
+  'error.install-failed': 'Kurulum bir hatayla bitti ve kablo hâlâ bulunamıyor. Kurulumun bittiğini söylediyse Windows\'u yeniden başlatıp "Yeniden denetle" düğmesine basın.',
+  'error.still-missing': 'Kurulumdan sonra Windows yeniden başlatıldı ama kablo hâlâ bulunamıyor. Kurulumu yeniden çalıştırın.',
+  'error.busy': 'Bu işlem zaten sürüyor.',
+  'error.notDownload': 'Uygulama bunu indirmez; sayfasını açan düğmeyi kullanın.',
+  'error.noInstaller': 'Bunun için kurulacak bir şey yok.',
+  'error.notReady': 'Önce indirin.',
+  'safeMode': 'Güvenli mod: hiçbir şey indirilmez, kurulmaz veya uygulama dışında açılmaz.',
+
+  'zapret.why': 'Bypass, uygulamayla birlikte gelmeyen Zapret\'in winws programını çalıştırır. Uygulama resmi Zapret sürümünü indirip aşağıdaki içe aktarmaya verebilir.',
+  'zapret.licence': 'Zapret, bol-van tarafından MIT lisansıyla yayımlanır. İçinde WinDivert (LGPL-3.0 veya GPL-2.0) ve Cygwin çalışma zamanı (LGPL) bulunur. Dosyalar değiştirilmeden kullanılır.',
+  'zapret.warning': 'Virüsten koruma programları WinDivert\'i ve winws.exe\'yi ağ trafiğini değiştirebildikleri için sıkça "HackTool" veya "RiskWare" olarak işaretler. Bu tür bir araç için bu beklenen bir durumdur. Yalnızca Zapret projesine güveniyorsanız indirin.',
+  'zapret.quarantineHelp': 'Windows Güvenliği > Virüs ve tehdit koruması > Koruma geçmişi\'ni açın, güveniyorsanız Zapret dosyalarını geri yükleyin ve uygulamanın indirme klasörü için bir dışlama ekleyin. Sonra yeniden deneyin.',
+  'zapret.reviewHint': 'Henüz hiçbir şey kopyalanmadı: içe aktarma her dosyayı SHA-256 değeriyle gösterir ve onayınızı ister.',
+
+  'vbcable.why': 'Mikrofon, ses yönlendirme ve ses paneli sesi sanal bir kabloya gönderir. Windows\'ta yerleşik bir sanal kablo yoktur.',
+  'vbcable.licence': 'VB-CABLE, VB-Audio (Vincent Burel) tarafından yapılmıştır: vb-cable.com. Bağış yazılımıdır: kullanıyorsanız yazarına bağış yapmayı düşünün.',
+  'vbcable.origin': 'Uygulama değiştirilmemiş paketi VB-Audio\'nun kendi sunucusundan indirir ve paketin kendi kurulumunu başlatır; VB-CABLE bu uygulamanın parçası değildir.',
+
+  'ollama.why': 'Yapay zekâ açıklamaları, depolama sohbeti ve cümle yardımcısı, dil modellerini yalnızca bu bilgisayarda çalıştıran Ollama programını kullanır.',
+  'ollama.licence': 'Ollama ücretsiz ve açık kaynaklıdır (MIT). Uygulama onu indirmez: resmi sayfadan edinin.',
+  'ollama.after': 'Kurduktan sonra Ollama\'yı başlatıp bir model indirin, sonra buraya dönün.',
+
+  'speech.why': 'Sesli komutlar, Windows ile gelen İngilizce konuşma tanıyıcıyı kullanır.',
+  'speech.licence': 'Windows\'un parçasıdır; uygulama hiçbir şey indirmez.',
+  'speech.after': 'Konuşma ayarlarında konuşma dili olarak İngilizceyi ekleyin (veya Dil ve bölge altında konuşma paketini yükleyin). Sonra burada sesli komutları kapatıp yeniden açın.'
+} satisfies AreaTranslation<typeof en>

@@ -10,6 +10,7 @@ import { doctorFindingSubject } from '../../../shared/coach-subjects' // coach
 import { RestoreHistory } from '../components/RestoreHistory' // restore
 import { HealthPanel } from '../components/HealthPanel' // health
 import { takeDoctorTabRequest } from '../restore-nav' // restore
+import { DependencyCard } from '../components/DependencyCard' // deps
 import './doctor.css'
 
 const STATUS_LABEL: Record<CheckStatus, string> = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' }
@@ -31,6 +32,9 @@ function CheckRow({ check }: { check: DoctorCheck }): ReactNode {
             <em>What to do:</em> {check.todo}
           </span>
         )}
+        {/* deps: offer to get what the failing row is about */}
+        {check.status !== 'pass' && check.id === 'zapret-files' && <DependencyCard id="zapret" />}
+        {check.status !== 'pass' && check.id === 'cable' && <DependencyCard id="vbcable" />}
       </div>
       {check.status !== 'pass' && (
         <div className="doctor-coach">

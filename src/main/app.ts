@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, Notification, powerMonitor, screen, session, shell, type Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, net, Notification, powerMonitor, screen, session, shell, type Tray } from 'electron'
 import { APP_ID, APP_NAME, DATA_FILE, GAMMA_RESTORE_FILE, HELPER_LOG_FILE, HELPER_SESSION_FILE } from '../shared/app'
 import type { EventChannel, EventMap } from '../shared/ipc'
 import { APP_DATA_VERSION, type AppData } from '../shared/schemas'
@@ -238,6 +238,12 @@ import { createBatteryHandlers } from './battery/handlers'
 import { createWinHidBus } from './battery/hid-win'
 import { BatteryService } from './battery/service'
 // battery: end
+// deps: begin (getting what a feature needs: pinned + verified downloads, official pages)
+import { DepsService } from './deps/service'
+import { createDepsHandlers } from './deps/handlers'
+import { extractWithTar, runInstallerElevated, windowsBootTime } from './deps/platform'
+import { analyseCable } from './doctor/checks'
+// deps: end
 // sessions: end
 // blackbox: begin (PC Black Box: one local event timeline in the shared PCBlackBox folder)
 import { BLACKBOX_FILE } from '../shared/blackbox'
@@ -1229,9 +1235,10 @@ export async function startApp(): Promise<void> {
   // Own data file (bypass-extra.json); GCC_ZAPRET_FIXTURE (safe mode only) replaces this PC's tasks/startup items for screenshots.
   const zapretFixtureFile = safeMode ? (process.env['GCC_ZAPRET_FIXTURE'] ?? null) : null
   const zapretFixture = zapretFixtureFile ? loadZapretFixture(zapretFixtureFile) : null
+  const zapretExtra = new ExtraStore(path.join(dataDir, BYPASS_EXTRA_FILE)) // deps: also read by the download card
   const zapret = new ZapretService({
     dataDir,
-    extra: new ExtraStore(path.join(dataDir, BYPASS_EXTRA_FILE)),
+    extra: zapretExtra,
     settingsZapretDir: () => store.get().settings.zapretDir,
     setSettingsZapretDir: (dir) => void commit(store.update((d) => applySettingsPatch(d, { zapretDir: dir }))),
     profiles: () => store.get().bypassProfiles,
@@ -1266,6 +1273,32 @@ export async function startApp(): Promise<void> {
     log: (line) => helperLog.info(line)
   })
   // zapret: end
+  // deps: begin
+  // Windows' own list of audio endpoints; read only (the Doctor's cable check and the VB-Cable card).
+  const audioEndpointNames = async (): Promise<string[]> =>
+    (await runPowerShell('Get-PnpDevice -Class AudioEndpoint -PresentOnly | Select-Object -ExpandProperty FriendlyName'))
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter((s) => s !== '')
+  const depsService = new DepsService({
+    safeMode,
+    rootDir: path.join(dataDir, 'downloads'),
+    fetch: (url, init) => net.fetch(url, { signal: init.signal }),
+    extract: extractWithTar,
+    runElevated: runInstallerElevated,
+    detectCable: async () => {
+      const c = analyseCable(await audioEndpointNames())
+      return c.input !== null && c.output !== null
+    },
+    openExternal: (url) => shell.openExternal(url),
+    zapretImportedFrom: () => zapretExtra.get().bundle?.sourceDir ?? null,
+    bootTime: windowsBootTime,
+    now: () => new Date(),
+    nonce: randomNonce,
+    emit: (s) => send(mainWindow, 'deps:state', s),
+    log: (line) => helperLog.info(line)
+  })
+  // deps: end
   /** What the helper task pins: the Zapret folder from Settings and, for the app's own copy, the winws hash confirmed at import. */
   const helperInstallContext = (): InstallContext => ({
     isPackaged: app.isPackaged,
@@ -1465,11 +1498,7 @@ export async function startApp(): Promise<void> {
         return { helper: s.helper, hotkeys: s.hotkeys }
       },
       // Windows' own list of audio endpoints; read only.
-      cableDevices: async () =>
-        (await runPowerShell('Get-PnpDevice -Class AudioEndpoint -PresentOnly | Select-Object -ExpandProperty FriendlyName'))
-          .split(/\r?\n/)
-          .map((s) => s.trim())
-          .filter((s) => s !== ''),
+      cableDevices: audioEndpointNames,
       micEngine: async () => {
         const e = mic.status().engine
         return { path: e.path, source: e.source, tried: e.tried.map((t) => t.path), sha256: e.path ? await hashFileSha256(e.path) : null }
@@ -2196,6 +2225,7 @@ export async function startApp(): Promise<void> {
     ...createSaferunHandlers(saferun), // saferun: handlers
     ...createIspHandlers(isp), // isp: handlers
     ...createBatteryHandlers(batteryService), // battery: handlers
+    ...createDepsHandlers(depsService), // deps: handlers
     'i18n:get': () => mainLanguage(),
     'app:info': () => ({ appName: APP_NAME, version: app.getVersion(), safeMode, dataDir, isDev: !app.isPackaged }),
     'window:minimize': () => mainWindow?.minimize(),

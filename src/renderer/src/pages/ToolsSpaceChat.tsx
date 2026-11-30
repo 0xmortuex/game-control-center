@@ -5,6 +5,7 @@ import type { CoachStatus } from '../../../shared/coach'
 import type { StorageAction, StorageAnswer, StoragePreview, StorageStatus } from '../../../shared/storage-chat'
 import { errorMessage, invoke } from '../api'
 import { Badge, Button, Card, Field, Notice } from '../components/ui'
+import { DependencyCard } from '../components/DependencyCard' // deps
 import { bytes, plural } from './tools-format'
 import './storage-chat.css'
 
@@ -299,6 +300,7 @@ export function StorageChat({
               {chatOff}
             </p>
           )}
+          {coach?.state === 'no-ollama' && <DependencyCard id="ollama" /> /* deps */}
         </section>
 
         {entries.length > 0 && (

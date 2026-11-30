@@ -18,6 +18,7 @@ import {
 } from '../../../shared/mic'
 import { plainMicEngineError } from '../../../shared/friendly'
 import { errorMessage, invoke, on } from '../api'
+import { DependencyCard } from '../components/DependencyCard' // deps
 import { AsyncButton, Badge, Button, Card, Field, Notice, Segmented, SwitchRow } from '../components/ui'
 import { MicLive } from './MicrophoneLive'
 import './Microphone.css'
@@ -268,6 +269,7 @@ export function MicPanel({ snap, run }: { snap: MicSnapshot; run: <T>(label: str
             No output called "CABLE Input" exists. Without it there is nothing to send your processed voice to. Install the VB-Audio Virtual Cable (it is a free driver; Windows asks for permission once), restart Windows if it asks, then press Refresh devices.
           </Notice>
         )}
+        {cableMissing && <DependencyCard id="vbcable" /> /* deps */}
       </div>
 
       <div className="grid cols-2">

@@ -5,6 +5,7 @@ import { invoke } from '../api'
 import { useVoiceState } from '../hooks'
 import { useApp } from '../state'
 import { Badge, Button, Card, Field, HotkeyInput, Notice, Segmented, SwitchRow } from './ui'
+import { DependencyCard } from './DependencyCard' // deps
 
 /** The shown-everywhere "microphone is open" mark (title bar). */
 export function VoiceListeningBadge(): ReactNode {
@@ -49,6 +50,7 @@ export function VoicePanel(): ReactNode {
         </p>
         {state.simulated && <Notice tone="warn">Test mode: a pretend recogniser is in use and the microphone is never opened.</Notice>}
         {state.unavailable && <Notice tone="danger">{state.unavailable}</Notice>}
+        {state.unavailable && !state.safeMode && !state.simulated && <DependencyCard id="speech" /> /* deps */}
         {state.safeMode && !state.simulated && <Notice tone="info">Safe mode: voice commands cannot be turned on.</Notice>}
         <SwitchRow
           title="Voice commands"

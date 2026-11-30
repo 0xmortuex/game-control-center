@@ -11,6 +11,7 @@ import { formatUptime, slug, timeOfDay } from '../format'
 import type { ZapretOverview } from '../../../shared/zapret'
 import { BypassExtra } from './bypass-extra/BypassExtra'
 // zapret: end
+import { DependencyCard } from '../components/DependencyCard' // deps
 
 function useBypassLog(): LogLine[] {
   const [lines, setLines] = useState<LogLine[]>([])
@@ -135,6 +136,7 @@ export function BypassPage(): ReactNode {
             The bypass runs winws from Zapret, which does not come with the app. Import it from your Zapret folder in "Zapret in the app" below (Zapret files).
           </Notice>
         )}
+        {noZapret && <DependencyCard id="zapret" place="bypass" /> /* deps */}
         {status.helper.state === 'not-installed' && !info.safeMode && (
           <Notice tone="warn" title="The admin helper is not set up">
             Starting winws needs the one-time helper setup in Settings.
