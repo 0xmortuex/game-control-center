@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { i18nFor } from '../src/shared/i18n'
 import {
   BACKGROUND_ALLOW_LIST,
   PRESETS,
@@ -266,14 +267,14 @@ describe('parsers', () => {
 
 describe('describeAdvancedState (for the Doctor)', () => {
   it('says nothing is on, or what is on', () => {
-    expect(describeAdvancedState(null).applied).toBe(false)
+    expect(describeAdvancedState(null, i18nFor('en').t).applied).toBe(false)
     const s = describeAdvancedState({
       gameId: 'g',
       gameName: 'Shooter',
       startedAt: 'x',
       errors: [],
       items: [{ seq: 0, tweak: 'timer.resolution', persistent: false, status: 'applied', spec: { kind: 'timer', hundredNs: 5000 }, before: { kind: 'timer', currentHundredNs: 156250 } }]
-    })
+    }, i18nFor('en').t)
     expect(s.applied).toBe(true)
     expect(s.appliedTweaks).toEqual(['timer.resolution'])
     expect(s.headline).toMatch(/put back when the game exits/)

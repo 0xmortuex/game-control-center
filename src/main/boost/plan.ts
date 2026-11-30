@@ -9,6 +9,7 @@ import type { ProcessInfo } from '../processes/list'
 import { groupByName } from '../processes/list'
 import { choosePlan, type PowerPlan } from '../power/powercfg'
 import type { GameChild } from '../processes/game-tree'
+import { t } from '../i18n'
 
 /** Never closed or suspended, whatever the profile says. */
 export const PROTECTED_EXES: ReadonlySet<string> = new Set(
@@ -60,21 +61,21 @@ export function buildBoostPlan(
   const notRunning: string[] = []
   const seen = new Set<string>()
 
-  const pick = (names: readonly string[], verb: string): AppAction[] => {
+  const pick = (names: readonly string[], kind: 'close' | 'suspend'): AppAction[] => {
     const out: AppAction[] = []
     for (const name of names) {
       const key = name.toLowerCase()
       if (seen.has(key)) {
-        warnings.push(`${name} is listed twice (close and suspend); only the first action is used.`)
+        warnings.push(t('boost.warn.listedTwice', { name }))
         continue
       }
       seen.add(key)
       if (key === gameKey) {
-        warnings.push(`${name} is the game itself and will not be ${verb}.`)
+        warnings.push(kind === 'close' ? t('boost.warn.gameItselfClose', { name }) : t('boost.warn.gameItselfSuspend', { name }))
         continue
       }
       if (PROTECTED_EXES.has(key)) {
-        warnings.push(`${name} is a protected Windows or app process and will not be ${verb}.`)
+        warnings.push(kind === 'close' ? t('boost.warn.protectedClose', { name }) : t('boost.warn.protectedSuspend', { name }))
         continue
       }
       const g = byName.get(key)
@@ -84,8 +85,8 @@ export function buildBoostPlan(
     return out
   }
 
-  const close = game.boost.enabled ? pick(game.boost.closeApps, 'closed') : []
-  const suspend = game.boost.enabled ? pick(game.boost.suspendApps, 'suspended') : []
+  const close = game.boost.enabled ? pick(game.boost.closeApps, 'close') : []
+  const suspend = game.boost.enabled ? pick(game.boost.suspendApps, 'suspend') : []
 
   let priority: BoostPlan['priority'] = null
   if (game.boost.enabled && game.boost.raisePriority) {
@@ -100,7 +101,7 @@ export function buildBoostPlan(
           ...kids.map((c) => ({ pid: c.pid, name: c.name, startedBy: c.parentName || game.exe }))
         ]
       }
-    } else warnings.push(`${game.exe} is not running, so its priority cannot be raised yet.`)
+    } else warnings.push(t('boost.warn.priorityNotRunning', { exe: game.exe }))
   }
 
   let powerPlan: PowerPlanChange | null = null
@@ -108,18 +109,18 @@ export function buildBoostPlan(
     const choice = choosePlan(plans, game.boost.powerPlan)
     if (choice.warning) warnings.push(choice.warning)
     const active = plans.find((p) => p.active)
-    if (!active) warnings.push('Could not tell which power plan is active; the power plan will not change.')
+    if (!active) warnings.push(t('boost.warn.noActivePlan'))
     else if (choice.plan && choice.plan.guid !== active.guid) {
       powerPlan = { fromGuid: active.guid, fromName: active.name, toGuid: choice.plan.guid, toName: choice.plan.name }
       if (/performance|ultimate|highest|bitsum|gaming/i.test(active.name)) {
-        warnings.push(`Your current plan "${active.name}" already looks like a performance plan; switching to "${choice.plan.name}" may not help. Choose "Keep" to leave it alone.`)
+        warnings.push(t('boost.warn.alreadyPerformance', { current: active.name, target: choice.plan.name }))
       }
     } else if (choice.plan) {
-      warnings.push(`${choice.plan.name} is already the active power plan.`)
+      warnings.push(t('boost.warn.alreadyActive', { plan: choice.plan.name }))
     }
   }
 
-  if (!game.boost.enabled) warnings.push('Boost is turned off for this game.')
+  if (!game.boost.enabled) warnings.push(t('boost.warn.boostOff'))
 
   return {
     gameId: game.id,

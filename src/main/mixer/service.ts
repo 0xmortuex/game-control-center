@@ -18,6 +18,7 @@ import { describeEntries, groupSessions, isProtectedExe, MIXER_MAX_HELD, percent
 import type { ChangeRecorder } from '../restore/types'
 import type { MixerBackend } from './backend'
 import type { MixerStore } from './store'
+import { t } from '../i18n'
 
 export interface MixerTimers {
   setInterval(fn: () => void, ms: number): unknown
@@ -84,14 +85,14 @@ export class MixerService {
       safeMode: this.d.safeMode
     }
     if (this.d.store.loadError) {
-      return { ...base, supported: true, problem: `${this.d.store.loadError}. App volumes will not be changed until that is sorted out.`, apps: [] }
+      return { ...base, supported: true, problem: t('audio.mixer.err.storeProblem', { error: this.d.store.loadError }), apps: [] }
     }
     try {
       const sessions = await this.d.backend.list()
-      const apps = groupSessions(sessions, new Set(f.held.map((h) => h.id)), this.d.ownExe)
+      const apps = groupSessions(sessions, new Set(f.held.map((h) => h.id)), this.d.ownExe, t)
       return { ...base, supported: true, problem: null, apps }
     } catch (err) {
-      return { ...base, supported: false, problem: `App volumes are not available on this PC: ${msg(err)}`, apps: [] }
+      return { ...base, supported: false, problem: t('audio.mixer.err.unavailable', { error: msg(err) }), apps: [] }
     }
   }
 
@@ -103,8 +104,8 @@ export class MixerService {
       if (entries !== null && entries.length > 0) {
         const rule: MixerRule = mixerRuleSchema.parse({ entries })
         for (const e of rule.entries) {
-          const p = isProtectedExe(e.app, this.d.ownExe)
-          if (p.protected) throw new Error(`${e.app}: ${p.reason ?? 'this program is never changed'}`)
+          const p = isProtectedExe(e.app, this.d.ownExe, t)
+          if (p.protected) throw new Error(t('audio.mixer.err.protectedEntry', { app: e.app, reason: p.reason ?? t('audio.mixer.err.neverChanged') }))
         }
         rules[gameId] = rule
       }
@@ -118,12 +119,12 @@ export class MixerService {
   setApp(exe: string, change: { volume?: number | undefined; muted?: boolean | undefined }): Promise<MixerSnapshot> {
     return this.enqueue(async () => {
       const key = exe.toLowerCase()
-      const p = isProtectedExe(key, this.d.ownExe)
-      if (p.protected) throw new Error(p.reason ?? 'That program is never changed.')
-      if (change.volume === undefined && change.muted === undefined) throw new Error('Nothing to change.')
+      const p = isProtectedExe(key, this.d.ownExe, t)
+      if (p.protected) throw new Error(p.reason ?? t('audio.mixer.err.thatNeverChanged'))
+      if (change.volume === undefined && change.muted === undefined) throw new Error(t('audio.mixer.err.nothingToChange'))
       if (change.volume !== undefined && !(change.volume >= 0 && change.volume <= 100)) throw new Error('A volume is 0 to 100.')
       const sessions = (await this.d.backend.list()).filter((s) => !s.system && s.exe === key)
-      if (sessions.length === 0) throw new Error('That program is not making sound any more, so there is nothing to change.')
+      if (sessions.length === 0) throw new Error(t('audio.mixer.err.notPlaying'))
       const name = nameOf(sessions[0] as MixerSession)
       const target = `App volume: ${key}`
       const before = sessions.map((s) => valueText(s.volume, s.muted)).join(' / ')
@@ -165,7 +166,7 @@ export class MixerService {
           this.manualJournal.delete(key)
         } else this.d.recorder?.applied(journalId)
       }
-      if (changed === 0 && problems.length > 0) throw new Error(`Could not change ${name}: ${problems[0]}`)
+      if (changed === 0 && problems.length > 0) throw new Error(t('audio.mixer.err.couldNotChange', { name, error: String(problems[0]) }))
       return this.snapshot()
     })
   }
@@ -177,7 +178,7 @@ export class MixerService {
     return this.enqueue(async () => {
       const rule = this.d.store.get().rules[gameId]
       if (!rule || rule.entries.length === 0) return
-      if (this.d.store.loadError) throw new Error(`${this.d.store.loadError}. App volumes were not changed.`)
+      if (this.d.store.loadError) throw new Error(t('audio.mixer.err.notChanged', { error: this.d.store.loadError }))
       this.active = [...this.active.filter((g) => g.id !== gameId), { id: gameId, name: gameName }]
       this.suspended.delete(gameId)
       this.d.store.update((f) => ({ ...f, games: { ...f.games, [gameId]: gameName } }))
@@ -234,8 +235,8 @@ export class MixerService {
         this.d.recorder?.reverted('mixer', `App volumes for ${name}`, problems.length === 0 ? { ok: true, note: 'Put back at the next start.' } : { ok: false, error: problems.join('; ') })
         this.forgetGameName(id)
       }
-      if (problems.length > 0) throw new Error(`Could not put back the app volumes from before the last game: ${problems.join('; ')}`)
-      return `App volumes from before the last game were put back (${restored} app${restored === 1 ? '' : 's'}${gone > 0 ? `, ${gone} had already closed` : ''}); the app ended while a game rule was on.`
+      if (problems.length > 0) throw new Error(t('audio.mixer.err.recover', { problems: problems.join('; ') }))
+      return gone > 0 ? t('audio.mixer.recoveredGone', { count: restored, gone: String(gone) }) : t('audio.mixer.recovered', { count: restored })
     })
   }
 
@@ -300,7 +301,7 @@ export class MixerService {
       for (const e of rule.entries) {
         for (const s of sessions) {
           if (s.system || s.exe !== e.app) continue
-          if (isProtectedExe(s.exe, this.d.ownExe).protected) continue
+          if (isProtectedExe(s.exe, this.d.ownExe, t).protected) continue
           const held = this.d.store.get().held.find((h) => h.id === s.id)
           if (held?.owners.includes(owner)) continue
           items.push({ s, e })
@@ -315,9 +316,9 @@ export class MixerService {
           const found = await this.d.backend.set(s.id, { ...(e.volume !== undefined ? { volume: e.volume / 100 } : {}), ...(e.mute !== undefined ? { muted: e.mute } : {}) })
           if (found) {
             did++
-            const t = this.appliedText.get(game.id) as { before: string[]; after: string[] }
-            if (!t.before.some((b) => b.startsWith(`${nameOf(s)} `))) t.before.push(`${nameOf(s)} ${valueText(s.volume, s.muted)}`)
-            t.after.push(describeEntries([{ name: nameOf(s), ...(e.volume !== undefined ? { volume: e.volume } : {}), ...(e.mute !== undefined ? { mute: e.mute } : {}) }]))
+            const texts = this.appliedText.get(game.id) as { before: string[]; after: string[] }
+            if (!texts.before.some((b) => b.startsWith(`${nameOf(s)} `))) texts.before.push(`${nameOf(s)} ${valueText(s.volume, s.muted)}`)
+            texts.after.push(describeEntries([{ name: nameOf(s), ...(e.volume !== undefined ? { volume: e.volume } : {}), ...(e.mute !== undefined ? { mute: e.mute } : {}) }]))
           } else this.release(s.id, owner)
         } catch (err) {
           problems.push(`${nameOf(s)}: ${msg(err)}`)
@@ -327,8 +328,8 @@ export class MixerService {
       applied += did
       this.finishGameJournal(game, did, problems, created)
     }
-    if (problems.length > 0 && applied === 0) throw new Error(`App volumes for the game rule could not be set: ${problems.join('; ')}`)
-    if (problems.length > 0) this.d.reportError?.(`Some app volumes could not be set: ${problems.join('; ')}`)
+    if (problems.length > 0 && applied === 0) throw new Error(t('audio.mixer.err.ruleFailed', { problems: problems.join('; ') }))
+    if (problems.length > 0) this.d.reportError?.(t('audio.mixer.err.someFailed', { problems: problems.join('; ') }))
   }
 
   /** Writes the journal line before the first change for this game; true when it was written now. */
@@ -357,16 +358,16 @@ export class MixerService {
   private finishGameJournal(game: ActiveGame, did: number, problems: string[], created: boolean): void {
     const id = this.gameJournal.get(game.id)
     if (!this.d.recorder || id === undefined || (did === 0 && !created)) return
-    const t = this.appliedText.get(game.id)
+    const texts = this.appliedText.get(game.id)
     if (did === 0) {
       this.d.recorder.failed(id, problems[0] ?? 'None of the programs was making sound.')
       this.gameJournal.delete(game.id)
       return
     }
-    if (t) {
+    if (texts) {
       this.d.recorder.amended('mixer', `App volumes for ${game.name}`, {
-        what: clip(`App volumes for ${game.name}: ${t.after.join('; ')}`),
-        after: clip(t.after.join('; '))
+        what: clip(`App volumes for ${game.name}: ${texts.after.join('; ')}`),
+        after: clip(texts.after.join('; '))
       })
     }
     if (created) this.d.recorder.applied(id, problems.length > 0 ? clip(`Some could not be set: ${problems.join('; ')}`, 500) : undefined)
@@ -400,7 +401,7 @@ export class MixerService {
         return { ...f, held }
       }
       let list = held
-      if (list.length >= MIXER_MAX_HELD) throw new Error(`More than ${MIXER_MAX_HELD} apps are already changed; use "Restore my volumes" first.`)
+      if (list.length >= MIXER_MAX_HELD) throw new Error(t('audio.mixer.err.tooMany', { max: String(MIXER_MAX_HELD) }))
       list = [...list, { id: s.id, exe: s.exe, name: nameOf(s).slice(0, 120), volume: s.volume, muted: s.muted, owners: [owner], at: (this.d.now?.() ?? new Date()).toISOString() }]
       return { ...f, held: list }
     })

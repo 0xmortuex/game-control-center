@@ -17,6 +17,7 @@ import type { MicPresetName, MicSettings } from '../../shared/mic'
 import type { MicService } from '../mic/service'
 import type { SoundsService } from '../sounds/service'
 import { GamePresets } from './game-presets'
+import { t } from '../i18n'
 import type { ChangeRecorder } from '../restore/types' // restore
 import type { MixerService } from '../mixer/service' // mixer
 
@@ -61,7 +62,7 @@ export class AudioHub {
         if (presetName !== null) await mic.manager.preset(presetName)
       }
     }
-    this.ducker = new MicDucker(target, options, (err) => d.reportError(`Lowering the microphone for a sound: ${(err as Error).message}`), d.timers)
+    this.ducker = new MicDucker(target, options, (err) => d.reportError(t('audio.hub.duckError', { error: (err as Error).message })), d.timers)
     mic.attachDucker(this.ducker)
     this.gamePresets = new GamePresets({
       settings: () => mic.store.get().settings,
@@ -135,9 +136,9 @@ export class AudioHub {
     const problems = await this.gamePresets.gameExited(gameId)
     // mixer: begin
     try {
-      problems.push(...((await this.d.mixer?.gameExited(gameId)) ?? []).map((p) => `app volumes: ${p}`))
+      problems.push(...((await this.d.mixer?.gameExited(gameId)) ?? []).map((p) => t('audio.hub.appVolumesProblem', { problem: p })))
     } catch (err) {
-      problems.push(`app volumes: ${(err as Error).message}`)
+      problems.push(t('audio.hub.appVolumesProblem', { problem: (err as Error).message }))
     }
     // mixer: end
     return problems
@@ -177,7 +178,7 @@ export class AudioHub {
     await this.gamePresets.endAll()
     // mixer: begin
     const problems = (await this.d.mixer?.shutdown()) ?? []
-    if (problems.length > 0) throw new Error(`App volumes: ${problems.join('; ')}`)
+    if (problems.length > 0) throw new Error(t('audio.hub.shutdownProblems', { problems: problems.join('; ') }))
     // mixer: end
   }
 }

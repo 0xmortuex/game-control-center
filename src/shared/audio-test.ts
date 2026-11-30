@@ -4,6 +4,7 @@
  * reports about twenty times a second are read. Pure, so the thresholds are unit tested.
  */
 import type { MicPresetName } from './mic'
+import type { Translate } from './i18n'
 
 /** One reading of the engine's meters (the input side, before the engine's processing). */
 export interface MicTestFrame {
@@ -69,9 +70,9 @@ function median(values: number[]): number {
 
 const round1 = (n: number): number => Math.round(n * 10) / 10
 
-export function micTestStats(frames: readonly MicTestFrame[]): MicTestStats {
+export function micTestStats(frames: readonly MicTestFrame[], t: Translate): MicTestStats {
   const T = MIC_TEST_THRESHOLDS
-  if (frames.length < T.minFrames) throw new Error(`The engine sent only ${frames.length} level readings; a test needs at least ${T.minFrames}. Start the microphone and try again.`)
+  if (frames.length < T.minFrames) throw new Error(t('audio.test.tooFew', { count: frames.length, min: String(T.minFrames) }))
   const peakDb = Math.max(...frames.map((f) => Math.max(f.micPeakDb, f.micDb)))
   const floors = frames.map((f) => f.roomFloorDb).filter((v) => v > -119)
   const floorDb = floors.length > 0 ? median(floors) : Math.min(...frames.map((f) => f.micDb))
@@ -90,32 +91,32 @@ export function micTestStats(frames: readonly MicTestFrame[]): MicTestStats {
   }
 }
 
-export function analyseMicTest(frames: readonly MicTestFrame[]): MicTestResult {
+export function analyseMicTest(frames: readonly MicTestFrame[], t: Translate): MicTestResult {
   const T = MIC_TEST_THRESHOLDS
-  const stats = micTestStats(frames)
+  const stats = micTestStats(frames, t)
   const make = (verdict: MicVerdict, headline: string, advice: string, suggestedPreset: MicPresetName | null): MicTestResult => ({ verdict, headline, advice, suggestedPreset, stats })
 
   if (stats.peakDb < T.silentPeakDb) {
     return make(
       'silent',
-      'Nothing was heard.',
-      'Check that the right microphone is chosen under Routing and devices, that it is not muted in Windows, and that you spoke during the test.',
+      t('audio.test.headline.silent'),
+      t('audio.test.advice.silent'),
       null
     )
   }
   if (stats.clippedCount > 0 || stats.peakDb >= T.clipPeakDb) {
     return make(
       'clipping',
-      'Your voice is too loud and distorts.',
-      'Move the microphone a little further from your mouth, or lower its volume in Windows. The Natural preset is gentler on loud voices.',
+      t('audio.test.headline.clipping'),
+      t('audio.test.advice.clipping'),
       'Natural'
     )
   }
   if (stats.floorDb > T.noisyFloorDb || (stats.speechAvgDb !== null && stats.speechAvgDb - stats.floorDb < T.minSpeechAboveFloorDb)) {
     return make(
       'noisy',
-      'The room is noisy compared with your voice.',
-      'Turn off fans or the TV, and move closer to the microphone. The Clear preset cleans noise strongly.',
+      t('audio.test.headline.noisy'),
+      t('audio.test.advice.noisy'),
       'Clear'
     )
   }
@@ -124,12 +125,10 @@ export function analyseMicTest(frames: readonly MicTestFrame[]): MicTestResult {
     const veryQuiet = stats.speechAvgDb !== null && stats.speechAvgDb < T.veryQuietSpeechDb
     return make(
       'quiet',
-      'Your voice is too quiet.',
-      veryQuiet
-        ? 'Move closer to the microphone or raise its volume in Windows. The Max preset lifts a very quiet voice the most.'
-        : 'Move a little closer to the microphone. The Loud preset lifts your voice for noisy game chat.',
+      t('audio.test.headline.quiet'),
+      veryQuiet ? t('audio.test.advice.veryQuiet') : t('audio.test.advice.quiet'),
       veryQuiet ? 'Max' : 'Loud'
     )
   }
-  return make('good', 'Your microphone sounds good.', 'Nothing needs changing. People on the call should hear you clearly.', null)
+  return make('good', t('audio.test.headline.good'), t('audio.test.advice.good'), null)
 }

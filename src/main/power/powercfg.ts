@@ -5,6 +5,7 @@
 import type { PowerPlanChoice } from '../../shared/schemas'
 import type { PowerPlan } from '../../shared/types'
 import { runFile } from '../exec'
+import { t } from '../i18n'
 
 export type { PowerPlan }
 
@@ -41,11 +42,11 @@ export function choosePlan(plans: readonly PowerPlan[], choice: PowerPlanChoice)
   if (choice === 'none') return { plan: null, warning: null }
   const high = plans.find((p) => p.guid === HIGH_PERFORMANCE_GUID) ?? null
   if (choice === 'high') {
-    return high ? { plan: high, warning: null } : { plan: null, warning: 'The High performance plan is not installed; the power plan will not change.' }
+    return high ? { plan: high, warning: null } : { plan: null, warning: t('boost.warn.noHigh') }
   }
   const ultimate =
     plans.find((p) => p.guid === ULTIMATE_PERFORMANCE_GUID) ?? plans.find((p) => /^ultimate performance$/i.test(p.name.trim())) ?? null
   if (ultimate) return { plan: ultimate, warning: null }
-  if (high) return { plan: high, warning: 'Ultimate Performance is not installed; High performance will be used instead.' }
-  return { plan: null, warning: 'Neither Ultimate nor High performance is installed; the power plan will not change.' }
+  if (high) return { plan: high, warning: t('boost.warn.noUltimate') }
+  return { plan: null, warning: t('boost.warn.noPerformancePlan') }
 }

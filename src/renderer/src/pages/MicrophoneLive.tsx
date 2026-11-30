@@ -3,11 +3,13 @@ import { Activity } from 'lucide-react'
 import { dbToFraction, EMPTY_METERS, type MicMeters } from '../../../shared/mic'
 import { on } from '../api'
 import { Badge, Card } from '../components/ui'
+import { useI18n, useT } from '../i18n'
 
 function Meter({ label, db, peakDb, unit = 'dB', floorDb = -60, ceilDb = 0, tone }: { label: string; db: number; peakDb?: number; unit?: string; floorDb?: number; ceilDb?: number; tone?: 'warn' }): ReactNode {
+  const { t, fmt } = useI18n()
   const fill = dbToFraction(db, floorDb, ceilDb)
   const peak = peakDb === undefined ? null : dbToFraction(peakDb, floorDb, ceilDb)
-  const shown = db <= -119 ? 'silent' : `${db.toFixed(1)} ${unit}`
+  const shown = db <= -119 ? t('mic.live.silent') : `${fmt.number(db, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${unit}`
   return (
     <div className="mic-meter">
       <span className="mic-meter-label">{label}</span>
@@ -63,6 +65,7 @@ function drawWave(canvas: HTMLCanvasElement, wave: number[] | null): void {
 
 /** Live meters, the clipping counter and the waveform. Owns its own subscription so the page does not re-render at 20 Hz. */
 export function MicLive({ running }: { running: boolean }): ReactNode {
+  const t = useT()
   const [m, setM] = useState<MicMeters>(EMPTY_METERS)
   const canvas = useRef<HTMLCanvasElement>(null)
   const lastWave = useRef<number[] | null>(null)
@@ -100,33 +103,33 @@ export function MicLive({ running }: { running: boolean }): ReactNode {
     if (canvas.current) drawWave(canvas.current, running ? lastWave.current : null)
   }, [running])
 
-  const noise = m.noise_clean === 'learning' ? 'Learning the room' : m.noise_clean === 'on' ? 'Noise clean on' : 'Noise clean off'
+  const noise = m.noise_clean === 'learning' ? t('mic.live.learning') : m.noise_clean === 'on' ? t('mic.live.noiseOn') : t('mic.live.noiseOff')
   return (
     <Card
-      title="Live"
+      title={t('mic.live.title')}
       icon={Activity}
       actions={
         <>
           <Badge tone={running ? 'ok' : 'default'} live={running}>
-            {running ? 'Processing' : 'Stopped'}
+            {running ? t('mic.live.processing') : t('mic.live.stopped')}
           </Badge>
-          {running && m.talking && <Badge tone="accent">Talking</Badge>}
+          {running && m.talking && <Badge tone="accent">{t('mic.live.talking')}</Badge>}
         </>
       }
     >
       <div className="stack">
-        <canvas ref={canvas} className="mic-wave" role="img" aria-label={running ? 'Waveform of the processed microphone' : 'Waveform (stopped)'} />
+        <canvas ref={canvas} className="mic-wave" role="img" aria-label={running ? t('mic.live.wave') : t('mic.live.waveStopped')} />
         <div className="mic-meters">
-          <Meter label="Mic" db={m.mic_db} peakDb={m.mic_peak_db} />
-          <Meter label="Output" db={m.out_db} peakDb={m.out_peak_db} />
-          <Meter label="Squeeze" db={Math.abs(m.squeeze_db)} unit="dB" floorDb={0} ceilDb={20} />
-          <Meter label="Boost" db={m.boost_db} unit="dB" floorDb={0} ceilDb={60} />
-          <Meter label="Room floor" db={m.room_floor_db} />
+          <Meter label={t('mic.live.mic')} db={m.mic_db} peakDb={m.mic_peak_db} />
+          <Meter label={t('mic.live.output')} db={m.out_db} peakDb={m.out_peak_db} />
+          <Meter label={t('mic.live.squeeze')} db={Math.abs(m.squeeze_db)} unit="dB" floorDb={0} ceilDb={20} />
+          <Meter label={t('mic.live.boost')} db={m.boost_db} unit="dB" floorDb={0} ceilDb={60} />
+          <Meter label={t('mic.live.roomFloor')} db={m.room_floor_db} />
         </div>
         <div className="row between">
-          <span className="small muted">{running ? noise : 'Start the microphone to see levels.'}</span>
+          <span className="small muted">{running ? noise : t('mic.live.startHint')}</span>
           <span className={m.clipped > 0 ? 'mic-clip warn' : 'mic-clip small muted'} role="status">
-            {m.clipped > 0 ? `Clipped ${m.clipped} time${m.clipped === 1 ? '' : 's'}: lower Extra loud or Loudness` : 'No clipping'}
+            {m.clipped > 0 ? t('mic.live.clipped', { count: m.clipped }) : t('mic.live.noClipping')}
           </span>
         </div>
       </div>

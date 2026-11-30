@@ -7,6 +7,9 @@ import type { SoundsSnapshot } from '../../../../shared/sounds'
 import { invoke } from '../../api'
 import { AsyncButton, Badge, Card, Notice, SwitchRow } from '../../components/ui'
 import { DevicePicker } from '../Microphone'
+import { useT } from '../../i18n'
+import { keep, rich } from './rich'
+import { CABLE_MIC_NAME } from './AudioGuide'
 import { DuckingCard, MasterCard, SoundOutputs, useOutputDevices, useSoundSettings } from '../Sounds/Outputs'
 
 type Run = <T>(label: string, action: () => Promise<T>, okText?: string) => Promise<T | undefined>
@@ -18,6 +21,7 @@ type Run = <T>(label: string, action: () => Promise<T>, okText?: string) => Prom
  */
 export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; sounds: SoundsSnapshot; onSounds: (s: SoundsSnapshot) => void; run: Run }): ReactNode {
   const { status, settings } = mic
+  const t = useT()
   const { outputs, error, refresh } = useOutputDevices()
   const save = useSoundSettings(onSounds, run)
   const devices = outputs?.devices ?? null
@@ -28,9 +32,9 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
   const cableDetected = (micDevices !== null && hasVirtualCable(micDevices.outputs)) || cableForSounds !== null
   const cableUnknown = micDevices === null && devices === null
   const soundsCable = devices === null || !s.cable.enabled ? null : resolveOutput('cable', { deviceId: s.cable.deviceId, deviceLabel: s.cable.deviceLabel }, devices)
-  const path = compareCablePaths(settings.output_name, soundsCable && soundsCable.ok ? soundsCable.label : null)
+  const path = compareCablePaths(settings.output_name, soundsCable && soundsCable.ok ? soundsCable.label : null, t)
   const setMic = (patch: MicSettingsPatch): void => {
-    void run('Microphone', () => invoke('mic:set', patch))
+    void run(t('audio.routing.micRun'), () => invoke('mic:set', patch))
   }
   const busy = status.phase === 'starting' || status.phase === 'restarting' || status.phase === 'stopping'
   const sendTo = splitOutputsForMic(settings.input_name, micDevices?.outputs ?? [])
@@ -38,15 +42,15 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
   return (
     <div className="stack" style={{ gap: 16 }}>
       <Card
-        title="Where your voice and your sounds go"
+        title={t('audio.routing.title')}
         icon={Cable}
         actions={
           cableUnknown ? (
-            <Badge>Looking for the cable</Badge>
+            <Badge>{t('audio.routing.looking')}</Badge>
           ) : cableDetected ? (
-            <Badge tone="ok">Virtual cable found</Badge>
+            <Badge tone="ok">{t('audio.routing.found')}</Badge>
           ) : (
-            <Badge tone="warn">Virtual cable not found</Badge>
+            <Badge tone="warn">{t('audio.routing.notFound')}</Badge>
           )
         }
       >
@@ -56,8 +60,9 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
               <Mic size={14} />
             </span>
             <span>
-              <strong>Your microphone</strong>: {settings.input_name ?? 'the default microphone'} goes into the microphone engine
-              {status.running ? ' (running).' : ' (stopped: press Start in the strip above).'}
+              {rich(t(status.running ? 'audio.routing.flow.micRunning' : 'audio.routing.flow.micStopped', { ...keep('label'), device: settings.input_name ?? t('audio.routing.defaultMic') }), {
+                label: <strong>{t('audio.routing.yourMic')}</strong>
+              })}
             </span>
           </li>
           <li>
@@ -65,7 +70,10 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
               <ArrowRight size={14} />
             </span>
             <span>
-              <strong>The engine</strong> sends your cleaned voice to <span className="mono">{settings.output_name ?? 'its default output'}</span>.
+              {rich(t('audio.routing.flow.engine', keep('label', 'device')), {
+                label: <strong>{t('audio.routing.engine')}</strong>,
+                device: <span className="mono">{settings.output_name ?? t('audio.routing.engineDefault')}</span>
+              })}
             </span>
           </li>
           <li>
@@ -73,15 +81,12 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
               <ArrowRight size={14} />
             </span>
             <span>
-              <strong>The soundboard</strong>{' '}
-              {!s.cable.enabled ? (
-                <>has its cable output switched off, so sounds do not go to the call (only to your headphones).</>
-              ) : (
-                <>
-                  plays your sounds by itself to <span className="mono">{soundsCable && soundsCable.ok ? soundsCable.label : 'the virtual cable (not found yet)'}</span>. Windows mixes the sounds with your voice there; the
-                  microphone engine does not mix them.
-                </>
-              )}
+              {!s.cable.enabled
+                ? rich(t('audio.routing.flow.soundsOff', keep('label')), { label: <strong>{t('audio.routing.soundboard')}</strong> })
+                : rich(t('audio.routing.flow.soundsOn', keep('label', 'device')), {
+                    label: <strong>{t('audio.routing.soundboard')}</strong>,
+                    device: <span className="mono">{soundsCable && soundsCable.ok ? soundsCable.label : t('audio.routing.cableNotYet')}</span>
+                  })}
             </span>
           </li>
           <li>
@@ -89,20 +94,23 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
               <Headphones size={14} />
             </span>
             <span>
-              <strong>The call</strong> hears the cable when its microphone is <span className="mono">CABLE Output (VB-Audio Virtual Cable)</span>. <strong>You</strong> hear sounds on your headphones
-              {s.headphones.enabled ? '' : ' (that output is off)'}, and yourself when Hear yourself is on.
+              {rich(t(s.headphones.enabled ? 'audio.routing.flow.call' : 'audio.routing.flow.callOff', keep('call', 'device', 'you')), {
+                call: <strong>{t('audio.routing.theCall')}</strong>,
+                device: <span className="mono">{CABLE_MIC_NAME}</span>,
+                you: <strong>{t('audio.routing.you')}</strong>
+              })}
             </span>
           </li>
         </ol>
         <div style={{ marginTop: 12 }}>
-          <Notice tone={path.kind === 'same' ? 'ok' : path.kind === 'different' ? 'warn' : 'info'} title={path.kind === 'same' ? 'Same cable' : path.kind === 'different' ? 'Different devices' : 'Not compared yet'}>
+          <Notice tone={path.kind === 'same' ? 'ok' : path.kind === 'different' ? 'warn' : 'info'} title={path.kind === 'same' ? t('audio.routing.same') : path.kind === 'different' ? t('audio.routing.different') : t('audio.routing.note')}>
             {path.message}
           </Notice>
         </div>
         {!cableUnknown && !cableDetected && (
           <div style={{ marginTop: 12 }}>
-            <Notice tone="warn" title="VB-Audio Virtual Cable not found">
-              Without it there is nothing to send your voice or your sounds to. Install the VB-Audio Virtual Cable (a free driver; Windows asks for permission once), restart Windows if it asks, then press Refresh devices.
+            <Notice tone="warn" title={t('audio.routing.noCableTitle')}>
+              {t('audio.routing.noCableBody')}
             </Notice>
           </div>
         )}
@@ -110,35 +118,35 @@ export function RoutingTab({ mic, sounds, onSounds, run }: { mic: MicSnapshot; s
 
       <div className="grid cols-2">
         <Card
-          title="Microphone devices"
+          title={t('audio.routing.devicesTitle')}
           icon={Mic}
           actions={
-            <AsyncButton size="small" icon={RefreshCw} disabled={busy || status.running || status.engine.path === null} onRun={() => run('Refresh devices', () => invoke('mic:refreshDevices'))}>
-              Refresh
+            <AsyncButton size="small" icon={RefreshCw} disabled={busy || status.running || status.engine.path === null} onRun={() => run(t('audio.routing.refreshRun'), () => invoke('mic:refreshDevices'))}>
+              {t('audio.routing.refresh')}
             </AsyncButton>
           }
         >
           <div className="stack">
-            {micDevices === null && <p className="muted small">The device lists appear when the engine is up. The saved choices are shown until then.</p>}
-            <DevicePicker label="Your microphone" value={settings.input_name} options={micDevices?.inputs ?? []} onChange={(v) => setMic({ input_name: v })} />
+            {micDevices === null && <p className="muted small">{t('audio.routing.listsLater')}</p>}
+            <DevicePicker label={t('audio.routing.yourMic')} value={settings.input_name} options={micDevices?.inputs ?? []} onChange={(v) => setMic({ input_name: v })} />
             <DevicePicker
-              label="Send your voice to"
+              label={t('audio.routing.sendTo')}
               value={settings.output_name}
               options={sendTo.usable}
               unusable={sendTo.other}
               onChange={(v) => setMic({ output_name: v })}
-              hint="Normally CABLE Input (VB-Audio Virtual Cable)."
+              hint={t('audio.routing.sendToHint')}
             />
             <SwitchRow
-              title="Hear yourself"
-              desc="Plays your processed voice in your headphones. Use headphones only: speakers feed straight back into the mic. Turn it off during calls."
+              title={t('audio.routing.hearYourself')}
+              desc={t('audio.routing.hearYourselfDesc')}
               checked={status.monitoring}
               disabled={!status.running}
-              onChange={(v) => void run('Hear yourself', () => invoke('mic:monitor', v))}
+              onChange={(v) => void run(t('audio.routing.hearYourself'), () => invoke('mic:monitor', v))}
             />
-            <DevicePicker label="Your headphones for Hear yourself" value={settings.monitor_name} options={micDevices?.outputs ?? []} onChange={(v) => setMic({ monitor_name: v })} />
+            <DevicePicker label={t('audio.routing.monitorDevice')} value={settings.monitor_name} options={micDevices?.outputs ?? []} onChange={(v) => setMic({ monitor_name: v })} />
             <p className="faint small" style={{ margin: 0 }}>
-              A device change takes effect the next time the microphone starts.
+              {t('audio.routing.nextStart')}
             </p>
           </div>
         </Card>

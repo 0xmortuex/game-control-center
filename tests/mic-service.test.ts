@@ -4,7 +4,8 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { engineHashWarning, findMicConflicts, hashFileSha256, KNOWN_ENGINE_SHA256, locateEngine } from '../src/main/mic/discovery'
 import type { EngineChild, LaunchSpec } from '../src/main/mic/engine-manager'
-import { MicService, type MicServiceDeps } from '../src/main/mic/service'
+import { MicConflictError, MicService, type MicServiceDeps } from '../src/main/mic/service'
+import { setMainLanguage } from '../src/main/i18n'
 import { buildMicTrayItems, micTrayLabel, type MicTrayState } from '../src/main/mic/tray-items'
 import type { MicMeters, MicSnapshot } from '../src/shared/mic'
 import { FAKE_ENGINE, FAST, tempDir, waitFor } from './fixtures/mic-helpers'
@@ -133,6 +134,29 @@ describe('conflict with a running micboost.exe', () => {
     await s.checkConflict()
     expect(s.snapshot().status.error).toBeNull()
     await expect(s.start()).rejects.toThrow('stop here') // got as far as spawning
+  })
+
+  it('a cleared conflict clears the message in Turkish too (recognised by its kind, not its text)', async () => {
+    setMainLanguage('tr')
+    try {
+      let rows: [number, string][] = [[7, 'micboost.exe']]
+      const { s } = service({
+        safeMode: false,
+        exists: () => true,
+        listProcesses: () => Promise.resolve(rows.map(([pid, name]) => ({ pid, name }))),
+        processPaths: () => Promise.resolve(new Map()),
+        spawn: () => {
+          throw new Error('stop here')
+        }
+      }, 'C:\\fake\\micboost-engine.exe')
+      await expect(s.start()).rejects.toBeInstanceOf(MicConflictError)
+      expect(s.snapshot().status.error).toContain('zaten çalışıyor')
+      rows = []
+      await s.checkConflict()
+      expect(s.snapshot().status.error).toBeNull()
+    } finally {
+      setMainLanguage('en')
+    }
   })
 })
 

@@ -11,6 +11,7 @@
  */
 import { z } from 'zod'
 import { TWEAKS, tweakIdSchema, type TweakId } from './boost2'
+import type { Formatter, Translate } from './i18n'
 
 export const AUTOTUNE_FILE = 'autotune.json'
 export const AUTOTUNE_VERSION = 1
@@ -62,6 +63,11 @@ export interface TrialUnit {
   id: UnitId
   title: string
   tweaks: TweakId[]
+}
+
+/** A trial unit's name as shown to people (the `title` of TrialUnit is the English name kept in data). */
+export function unitTitle(id: UnitId, t: Translate): string {
+  return id === FAST_UNIT_ID ? t('tune.auto.fastUnit') : t(`tune.tweak.${id}.title`)
 }
 
 export function trialUnits(mode: TuneMode): TrialUnit[] {
@@ -261,20 +267,28 @@ export type TuneGamePatch = z.infer<typeof tuneGamePatchSchema>
 export const tuneOverrideSchema = z.enum(['keep', 'drop', 'auto'])
 export type TuneOverride = z.infer<typeof tuneOverrideSchema>
 
-export const EXPLANATION =
-  'Auto-tune tries one tweak at a time. In one play session the tweak is on, in the next it is off, in an order that was shuffled once (so time of day and the map even out). It only counts the steady part of a session: the first 90 seconds, menus, frame rates held at a cap and stalls are thrown away. A tweak is kept only when its 1% low (or average FPS) is clearly better, by at least 2% and 1 fps, with the 95% range above zero and no loss in the other number. It is dropped when the data rules out a gain worth having. Everything it changes goes through the advanced boost, so it is read back first and put back when the game exits.'
-
-export const TUNE_CAVEAT =
-  'Frame rates are noisy: the scene, the map, background tasks and temperature move them from one session to the next. A few sessions can not prove a small difference, so a trial needs several sessions per side (at least 3, up to 10) and may end as "inconclusive: leave off". A percentage is only shown with the number of sessions and 10-second blocks behind it.'
+// The explanation and the caveat shown on the card are the catalog texts tune.auto.explanation and tune.auto.caveat.
 
 /** Every number the page shows about an effect carries its sample sizes; without them it shows none. */
-export function effectLabel(e: Effect | null): string {
-  if (!e) return 'no measurement yet'
+export function effectLabel(e: Effect | null, t: Translate, fmt: Formatter): string {
+  if (!e) return t('tune.effect.none')
   const sizes = [e.sessionsOn, e.sessionsOff, e.blocksOn, e.blocksOff]
-  if (sizes.some((n) => !Number.isFinite(n) || n < 1)) return 'no number shown: the sample sizes are missing'
-  const name = e.metric === 'fps1Low' ? '1% low' : 'average FPS'
-  const r = (n: number): string => (Math.round(n * 10) / 10).toString()
-  const signed = (n: number): string => `${n >= 0 ? '+' : ''}${r(n)}`
-  const pct = e.diffPercent === null ? '' : `${signed(e.diffPercent)}% `
-  return `${pct}${name} (${signed(e.diff)} fps, 95% range ${signed(e.ci95[0])} to ${signed(e.ci95[1])} fps; ${e.sessionsOn} sessions / ${e.blocksOn} blocks on, ${e.sessionsOff} sessions / ${e.blocksOff} blocks off)`
+  if (sizes.some((n) => !Number.isFinite(n) || n < 1)) return t('tune.effect.noSizes')
+  const name = e.metric === 'fps1Low' ? t('tune.effect.metric.fps1Low') : t('tune.effect.metric.fpsAvg')
+  // One decimal at most, always with a sign ("+4.2", "-1"; Turkish "+4,2"), no digit grouping.
+  const signed = (n: number): string => fmt.number(Math.round(n * 10) / 10 || 0, { maximumFractionDigits: 1, signDisplay: 'always', useGrouping: false })
+  const count = (n: number): string => fmt.number(n, { useGrouping: false })
+  const params = {
+    name,
+    diff: signed(e.diff),
+    lo: signed(e.ci95[0]),
+    hi: signed(e.ci95[1]),
+    sessionsOn: count(e.sessionsOn),
+    blocksOn: count(e.blocksOn),
+    sessionsOff: count(e.sessionsOff),
+    blocksOff: count(e.blocksOff)
+  }
+  if (e.diffPercent === null) return t('tune.effect.label', params)
+  const pct = fmt.number((Math.round(e.diffPercent * 10) / 10 || 0) / 100, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'always', useGrouping: false })
+  return t('tune.effect.labelPct', { ...params, pct })
 }

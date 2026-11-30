@@ -21,6 +21,7 @@ import {
 import { PROTECTED_EXES } from '../boost/plan'
 import type { GameChild } from '../processes/game-tree'
 import { DENY_NAMES, DENY_PREFIXES, baseName } from '../tools/memory'
+import { fmt, t } from '../i18n'
 
 // ---- parsers -----------------------------------------------------------------------------------
 
@@ -118,11 +119,11 @@ export interface HybridInfo {
 
 export function analyzeTopology(records: readonly CpuSetRecord[] | null, problem: string | null = null): HybridInfo {
   if (records === null || records.length === 0) {
-    return { hybrid: false, reliable: false, pCoreIds: [], pCores: 0, eCores: 0, note: problem ?? 'The core types could not be read.' }
+    return { hybrid: false, reliable: false, pCoreIds: [], pCores: 0, eCores: 0, note: problem ?? t('tune.topo.unreadable') }
   }
   const classes = [...new Set(records.map((r) => r.efficiencyClass))].sort((a, b) => a - b)
   if (classes.length < 2) {
-    return { hybrid: false, reliable: true, pCoreIds: [], pCores: new Set(records.map((r) => r.coreIndex)).size, eCores: 0, note: 'All cores are the same type.' }
+    return { hybrid: false, reliable: true, pCoreIds: [], pCores: new Set(records.map((r) => r.coreIndex)).size, eCores: 0, note: t('tune.topo.same') }
   }
   const top = classes[classes.length - 1] as number
   const pCoreIds: number[] = []
@@ -133,7 +134,7 @@ export function analyzeTopology(records: readonly CpuSetRecord[] | null, problem
     pCoreIds.push(r.id)
   }
   const eCores = new Set(records.filter((r) => r.efficiencyClass !== top).map((r) => r.coreIndex)).size
-  return { hybrid: true, reliable: true, pCoreIds, pCores: pCoreIds.length, eCores, note: `${pCoreIds.length} performance cores and ${eCores} efficiency cores.` }
+  return { hybrid: true, reliable: true, pCoreIds, pCores: pCoreIds.length, eCores, note: t('tune.topo.hybrid', { pCores: String(pCoreIds.length), eCores: String(eCores) }) }
 }
 
 // ---- process rows and the background allow-list -------------------------------------------------------
@@ -151,11 +152,11 @@ const allowSet = new Set(BACKGROUND_ALLOW_LIST)
 export function backgroundRefusal(name: string, gameExe: string): string | null {
   const key = name.toLowerCase()
   const base = baseName(key)
-  if (key === gameExe.toLowerCase()) return 'it is the game itself'
-  if (PROTECTED_EXES.has(key)) return 'it is a protected Windows or app process'
-  if (DENY_NAMES.has(base)) return 'it is a Windows, security or driver component'
-  for (const p of DENY_PREFIXES) if (base.startsWith(p)) return 'it is an anti-cheat service'
-  if (!allowSet.has(key)) return 'it is not on the list of apps this tweak may touch'
+  if (key === gameExe.toLowerCase()) return t('tune.refusal.game')
+  if (PROTECTED_EXES.has(key)) return t('tune.refusal.protected')
+  if (DENY_NAMES.has(base)) return t('tune.refusal.system')
+  for (const p of DENY_PREFIXES) if (base.startsWith(p)) return t('tune.refusal.antiCheat')
+  if (!allowSet.has(key)) return t('tune.refusal.notListed')
   return null
 }
 
@@ -219,6 +220,13 @@ const TWEAK_POWER: Partial<Record<TweakId, PowerSettingKey>> = {
   'power.pcieLinkOff': 'pcieLinkState'
 }
 
+/** A power setting's value for people, in the active language. (POWER_SETTINGS.describe stays English: the change journal compares it.) */
+export function powerValueText(key: PowerSettingKey, v: number): string {
+  if (key === 'minProcessorState') return fmt().percent(v)
+  if (key === 'usbSelectiveSuspend') return v === 0 ? t('tune.power.usb.0') : t('tune.power.usb.1')
+  return v === 0 ? t('tune.power.pcie.0') : v === 1 ? t('tune.power.pcie.1') : t('tune.power.pcie.2')
+}
+
 /** The file name of a Windows path, lower case. */
 function fileNameOf(p: string): string {
   return p.slice(p.lastIndexOf('\\') + 1).toLowerCase()
@@ -262,7 +270,10 @@ export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, en
   const playing = playingProcesses(env.procs, game.exe, env.ownPids, env.children)
   const gameProcs = playing.map((x) => x.row)
   const startedBy = new Map(playing.map((x) => [x.row.pid, x.startedBy] as const))
-  const label = (p: ProcRow): string => (startedBy.get(p.pid) ? `${p.name} (started by ${startedBy.get(p.pid)})` : p.name)
+  const label = (p: ProcRow): string => {
+    const parent = startedBy.get(p.pid)
+    return parent ? t('tune.plan.startedBy', { name: p.name, parent }) : p.name
+  }
   const gamePids = gameProcs.map((p) => p.pid)
 
   const add = (tweak: TweakId, spec: StepSpec, text: string): void => {
@@ -274,16 +285,16 @@ export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, en
 
   // Order matters: the restore walks it backwards.
   if (on.has('game.ecoQosOff')) {
-    if (gamePids.length === 0) skip('game.ecoQosOff', `${game.exe} is not running.`)
-    for (const p of gameProcs) add('game.ecoQosOff', { kind: 'throttle', pid: p.pid, name: p.name, mode: 'off' }, `${label(p)} (PID ${p.pid}): efficiency mode forced off`)
+    if (gamePids.length === 0) skip('game.ecoQosOff', t('tune.plan.notRunning', { exe: game.exe }))
+    for (const p of gameProcs) add('game.ecoQosOff', { kind: 'throttle', pid: p.pid, name: p.name, mode: 'off' }, t('tune.plan.ecoQosOff', { proc: label(p), pid: String(p.pid) }))
   }
 
   if (on.has('game.cpuSetPCores')) {
-    if (gamePids.length === 0) skip('game.cpuSetPCores', `${game.exe} is not running.`)
-    else if (!env.hybrid.reliable) skip('game.cpuSetPCores', `Not used: ${env.hybrid.note}`)
-    else if (!env.hybrid.hybrid) skip('game.cpuSetPCores', 'Not used: this CPU has only one core type.')
+    if (gamePids.length === 0) skip('game.cpuSetPCores', t('tune.plan.notRunning', { exe: game.exe }))
+    else if (!env.hybrid.reliable) skip('game.cpuSetPCores', t('tune.plan.notUsed', { note: env.hybrid.note }))
+    else if (!env.hybrid.hybrid) skip('game.cpuSetPCores', t('tune.plan.oneCoreType'))
     else {
-      for (const p of gameProcs) add('game.cpuSetPCores', { kind: 'cpuSet', pid: p.pid, name: p.name, ids: env.hybrid.pCoreIds }, `${label(p)} (PID ${p.pid}): prefer ${env.hybrid.pCores} performance cores`)
+      for (const p of gameProcs) add('game.cpuSetPCores', { kind: 'cpuSet', pid: p.pid, name: p.name, ids: env.hybrid.pCoreIds }, t('tune.plan.cpuSet', { proc: label(p), pid: String(p.pid), cores: String(env.hybrid.pCores) }))
     }
   }
 
@@ -293,34 +304,34 @@ export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, en
     for (const name of config.backgroundApps) {
       const refusal = backgroundRefusal(name, game.exe)
       if (refusal) {
-        warnings.push(`${name} is not touched: ${refusal}.`)
+        warnings.push(t('tune.plan.notTouched', { name, reason: refusal }))
         continue
       }
       const rows = env.procs.filter((p) => p.name.toLowerCase() === name.toLowerCase())
       for (const r of rows) {
         if (env.ownPids.has(r.pid)) continue
         if (tree.has(r.pid)) {
-          warnings.push(`${r.name} (PID ${r.pid}) is part of the game's own process tree and is not touched.`)
+          warnings.push(t('tune.plan.inTree', { name: r.name, pid: String(r.pid) }))
           continue
         }
         chosen.push(r)
       }
     }
     if (config.backgroundApps.length === 0) {
-      if (on.has('bg.ecoQos')) skip('bg.ecoQos', 'No background apps are ticked.')
-      if (on.has('bg.trimWorkingSet')) skip('bg.trimWorkingSet', 'No background apps are ticked.')
+      if (on.has('bg.ecoQos')) skip('bg.ecoQos', t('tune.plan.noBgTicked'))
+      if (on.has('bg.trimWorkingSet')) skip('bg.trimWorkingSet', t('tune.plan.noBgTicked'))
     } else if (chosen.length === 0) {
-      if (on.has('bg.ecoQos')) skip('bg.ecoQos', 'None of the ticked apps is running (or they were refused).')
-      if (on.has('bg.trimWorkingSet')) skip('bg.trimWorkingSet', 'None of the ticked apps is running (or they were refused).')
+      if (on.has('bg.ecoQos')) skip('bg.ecoQos', t('tune.plan.noBgRunning'))
+      if (on.has('bg.trimWorkingSet')) skip('bg.trimWorkingSet', t('tune.plan.noBgRunning'))
     }
     if (on.has('bg.ecoQos')) {
       for (const r of chosen) {
-        add('bg.ecoQos', { kind: 'throttle', pid: r.pid, name: r.name, mode: 'on' }, `${r.name} (PID ${r.pid}): efficiency mode on`)
-        add('bg.ecoQos', { kind: 'priority', pid: r.pid, name: r.name, to: 'belowNormal' }, `${r.name} (PID ${r.pid}): priority below normal`)
+        add('bg.ecoQos', { kind: 'throttle', pid: r.pid, name: r.name, mode: 'on' }, t('tune.plan.bgEco', { name: r.name, pid: String(r.pid) }))
+        add('bg.ecoQos', { kind: 'priority', pid: r.pid, name: r.name, to: 'belowNormal' }, t('tune.plan.bgPriority', { name: r.name, pid: String(r.pid) }))
       }
     }
     if (on.has('bg.trimWorkingSet')) {
-      for (const r of chosen) add('bg.trimWorkingSet', { kind: 'trim', pid: r.pid, name: r.name }, `${r.name} (PID ${r.pid}): working set trimmed once`)
+      for (const r of chosen) add('bg.trimWorkingSet', { kind: 'trim', pid: r.pid, name: r.name }, t('tune.plan.bgTrim', { name: r.name, pid: String(r.pid) }))
     }
   }
 
@@ -329,32 +340,32 @@ export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, en
     const key = TWEAK_POWER[tweak] as PowerSettingKey
     const def = POWER_SETTINGS[key]
     const read = env.power[key]
-    if (env.activeScheme === null) skip(tweak, 'Could not tell which power plan is active.')
-    else if (!read) skip(tweak, 'The setting was not read.')
-    else if ('unavailable' in read) skip(tweak, `Not available on this PC: ${read.unavailable}`)
-    else if (read.ac === def.gameValue) skip(tweak, `Already ${def.describe(read.ac)} on the active plan.`)
-    else add(tweak, { kind: 'power', scheme: env.activeScheme, setting: key, value: def.gameValue }, `${def.title} (plugged in): ${def.describe(read.ac)} to ${def.describe(def.gameValue)}`)
+    if (env.activeScheme === null) skip(tweak, t('tune.plan.noScheme'))
+    else if (!read) skip(tweak, t('tune.plan.notRead'))
+    else if ('unavailable' in read) skip(tweak, t('tune.plan.powerUnavailable', { reason: read.unavailable }))
+    else if (read.ac === def.gameValue) skip(tweak, t('tune.plan.powerAlready', { value: powerValueText(key, read.ac) }))
+    else add(tweak, { kind: 'power', scheme: env.activeScheme, setting: key, value: def.gameValue }, t('tune.plan.powerStep', { setting: t(`tune.power.${key}.title`), from: powerValueText(key, read.ac), to: powerValueText(key, def.gameValue) }))
   }
 
-  if (on.has('timer.resolution')) add('timer.resolution', { kind: 'timer', hundredNs: 5000 }, 'System timer: 0.5 ms requested by this app')
+  if (on.has('timer.resolution')) add('timer.resolution', { kind: 'timer', hundredNs: 5000 }, t('tune.plan.timer'))
 
   if (on.has('capture.gameDvrOff')) {
     for (const target of ['gameDvrEnabled', 'appCaptureEnabled'] as const) {
       const r = env.registry[target]
-      if (!r) skip('capture.gameDvrOff', `${REGISTRY_TARGETS[target].key} was not read.`)
-      else if ('error' in r) skip('capture.gameDvrOff', `Could not read it: ${r.error}`)
-      else if (r.present && r.data === 0) skip('capture.gameDvrOff', `${REGISTRY_TARGETS[target].key} is already off.`)
-      else add('capture.gameDvrOff', { kind: 'registry', target, valueName: null, data: 0 }, `${REGISTRY_TARGETS[target].valueName}: ${r.present ? String(r.data) : 'not set'} to 0`)
+      if (!r) skip('capture.gameDvrOff', t('tune.plan.regNotRead', { key: REGISTRY_TARGETS[target].key }))
+      else if ('error' in r) skip('capture.gameDvrOff', t('tune.plan.couldNotRead', { error: r.error }))
+      else if (r.present && r.data === 0) skip('capture.gameDvrOff', t('tune.plan.regAlreadyOff', { key: REGISTRY_TARGETS[target].key }))
+      else add('capture.gameDvrOff', { kind: 'registry', target, valueName: null, data: 0 }, t('tune.plan.regStep', { name: String(REGISTRY_TARGETS[target].valueName), from: r.present ? String(r.data) : t('tune.plan.notSet'), to: '0' }))
     }
   }
 
   if (on.has('capture.gameModeOn')) {
     const r = env.registry.autoGameMode
-    if (!r) skip('capture.gameModeOn', 'The Game Mode value was not read.')
-    else if ('error' in r) skip('capture.gameModeOn', `Could not read it: ${r.error}`)
-    else if (!r.present) skip('capture.gameModeOn', 'Game Mode is already on (Windows default).')
-    else if (r.data === 1) skip('capture.gameModeOn', 'Game Mode is already on.')
-    else add('capture.gameModeOn', { kind: 'registry', target: 'autoGameMode', valueName: null, data: 1 }, `AutoGameModeEnabled: ${String(r.data)} to 1`)
+    if (!r) skip('capture.gameModeOn', t('tune.plan.gameModeNotRead'))
+    else if ('error' in r) skip('capture.gameModeOn', t('tune.plan.couldNotRead', { error: r.error }))
+    else if (!r.present) skip('capture.gameModeOn', t('tune.plan.gameModeDefault'))
+    else if (r.data === 1) skip('capture.gameModeOn', t('tune.plan.gameModeAlready'))
+    else add('capture.gameModeOn', { kind: 'registry', target: 'autoGameMode', valueName: null, data: 1 }, t('tune.plan.regStep', { name: 'AutoGameModeEnabled', from: String(r.data), to: '1' }))
   }
 
   if (on.has('game.fullscreenOptOff')) {
@@ -362,15 +373,15 @@ export function buildAdvancedPlan(game: PlanGame, config: GameAdvancedConfig, en
     const saved = config.exePath !== null && exeBelongsToGame(config.exePath, game.exe) ? config.exePath : null
     const p = running ?? saved
     if (!p && config.exePath !== null) {
-      skip('game.fullscreenOptOff', `The saved file location (${fileNameOf(config.exePath)}) is not ${game.exe}, so it is not used. Start the game once with this page open.`)
-    } else if (!p) skip('game.fullscreenOptOff', `${game.exe}'s file location is not known yet: start the game once with this page open.`)
-    else if (!isSafeExePath(p)) skip('game.fullscreenOptOff', 'The game\'s file location is not a plain drive path to an .exe, so it is not used.')
-    else if (!env.layer) skip('game.fullscreenOptOff', 'The current compatibility flags were not read.')
-    else if ('error' in env.layer) skip('game.fullscreenOptOff', `Could not read the compatibility flags: ${env.layer.error}`)
-    else if (hasFsoFlag(env.layer.value)) skip('game.fullscreenOptOff', 'The flag is already set for this exe.')
-    else add('game.fullscreenOptOff', { kind: 'registry', target: 'compatLayer', valueName: p, data: withFsoFlag(env.layer.value) }, `${p}: add "Disable fullscreen optimizations" (applies the next time the game starts)`)
+      skip('game.fullscreenOptOff', t('tune.plan.fsoForeign', { file: fileNameOf(config.exePath), exe: game.exe }))
+    } else if (!p) skip('game.fullscreenOptOff', t('tune.plan.fsoUnknown', { exe: game.exe }))
+    else if (!isSafeExePath(p)) skip('game.fullscreenOptOff', t('tune.plan.fsoUnsafe'))
+    else if (!env.layer) skip('game.fullscreenOptOff', t('tune.plan.fsoNotRead'))
+    else if ('error' in env.layer) skip('game.fullscreenOptOff', t('tune.plan.fsoReadError', { error: env.layer.error }))
+    else if (hasFsoFlag(env.layer.value)) skip('game.fullscreenOptOff', t('tune.plan.fsoAlready'))
+    else add('game.fullscreenOptOff', { kind: 'registry', target: 'compatLayer', valueName: p, data: withFsoFlag(env.layer.value) }, t('tune.plan.fsoStep', { path: p }))
   }
 
-  if (steps.length === 0 && skipped.length === 0) warnings.push('No advanced tweak is switched on for this game.')
+  if (steps.length === 0 && skipped.length === 0) warnings.push(t('tune.plan.nothingOn'))
   return { gameId: game.id, gameName: game.name, steps, skipped, warnings }
 }

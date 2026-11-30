@@ -4,6 +4,7 @@ import type { BoostConfig, GameProfile } from '../../../shared/schemas'
 import type { BoostPlan, ProcessGroup } from '../../../shared/types'
 import { invoke } from '../api'
 import { useApp } from '../state'
+import { useT } from '../i18n'
 import { AsyncButton, Badge, Button, Card, Modal, Notice, PageHead, Segmented, Spinner, SwitchRow } from '../components/ui'
 import { resolveBoostGameId } from './boost-logic'
 // boost2: begin
@@ -22,23 +23,24 @@ import { GUIDE_TARGETS } from './guide-logic'
 
 function ProcessPicker({ title, exclude, onPick, onClose }: { title: string; exclude: string[]; onPick: (name: string) => void; onClose: () => void }): ReactNode {
   const { run } = useApp()
+  const t = useT()
   const [groups, setGroups] = useState<ProcessGroup[] | null>(null)
   const [q, setQ] = useState('')
   useEffect(() => {
-    void run('List processes', () => invoke('processes:list')).then((g) => setGroups(g ?? []))
-  }, [run])
+    void run(t('boost.picker.listRun'), () => invoke('processes:list')).then((g) => setGroups(g ?? []))
+  }, [run, t])
   const lower = new Set(exclude.map((e) => e.toLowerCase()))
   const shown = (groups ?? []).filter((g) => g.name.toLowerCase().endsWith('.exe') && !lower.has(g.name.toLowerCase()) && g.name.toLowerCase().includes(q.toLowerCase()))
   return (
-    <Modal title={title} onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
-      <p className="muted small">Pick from what is running now. Only the exe name is stored; the PIDs are looked up again each time the boost runs.</p>
+    <Modal title={title} onClose={onClose} footer={<Button onClick={onClose}>{t('boost.picker.done')}</Button>}>
+      <p className="muted small">{t('boost.picker.intro')}</p>
       <div className="row" style={{ marginBottom: 10 }}>
         <Search size={16} aria-hidden="true" />
-        <input className="input" style={{ flex: 1 }} placeholder="Filter, e.g. discord" aria-label="Filter processes" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input" style={{ flex: 1 }} placeholder={t('boost.picker.filter')} aria-label={t('boost.picker.filterAria')} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {groups === null ? (
         <div className="row">
-          <Spinner /> <span className="muted">Reading the process list</span>
+          <Spinner /> <span className="muted">{t('boost.picker.reading')}</span>
         </div>
       ) : (
         <div className="list" style={{ maxHeight: 340, overflow: 'auto' }}>
@@ -47,13 +49,13 @@ function ProcessPicker({ title, exclude, onPick, onClose }: { title: string; exc
               <div className="grow">
                 <div className="title">{g.name}</div>
                 <div className="sub">
-                  {g.pids.length} process{g.pids.length === 1 ? '' : 'es'}
+                  {t('boost.picker.count', { count: g.pids.length })}
                 </div>
               </div>
               <Plus size={16} aria-hidden="true" />
             </button>
           ))}
-          {shown.length === 0 && <div className="empty">No matching processes.</div>}
+          {shown.length === 0 && <div className="empty">{t('boost.picker.none')}</div>}
         </div>
       )}
     </Modal>
@@ -61,6 +63,7 @@ function ProcessPicker({ title, exclude, onPick, onClose }: { title: string; exc
 }
 
 function AppList({ label, names, onRemove, onAdd }: { label: string; names: string[]; onRemove: (n: string) => void; onAdd: () => void }): ReactNode {
+  const t = useT()
   return (
     <div className="stack tight">
       <div className="row between">
@@ -68,17 +71,17 @@ function AppList({ label, names, onRemove, onAdd }: { label: string; names: stri
           {label}
         </span>
         <Button size="small" icon={Plus} onClick={onAdd}>
-          Add from running apps
+          {t('boost.apps.add')}
         </Button>
       </div>
       {names.length === 0 ? (
-        <span className="faint small">None</span>
+        <span className="faint small">{t('boost.apps.empty')}</span>
       ) : (
         <div className="chips">
           {names.map((n) => (
             <span key={n} className="chip">
               {n}
-              <button type="button" aria-label={`Remove ${n}`} onClick={() => onRemove(n)}>
+              <button type="button" aria-label={t('boost.apps.remove', { name: n })} onClick={() => onRemove(n)}>
                 <X size={13} aria-hidden="true" />
               </button>
             </span>
@@ -90,13 +93,14 @@ function AppList({ label, names, onRemove, onAdd }: { label: string; names: stri
 }
 
 export function PlanView({ plan }: { plan: BoostPlan }): ReactNode {
+  const t = useT()
   const empty = plan.close.length === 0 && plan.suspend.length === 0 && !plan.priority && !plan.powerPlan
   return (
     <div className="plan-section">
-      {empty && <Notice tone="info">Right now the boost would change nothing.</Notice>}
+      {empty && <Notice tone="info">{t('boost.plan.empty')}</Notice>}
       {plan.close.length > 0 && (
         <>
-          <h3>Will close (asked politely, then forced after 5 s)</h3>
+          <h3>{t('boost.plan.close')}</h3>
           <ul>
             {plan.close.map((a) => (
               <li key={a.name}>
@@ -104,12 +108,12 @@ export function PlanView({ plan }: { plan: BoostPlan }): ReactNode {
               </li>
             ))}
           </ul>
-          {plan.relaunchClosed && <p className="faint small">They are started again when the game exits.</p>}
+          {plan.relaunchClosed && <p className="faint small">{t('boost.plan.relaunch')}</p>}
         </>
       )}
       {plan.suspend.length > 0 && (
         <>
-          <h3>Will suspend (frozen until the game exits)</h3>
+          <h3>{t('boost.plan.suspend')}</h3>
           <ul>
             {plan.suspend.map((a) => (
               <li key={a.name}>
@@ -121,17 +125,17 @@ export function PlanView({ plan }: { plan: BoostPlan }): ReactNode {
       )}
       {plan.priority && (
         <>
-          <h3>Priority</h3>
+          <h3>{t('boost.plan.priority')}</h3>
           <ul>
             {plan.priority.targets ? (
-              plan.priority.targets.map((t) => (
-                <li key={t.pid}>
-                  {t.startedBy ? `${t.name} (started by ${t.startedBy})` : t.name} to High <span className="faint mono small">PID {t.pid}</span>
+              plan.priority.targets.map((p) => (
+                <li key={p.pid}>
+                  {p.startedBy ? t('boost.plan.priorityChild', { name: p.name, parent: p.startedBy }) : t('boost.plan.priorityTo', { name: p.name })} <span className="faint mono small">PID {p.pid}</span>
                 </li>
               ))
             ) : (
               <li>
-                {plan.gameExe} to High <span className="faint mono small">PID {plan.priority.pids.join(', ')}</span>
+                {t('boost.plan.priorityTo', { name: plan.gameExe })} <span className="faint mono small">PID {plan.priority.pids.join(', ')}</span>
               </li>
             )}
           </ul>
@@ -139,17 +143,17 @@ export function PlanView({ plan }: { plan: BoostPlan }): ReactNode {
       )}
       {plan.powerPlan && (
         <>
-          <h3>Power plan</h3>
+          <h3>{t('boost.plan.powerPlan')}</h3>
           <ul>
             <li>
-              {plan.powerPlan.fromName} to {plan.powerPlan.toName} (switched back afterwards)
+              {t('boost.plan.powerSwitch', { from: plan.powerPlan.fromName, to: plan.powerPlan.toName })}
             </li>
           </ul>
         </>
       )}
       {plan.notRunning.length > 0 && (
         <>
-          <h3>Not running now (nothing to do)</h3>
+          <h3>{t('boost.plan.notRunning')}</h3>
           <p className="small muted" style={{ margin: 0 }}>
             {plan.notRunning.join(', ')}
           </p>
@@ -157,7 +161,7 @@ export function PlanView({ plan }: { plan: BoostPlan }): ReactNode {
       )}
       {plan.warnings.length > 0 && (
         <>
-          <h3>Notes</h3>
+          <h3>{t('boost.plan.notes')}</h3>
           <ul>
             {plan.warnings.map((w) => (
               <li key={w} className="small">
@@ -173,6 +177,7 @@ export function PlanView({ plan }: { plan: BoostPlan }): ReactNode {
 
 export function BoostPage(): ReactNode {
   const { data, status, run, focusGameId } = useApp()
+  const t = useT()
   const [pickedId, setGameId] = useState<string>(focusGameId ?? status.boost.pendingGameId ?? data.games[0]?.id ?? '')
   // A picked or waiting game that no longer exists must not leave the page empty while other games are there.
   const gameId = resolveBoostGameId(pickedId, data.games)
@@ -188,13 +193,13 @@ export function BoostPage(): ReactNode {
   const saveAsync = async (boost: BoostConfig): Promise<void> => {
     if (!game) return
     const next: GameProfile = { ...game, boost }
-    await run('Save boost settings', () => invoke('games:save', next))
+    await run(t('boost.page.saveRun'), () => invoke('games:save', next))
   }
   const save = (boost: BoostConfig): void => {
     void saveAsync(boost)
   }
   const preview = async (): Promise<void> => {
-    const p = await run('Preview', () => invoke('boost:preview', gameId))
+    const p = await run(t('boost.preview.run'), () => invoke('boost:preview', gameId))
     if (p) {
       setPlan(p)
       setPreviewed((s) => new Set(s).add(gameId))
@@ -207,8 +212,8 @@ export function BoostPage(): ReactNode {
   if (!game) {
     return (
       <div className="page">
-        <PageHead title="Game boost" />
-        <div className="empty">Add a game on the Games page first.</div>
+        <PageHead title={t('boost.page.title')} />
+        <div className="empty">{t('boost.page.empty')}</div>
       </div>
     )
   }
@@ -216,12 +221,12 @@ export function BoostPage(): ReactNode {
   return (
     <div className="page">
       <PageHead
-        title="Game boost"
-        sub="Close or freeze apps while you play, raise the game's priority and switch to a faster power plan. Everything is put back when the game exits."
+        title={t('boost.page.title')}
+        sub={t('boost.page.sub')}
         actions={
           options.length > 1 ? (
             <div id={GUIDE_TARGETS.game} tabIndex={-1}>
-              <Segmented label="Game" value={gameId} options={options} onChange={setGameId} />
+              <Segmented label={t('boost.page.game')} value={gameId} options={options} onChange={setGameId} />
             </div>
           ) : undefined
         }
@@ -235,52 +240,52 @@ export function BoostPage(): ReactNode {
 
       <div className="stack" style={{ marginBottom: 16 }}>
         {pending && (
-          <Notice tone="warn" title={`${game.name} is running and the boost is waiting for you`}>
-            Look at the preview on the right, then apply it or dismiss it.
+          <Notice tone="warn" title={t('boost.page.pendingTitle', { game: game.name })}>
+            {t('boost.page.pendingText')}
           </Notice>
         )}
         {active && (
-          <Notice tone="ok" title={`Boost active for ${active.gameName}`}>
-            {active.errors.length > 0 ? `Some steps failed: ${active.errors.join('; ')}` : 'All steps applied. It is undone when the game exits.'}
+          <Notice tone="ok" title={t('boost.page.activeTitle', { game: active.gameName })}>
+            {active.errors.length > 0 ? t('boost.page.activeFailed', { errors: active.errors.join('; ') }) : t('boost.page.activeOk')}
           </Notice>
         )}
         {status.boost.last && (status.boost.last.errors.length > 0 || status.boost.last.notes.length > 0) && !active && (
-          <Notice tone={status.boost.last.errors.length > 0 ? 'danger' : 'info'} title={`Last restore (${status.boost.last.gameName})`}>
+          <Notice tone={status.boost.last.errors.length > 0 ? 'danger' : 'info'} title={t('boost.page.lastRestore', { game: status.boost.last.gameName })}>
             {[...status.boost.last.errors, ...status.boost.last.notes].join(' ')}
           </Notice>
         )}
       </div>
 
       <div className="grid cols-2">
-        <Card title={`${game.name} boost settings`} icon={Rocket}>
+        <Card title={t('boost.settings.title', { game: game.name })} icon={Rocket}>
           <div className="stack">
-            <SwitchRow title="Boost this game" desc={`Runs when ${game.exe} starts.`} checked={bc.enabled} onChange={(v) => save({ ...bc, enabled: v, auto: v ? bc.auto : false })} />
+            <SwitchRow title={t('boost.settings.enable')} desc={t('boost.settings.enableDesc', { exe: game.exe })} checked={bc.enabled} onChange={(v) => save({ ...bc, enabled: v, auto: v ? bc.auto : false })} />
             <SwitchRow
-              title="Apply without asking"
-              desc={previewed.has(gameId) || bc.auto ? 'Skips the review prompt when the game starts.' : 'Look at a preview first to allow this.'}
+              title={t('boost.settings.auto')}
+              desc={previewed.has(gameId) || bc.auto ? t('boost.settings.autoDesc') : t('boost.settings.autoNeedsPreview')}
               checked={bc.auto}
               disabled={!bc.enabled || (!previewed.has(gameId) && !bc.auto)}
               onChange={(v) => save({ ...bc, auto: v })}
             />
             <div className="divider" />
-            <AppList label="Close these apps" names={bc.closeApps} onAdd={() => setPicker('close')} onRemove={(n) => save({ ...bc, closeApps: bc.closeApps.filter((x) => x !== n) })} />
-            <SwitchRow title="Start closed apps again afterwards" checked={bc.relaunchClosed} onChange={(v) => save({ ...bc, relaunchClosed: v })} />
-            <AppList label="Suspend (freeze) these apps" names={bc.suspendApps} onAdd={() => setPicker('suspend')} onRemove={(n) => save({ ...bc, suspendApps: bc.suspendApps.filter((x) => x !== n) })} />
+            <AppList label={t('boost.settings.closeApps')} names={bc.closeApps} onAdd={() => setPicker('close')} onRemove={(n) => save({ ...bc, closeApps: bc.closeApps.filter((x) => x !== n) })} />
+            <SwitchRow title={t('boost.settings.relaunch')} checked={bc.relaunchClosed} onChange={(v) => save({ ...bc, relaunchClosed: v })} />
+            <AppList label={t('boost.settings.suspendApps')} names={bc.suspendApps} onAdd={() => setPicker('suspend')} onRemove={(n) => save({ ...bc, suspendApps: bc.suspendApps.filter((x) => x !== n) })} />
             <div className="divider" />
-            <SwitchRow title="Raise the game's priority to High" desc="Done by the admin helper; put back when the game exits." checked={bc.raisePriority} onChange={(v) => save({ ...bc, raisePriority: v })} />
+            <SwitchRow title={t('boost.settings.priority')} desc={t('boost.settings.priorityDesc')} checked={bc.raisePriority} onChange={(v) => save({ ...bc, raisePriority: v })} />
             <div className="switch-row">
               <div className="text">
-                <span>Power plan while playing</span>
-                <span className="desc">Your current plan comes back afterwards.</span>
+                <span>{t('boost.settings.powerPlan')}</span>
+                <span className="desc">{t('boost.settings.powerPlanDesc')}</span>
               </div>
               <Segmented
-                label="Power plan"
+                label={t('boost.settings.powerPlanLabel')}
                 value={bc.powerPlan}
                 onChange={(v) => save({ ...bc, powerPlan: v })}
                 options={[
-                  { value: 'none', label: 'Keep' },
-                  { value: 'high', label: 'High' },
-                  { value: 'ultimate', label: 'Ultimate' }
+                  { value: 'none', label: t('boost.settings.power.none') },
+                  { value: 'high', label: t('boost.settings.power.high') },
+                  { value: 'ultimate', label: t('boost.settings.power.ultimate') }
                 ]}
               />
             </div>
@@ -288,11 +293,11 @@ export function BoostPage(): ReactNode {
         </Card>
 
         <Card
-          title="Preview"
+          title={t('boost.preview.title')}
           icon={Eye}
           actions={
             <AsyncButton size="small" onRun={preview}>
-              {plan ? 'Refresh' : 'Preview now'}
+              {plan ? t('boost.preview.refresh') : t('boost.preview.now')}
             </AsyncButton>
           }
         >
@@ -301,8 +306,8 @@ export function BoostPage(): ReactNode {
               <PlanView plan={plan} />
               <div className="btn-row">
                 {active ? (
-                  <AsyncButton icon={Undo2} onRun={() => run('Restore', () => invoke('boost:restore'), 'Boost restored')}>
-                    Restore now
+                  <AsyncButton icon={Undo2} onRun={() => run(t('boost.preview.restoreRun'), () => invoke('boost:restore'), t('boost.preview.restoreDone'))}>
+                    {t('boost.preview.restoreNow')}
                   </AsyncButton>
                 ) : (
                   <AsyncButton
@@ -310,34 +315,34 @@ export function BoostPage(): ReactNode {
                     icon={Rocket}
                     disabled={!bc.enabled}
                     onRun={async () => {
-                      await run('Apply boost', () => invoke('boost:apply', gameId), 'Boost applied')
+                      await run(t('boost.preview.applyRun'), () => invoke('boost:apply', gameId), t('boost.preview.applyDone'))
                       setPlan(null)
                     }}
                   >
-                    Apply now
+                    {t('boost.preview.applyNow')}
                   </AsyncButton>
                 )}
                 {pending && (
-                  <Button variant="ghost" onClick={() => void run('Dismiss', () => invoke('boost:dismiss'))}>
-                    Not this time
+                  <Button variant="ghost" onClick={() => void run(t('boost.preview.dismissRun'), () => invoke('boost:dismiss'))}>
+                    {t('boost.preview.notThisTime')}
                   </Button>
                 )}
               </div>
               <p className="faint small" style={{ margin: 0 }}>
-                The list is checked again at the moment you apply, so only apps still running are touched.
+                {t('boost.preview.recheck')}
               </p>
             </div>
           ) : (
             <div className="stack">
               <p className="muted" style={{ margin: 0 }}>
-                See exactly which apps would be closed or frozen, which PIDs, and which power plan, before anything happens.
+                {t('boost.preview.intro')}
               </p>
               {active && (
-                <AsyncButton icon={Undo2} onRun={() => run('Restore', () => invoke('boost:restore'), 'Boost restored')}>
-                  Restore now
+                <AsyncButton icon={Undo2} onRun={() => run(t('boost.preview.restoreRun'), () => invoke('boost:restore'), t('boost.preview.restoreDone'))}>
+                  {t('boost.preview.restoreNow')}
                 </AsyncButton>
               )}
-              <Badge tone="accent">Nothing changes until you press Apply{bc.auto ? ' (or the game starts, since auto is on)' : ''}</Badge>
+              <Badge tone="accent">{bc.auto ? t('boost.preview.untilApplyAuto') : t('boost.preview.untilApply')}</Badge>
             </div>
           )}
         </Card>
@@ -362,7 +367,7 @@ export function BoostPage(): ReactNode {
 
       {picker && (
         <ProcessPicker
-          title={picker === 'close' ? 'Add apps to close' : 'Add apps to suspend'}
+          title={picker === 'close' ? t('boost.picker.titleClose') : t('boost.picker.titleSuspend')}
           exclude={[...bc.closeApps, ...bc.suspendApps, game.exe]}
           onClose={() => setPicker(null)}
           onPick={(name) => {

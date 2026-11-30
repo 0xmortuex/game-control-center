@@ -9,6 +9,7 @@
  */
 import { z } from 'zod'
 import { exeNameSchema } from './schemas'
+import type { Translate } from './i18n'
 
 export const BOOST2_CONFIG_FILE = 'boost2.json'
 export const BOOST2_CONFIG_VERSION = 1
@@ -20,11 +21,7 @@ export const BOOST_COMPARE_VERSION = 1
 
 export const EVIDENCE_LEVELS = ['proven', 'situational', 'placebo'] as const
 export type EvidenceLevel = (typeof EVIDENCE_LEVELS)[number]
-export const EVIDENCE_LABEL: Record<EvidenceLevel, string> = {
-  proven: 'Proven for most systems',
-  situational: 'Situational',
-  placebo: 'Unproven, mostly placebo'
-}
+// The labels shown for each level are the catalog keys tune.evidence.<level>.
 
 // ---- power settings (fixed table: the helper is never given a raw GUID for these) -------------
 
@@ -618,13 +615,13 @@ export interface AdvancedStateSummary {
 }
 
 /** Pure: describe the restore record in one place for the Doctor and the dashboard. */
-export function describeAdvancedState(session: AdvancedSession | null): AdvancedStateSummary {
+export function describeAdvancedState(session: AdvancedSession | null, t: Translate): AdvancedStateSummary {
   if (!session || session.items.length === 0) {
-    return { applied: false, persistentOnly: false, gameName: null, appliedTweaks: [], problems: session?.errors ?? [], headline: 'No advanced boost changes are on.' }
+    return { applied: false, persistentOnly: false, gameName: null, appliedTweaks: [], problems: session?.errors ?? [], headline: t('tune.state.none') }
   }
   const tweaks = [...new Set(session.items.map((i) => i.tweak))]
   const persistentOnly = session.items.every((i) => i.persistent)
-  const names = tweaks.map((t) => tweakDef(t).title)
+  const names = tweaks.map((id) => t(`tune.tweak.${id}.title`))
   return {
     applied: true,
     persistentOnly,
@@ -632,7 +629,7 @@ export function describeAdvancedState(session: AdvancedSession | null): Advanced
     appliedTweaks: tweaks,
     problems: session.errors,
     headline: persistentOnly
-      ? `Left on purpose until you undo it: ${names.join(', ')}.`
-      : `On for ${session.gameName}: ${names.join(', ')}. It is put back when the game exits.`
+      ? t('tune.state.persistentOnly', { names: names.join(', ') })
+      : t('tune.state.on', { game: session.gameName, names: names.join(', ') })
   }
 }

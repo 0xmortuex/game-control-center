@@ -8,6 +8,7 @@
  * only let the page show sensible sliders and let the app clamp an import.
  */
 import { z } from 'zod'
+import type { Translate } from './i18n'
 
 /** The app's own file for the page (version, startup options, last known settings, unknown keys). */
 export const MIC_FILE = 'mic.json'
@@ -130,14 +131,17 @@ export const MIC_DEFAULT_SETTINGS: MicSettings = {
   monitor_name: null
 }
 
-export const MIC_PRESET_HINTS: Record<MicPreset, string> = {
-  Natural: 'Light touch. Evens you out and tidies the room, keeps your voice as it is.',
-  Clear: 'The everyday pick. Presence lift so consonants cut through, strong noise clean.',
-  Loud: 'Maximum average level. Dense and forward; best for noisy game chat.',
-  Broadcast: 'Radio-style: warm, controlled, polished. Slightly slower and smoother.',
-  Max: 'As loud as it goes while still sounding like you. Dense; use if people still say you are quiet.',
-  Custom: 'Your own mix of the sliders. Pick a preset to go back to a ready-made sound.'
+/** A preset name as shown to the user. The value itself (sent to the engine, saved in mic.json) stays English; an unknown name is shown as it is. */
+export function micPresetLabel(preset: string, t: Translate): string {
+  return (MIC_PRESET_LABELS as readonly string[]).includes(preset) ? t(`mic.preset.${preset as MicPreset}`) : preset
 }
+
+/** The hint under the preset picker; an unknown name gets the Custom hint. */
+export function micPresetHint(preset: string, t: Translate): string {
+  return t(`mic.presetHint.${(MIC_PRESET_LABELS as readonly string[]).includes(preset) ? (preset as MicPreset) : 'Custom'}`)
+}
+
+const MIC_PRESET_LABELS: readonly MicPreset[] = [...MIC_PRESET_NAMES, 'Custom']
 
 // ---- file schema -------------------------------------------------------------
 
@@ -403,18 +407,18 @@ export interface MicEchoWarning {
  * a microphone that is the capture end of the cable the engine writes to, and "Hear yourself" pointed at the cable itself.
  * Anything that depends on how Discord or a game is set up cannot be seen from here and is not reported.
  */
-export function micEchoWarnings(s: Pick<MicSettings, 'input_name' | 'output_name' | 'monitor_name'>, monitoring: boolean): MicEchoWarning[] {
+export function micEchoWarnings(s: Pick<MicSettings, 'input_name' | 'output_name' | 'monitor_name'>, monitoring: boolean, t: Translate): MicEchoWarning[] {
   const out: MicEchoWarning[] = []
   if (s.input_name !== null && s.output_name !== null && /cable output/i.test(s.input_name) && /cable input/i.test(s.output_name)) {
     out.push({
-      title: 'The microphone is the cable itself',
-      text: 'The microphone is "CABLE Output" and the engine sends to "CABLE Input": that is the same cable, so the engine hears its own output and howls or echoes. Pick your real microphone under Microphone.'
+      title: t('mic.echo.cableTitle'),
+      text: t('mic.echo.cableText')
     })
   }
   if (monitoring && s.monitor_name !== null && /cable/i.test(s.monitor_name)) {
     out.push({
-      title: 'Hear yourself plays into the cable',
-      text: `"Hear yourself" is sent to ${s.monitor_name}, which is the virtual cable, so everyone in the call hears your voice twice, a little late. Pick your headphones under Headphones for Hear yourself, or turn Hear yourself off.`
+      title: t('mic.echo.monitorTitle'),
+      text: t('mic.echo.monitorText', { device: s.monitor_name })
     })
   }
   return out

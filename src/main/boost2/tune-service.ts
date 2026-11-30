@@ -11,19 +11,18 @@ import { TWEAKS, tweakDef, type AdvancedPlan, type AdvancedSession, type ConfigP
 import {
   AUTOTUNE_FILE,
   AUTOTUNE_VERSION,
-  EXPLANATION,
   FAST_TWEAKS,
   FAST_UNIT_ID,
   MAX_GAMES,
   MAX_LOG_ENTRIES,
   MIN_SESSION_BLOCKS,
-  TUNE_CAVEAT,
   autotuneFileSchema,
   defaultTuneGame,
   effectLabel,
   emptyUnit,
   hashString,
   trialUnits,
+  unitTitle,
   type AutotuneFile,
   type TrialUnit,
   type TuneCurrentTrial,
@@ -39,6 +38,17 @@ import type { AdvancedHooks } from '../controller'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { readingFromMetrics, type GameRef, type MetricsLike } from './service'
 import { SteadyBlocks, decide, isOnSession, sessionStat } from './tune-logic'
+import { fmt, t } from '../i18n'
+
+/** What a thrown-away part of a session was, in words. */
+function rejectText(kind: string, n: number): string {
+  const count = String(n)
+  if (kind === 'warmup') return t('tune.reject.warmup', { n: count })
+  if (kind === 'idle') return t('tune.reject.idle', { n: count })
+  if (kind === 'stall') return t('tune.reject.stall', { n: count })
+  if (kind === 'capped') return t('tune.reject.capped', { n: count })
+  return t('tune.reject.gap', { n: count })
+}
 
 export const AUTOTUNE_SPEC: VersionedFileSpec<AutotuneFile> = {
   label: AUTOTUNE_FILE,
@@ -141,9 +151,9 @@ export class AutoTuneService {
   }
 
   private static unitDef(id: string): TrialUnit | null {
-    if (id === FAST_UNIT_ID) return { id: FAST_UNIT_ID, title: 'The whole Safe preset against nothing', tweaks: [...FAST_TWEAKS] }
-    const t = TWEAKS.find((x) => x.id === id)
-    return t ? { id: t.id, title: t.title, tweaks: [t.id] } : null
+    if (id === FAST_UNIT_ID) return { id: FAST_UNIT_ID, title: unitTitle(FAST_UNIT_ID, t), tweaks: [...FAST_TWEAKS] }
+    const def = TWEAKS.find((x) => x.id === id)
+    return def ? { id: def.id, title: unitTitle(def.id, t), tweaks: [def.id] } : null
   }
 
   private static effective(u: UnitState | undefined): 'testing' | 'kept' | 'dropped' | 'inconclusive' {
@@ -166,7 +176,9 @@ export class AutoTuneService {
   /** The units still to be tested, in catalog order (a tweak already inside a kept bundle is not tested again). */
   private candidates(g: TuneGame): TrialUnit[] {
     const kept = new Set(this.keptTweaks(g))
-    return trialUnits(g.mode).filter((u) => AutoTuneService.effective(g.units[u.id]) === 'testing' && !u.tweaks.every((t) => kept.has(t)))
+    return trialUnits(g.mode)
+      .filter((u) => AutoTuneService.effective(g.units[u.id]) === 'testing' && !u.tweaks.every((id) => kept.has(id)))
+      .map((u) => ({ ...u, title: unitTitle(u.id, t) }))
   }
 
   // ---- settings ----------------------------------------------------------------------------------------
@@ -176,7 +188,7 @@ export class AutoTuneService {
     this.edit(gameId, (g) => {
       if (patch.mode !== undefined && patch.mode !== g.mode) {
         g.mode = patch.mode
-        this.logLine(g, patch.mode === 'fast' ? 'Fast mode: the whole Safe preset is tested against nothing, as one trial.' : 'One tweak at a time: each tweak is tested on its own.')
+        this.logLine(g, patch.mode === 'fast' ? t('tune.log.modeFast') : t('tune.log.modeSingle'))
       }
       if (patch.minBlocks !== undefined) g.minBlocks = patch.minBlocks
       if (patch.maxSessionsPerArm !== undefined) g.maxSessionsPerArm = patch.maxSessionsPerArm
@@ -185,8 +197,8 @@ export class AutoTuneService {
         this.logLine(
           g,
           patch.enabled
-            ? `Auto-tune is on for ${game.name}. From the next time the game starts, GCC alternates tweaks on and off between play sessions and measures them.`
-            : `Auto-tune is off for ${game.name}. What it learned is kept in this list but nothing is applied by it.`
+            ? t('tune.log.enabled', { game: game.name })
+            : t('tune.log.disabled', { game: game.name })
         )
         if (!patch.enabled && this.active?.gameId === gameId) this.active.arm = null
       }
@@ -209,7 +221,7 @@ export class AutoTuneService {
       g.units = {}
       g.skipped = {}
       g.wasted = 0
-      this.logLine(g, `Learned settings for ${game.name} were reset. Testing starts again from the next play session, in a new order.`)
+      this.logLine(g, t('tune.log.reset', { game: game.name }))
     })
     if (this.active?.gameId === gameId) this.active.arm = null
     this.d.changed()
@@ -219,12 +231,12 @@ export class AutoTuneService {
   /** "keep" or "drop" is the owner's decision and wins over the learned one; "auto" gives it back to the data. */
   override(gameId: string, unitId: string, mode: TuneOverride): TuneSnapshot {
     const unit = AutoTuneService.unitDef(unitId)
-    if (!unit) throw new Error(`"${unitId}" is not something Auto-tune can test.`)
+    if (!unit) throw new Error(t('tune.svc.tune.notTestable', { unit: unitId }))
     this.edit(gameId, (g) => {
       const u = g.units[unitId] ?? emptyUnit()
       u.override = mode === 'auto' ? null : mode
       g.units[unitId] = u
-      this.logLine(g, mode === 'auto' ? `${unit.title}: you handed the decision back to the measurements.` : mode === 'keep' ? `${unit.title}: you chose to keep it on.` : `${unit.title}: you chose to keep it off.`)
+      this.logLine(g, mode === 'auto' ? t('tune.log.overrideAuto', { unit: unit.title }) : mode === 'keep' ? t('tune.log.overrideKeep', { unit: unit.title }) : t('tune.log.overrideDrop', { unit: unit.title }))
     })
     this.d.changed()
     return this.snapshot(gameId)
@@ -235,9 +247,9 @@ export class AutoTuneService {
     const game = this.game(gameId)
     const g = this.tuneGame(gameId)
     const kept = this.keptTweaks(g)
-    if (kept.length === 0) throw new Error('Nothing has been kept yet: no tweak has measurably helped this game so far.')
+    if (kept.length === 0) throw new Error(t('tune.svc.tune.nothingKept'))
     if (this.active?.gameId === gameId && this.active.arm !== null) {
-      throw new Error('A trial is running in this play session, so the learned set cannot be applied on top of it. It applies again at the next start, or pause auto-tuning first.')
+      throw new Error(t('tune.svc.tune.trialRunning'))
     }
     this.d.advanced.setConfig(gameId, { tweaks: kept })
     const running = this.d.runningPids(gameId).length > 0
@@ -250,8 +262,16 @@ export class AutoTuneService {
         applied = true
       } else inPlace = true
     }
-    this.edit(gameId, (t) =>
-      this.logLine(t, applied ? `Applied what it learned to ${game.name} now (${kept.map((k) => tweakDef(k).title).join(', ')}).` : inPlace ? `What it learned is already in place for ${game.name}; it is saved as the game's advanced boost choices.` : `Saved what it learned as ${game.name}'s advanced boost choices (${kept.map((k) => tweakDef(k).title).join(', ')}); it applies when you press Apply or the game starts.`)
+    const keptNames = kept.map((k) => t(`tune.tweak.${k}.title`)).join(', ')
+    this.edit(gameId, (tg) =>
+      this.logLine(
+        tg,
+        applied
+          ? t('tune.log.appliedNow', { game: game.name, tweaks: keptNames })
+          : inPlace
+            ? t('tune.log.inPlace', { game: game.name })
+            : t('tune.log.saved', { game: game.name, tweaks: keptNames })
+      )
     )
     this.d.changed()
     return this.snapshot(gameId)
@@ -268,14 +288,14 @@ export class AutoTuneService {
     if (!st?.enabled) return fallback()
     if (this.store.loadError) {
       await fallback()
-      throw new Error(`Auto-tune is not running for ${game.name}: ${this.store.loadError}`)
+      throw new Error(t('tune.svc.tune.notRunning', { game: game.name, error: this.store.loadError }))
     }
     if (this.active && this.active.gameId !== game.id) this.active = null
     const g = this.tuneGame(game.id)
     const kept = this.keptTweaks(g)
     const paused = this.store.get().paused
     const fpsOk = this.d.overlayOn()
-    let note: string | null = paused ? 'Auto-tuning is paused: only what was already kept is applied.' : !fpsOk ? 'The stats overlay is off, so there is no FPS reading: no trial in this session, only what was kept is applied.' : null
+    let note: string | null = paused ? t('tune.note.paused') : !fpsOk ? t('tune.note.noFps') : null
 
     // Which of the remaining tweaks can be tested at all right now (one read-only plan for all of them).
     let trial: TrialUnit | null = null
@@ -295,7 +315,7 @@ export class AutoTuneService {
       })
       const helper = this.d.helperConnected()
       trial = cands.find((u) => skipped[u.id] === undefined && (helper || !u.tweaks.some((t) => tweakDef(t).needsHelper))) ?? null
-      if (!trial && cands.length > 0 && note === null) note = 'No tweak could be tested in this session (see the reasons in the list).'
+      if (!trial && cands.length > 0 && note === null) note = t('tune.note.noneTestable')
     }
 
     let arm: 'on' | 'off' | null = null
@@ -328,21 +348,21 @@ export class AutoTuneService {
     if (arm === 'on' && trial && plan) {
       const steps = new Set(plan.steps.map((st) => st.tweak))
       if (!trial.tweaks.some((t) => steps.has(t))) {
-        const why = plan.skipped.find((sk) => trial.tweaks.includes(sk.tweak))?.reason ?? 'there is nothing to change for it right now'
+        const why = plan.skipped.find((sk) => trial.tweaks.includes(sk.tweak))?.reason ?? t('tune.note.nothingForIt')
         const unitId = trial.id
         this.edit(game.id, (t) => {
           t.skipped = { ...t.skipped, [unitId]: why }
         })
         arm = null
         active.arm = null
-        active.note = `${trial.title} has nothing to change right now (${why}), so this session is not measured.`
+        active.note = t('tune.note.nothingNow', { unit: trial.title, why })
         tweaks = [...kept]
         plan = tweaks.length > 0 ? await this.d.advanced.preview(game.id, tweaks) : null
       }
     }
     if (!plan || plan.steps.length === 0) {
       if (plan) {
-        const nothing = `Nothing to change: ${plan.skipped.map((sk) => sk.reason).join(' ') || 'everything that was kept is already in place.'}`
+        const nothing = t('tune.note.nothingToChange', { reasons: plan.skipped.map((sk) => sk.reason).join(' ') || t('tune.note.allInPlace') })
         active.note = active.note === null ? nothing : `${active.note} ${nothing}`
       }
       active.signature = this.signature()
@@ -355,7 +375,7 @@ export class AutoTuneService {
     } catch (err) {
       // A tweak that fails is not retried in this session; the session is not measured.
       active.arm = null
-      active.note = `Could not apply: ${msg(err)}`
+      active.note = t('tune.note.couldNotApply', { error: msg(err) })
       if (arm === 'on' && trial) this.recordFailure(game, trial, msg(err), false)
       this.d.changed()
       throw err
@@ -372,8 +392,8 @@ export class AutoTuneService {
         const notes = sess?.notes ?? []
         // Nothing failed but Windows refused on a protected program: that is the game's protection, not a glitch.
         const protectedByGame = errors.length === 0 && notes.length > 0
-        const why = errors[0] ?? notes[0] ?? 'it was skipped (nothing to change)'
-        active.note = `${trial.title} could not be applied this session, so this session is not measured.`
+        const why = errors[0] ?? notes[0] ?? t('tune.note.skipped')
+        active.note = t('tune.note.notApplied', { unit: trial.title })
         this.recordFailure(game, trial, why, protectedByGame)
       }
     }
@@ -386,16 +406,16 @@ export class AutoTuneService {
       u.failures += 1
       if (protectedByGame && u.status === 'testing') {
         u.status = 'dropped'
-        u.reason = `The game's protection refuses this change (${why}), so it is never tested for this game.`
+        u.reason = t('tune.fail.protected', { why })
         u.decidedAt = this.iso()
-        this.logLine(g, `${unit.title}: dropped. ${u.reason}`)
+        this.logLine(g, t('tune.log.dropped', { unit: unit.title, reason: u.reason }))
       } else if (u.failures >= 2 && u.status === 'testing') {
         u.status = 'dropped'
-        u.reason = `It could not be applied in ${u.failures} sessions in a row (${why}), so it is not tested.`
+        u.reason = t('tune.fail.twice', { failures: String(u.failures), why })
         u.decidedAt = this.iso()
-        this.logLine(g, `${unit.title}: dropped. ${u.reason}`)
+        this.logLine(g, t('tune.log.dropped', { unit: unit.title, reason: u.reason }))
       } else {
-        this.logLine(g, `${unit.title}: could not be applied this session (${why}); it is tried again next session, once more.`)
+        this.logLine(g, t('tune.log.retry', { unit: unit.title, why }))
       }
       g.units[unit.id] = u
     })
@@ -412,7 +432,7 @@ export class AutoTuneService {
     if (!a || a.arm === null || a.tainted !== null) return
     if (this.d.runningPids(a.gameId).length === 0) return
     if (this.signature() !== a.signature) {
-      a.tainted = 'What was applied changed during the session (by hand, or a restore), so this session is not a fair "on" or "off" sample.'
+      a.tainted = t('tune.note.tainted')
       return
     }
     a.builder.push(this.now().getTime(), readingFromMetrics(m), m.frametimesMs)
@@ -428,30 +448,30 @@ export class AutoTuneService {
     if (!unit) return
     const arm = a.arm
     this.edit(game.id, (g) => {
-      const label = `${unit.title} (${arm === 'on' ? 'on' : 'off'})`
+      const label = arm === 'on' ? t('tune.log.labelOn', { unit: unit.title }) : t('tune.log.labelOff', { unit: unit.title })
       const why = (r: Record<string, number>): string => {
         const parts = Object.entries(r)
           .filter(([, n]) => n > 0)
-          .map(([k, n]) => `${n} ${k === 'warmup' ? 'warm-up seconds' : k === 'idle' ? 'menu/idle blocks' : k === 'stall' ? 'stall blocks' : k === 'capped' ? 'capped blocks' : 'gap blocks'}`)
-        return parts.length > 0 ? ` Thrown away: ${parts.join(', ')}.` : ''
+          .map(([k, n]) => rejectText(k, n))
+        return parts.length > 0 ? ` ${t('tune.log.thrownAway', { parts: parts.join(', ') })}` : ''
       }
       if (a.tainted) {
         g.wasted += 1
-        this.logLine(g, `${label}: this session was not counted. ${a.tainted}`)
+        this.logLine(g, t('tune.log.tainted', { label, reason: a.tainted }))
         return
       }
       const res = a.builder.result()
       const stat = sessionStat(this.iso(), res.blocks, MIN_SESSION_BLOCKS)
       if (!stat) {
         g.wasted += 1
-        this.logLine(g, `${label}: this session was not counted: ${res.blocks.length} usable 10-second blocks (at least ${MIN_SESSION_BLOCKS} are needed).${why(res.rejected)}`)
+        this.logLine(g, `${t('tune.log.tooFew', { label, blocks: String(res.blocks.length), min: String(MIN_SESSION_BLOCKS) })}${why(res.rejected)}`)
         return
       }
       const u = g.units[unit.id] ?? emptyUnit()
       const side = arm === 'on' ? u.on : u.off
       side.sessions = [...side.sessions, stat].slice(-g.maxSessionsPerArm)
       g.units[unit.id] = u
-      this.logLine(g, `${label}: counted ${stat.blocks} usable blocks (${Math.round(stat.blocks / 6)} min of steady play).${why(res.rejected)}`)
+      this.logLine(g, `${t('tune.log.counted', { label, blocks: String(stat.blocks), minutes: String(Math.round(stat.blocks / 6)) })}${why(res.rejected)}`)
       if (u.override !== null || u.status !== 'testing') return
       const dec = decide(u.on, u.off, { minBlocks: g.minBlocks, maxSessionsPerArm: g.maxSessionsPerArm })
       u.effect = dec.effect
@@ -460,13 +480,13 @@ export class AutoTuneService {
       u.reason = dec.reason
       if (dec.state === 'keep') {
         u.status = 'kept'
-        this.logLine(g, `${unit.title}: kept. ${effectLabel(dec.effect)}. ${dec.reason}`)
+        this.logLine(g, t('tune.log.kept', { unit: unit.title, effect: effectLabel(dec.effect, t, fmt()), reason: dec.reason }))
       } else if (dec.state === 'drop') {
         u.status = 'dropped'
-        this.logLine(g, `${unit.title}: dropped, turned off for this game. ${dec.reason}${dec.effect ? ` ${effectLabel(dec.effect)}.` : ''}`)
+        this.logLine(g, `${t('tune.log.droppedOff', { unit: unit.title, reason: dec.reason })}${dec.effect ? ` ${effectLabel(dec.effect, t, fmt())}.` : ''}`)
       } else {
         u.status = 'inconclusive'
-        this.logLine(g, `${unit.title}: inconclusive, leave it off. ${dec.reason}`)
+        this.logLine(g, t('tune.log.inconclusive', { unit: unit.title, reason: dec.reason }))
       }
     })
     this.d.changed()
@@ -495,7 +515,7 @@ export class AutoTuneService {
         try {
           this.gameExited(ref(g))
         } catch (err) {
-          const m = `Auto-tune could not save a session of ${g.name}: ${msg(err)}`
+          const m = t('tune.svc.tune.saveFailed', { game: g.name, error: msg(err) })
           if (this.d.reportError) this.d.reportError(m)
           else console.error(m)
         }
@@ -526,21 +546,21 @@ export class AutoTuneService {
       const skipped = g.skipped[u.id]
       let state: TuneRow['state'] = eff === 'kept' ? 'keeping' : eff === 'dropped' ? 'dropped' : eff === 'inconclusive' ? 'inconclusive' : 'testing'
       let text: string
-      if (st?.override === 'keep') text = `Keeping (your choice).${st.effect ? ` Measured: ${effectLabel(st.effect)}.` : ''}`
-      else if (st?.override === 'drop') text = 'Off (your choice).'
-      else if (state === 'keeping') text = `Keeping: ${effectLabel(st?.effect ?? null)}.`
-      else if (state === 'dropped') text = `Dropped: ${st?.reason ?? 'no clear difference'}`
-      else if (state === 'inconclusive') text = `Inconclusive, left off: ${st?.reason ?? ''}`
+      if (st?.override === 'keep') text = `${t('tune.row.keepChoice')}${st.effect ? ` ${t('tune.row.measured', { effect: effectLabel(st.effect, t, fmt()) })}` : ''}`
+      else if (st?.override === 'drop') text = t('tune.row.dropChoice')
+      else if (state === 'keeping') text = t('tune.row.keeping', { effect: effectLabel(st?.effect ?? null, t, fmt()) })
+      else if (state === 'dropped') text = t('tune.row.dropped', { reason: st?.reason ?? t('tune.row.noClear') })
+      else if (state === 'inconclusive') text = t('tune.row.inconclusive', { reason: st?.reason ?? '' })
       else if (coveredByBundle) {
         state = 'keeping'
-        text = 'Part of a kept bundle.'
+        text = t('tune.row.bundle')
       } else if (skipped) {
         state = 'unavailable'
-        text = `Can't be tested: ${skipped}`
-      } else text = `Testing: ${on.length} sessions on (${blocksOn} blocks), ${off.length} off (${blocksOff} blocks).`
+        text = t('tune.row.cantTest', { reason: skipped })
+      } else text = t('tune.row.testing', { on: String(on.length), blocksOn: String(blocksOn), off: String(off.length), blocksOff: String(blocksOff) })
       return {
         unit: u.id,
-        title: u.title,
+        title: unitTitle(u.id, t),
         tweaks: u.tweaks,
         state,
         text,
@@ -556,7 +576,8 @@ export class AutoTuneService {
     const testable = rows.filter((r) => r.state !== 'unavailable')
     const decided = testable.filter((r) => r.state !== 'testing').length
     const done = testable.length > 0 && decided === testable.length
-    const label = !g.enabled ? 'Off' : file.paused ? `Paused (${decided}/${testable.length} tweaks decided)` : done ? 'Done' : `Learning ${decided}/${testable.length} tweaks`
+    const progress = { decided: String(decided), total: String(testable.length) }
+    const label = !g.enabled ? t('tune.label.off') : file.paused ? t('tune.label.paused', progress) : done ? t('tune.label.done') : t('tune.label.learning', progress)
     const a = this.active
     let current: TuneCurrentTrial | null = null
     if (a && a.gameId === gameId) {
@@ -593,8 +614,8 @@ export class AutoTuneService {
       kept,
       fpsReady: this.d.overlayOn(),
       gameRunning: this.d.runningPids(gameId).length > 0,
-      explanation: EXPLANATION,
-      caveat: TUNE_CAVEAT,
+      explanation: t('tune.auto.explanation'),
+      caveat: t('tune.auto.caveat'),
       loadError: this.store.loadError
     }
   }

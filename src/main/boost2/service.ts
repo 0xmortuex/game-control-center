@@ -12,7 +12,6 @@ import {
   BOOST2_SESSION_FILE,
   BOOST_COMPARE_FILE,
   BOOST_COMPARE_VERSION,
-  POWER_SETTINGS,
   PRESETS,
   REGISTRY_TARGETS,
   TWEAKS,
@@ -46,7 +45,8 @@ import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { CompareRecorder, compareRuns, type Reading } from './compare'
 import { accessDeniedNote, applyAdvanced, isProcessStep, journalCurrent, restoreAdvanced, revertItem, type AdvancedOps } from './executor'
 import type { ChangeRecorder } from '../restore/types' // restore
-import { buildAdvancedPlan, exeBelongsToGame, playingExePath, type HybridInfo, type PlanEnv, type PowerRead, type ProcRow, type RegRead } from './logic'
+import { buildAdvancedPlan, exeBelongsToGame, playingExePath, powerValueText, type HybridInfo, type PlanEnv, type PowerRead, type ProcRow, type RegRead } from './logic'
+import { fmt as numbers, t } from '../i18n'
 import type { GameChild } from '../processes/game-tree'
 import type { AdvancedReader } from './real-ops'
 
@@ -118,7 +118,9 @@ const msg = (err: unknown): string => (err instanceof Error ? err.message : Stri
 // acgate: begin
 /** Tweaks that change the priority, CPU cores or efficiency mode of a program (the ones an anti-cheat can protect against). */
 export const PROCESS_TWEAKS: readonly TweakId[] = ['game.ecoQosOff', 'game.cpuSetPCores', 'bg.ecoQos']
-export const GATE_SKIP_NOTE = "Left out for this session: the game's anti-cheat documents changes to programs' priority, cores or efficiency mode as risky. Nothing was changed."
+export function gateSkipNote(): string {
+  return t('tune.svc.gateSkip')
+}
 // acgate: end
 
 export class AdvancedBoostService {
@@ -162,7 +164,7 @@ export class AdvancedBoostService {
     const allow = new Set(BACKGROUND_ALLOW_LIST)
     if (patch.backgroundApps) {
       const bad = patch.backgroundApps.filter((n) => !allow.has(n.toLowerCase()))
-      if (bad.length > 0) throw new Error(`${bad.join(', ')} cannot be used here: only browsers, launchers, chat/music clients and cloud-sync apps from a fixed list can be put in efficiency mode.`)
+      if (bad.length > 0) throw new Error(t('tune.svc.notAllowed', { names: bad.join(', ') }))
     }
     const next = this.configStore.update((f) => {
       const cur = f.games[gameId] ?? defaultGameConfig()
@@ -210,7 +212,7 @@ export class AdvancedBoostService {
   // ---- environment and plan ---------------------------------------------------------------------------
 
   private async readPower(scheme: string | null, key: PowerSettingKey): Promise<PowerRead> {
-    if (scheme === null) return { unavailable: 'no active power plan was found' }
+    if (scheme === null) return { unavailable: t('tune.svc.noActivePlan') }
     try {
       return { ac: await this.d.ops.getPowerAc(scheme, key) }
     } catch (err) {
@@ -267,7 +269,7 @@ export class AdvancedBoostService {
     plan.steps = plan.steps.filter((s) => {
       // acgate: begin (the anti-cheat gate left process changes out for this run: the same skipped list)
       if (isProcessStep(s.spec) && this.gateSkip.has(gameId)) {
-        plan.skipped.push({ tweak: s.tweak, reason: GATE_SKIP_NOTE })
+        plan.skipped.push({ tweak: s.tweak, reason: gateSkipNote() })
         return false
       }
       // acgate: end
@@ -275,8 +277,8 @@ export class AdvancedBoostService {
       plan.skipped.push({ tweak: s.tweak, reason: accessDeniedNote(s.spec) })
       return false
     })
-    if (config.tweaks.some((t) => tweakDef(t).needsHelper) && !this.d.helperConnected()) {
-      plan.warnings.push('The admin helper is not connected, so steps that need it will fail. Connect it in Settings first.')
+    if (config.tweaks.some((id) => tweakDef(id).needsHelper) && !this.d.helperConnected()) {
+      plan.warnings.push(t('tune.svc.helperMissing'))
     }
     return plan
   }
@@ -293,7 +295,7 @@ export class AdvancedBoostService {
   }
 
   async apply(gameId: string, tweaks?: readonly TweakId[]): Promise<void> {
-    if (this.busy) throw new Error('Another advanced boost step is still running.')
+    if (this.busy) throw new Error(t('tune.svc.busy'))
     this.busy = true
     try {
       const game = this.game(gameId)
@@ -302,13 +304,13 @@ export class AdvancedBoostService {
         this.last = { at: this.now().toISOString(), gameName: game.name, errors: repaired.problems, notes: repaired.notes }
       }
       if (this.activeNonPersistent()) {
-        throw new Error(`The advanced boost is already on for ${this.session?.gameName ?? 'a game'}; restore it first.`)
+        throw new Error(this.session?.gameName ? t('tune.svc.alreadyOn', { game: this.session.gameName }) : t('tune.svc.alreadyOnUnknown'))
       }
       const running = this.d.runningPids(gameId)
-      if (running.length === 0) throw new Error(`${game.exe} is not running, so there is nothing to apply the boost to yet.`)
+      if (running.length === 0) throw new Error(t('tune.svc.notRunning', { exe: game.exe }))
       const plan = await this.preview(gameId, tweaks)
       if (plan.steps.length === 0) {
-        throw new Error(`Nothing to do for ${game.name}: ${[...plan.skipped.map((s) => s.reason), ...plan.warnings].join(' ') || 'no tweak is switched on.'}`)
+        throw new Error(t('tune.svc.nothingToDo', { game: game.name, reasons: [...plan.skipped.map((s) => s.reason), ...plan.warnings].join(' ') || t('tune.svc.noTweakOn') }))
       }
       // Remember where the exe lives (needed for the fullscreen flag).
       const procs = await this.d.reader.processes()
@@ -321,7 +323,7 @@ export class AdvancedBoostService {
       if (repaired.notes.length + repaired.problems.length === 0) this.last = null
       this.d.changed()
       if (session.errors.length > 0 && session.items.length === 0) {
-        throw new Error(`No advanced step could be applied: ${session.errors.join('; ')}`)
+        throw new Error(t('tune.svc.noneApplied', { errors: session.errors.join('; ') }))
       }
     } finally {
       this.busy = false
@@ -349,14 +351,14 @@ export class AdvancedBoostService {
 
   /** Put ONE recorded step back and take it off the record. Raises with the reason when it cannot. */
   async undoItem(seq: number, spec: StepSpec): Promise<void> {
-    if (this.busy) throw new Error('Another advanced boost step is still running.')
+    if (this.busy) throw new Error(t('tune.svc.busy'))
     this.busy = true
     try {
       const session = this.liveSession()
       const item = session?.items.find((i) => i.seq === seq && JSON.stringify(i.spec) === JSON.stringify(spec))
-      if (!session || !item) throw new Error('The advanced boost no longer has this step on its restore record (it was already put back).')
+      if (!session || !item) throw new Error(t('tune.svc.stepGone'))
       const r = await revertItem(item, this.d.ops, this.d.recorder)
-      if (!r.done) throw new Error(r.error ?? 'The step could not be put back.')
+      if (!r.done) throw new Error(r.error ?? t('tune.svc.stepNotPutBack'))
       const remaining = session.items.filter((i) => i !== item)
       if (remaining.length === 0) {
         removeFile(this.sessionFile)
@@ -379,7 +381,7 @@ export class AdvancedBoostService {
     if (!session || session.items.length === 0) {
       if (session) removeFile(this.sessionFile)
       this.session = null
-      return { errors: [], notes: ['The advanced boost is not on.'] }
+      return { errors: [], notes: [t('tune.svc.notOn')] }
     }
     const r = await restoreAdvanced(session, this.d.ops, { includePersistent }, this.d.recorder)
     const remaining: AppliedItem[] = [...r.kept, ...r.failed].sort((a, b) => a.seq - b.seq)
@@ -413,7 +415,7 @@ export class AdvancedBoostService {
       const r = await revertItem(item, this.d.ops, this.d.recorder)
       if (r.done) {
         session.items.splice(session.items.indexOf(item), 1)
-        notes.push(`The fullscreen setting for ${spec.valueName} did not belong to ${game.name} (${game.exe}); it was put back to what it was.`)
+        notes.push(t('tune.svc.fsoForeign', { path: spec.valueName, game: game.name, exe: game.exe }))
       } else if (r.error) problems.push(r.error)
     }
     if (notes.length > 0 || problems.length > 0) {
@@ -436,7 +438,7 @@ export class AdvancedBoostService {
     if (!this.session) return
     const r = await this.restore(false)
     const hadNonPersistent = left.items.some((i) => !i.persistent)
-    if (hadNonPersistent) notes.push(`The advanced boost for ${left.gameName} was restored at the next start.`)
+    if (hadNonPersistent) notes.push(t('tune.svc.recovered', { game: left.gameName }))
     problems.push(...r.errors)
     if (r.errors.length > 0 && this.session) {
       // One retry per start: what failed again is dropped from the record, with the error kept in the notes.
@@ -471,49 +473,54 @@ export class AdvancedBoostService {
 
   // ---- what the page sees ---------------------------------------------------------------------------------
 
+  /** A timer value in ms ("15.625" / "15,625"). */
+  private static ms(hundredNs: number): string {
+    return numbers().number(hundredNs / 10000, { maximumFractionDigits: 4, useGrouping: false })
+  }
+
   private fmt(spec: StepSpec, v: AppliedItem['before'] | null): string {
     if (!v) return '?'
     switch (v.kind) {
       case 'throttle':
-        return (v.controlMask & 1) === 0 ? 'system decides' : (v.stateMask & 1) === 1 ? 'efficiency mode on' : 'efficiency mode off'
+        return (v.controlMask & 1) === 0 ? t('tune.val.systemDecides') : (v.stateMask & 1) === 1 ? t('tune.val.ecoOn') : t('tune.val.ecoOff')
       case 'priority':
-        return v.level
+        return t(`tune.priority.${v.level}`)
       case 'cpuSet':
-        return v.ids.length === 0 ? 'any core' : `${v.ids.length} cores`
+        return v.ids.length === 0 ? t('tune.val.anyCore') : t('tune.val.cores', { cores: String(v.ids.length) })
       case 'power':
-        return spec.kind === 'power' ? POWER_SETTINGS[spec.setting].describe(v.ac) : String(v.ac)
+        return spec.kind === 'power' ? powerValueText(spec.setting, v.ac) : String(v.ac)
       case 'registry':
-        return v.present ? String(v.data) : 'not set'
+        return v.present ? String(v.data) : t('tune.val.notSet')
       case 'timer':
-        return `${v.currentHundredNs / 10000} ms`
+        return t('tune.val.ms', { ms: AdvancedBoostService.ms(v.currentHundredNs) })
       case 'trim':
-        return 'n/a'
+        return t('tune.val.na')
     }
   }
 
   private afterText(spec: StepSpec): string {
     switch (spec.kind) {
       case 'throttle':
-        return spec.mode === 'on' ? 'efficiency mode on' : 'efficiency mode off'
+        return spec.mode === 'on' ? t('tune.val.ecoOn') : t('tune.val.ecoOff')
       case 'priority':
-        return spec.to
+        return t(`tune.priority.${spec.to}`)
       case 'cpuSet':
-        return `${spec.ids.length} performance cores`
+        return t('tune.val.pCores', { cores: String(spec.ids.length) })
       case 'power':
-        return POWER_SETTINGS[spec.setting].describe(spec.value)
+        return powerValueText(spec.setting, spec.value)
       case 'registry':
         return String(spec.data)
       case 'timer':
-        return `${spec.hundredNs / 10000} ms requested`
+        return t('tune.val.msRequested', { ms: AdvancedBoostService.ms(spec.hundredNs) })
       case 'trim':
-        return 'trimmed once'
+        return t('tune.val.trimmed')
     }
   }
 
   private async currentValue(tweak: TweakId, scheme: string | null, hybrid: HybridInfo, config: GameAdvancedConfig, gameExe: string): Promise<{ current: string | null; unavailable: string | null }> {
     const power = async (key: PowerSettingKey): Promise<{ current: string | null; unavailable: string | null }> => {
       const r = await this.readPower(scheme, key)
-      return 'ac' in r ? { current: POWER_SETTINGS[key].describe(r.ac), unavailable: null } : { current: null, unavailable: r.unavailable }
+      return 'ac' in r ? { current: powerValueText(key, r.ac), unavailable: null } : { current: null, unavailable: r.unavailable }
     }
     const reg = async (target: RegistryTargetId, whenAbsent: string): Promise<{ current: string | null; unavailable: string | null }> => {
       const r = await this.readReg(target, null)
@@ -528,23 +535,23 @@ export class AdvancedBoostService {
       case 'power.pcieLinkOff':
         return power('pcieLinkState')
       case 'capture.gameDvrOff':
-        return reg('gameDvrEnabled', 'not set')
+        return reg('gameDvrEnabled', t('tune.val.notSet'))
       case 'capture.gameModeOn':
-        return reg('autoGameMode', 'not set (on by default)')
+        return reg('autoGameMode', t('tune.val.notSetDefaultOn'))
       case 'game.cpuSetPCores':
         return hybrid.reliable && hybrid.hybrid
           ? { current: hybrid.note, unavailable: null }
-          : { current: null, unavailable: hybrid.reliable ? 'This CPU has only one core type.' : hybrid.note }
+          : { current: null, unavailable: hybrid.reliable ? t('tune.val.oneCoreType') : hybrid.note }
       case 'game.fullscreenOptOff': {
         if (!config.exePath) return { current: null, unavailable: null }
-        if (!exeBelongsToGame(config.exePath, gameExe)) return { current: null, unavailable: `The saved file location is not ${gameExe}; start the game once with this page open.` }
+        if (!exeBelongsToGame(config.exePath, gameExe)) return { current: null, unavailable: t('tune.val.fsoForeign', { exe: gameExe }) }
         const r = await this.readReg('compatLayer', config.exePath)
         if ('error' in r) return { current: null, unavailable: r.error }
-        return { current: r.present ? String(r.data) : 'no flags set', unavailable: null }
+        return { current: r.present ? String(r.data) : t('tune.val.noFlags'), unavailable: null }
       }
       case 'timer.resolution':
         try {
-          return { current: `${this.d.ops.queryTimer() / 10000} ms now`, unavailable: null }
+          return { current: t('tune.val.msNow', { ms: AdvancedBoostService.ms(this.d.ops.queryTimer()) }), unavailable: null }
         } catch (err) {
           return { current: null, unavailable: msg(err) }
         }
@@ -562,21 +569,21 @@ export class AdvancedBoostService {
       this.d.reader.processes().catch(() => [] as ProcRow[])
     ])
     const info: InfoRow[] = await this.d.reader.info(hybrid).catch((err: unknown) => [
-      { id: 'windowsBuild' as const, title: 'Windows information', value: `could not be read (${msg(err)})`, state: 'unknown' as const, advice: '' }
+      { id: 'windowsBuild' as const, title: t('tune.info.windowsInfo'), value: t('tune.info.couldNotRead', { error: msg(err) }), state: 'unknown' as const, advice: '' }
     ])
     const rows: TweakRowView[] = []
-    for (const t of TWEAKS) {
-      const cur = await this.currentValue(t.id, scheme, hybrid, config, game.exe)
-      const items = (this.session?.items ?? []).filter((i) => i.tweak === t.id)
+    for (const tw of TWEAKS) {
+      const cur = await this.currentValue(tw.id, scheme, hybrid, config, game.exe)
+      const items = (this.session?.items ?? []).filter((i) => i.tweak === tw.id)
       const first = items[0]
       rows.push({
-        tweak: t.id,
-        enabled: config.tweaks.includes(t.id),
+        tweak: tw.id,
+        enabled: config.tweaks.includes(tw.id),
         current: cur.current,
         applied: first
           ? {
-              before: items.length > 1 ? `${items.length} items` : this.fmt(first.spec, first.before),
-              after: items.length > 1 ? `${items.length} items changed` : this.afterText(first.spec),
+              before: items.length > 1 ? t('tune.val.items', { items: String(items.length) }) : this.fmt(first.spec, first.before),
+              after: items.length > 1 ? t('tune.val.itemsChanged', { items: String(items.length) }) : this.afterText(first.spec),
               persistent: first.persistent
             }
           : null,
@@ -621,7 +628,7 @@ export class AdvancedBoostService {
   startCompare(gameId: string, seconds: number): void {
     const game = this.game(gameId)
     if (this.compareStore.loadError) throw new Error(this.compareStore.loadError)
-    if (this.d.runningPids(gameId).length === 0) throw new Error(`${game.exe} is not running; start the game, then start the measurement.`)
+    if (this.d.runningPids(gameId).length === 0) throw new Error(t('tune.svc.compareNotRunning', { exe: game.exe }))
     const on = this.boostOnFor(gameId)
     this.recordingProblem = null
     this.recorder.start({
@@ -669,9 +676,9 @@ export class AdvancedBoostService {
     const elapsed = this.recorder.elapsedSeconds
     let problem = this.recordingProblem
     if (active && !problem) {
-      if (this.d.runningPids(active.gameId).length === 0) problem = `${active.gameName} is not running.`
-      else if (elapsed >= 5 && this.recorder.count === 0) problem = 'No readings are arriving. Turn the stats overlay on for the game (readings come from it).'
-      else if (elapsed >= 10 && this.recorder.fpsCount === 0) problem = 'No FPS source yet: FPS needs PresentMon and the admin helper. CPU and GPU load are still recorded.'
+      if (this.d.runningPids(active.gameId).length === 0) problem = t('tune.svc.gameNotRunning', { game: active.gameName })
+      else if (elapsed >= 5 && this.recorder.count === 0) problem = t('tune.svc.noReadings')
+      else if (elapsed >= 10 && this.recorder.fpsCount === 0) problem = t('tune.svc.noFps')
     }
     const recording: RecordingState = {
       recording: active !== null,

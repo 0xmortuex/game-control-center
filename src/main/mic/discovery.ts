@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { MicConflict, MicEngineLocation } from '../../shared/mic'
+import { t } from '../i18n'
 
 export const ENGINE_EXE = 'micboost-engine.exe'
 
@@ -25,7 +26,7 @@ export function hashFileSha256(file: string): Promise<string> {
 /** Null when the file is the known build; otherwise a plain sentence. A different hash is a warning, never a block. */
 export function engineHashWarning(file: string, sha256: string): string | null {
   if (sha256.toUpperCase() === KNOWN_ENGINE_SHA256) return null
-  return `${file} is not the build this page was tested with (SHA-256 ${sha256.slice(0, 12)}... instead of ${KNOWN_ENGINE_SHA256.slice(0, 12)}...). It may still work; rebuild micboost-engine.exe from the current micboost sources if something misbehaves.`
+  return t('mic.error.hashWarning', { file, got: sha256.slice(0, 12), want: KNOWN_ENGINE_SHA256.slice(0, 12) })
 }
 
 /** setting -> <resources>\engine\micboost-engine.exe -> <home>\mic-boost\dist\micboost-engine.exe. First that exists wins. */
@@ -75,6 +76,8 @@ export async function findMicConflicts(deps: ConflictDeps): Promise<MicConflict>
 export function describeConflict(c: MicConflict): string {
   const first = c.processes[0]
   if (!first) return ''
-  const where = first.path ? ` (${first.path})` : ''
-  return `${first.name} is already running${where}, PID ${first.pid}. Two programs on the same virtual cable would fight, so the microphone engine was not started. Close ${first.name} first.`
+  // A PID is an id, not a quantity: inserted as it is, never formatted.
+  return first.path
+    ? t('mic.error.conflict', { name: first.name, path: first.path, pid: String(first.pid) })
+    : t('mic.error.conflictNoPath', { name: first.name, pid: String(first.pid) })
 }

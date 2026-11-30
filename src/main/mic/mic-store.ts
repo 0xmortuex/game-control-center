@@ -20,6 +20,7 @@ import {
   type MicSettings
 } from '../../shared/mic'
 import { readJsonFile, writeJsonFile } from '../json-file'
+import { t } from '../i18n'
 
 export class MicStore {
   private timer: NodeJS.Timeout | null = null
@@ -117,14 +118,14 @@ export interface ParsedImport {
 
 /** Validate the text of a micboost settings.json. Unknown keys go into `extra` untouched. */
 export function parseMicboostSettings(text: string, source: string, base: MicSettings = MIC_DEFAULT_SETTINGS): ParsedImport {
-  if (text.length > MAX_IMPORT_BYTES) throw new MicImportError(`${source} is larger than ${MAX_IMPORT_BYTES} bytes; it does not look like a micboost settings file`)
+  if (text.length > MAX_IMPORT_BYTES) throw new MicImportError(t('mic.importError.tooLarge', { file: source, bytes: String(MAX_IMPORT_BYTES) }))
   let raw: unknown
   try {
     raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
   } catch (err) {
-    throw new MicImportError(`${source} is not JSON (${(err as Error).message})`)
+    throw new MicImportError(t('mic.importError.notJson', { file: source, message: (err as Error).message }))
   }
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new MicImportError(`${source} must hold one JSON object`)
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new MicImportError(t('mic.importError.notObject', { file: source }))
   const obj = raw as Record<string, unknown>
   const knownPart: Record<string, unknown> = {}
   const extra: Record<string, unknown> = {}
@@ -135,7 +136,8 @@ export function parseMicboostSettings(text: string, source: string, base: MicSet
   const parsed = importSchema.safeParse(knownPart)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
-    throw new MicImportError(`${source}: ${issue ? `${issue.path.join('.') || '(root)'} ${issue.message}` : 'the settings are not valid'}`)
+    // The zod issue (key path and message) is technical detail and stays as zod writes it.
+    throw new MicImportError(t('mic.importError.invalid', { file: source, problem: issue ? `${issue.path.join('.') || '(root)'} ${issue.message}` : t('mic.importError.invalidDefault') }))
   }
   const values = parsed.data as Record<string, unknown>
   const settings: Record<string, unknown> = { ...base }
@@ -156,7 +158,7 @@ export function parseMicboostSettings(text: string, source: string, base: MicSet
     if (p === 'Custom' || (MIC_PRESET_NAMES as readonly string[]).includes(p)) settings['preset'] = p
     else {
       settings['preset'] = 'Custom'
-      notes.push(`The preset "${p}" is not one of the five presets, so the sound is shown as Custom.`)
+      notes.push(t('mic.importError.unknownPreset', { preset: p }))
     }
   } else {
     // A file without a preset is a hand-made sound.
@@ -178,8 +180,8 @@ export function readMicboostSettings(file: string, base?: MicSettings): ParsedIm
     text = fs.readFileSync(file, 'utf8')
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code
-    if (code === 'ENOENT') throw new MicImportError(`${file} does not exist`)
-    throw new MicImportError(`${file} could not be read: ${(err as Error).message}`)
+    if (code === 'ENOENT') throw new MicImportError(t('mic.importError.missing', { file }))
+    throw new MicImportError(t('mic.importError.unreadable', { file, message: (err as Error).message }))
   }
   return parseMicboostSettings(text, file, base)
 }

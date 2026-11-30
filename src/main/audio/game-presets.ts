@@ -11,6 +11,7 @@
  */
 import type { MicPresetName, MicSettings } from '../../shared/mic'
 import type { ChangeRecorder } from '../restore/types' // restore
+import { t } from '../i18n'
 
 export interface GamePresetsMic {
   settings(): MicSettings
@@ -106,7 +107,7 @@ export class GamePresets {
         await this.finishIfIdle()
       }
     } catch (err) {
-      problems.push(`microphone preset: ${(err as Error).message}`)
+      problems.push(t('audio.hub.presetProblem', { error: (err as Error).message }))
     }
     return problems
   }
@@ -125,10 +126,10 @@ export class GamePresets {
       await this.mic.restoreSettings(saved)
       this.mic.keepRestore(null)
       this.recorder?.reverted('mic', 'microphone settings', { ok: true, note: 'Put back at the next start.' }) // restore
-      return 'The microphone settings from before the last game were put back (the app ended while a game preset was on).'
+      return t('audio.hub.presetRecovered')
     } catch (err) {
       this.recorder?.reverted('mic', 'microphone settings', { ok: false, error: (err as Error).message }) // restore
-      throw new Error(`Could not put back the microphone settings from before the last game: ${(err as Error).message}`, { cause: err })
+      throw new Error(t('audio.hub.presetRecoverFailed', { error: (err as Error).message }), { cause: err })
     }
   }
 

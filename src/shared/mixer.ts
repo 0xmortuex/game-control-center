@@ -8,6 +8,7 @@
  * a crash is repaired at the next start.
  */
 import { z } from 'zod'
+import type { Translate } from './i18n'
 
 // mixer: begin
 export const MIXER_FILE = 'mixer.json'
@@ -142,16 +143,16 @@ export function percentOf(volume: number): number {
   return Math.round(Math.min(1, Math.max(0, volume)) * 100)
 }
 
-export function isProtectedExe(exe: string, ownExe: string | null): { protected: boolean; reason: string | null } {
+export function isProtectedExe(exe: string, ownExe: string | null, t: Translate): { protected: boolean; reason: string | null } {
   const e = exe.toLowerCase()
-  if (e === '') return { protected: true, reason: 'Windows did not say which program this is, so it is left alone.' }
-  if (MIXER_PROTECTED_EXES.includes(e)) return { protected: true, reason: 'A Windows system process: never changed.' }
-  if (ownExe !== null && e === ownExe.toLowerCase()) return { protected: true, reason: 'This is Game Control Center itself: its own sounds are not changed here.' }
+  if (e === '') return { protected: true, reason: t('audio.mixer.protected.unknown') }
+  if (MIXER_PROTECTED_EXES.includes(e)) return { protected: true, reason: t('audio.mixer.protected.system') }
+  if (ownExe !== null && e === ownExe.toLowerCase()) return { protected: true, reason: t('audio.mixer.protected.self') }
   return { protected: false, reason: null }
 }
 
 /** Group sessions into one row per program. System-sounds sessions and protected programs are shown as protected rows. */
-export function groupSessions(sessions: readonly MixerSession[], changedIds: ReadonlySet<string>, ownExe: string | null): MixerApp[] {
+export function groupSessions(sessions: readonly MixerSession[], changedIds: ReadonlySet<string>, ownExe: string | null, t: Translate): MixerApp[] {
   const byKey = new Map<string, MixerSession[]>()
   for (const s of sessions) {
     const key = s.system ? 'systemsounds' : s.exe
@@ -162,10 +163,10 @@ export function groupSessions(sessions: readonly MixerSession[], changedIds: Rea
   const apps: MixerApp[] = []
   for (const [key, list] of byKey) {
     const first = list[0] as MixerSession
-    const p = isProtectedExe(key, ownExe)
+    const p = isProtectedExe(key, ownExe, t)
     apps.push({
       exe: key,
-      name: key === 'systemsounds' ? 'Windows system sounds' : first.name !== '' ? first.name : key === '' ? 'Unknown program' : key,
+      name: key === 'systemsounds' ? t('audio.mixer.systemSounds') : first.name !== '' ? first.name : key === '' ? t('audio.mixer.unknownProgram') : key,
       volume: percentOf(Math.max(...list.map((s) => s.volume))),
       muted: list.every((s) => s.muted),
       playing: list.some((s) => s.state === 1),
@@ -178,7 +179,7 @@ export function groupSessions(sessions: readonly MixerSession[], changedIds: Rea
   return apps.slice(0, MIXER_MAX_SESSIONS_SHOWN)
 }
 
-/** "Discord 60%, Chrome muted": one plain line for the history. */
+/** "Discord 60%, Chrome muted": one plain line for the history. Stays English: it is the change journal's before/after text, which the Change history compares as exact text. */
 export function describeEntries(entries: readonly { name: string; volume?: number | undefined; mute?: boolean | undefined }[]): string {
   if (entries.length === 0) return 'no app'
   return entries

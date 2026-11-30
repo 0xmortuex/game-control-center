@@ -19,6 +19,7 @@ import type { PriorityLevel } from '../boost/executor'
 import type { RegRead } from './logic'
 // restore: begin
 import type { ChangeRecorder } from '../restore/types'
+import { t } from '../i18n'
 // restore: end
 
 /** PROCESS_POWER_THROTTLING_EXECUTION_SPEED */
@@ -51,19 +52,21 @@ function message(err: unknown): string {
 export function describeSpec(spec: StepSpec): string {
   switch (spec.kind) {
     case 'throttle':
-      return `efficiency mode ${spec.mode} for ${spec.name} (PID ${spec.pid})`
+      return spec.mode === 'on'
+        ? t('tune.exec.spec.throttleOn', { name: spec.name, pid: String(spec.pid) })
+        : t('tune.exec.spec.throttleOff', { name: spec.name, pid: String(spec.pid) })
     case 'priority':
-      return `priority of ${spec.name} (PID ${spec.pid})`
+      return t('tune.exec.spec.priority', { name: spec.name, pid: String(spec.pid) })
     case 'cpuSet':
-      return `CPU set of ${spec.name} (PID ${spec.pid})`
+      return t('tune.exec.spec.cpuSet', { name: spec.name, pid: String(spec.pid) })
     case 'power':
-      return `power setting ${spec.setting}`
+      return t('tune.exec.spec.power', { setting: spec.setting })
     case 'registry':
-      return `registry ${REGISTRY_TARGETS[spec.target].key}`
+      return t('tune.exec.spec.registry', { key: REGISTRY_TARGETS[spec.target].key })
     case 'timer':
-      return 'timer resolution request'
+      return t('tune.exec.spec.timer')
     case 'trim':
-      return `working set of ${spec.name} (PID ${spec.pid})`
+      return t('tune.exec.spec.trim', { name: spec.name, pid: String(spec.pid) })
   }
 }
 
@@ -71,8 +74,8 @@ export function describeSpec(spec: StepSpec): string {
 async function snapshotOf(spec: StepSpec, ops: AdvancedOps): Promise<Snapshot> {
   switch (spec.kind) {
     case 'throttle': {
-      const t = await ops.getThrottle(spec.pid)
-      return { kind: 'throttle', controlMask: t.controlMask, stateMask: t.stateMask }
+      const th = await ops.getThrottle(spec.pid)
+      return { kind: 'throttle', controlMask: th.controlMask, stateMask: th.stateMask }
     }
     case 'priority':
       return { kind: 'priority', level: ops.getPriority(spec.pid) }
@@ -130,9 +133,11 @@ export function isAccessDenied(text: string): boolean {
 
 /** The plain sentence for a step on a protected program that Windows refused. Nothing was changed. */
 export function accessDeniedNote(spec: StepSpec): string {
-  const what = spec.kind === 'throttle' ? 'power mode' : spec.kind === 'priority' ? 'priority' : spec.kind === 'cpuSet' ? 'CPU core choice' : 'settings'
-  const name = 'name' in spec ? spec.name : 'this program'
-  return `Windows does not allow changing the ${what} of ${name}; it is protected by its anti-cheat. Nothing was changed.`
+  const name = 'name' in spec ? spec.name : t('tune.exec.thisProgram')
+  if (spec.kind === 'throttle') return t('tune.exec.denied.throttle', { name })
+  if (spec.kind === 'priority') return t('tune.exec.denied.priority', { name })
+  if (spec.kind === 'cpuSet') return t('tune.exec.denied.cpuSet', { name })
+  return t('tune.exec.denied.other', { name })
 }
 
 /** Steps on one other program, the only kinds a protected program can refuse. */
@@ -141,6 +146,8 @@ export function isProcessStep(spec: StepSpec): spec is Extract<StepSpec, { kind:
 }
 
 // restore: begin (the words the change journal uses for a step; one place, so apply, restore and "now" agree)
+// These stay English on purpose: a restore matches its entry by `journalTarget`, and the Change history compares
+// `journalCurrent` with the recorded `after` as exact text, so they must not change with the language.
 /** The journal's target for a step: what a later restore of the same step is matched on. */
 export function journalTarget(spec: StepSpec): string {
   switch (spec.kind) {
@@ -220,7 +227,7 @@ export async function revertItem(item: AppliedItem, ops: AdvancedOps, rec?: Chan
   const r = await revertItemInner(item, ops)
   // restore: begin (the journal learns how the step was put back; it never changes the outcome)
   if (rec && item.spec.kind !== 'trim') {
-    rec.reverted('boost2', journalTarget(item.spec), r.done ? { ok: true, ...(r.note ? { note: r.note } : {}) } : { ok: false, error: r.error ?? 'could not be put back' })
+    rec.reverted('boost2', journalTarget(item.spec), r.done ? { ok: true, ...(r.note ? { note: r.note } : {}) } : { ok: false, error: r.error ?? t('tune.exec.notPutBack') })
   }
   // restore: end
   return r
@@ -233,9 +240,9 @@ async function revertItemInner(item: AppliedItem, ops: AdvancedOps): Promise<Rev
     if (spec.kind === 'throttle' || spec.kind === 'priority' || spec.kind === 'cpuSet' || spec.kind === 'trim') {
       if (spec.kind === 'trim') return { done: true }
       const name = await ops.processName(spec.pid)
-      if (name === null) return { done: true, note: `${spec.name} (PID ${spec.pid}) is no longer running; nothing to put back.` }
+      if (name === null) return { done: true, note: t('tune.exec.gone', { name: spec.name, pid: String(spec.pid) }) }
       if (name.toLowerCase() !== spec.name.toLowerCase()) {
-        return { done: true, note: `PID ${spec.pid} now belongs to ${name}, not ${spec.name}; left alone.` }
+        return { done: true, note: t('tune.exec.pidReused', { pid: String(spec.pid), now: name, name: spec.name }) }
       }
     }
     if (spec.kind === 'throttle' && before.kind === 'throttle') await ops.setThrottle(spec.pid, before.controlMask, before.stateMask)
@@ -246,10 +253,10 @@ async function revertItemInner(item: AppliedItem, ops: AdvancedOps): Promise<Rev
       if (before.present && before.data !== null) await ops.writeRegistry(spec.target, spec.valueName, before.data)
       else await ops.deleteRegistry(spec.target, spec.valueName)
     } else if (spec.kind === 'timer') ops.releaseTimer()
-    else return { done: false, error: `${describeSpec(spec)}: the record does not match the step, left for the next start` }
+    else return { done: false, error: t('tune.exec.mismatch', { step: describeSpec(spec) }) }
     return { done: true }
   } catch (err) {
-    return { done: false, error: `${describeSpec(spec)}: ${message(err)}` }
+    return { done: false, error: t('tune.exec.withError', { step: describeSpec(spec), error: message(err) }) }
   }
 }
 
@@ -276,7 +283,7 @@ export async function applyAdvanced(
     try {
       before = await snapshotOf(step.spec, ops)
     } catch (err) {
-      session.errors.push(`${step.text}: could not read the current value first, so nothing was changed (${message(err)})`)
+      session.errors.push(t('tune.exec.readFirstFailed', { step: step.text, error: message(err) }))
       persist(session)
       continue
     }
@@ -300,7 +307,7 @@ export async function applyAdvanced(
       } catch (err) {
         // Not written down, so not changed: the step is dropped from the record and reported.
         session.items.splice(session.items.indexOf(item), 1)
-        session.errors.push(`${step.text}: the change journal could not be written, so nothing was changed (${message(err)})`)
+        session.errors.push(t('tune.exec.journalFailed', { step: step.text, error: message(err) }))
         persist(session)
         continue
       }
@@ -321,11 +328,11 @@ export async function applyAdvanced(
         persist(session)
         continue
       }
-      session.errors.push(`${step.text}: ${message(err)}`)
+      session.errors.push(t('tune.exec.withError', { step: step.text, error: message(err) }))
       if (journalId) rec?.failed(journalId, message(err)) // restore
       const back = await revertItem(item, ops)
       if (back.done) session.items.splice(session.items.indexOf(item), 1)
-      else if (back.error) session.errors.push(`Could not undo the half-done step: ${back.error}`)
+      else if (back.error) session.errors.push(t('tune.exec.undoHalfFailed', { error: back.error }))
     }
     persist(session)
   }

@@ -4,7 +4,12 @@
  * say the reason in words).
  */
 import { describe, expect, it } from 'vitest'
-import { deriveGuideSteps, GUIDE_TARGETS, nextStep, recommendedSummary, type GuideInput } from '../src/renderer/src/pages/guide-logic'
+import { i18nFor } from '../src/shared/i18n'
+import { deriveGuideSteps as stepsWith, GUIDE_TARGETS, nextStep, recommendedSummary as summaryWith, type GuideInput } from '../src/renderer/src/pages/guide-logic'
+
+const { t } = i18nFor('en')
+const deriveGuideSteps = (i: GuideInput) => stepsWith(i, t)
+const recommendedSummary = (r: Parameters<typeof summaryWith>[0]) => summaryWith(r, t)
 
 const base: GuideInput = {
   gameName: 'Arc Raiders',
