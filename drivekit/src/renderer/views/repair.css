@@ -1,0 +1,70 @@
+.repair .card h2 {
+  margin-top: 0;
+}
+
+.repair .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.repair-problems {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.repair-run {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.repair-results {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.repair-result ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.repair-preview {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.repair-preview figure {
+  margin: 0;
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+
+.repair-preview figcaption {
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+.repair-preview img {
+  max-width: 100%;
+  max-height: 320px;
+  display: block;
+  background: repeating-conic-gradient(#222 0% 25%, #2c2c2c 0% 50%) 50% / 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.repair-noimg {
+  padding: 40px 12px;
+  text-align: center;
+  color: var(--muted);
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+}

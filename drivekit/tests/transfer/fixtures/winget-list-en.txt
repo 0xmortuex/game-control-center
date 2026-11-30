@@ -1,0 +1,17 @@
+Name                                                         Id                                                                                    Version              Available               Source
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+7-Zip 25.01 (x64)                                            7zip.7zip                                                                             25.01                26.06                   winget
+ADB & Fastboot++                                             ARP\Machine\X86\{F953F06A-6C70-40B9-9361-24F39A574BE9}                                1.1.1                                        
+Adobe Acrobat                                                MSIX\AdobeAcrobatDCCoreApp_23.1.0.0_x64__pc75e8sa7ep4e                                23.1.0.0                                     
+Adobe Acrobat (64-bit)                                       Adobe.Acrobat.Pro                                                                     25.001.21111         26.002.22031            winget
+Aimlabs                                                      ARP\Machine\X64\Steam App 714010                                                      Unknown                                      
+App Installer                                                Microsoft.AppInstaller                                                                1.30.300.0                                   winget
+Epic Games Launcher                                          XP99VR1BPSBQJ2                                                                        1.3.170.0            1.3.210.0               msstore
+Fotoğraflar                                                  ARP\Machine\X64\ODPhotosOneDriveSetup.exe                                             26.204.1019.0004                             
+Microsoft.UI.Xaml.2.7                                        Microsoft.UI.Xaml.2.7                                                                 7.2409.9001.0                                winget
+Microsoft.UI.Xaml.2.7                                        Microsoft.UI.Xaml.2.7                                                                 7.2409.9001.0                                winget
+Microsoft.UI.Xaml.2.8                                        Microsoft.UI.Xaml.2.8                                                                 8.2511.26001.0                               winget
+Microsoft.UI.Xaml.2.8                                        Microsoft.UI.Xaml.2.8                                                                 8.2501.31001.0                               winget
+NVIDIA Grafik Sürücüsü 610.88                                ARP\Machine\X64\{B2FE1952-0186-46C3-BAEC-A80AA35AC5B8}_Display.Driver                 610.88                                       
+Türkçe Yerel Deneyim Paketi                                  MSIX\Microsoft.LanguageExperiencePacktr-TR_26100.154.266.0_neutral__8wekyb3d8bbwe     26100.154.266.0                              
+YUNZII B75 Keyboard                                          ARP\User\X64\YUNZII B75 Keyboard                                                      1.0.0.0                                      
