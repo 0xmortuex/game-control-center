@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { IpcValidationError, ipcArgSchemas, isTrustedSenderUrl, validateIpcArgs } from '../src/main/ipc-validation'
 import { INVOKE_CHANNELS, EVENT_CHANNELS } from '../src/shared/ipc'
-import { createDefaultData } from '../src/main/store'
+import { legacyDefaultData } from './legacy-data'
 
 describe('IPC allow-list and argument validation', () => {
   it('has exactly one schema per allowed channel', () => {
@@ -37,7 +37,7 @@ describe('IPC allow-list and argument validation', () => {
   })
 
   it('validates whole objects strictly', () => {
-    const game = createDefaultData().games[0]
+    const game = legacyDefaultData().games[0]
     expect(validateIpcArgs('games:save', [game as never])).toEqual([game])
     expect(() => validateIpcArgs('games:save', [{ ...game, sneaky: true } as never])).toThrow(IpcValidationError)
     expect(() => validateIpcArgs('settings:update', [{ theme: 'neon' } as never])).toThrow(IpcValidationError)

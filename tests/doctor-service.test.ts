@@ -4,8 +4,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STAGED_DIR, applyStagedRestore } from '../src/main/doctor/backup'
 import { DoctorService, type DoctorReaders, type DoctorServiceDeps } from '../src/main/doctor/service'
-import { createDefaultData } from '../src/main/store'
 import { defaultMicFile } from '../src/shared/mic'
+import { legacyDefaultData } from './legacy-data'
 
 let base: string
 let dataDir: string
@@ -17,7 +17,7 @@ beforeEach(() => {
   out = path.join(base, 'out')
   fs.mkdirSync(dataDir)
   fs.mkdirSync(out)
-  fs.writeFileSync(path.join(dataDir, 'data.json'), JSON.stringify(createDefaultData(), null, 2))
+  fs.writeFileSync(path.join(dataDir, 'data.json'), JSON.stringify(legacyDefaultData(), null, 2))
   fs.writeFileSync(path.join(dataDir, 'mic.json'), JSON.stringify(defaultMicFile(), null, 2))
 })
 afterEach(() => {

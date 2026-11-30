@@ -4,9 +4,10 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { DetectFs } from '../src/main/library/detect'
 import { LibraryService, type LibraryDeps } from '../src/main/library/service'
-import { applySettingsPatch, createDefaultData } from '../src/main/store'
+import { applySettingsPatch } from '../src/main/store'
 import { defaultSelection } from '../src/shared/library'
 import type { AppData } from '../src/shared/schemas'
+import { legacyDefaultData } from './legacy-data'
 
 const PRESETS = path.join(__dirname, '..', 'resources', 'game-presets')
 
@@ -18,7 +19,7 @@ afterEach(() => {
 const emptyFs: DetectFs = { readText: () => null, isDir: () => false, isFile: () => false, listDir: () => [], fileSize: () => 0 }
 
 function make(over: { processes?: string[]; fs?: DetectFs; presetsDir?: string; data?: AppData } = {}): { svc: LibraryService; state: { data: AppData }; log: string[] } {
-  const state = { data: over.data ?? createDefaultData() }
+  const state = { data: over.data ?? legacyDefaultData() }
   const log: string[] = []
   const deps: LibraryDeps = {
     presetsDir: over.presetsDir ?? PRESETS,
@@ -76,8 +77,8 @@ describe('LibraryService', () => {
         detectContext: () => Promise.resolve({ fs: dfs, env: { 'ProgramFiles(x86)': 'C:\\' }, steamPathFromRegistry: 'C:\\Steam' }),
         listProcesses: () => Promise.resolve([]),
         processPaths: () => Promise.resolve(new Map()),
-        data: () => createDefaultData(),
-        update: (change) => change(createDefaultData())
+        data: () => legacyDefaultData(),
+        update: (change) => change(legacyDefaultData())
       })
       const found = await withSteam.detect()
       expect(found.games.map((g) => g.presetId)).toEqual(['rust'])
@@ -149,7 +150,7 @@ describe('LibraryService', () => {
     })
 
     it('stops at the Network panel limit of 8', () => {
-      const data = applySettingsPatch(createDefaultData(), {
+      const data = applySettingsPatch(legacyDefaultData(), {
         pingTargets: Array.from({ length: 7 }, (_, i) => ({ id: `t${i}`, label: `T${i}`, host: `h${i}.example.com` }))
       })
       const { svc, state } = make({ data })

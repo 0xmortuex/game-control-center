@@ -15,12 +15,13 @@ import { GammaController } from '../src/main/gamma/controller'
 import { HelperConnection } from '../src/main/helper/connection'
 import { PingMonitor } from '../src/main/network/monitor'
 import { SessionsService } from '../src/main/sessions/service'
-import { createDefaultData, DataStore, upsertGame } from '../src/main/store'
+import { DataStore, upsertGame } from '../src/main/store'
 import { identityRamp } from '../src/shared/gamma-curve'
 import type { NoticeKind } from '../src/shared/extras'
 import type { BoostOps, PriorityLevel } from '../src/main/boost/executor'
 import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
+import { legacyDefaultData } from './legacy-data'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -31,7 +32,7 @@ const noopScheduler: Scheduler = { setInterval: () => 1, clearInterval: () => un
 function setup(opts: { dir?: string; backend?: MemoryDisplayBackend; frames?: FrameCollector } = {}) {
   const dir = opts.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-extractl-'))
   if (!opts.dir) dirs.push(dir)
-  const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
+  const store = DataStore.open(path.join(dir, 'data.json'), () => legacyDefaultData())
   const base = store.get().games[0]
   if (!base) throw new Error('no default game')
   store.update((d) => upsertGame(d, { ...base, id: 'cs2', name: 'Counter-Strike 2', exe: 'cs2.exe', bypassProfileId: null, gammaPreset: 'off', overlay: false, boost: { ...base.boost, enabled: false } }))

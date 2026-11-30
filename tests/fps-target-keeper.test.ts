@@ -19,9 +19,10 @@ import { FpsTargetChooser, RETARGET_HOLD_MS, runningGameAmong, type TargetProbe 
 import { KEEP_INTERVAL_MS, OverlayKeeper, type KeeperDeps, type KeeperDisplay, type KeeperWindow, type PixelRect } from '../src/main/overlay/overlay-keeper'
 import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
-import { createDefaultData, DataStore } from '../src/main/store'
+import { DataStore } from '../src/main/store'
 import { identityRamp } from '../src/shared/gamma-curve'
 import type { HelperStatus } from '../src/shared/types'
+import { legacyDefaultData } from './legacy-data'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -132,7 +133,7 @@ class FakeHelper extends EventEmitter {
 function twoGames() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-fpst-'))
   dirs.push(dir)
-  const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
+  const store = DataStore.open(path.join(dir, 'data.json'), () => legacyDefaultData())
   const base = store.get().games[0]
   if (!base) throw new Error('no default game')
   // the default first game is Marvel Rivals, a protected game that delays the capture; these tests are about the target choice

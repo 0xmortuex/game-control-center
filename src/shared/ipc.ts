@@ -481,6 +481,7 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   'games:delete': { args: [string]; result: AppData }
   'bypass:saveProfile': { args: [BypassProfile]; result: AppData }
   'bypass:deleteProfile': { args: [string]; result: AppData }
+  'bypass:addRobloxPreset': { args: []; result: AppData }
   /** Read the winws arguments out of a .bat file in the Zapret folder (e.g. roblox.bat). */
   'bypass:readBat': { args: [string]; result: string[] }
   'bypass:start': { args: [string]; result: void }
@@ -811,6 +812,7 @@ export const INVOKE_CHANNELS = [
   'games:delete',
   'bypass:saveProfile',
   'bypass:deleteProfile',
+  'bypass:addRobloxPreset',
   'bypass:readBat',
   'bypass:start',
   'bypass:stop',

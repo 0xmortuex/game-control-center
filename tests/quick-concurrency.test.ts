@@ -9,11 +9,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { QuickService, type QuickDeps } from '../src/main/quick/service'
-import { createDefaultData } from '../src/main/store'
 import type { QuickState } from '../src/shared/quick-actions'
 import type { AppStatus } from '../src/shared/types'
+import { legacyDefaultData } from './legacy-data'
 
-const data = createDefaultData()
+const data = legacyDefaultData()
 
 const baseStatus = (bypass: Partial<AppStatus['bypass']> = {}, boostActive = false): AppStatus => ({
   safeMode: false,

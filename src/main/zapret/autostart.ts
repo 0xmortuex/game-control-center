@@ -126,7 +126,8 @@ export function parseAutostartTaskXml(xml: string): ParsedAutostartTask {
 
 export interface BypassAutostartDeps {
   run: CommandRunner
-  launch: AutostartLaunch
+  /** What the logon task runs; null when the helper has no winws pinned (enable then refuses). */
+  launch: AutostartLaunch | null
   /** The stored profiles, re-read each time (data.json can change while the helper runs). */
   profiles: () => { id: string; args: string[] }[]
   /** Where the task XML is written for schtasks (a folder ordinary users cannot edit). */
@@ -156,9 +157,13 @@ export class BypassAutostart {
     if (!idSchema.safeParse(profileId).success) throw new AutostartError(`"${profileId}" is not a valid profile id`)
     const profile = d.profiles().find((p) => p.id === profileId)
     if (!profile) throw new AutostartError(`There is no stored bypass profile "${profileId}", so it cannot be started at sign-in.`)
-    validateWinwsArgs(profile.args, d.launch.zapretDir) // refuse now, not at the next sign-in
+    const launch = d.launch
+    if (launch === null) {
+      throw new AutostartError('No winws.exe is pinned in the admin helper, so the bypass cannot be started at sign-in. Import Zapret on the Bypass page first.')
+    }
+    validateWinwsArgs(profile.args, launch.zapretDir) // refuse now, not at the next sign-in
     const sid = parseWhoamiSid((await d.run('whoami.exe', ['/user', '/fo', 'csv', '/nh'])).stdout)
-    const xml = buildBypassTaskXml(d.launch, profileId, sid)
+    const xml = buildBypassTaskXml(launch, profileId, sid)
     const file = `${d.tempDir.replace(/[\\/]+$/, '')}\\gcc-bypass-task-${d.nonce()}.xml`
     d.writeFile(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')]))
     try {

@@ -35,7 +35,7 @@ import { GammaController, gammaRestoreSchema, type GammaDevice } from './gamma/c
 import { listenForHelper } from './helper/host'
 import { HelperLog } from './helper/log'
 import { HelperConnection } from './helper/connection'
-import { installHelper, uninstallHelper } from './helper/install'
+import { installHelper, uninstallHelper, type InstallContext } from './helper/install'
 import { writeSession } from './helper/session'
 import { isHelperTaskInstalled, runHelperTask } from './helper/setup'
 import { readDiskIndex } from './tools/mft/client'
@@ -61,7 +61,7 @@ import type { OverlayMetrics } from '../shared/types'
 import { listPowerPlans } from './power/powercfg'
 import { getProcessPaths, groupByName, listProcesses } from './processes/list'
 import { realScheduler } from './processes/watcher'
-import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
+import { addRobloxPreset, applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
 import { createCrosshairWindow, createMainWindow, createOverlayWindow, createTaskbarBarWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
 import { desiredShortcut, ensureStartShortcut } from './start-shortcut'
@@ -71,14 +71,13 @@ import { MIC_FILE, micFileSchema } from '../shared/mic'
 import { MicService } from './mic/service'
 // mic: end
 // zapret: begin
-import { BYPASS_EXTRA_FILE } from '../shared/zapret'
+import { BYPASS_EXTRA_FILE, ZAPRET_DIR_NAME } from '../shared/zapret'
 import { runFile } from './exec'
 import { powershellFileVersion } from './zapret/bundle'
 import { ExtraStore } from './zapret/extra-store'
 import { fixtureProbe, fixtureRunner, loadZapretFixture } from './zapret/fixture'
 import { realLegacyProbe } from './zapret/legacy'
 import { ZapretService } from './zapret/service'
-import { DEFAULT_ZAPRET_DIR } from './store'
 import { randomNonce } from './helper/setup'
 // zapret: end
 // tools: begin (imports)
@@ -255,8 +254,10 @@ import { SafeRunService } from './saferun/service'
 
 function openStore(dataDir: string, onMigrated: (from: number, backup: string) => void): DataStore | null {
   const file = path.join(dataDir, DATA_FILE)
+  // A new install points the Zapret folder at the app's own copy (filled by a Zapret import).
+  const defaults = (): ReturnType<typeof createDefaultData> => createDefaultData(path.join(dataDir, ZAPRET_DIR_NAME))
   try {
-    return DataStore.open(file, () => createDefaultData(), onMigrated)
+    return DataStore.open(file, defaults, onMigrated)
   } catch (err) {
     if (!(err instanceof InvalidDataFileError)) throw err
     const choice = dialog.showMessageBoxSync({
@@ -270,7 +271,7 @@ function openStore(dataDir: string, onMigrated: (from: number, backup: string) =
     })
     if (choice !== 1) return null
     fs.renameSync(file, `${file}.broken-${Date.now()}`)
-    return DataStore.open(file, () => createDefaultData(), onMigrated)
+    return DataStore.open(file, defaults, onMigrated)
   }
 }
 
@@ -1230,10 +1231,19 @@ export async function startApp(): Promise<void> {
     setSettingsZapretDir: (dir) => void commit(store.update((d) => applySettingsPatch(d, { zapretDir: dir }))),
     profiles: () => store.get().bypassProfiles,
     bypassBusy: () => ['running', 'starting', 'stopping'].includes(bypass.status.state),
-    defaultSourceDir: DEFAULT_ZAPRET_DIR,
+    defaultSourceDir: '',
     run: zapretFixture ? fixtureRunner(zapretFixture) : (file, args) => runFile(file, args),
     probe: zapretFixture ? fixtureProbe(zapretFixture) : realLegacyProbe(),
     helperRequest: (cmd) => helper.request(cmd),
+    helperTask: {
+      installed: async () => !safeMode && (await isHelperTaskInstalled()),
+      repin: async () => {
+        await installHelper(helperInstallContext())
+        // A running helper keeps the arguments it was started with; the next request starts one with the new pin.
+        helper.disconnect()
+        await helper.refresh()
+      }
+    },
     goodbyeDpiPids: async () =>
       zapretFixture
         ? zapretFixture.goodbyeDpiPids
@@ -1251,6 +1261,15 @@ export async function startApp(): Promise<void> {
     log: (line) => helperLog.info(line)
   })
   // zapret: end
+  /** What the helper task pins: the Zapret folder from Settings and, for the app's own copy, the winws hash confirmed at import. */
+  const helperInstallContext = (): InstallContext => ({
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    appPath: app.getAppPath(),
+    dataDir,
+    zapretDir: store.get().settings.zapretDir,
+    importedWinwsSha256: zapret.importedWinwsSha256()
+  })
   // tools: begin (service)
   const tools = new ToolsService({
     safeMode,
@@ -2202,13 +2221,14 @@ export async function startApp(): Promise<void> {
       return commit(store.update((d) => upsertBypassProfile(d, p)))
     },
     'bypass:deleteProfile': (id) => commit(store.update((d) => removeBypassProfile(d, id))),
+    'bypass:addRobloxPreset': () => commit(store.update((d) => addRobloxPreset(d))),
     'bypass:readBat': (name) => parseBatPreset(fs.readFileSync(path.join(store.get().settings.zapretDir, name), 'utf8')),
     'bypass:start': (id) => bypass.start(id),
     'bypass:stop': () => bypass.stop(),
     'bypass:logs': () => bypass.logs(),
     'helper:install': async () => {
       if (safeMode) throw new Error('Safe mode: helper setup is disabled.')
-      await installHelper({ isPackaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath(), dataDir, zapretDir: store.get().settings.zapretDir })
+      await installHelper(helperInstallContext())
       await helper.refresh()
     },
     'helper:uninstall': async () => {

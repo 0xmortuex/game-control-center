@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hotkeyConflict, normalizeZapretDir, zapretDirProblem } from '../src/renderer/src/pages/settings-logic'
-import { createDefaultData } from '../src/main/store'
 import { settingsSchema } from '../src/shared/schemas'
+import { legacyDefaultData } from './legacy-data'
 
 describe('zapretDirProblem', () => {
   it('accepts drive paths, paths with spaces and non-Latin letters, and network shares', () => {
@@ -40,7 +40,7 @@ describe('zapretDirProblem', () => {
 })
 
 describe('hotkeyConflict', () => {
-  const settings = createDefaultData().settings
+  const settings = legacyDefaultData().settings
 
   it('names the hotkey that already uses the combination', () => {
     const gamma = settings.gamma.hotkey

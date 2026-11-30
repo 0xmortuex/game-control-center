@@ -18,11 +18,11 @@ import {
   type QuickState
 } from '../src/shared/quick-actions'
 import { QuickService, type QuickDeps } from '../src/main/quick/service'
-import { createDefaultData } from '../src/main/store'
 import { buildTrayMenu, type TrayActions } from '../src/main/tray'
 import type { AppStatus } from '../src/shared/types'
+import { legacyDefaultData } from './legacy-data'
 
-const data = createDefaultData()
+const data = legacyDefaultData()
 const noop = (): void => undefined
 
 function status(over: Partial<AppStatus> = {}, bypass: Partial<AppStatus['bypass']> = {}): AppStatus {

@@ -2,7 +2,7 @@
  * What the elevated helper actually does for each allowed command.
  * Inputs were already schema-checked by the server; winws arguments are
  * re-validated against the allow-list and winws.exe must match the hash
- * recorded at setup.
+ * pinned in the helper task (see verifyPinnedWinws).
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
@@ -61,6 +61,29 @@ export function describeLogmanFailure(err: unknown): string {
   return (err as Error).message
 }
 
+/**
+ * The bypass gate: winws.exe in the PINNED Zapret folder must have the PINNED SHA-256. Both come
+ * from the helper task's arguments, which only an elevated process can change (setup, or the
+ * re-registration a Zapret import triggers with one admin prompt). Returns the pinned folder.
+ */
+export function verifyPinnedWinws(zapretDir: string | null, winwsSha256: string | null): string {
+  if (zapretDir === null || winwsSha256 === null) {
+    throw new Error(
+      'No winws.exe is pinned in the admin helper, so it will not start the bypass. Import Zapret on the Bypass page ("Zapret in the app" > Zapret files); with the helper set up, the import pins the new winws.exe with one admin prompt.'
+    )
+  }
+  const exe = winwsExePath(zapretDir)
+  if (!fs.existsSync(exe)) {
+    throw new Error(`The winws.exe pinned in the admin helper is missing (${exe}). Import Zapret again on the Bypass page.`)
+  }
+  if (sha256File(exe) !== winwsSha256) {
+    throw new Error(
+      'winws.exe differs from the file pinned in the admin helper. If you updated Zapret, import it again on the Bypass page (or run the helper setup again in Settings if you use your own Zapret folder).'
+    )
+  }
+  return zapretDir
+}
+
 /** Whether a PID is a running process (signal 0; EPERM means it exists). */
 function defaultPidAlive(pid: number): boolean {
   try {
@@ -80,8 +103,9 @@ export const PRIORITY_VALUES: Record<PriorityLevel, number> = {
 }
 
 export interface HandlerContext {
-  zapretDir: string
-  winwsSha256: string
+  /** Pinned in the helper task (only an elevated process can change it); both null when no Zapret was pinned. */
+  zapretDir: string | null
+  winwsSha256: string | null
   elevated: boolean
   emit: (event: HelperEvent) => void
   /** The helper's own log file (helper.log): every FPS capture line is written here as well, so a failure is readable from disk. */
@@ -283,11 +307,9 @@ export class HelperHandlers {
     if (others.length > 0) {
       throw new Error(`winws.exe is already running outside the app (PID ${others.map((p) => p.pid).join(', ')}); not starting a second one`)
     }
-    const actualHash = sha256File(winwsExePath(this.ctx.zapretDir))
-    if (actualHash !== this.ctx.winwsSha256) {
-      throw new Error('winws.exe differs from the file recorded at setup. If you updated Zapret, run the helper setup again.')
-    }
-    const cmd = buildWinwsCommand(this.ctx.zapretDir, args)
+    // Checked right before the start, against the pin in the helper task (not against anything the app sends).
+    const zapretDir = verifyPinnedWinws(this.ctx.zapretDir, this.ctx.winwsSha256)
+    const cmd = buildWinwsCommand(zapretDir, args)
     const child = spawn(cmd.exe, cmd.args, { cwd: cmd.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     await new Promise<void>((resolve, reject) => {
       child.once('spawn', () => resolve())

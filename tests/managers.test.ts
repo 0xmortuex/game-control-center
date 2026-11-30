@@ -7,11 +7,11 @@ import type { HelperClient } from '../src/main/helper/client'
 import type { HelperListener } from '../src/main/helper/host'
 import type { HelperSession } from '../src/main/helper/session'
 import type { Scheduler } from '../src/main/processes/watcher'
-import { createDefaultData } from '../src/main/store'
+import { legacyDefaultData } from './legacy-data'
 
 function bypassWith(handler: (cmd: HelperCommand) => Promise<unknown>): { m: BypassManager; sent: HelperCommand[] } {
   const sent: HelperCommand[] = []
-  const data = createDefaultData()
+  const data = legacyDefaultData()
   const m = new BypassManager({
     request: (async (cmd: HelperCommand) => {
       sent.push(cmd)
@@ -41,7 +41,7 @@ describe('BypassManager', () => {
     const { m, sent } = bypassWith(async (cmd) => (cmd.type === 'winws.start' ? { pid: 4242 } : { stopped: true }))
     await m.start('roblox', 'RobloxPlayerBeta.exe')
     expect(m.status).toMatchObject({ state: 'running', pid: 4242, profileId: 'roblox', autoStartedFor: 'RobloxPlayerBeta.exe' })
-    expect(sent[0]).toEqual({ type: 'winws.start', args: createDefaultData().bypassProfiles[0]?.args })
+    expect(sent[0]).toEqual({ type: 'winws.start', args: legacyDefaultData().bypassProfiles[0]?.args })
     // our own winws in the snapshot is NOT external
     m.onSnapshot([{ name: 'winws.exe', pid: 4242 }])
     expect(m.status.externalPids).toEqual([])

@@ -7,9 +7,10 @@ import { validateIpcArgs, IpcValidationError } from '../src/main/ipc-validation'
 import { ExecError } from '../src/main/exec'
 import { ExtraStore } from '../src/main/zapret/extra-store'
 import { ZapretService, type ZapretServiceDeps } from '../src/main/zapret/service'
-import { createDefaultData } from '../src/main/store'
 import type { HelperCommand } from '../src/main/helper/protocol'
+import type { ImportResult } from '../src/shared/zapret'
 import { INVOKE_CHANNELS } from '../src/shared/ipc'
+import { legacyDefaultData } from './legacy-data'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -37,6 +38,8 @@ interface Harness {
   clipboard: { text: string }
   busy: { value: boolean }
   extra: ExtraStore
+  /** The fake helper task: whether it is installed, what repin does, and how often repin ran. */
+  helperTask: { installed: boolean; repin: () => Promise<void>; repins: number }
 }
 
 function harness(opts: { autostartXml?: string | null } = {}): Harness {
@@ -50,13 +53,14 @@ function harness(opts: { autostartXml?: string | null } = {}): Harness {
   const clipboard = { text: '' }
   const busy = { value: false }
   const extra = new ExtraStore(path.join(dataDir, 'bypass-extra.json'))
+  const helperTask: Harness['helperTask'] = { installed: false, repin: () => Promise.resolve(), repins: 0 }
   let n = 0
   const deps: ZapretServiceDeps = {
     dataDir,
     extra,
     settingsZapretDir: () => settingsDir.value,
     setSettingsZapretDir: (d) => void (settingsDir.value = d),
-    profiles: () => createDefaultData().bypassProfiles,
+    profiles: () => legacyDefaultData().bypassProfiles,
     bypassBusy: () => busy.value,
     defaultSourceDir: src,
     run: (file, args) => {
@@ -71,6 +75,13 @@ function harness(opts: { autostartXml?: string | null } = {}): Harness {
       requests.push(cmd)
       return cmd.type === 'bypass.autostart.disable' ? { removed: true } : { taskName: 'Game Control Center Bypass', profileId: (cmd as { profileId: string }).profileId }
     }) as ZapretServiceDeps['helperRequest'],
+    helperTask: {
+      installed: async () => helperTask.installed,
+      repin: async () => {
+        helperTask.repins++
+        await helperTask.repin()
+      }
+    },
     goodbyeDpiPids: async () => [],
     clipboard: { readText: async () => 'clip', writeText: (t) => void (clipboard.text = t) },
     browse: async () => null,
@@ -79,13 +90,59 @@ function harness(opts: { autostartXml?: string | null } = {}): Harness {
     id: () => `id${++n}`,
     log: () => undefined
   }
-  return { svc: new ZapretService(deps), root, src, settingsDir, requests, clipboard, busy, extra }
+  return { svc: new ZapretService(deps), root, src, settingsDir, requests, clipboard, busy, extra, helperTask }
 }
 
-async function importAll(h: Harness): Promise<void> {
+async function importAll(h: Harness): Promise<ImportResult> {
   const plan = await h.svc.planImport(h.src)
-  await h.svc.import(h.src, plan.files.map((f) => ({ name: f.name, sha256: f.sha256 })))
+  return h.svc.import(h.src, plan.files.map((f) => ({ name: f.name, sha256: f.sha256 })))
 }
+
+describe('import and the admin helper pin', () => {
+  it('without the helper set up: no admin prompt, the next step says to set it up', async () => {
+    const h = harness()
+    const r = await importAll(h)
+    expect(h.helperTask.repins).toBe(0)
+    expect(r.next).toMatch(/Set up the admin helper once in Settings/)
+  })
+
+  it('with the helper set up: re-registers it once (one admin prompt) so it pins the imported winws.exe', async () => {
+    const h = harness()
+    h.helperTask.installed = true
+    const r = await importAll(h)
+    expect(h.helperTask.repins).toBe(1)
+    expect(r.next).toMatch(/now pins this winws\.exe/)
+    expect(h.svc.importedWinwsSha256()).toBe(r.record.files.find((f) => f.name === 'winws.exe')?.sha256)
+  })
+
+  it('importing the identical files again asks for nothing', async () => {
+    const h = harness()
+    h.helperTask.installed = true
+    await importAll(h)
+    const again = await importAll(h)
+    expect(again.changed).toBe(false)
+    expect(h.helperTask.repins).toBe(1)
+  })
+
+  it('a cancelled admin prompt keeps the copied files and says the helper still pins the old file', async () => {
+    const h = harness()
+    h.helperTask.installed = true
+    h.helperTask.repin = () => Promise.reject(new Error('The Windows admin prompt was cancelled; nothing was changed.'))
+    const r = await importAll(h)
+    expect(r.changed).toBe(true)
+    expect(r.next).toMatch(/still pins the previous winws\.exe \(The Windows admin prompt was cancelled/)
+    expect(h.svc.verify().ok).toBe(true)
+  })
+
+  it('the import hash is only the pin source while Settings points at the app copy', async () => {
+    const h = harness()
+    expect(h.svc.importedWinwsSha256()).toBeNull()
+    await importAll(h)
+    expect(h.svc.importedWinwsSha256()).toMatch(/^[0-9a-f]{64}$/)
+    h.settingsDir.value = h.src
+    expect(h.svc.importedWinwsSha256()).toBeNull()
+  })
+})
 
 describe('import through the service', () => {
   it('points the Zapret folder setting at the app copy and records what was imported', async () => {

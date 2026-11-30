@@ -60,7 +60,7 @@ export async function runStandaloneBypass(args: HelperArgs, profileId: string, d
     deps.exit(exitCode)
   }
 
-  log.info(`starting the bypass at sign-in: profile "${profileId}", zapret-dir=${args.zapretDir} (data-dir ${path.basename(args.dataDir)})`)
+  log.info(`starting the bypass at sign-in: profile "${profileId}", zapret-dir=${args.zapretDir ?? 'none pinned'} (data-dir ${path.basename(args.dataDir)})`)
   try {
     const elevated = await deps.isElevated()
     log.info(`elevated: ${elevated}`)
@@ -73,6 +73,11 @@ export async function runStandaloneBypass(args: HelperArgs, profileId: string, d
     if (!profile) {
       log.error(`there is no stored bypass profile "${profileId}"`)
       await finish(1, 'unknown profile')
+      return
+    }
+    if (args.zapretDir === null || args.winwsSha256 === null) {
+      log.error('no winws.exe is pinned in this task; import Zapret in the app, then turn autostart off and on again')
+      await finish(1, 'no winws pinned')
       return
     }
     validateWinwsArgs(profile.args, args.zapretDir) // same allow-list as the normal path

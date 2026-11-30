@@ -12,15 +12,18 @@ import { ZapretFiles } from './ZapretFiles'
 type Section = 'files' | 'hostlists' | 'autostart' | 'others'
 
 /** The self-contained Zapret sections of the Bypass page (own folder, hostlists, sign-in start, other starters). */
-export function BypassExtra(): ReactNode {
+export function BypassExtra({ onOverview }: { onOverview?: (o: ZapretOverview) => void } = {}): ReactNode {
   const { run } = useApp()
   const [section, setSection] = useState<Section>('files')
   const [overview, setOverview] = useState<ZapretOverview | null>(null)
 
   const reload = useCallback(async (): Promise<void> => {
     const o = await run('Read Zapret status', () => invoke('zapret:overview'))
-    if (o) setOverview(o)
-  }, [run])
+    if (o) {
+      setOverview(o)
+      onOverview?.(o)
+    }
+  }, [run, onOverview])
 
   useEffect(() => {
     void reload()

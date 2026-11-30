@@ -152,7 +152,7 @@ describe('import', () => {
     expect(fs.readdirSync(dest).filter((n) => n.startsWith('.'))).toEqual([])
     expect(r.record).toMatchObject({ sourceDir: src, destDir: dest, importedAt: '2026-10-12T10:00:00.000Z' })
     expect(r.record.versions.zapretFromFolderName).toBe('72.10')
-    expect(r.next).toMatch(/Set up admin helper/)
+    expect(r.next).toBe('The files are copied.') // the service adds the helper step (re-pin or set up)
   })
 
   it('refuses a file whose hash is not the one the owner confirmed, and changes nothing', async () => {

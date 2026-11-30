@@ -3,10 +3,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { loadAppData } from '../src/main/data-migration'
-import { applySettingsPatch, createDefaultData } from '../src/main/store'
+import { applySettingsPatch } from '../src/main/store'
 import { effectiveUiMode } from '../src/shared/friendly'
 import { applyGuidePatch, createDefaultGuideFile, guideFileSchema, guidePatchSchema } from '../src/shared/guide'
 import { appDataSchema, settingsSchema } from '../src/shared/schemas'
+import { legacyDefaultData } from './legacy-data'
 
 const dirs: string[] = []
 function tmp(): string {
@@ -20,13 +21,13 @@ afterEach(() => {
 
 describe('the interface mode in data.json', () => {
   it('a new install is created in Simple mode', () => {
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     expect(appDataSchema.safeParse(d).success).toBe(true)
     expect(effectiveUiMode(d.settings)).toBe('simple')
   })
 
   it('a version 3 file written before the mode existed loads unchanged and is Advanced', () => {
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     const settings: Record<string, unknown> = { ...d.settings }
     delete settings['uiMode']
     const dir = tmp()
@@ -43,7 +44,7 @@ describe('the interface mode in data.json', () => {
   })
 
   it('a version 2 file migrates and stays Advanced', () => {
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     const settings: Record<string, unknown> = { ...d.settings }
     delete settings['uiMode']
     delete settings['crosshair']
@@ -57,14 +58,14 @@ describe('the interface mode in data.json', () => {
   })
 
   it('switching the mode is saved through the settings patch and survives validation', () => {
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     const adv = applySettingsPatch(d, { uiMode: 'advanced' })
     expect(adv.settings.uiMode).toBe('advanced')
     expect(settingsSchema.safeParse({ ...adv.settings, uiMode: 'expert' }).success).toBe(false)
   })
 
   it('the sidebar favourites are absent at first, and are saved through the settings patch', () => {
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     expect(d.settings.navFavourites).toBeUndefined()
     const starred = applySettingsPatch(d, { navFavourites: ['dashboard', 'doctor'] })
     expect(starred.settings.navFavourites).toEqual(['dashboard', 'doctor'])

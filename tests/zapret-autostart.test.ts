@@ -85,7 +85,7 @@ describe('BypassAutostart with a fake command runner', () => {
     file: string
     args: string[]
   }
-  function make(opts: { profiles?: { id: string; args: string[] }[]; taskExists?: boolean; failCreate?: boolean; stillExistsAfterDelete?: boolean } = {}): {
+  function make(opts: { profiles?: { id: string; args: string[] }[]; taskExists?: boolean; failCreate?: boolean; stillExistsAfterDelete?: boolean; noPin?: boolean } = {}): {
     auto: BypassAutostart
     calls: Call[]
     files: Map<string, Buffer>
@@ -116,7 +116,7 @@ describe('BypassAutostart with a fake command runner', () => {
         }
         throw new Error(`unexpected command ${file} ${args.join(' ')}`)
       },
-      launch,
+      launch: opts.noPin ? null : launch,
       profiles: () => opts.profiles ?? [{ id: 'roblox', args: ['--wf-tcp=443', '--filter-tcp=443', '--hostlist=list.txt', '--dpi-desync=fake,split2'] }],
       tempDir: 'C:\\Windows\\Temp',
       nonce: () => '0123456789abcdef',
@@ -170,6 +170,18 @@ describe('BypassAutostart with a fake command runner', () => {
     const t = make({ taskExists: false })
     await expect(t.auto.disable()).resolves.toEqual({ removed: false })
     expect(t.calls.map((c) => c.args[0])).toEqual(['/query'])
+  })
+
+  it('a helper set up without Zapret refuses to register a logon task and runs nothing', async () => {
+    const t = make({ noPin: true })
+    await expect(t.auto.enable('roblox')).rejects.toThrow(/No winws\.exe is pinned/)
+    expect(t.calls).toEqual([])
+    expect(t.files.size).toBe(0)
+  })
+
+  it('a helper set up without Zapret can still remove the logon task', async () => {
+    const t = make({ noPin: true, taskExists: true })
+    await expect(t.auto.disable()).resolves.toEqual({ removed: true })
   })
 
   it('disable fails loudly when the task is still there afterwards', async () => {
@@ -370,6 +382,16 @@ describe('--start-bypass mode of the helper (no pipe, no app)', () => {
     })
     expect(code).toBe(1)
     expect(logText()).toMatch(/winws\.exe differs from the file recorded at setup/)
+  })
+
+  it('exits 1 without starting anything when the task carries no winws pin', async () => {
+    const { argv, log, logText } = setup()
+    const started: string[][] = []
+    const unpinned = argv.filter((a) => !a.startsWith('--zapret-dir=') && !a.startsWith('--winws-sha256='))
+    const code = await run(unpinned, log, { isElevated: async () => true, loadProfiles: () => [profile], findWinws: async () => [], createActions: fakeActions(started) })
+    expect(code).toBe(1)
+    expect(started).toEqual([])
+    expect(logText()).toMatch(/no winws\.exe is pinned/)
   })
 
   it('exits 1 when winws dies with a failure code', async () => {

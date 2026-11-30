@@ -6,10 +6,10 @@ import { AUDIO_TABS, compareCablePaths, normaliseVolume, resolveAudioPage, route
 import { planOutputs, type OutputDevice } from '../src/shared/sound-devices'
 import { createDefaultSoundsFile, soundsFileSchema, soundsSettingsPatchSchema } from '../src/shared/sounds'
 import { buildTrayMenu } from '../src/main/tray'
-import { createDefaultData } from '../src/main/store'
 import type { AppStatus } from '../src/shared/types'
 import { SoundsService, type SoundsDeps, type SoundsEngine } from '../src/main/sounds/service'
 import type { Registrar } from '../src/main/sounds/hotkeys'
+import { legacyDefaultData } from './legacy-data'
 
 const DEVICES: OutputDevice[] = [
   { deviceId: 'default', label: 'Default - Headphones (Arctis)' },
@@ -48,12 +48,12 @@ describe('the tray', () => {
     const noop = (): void => undefined
     const base = { show: noop, startBypass: noop, stopBypass: noop, toggleOverlay: noop, toggleCrosshair: noop, toggleGamma: noop, restoreBoost: noop, quit: noop }
     const status = { bypass: { state: 'stopped', externalPids: [] }, overlay: { visible: false }, crosshair: { visible: false }, gamma: { active: 'off' }, boost: { active: null }, safeMode: false } as unknown as AppStatus
-    const withItem = buildTrayMenu(status, createDefaultData(), { ...base, openPage: (p) => opened.push(p) }).find((i) => i.label === 'Audio: microphone and sounds')
+    const withItem = buildTrayMenu(status, legacyDefaultData(), { ...base, openPage: (p) => opened.push(p) }).find((i) => i.label === 'Audio: microphone and sounds')
     expect(withItem).toBeDefined()
     ;(withItem?.click as () => void)()
     expect(opened).toEqual(['audio'])
     expect(resolveAudioPage('audio')).toEqual({ page: 'audio', tab: null })
-    expect(buildTrayMenu(status, createDefaultData(), base).some((i) => i.label === 'Audio: microphone and sounds')).toBe(false)
+    expect(buildTrayMenu(status, legacyDefaultData(), base).some((i) => i.label === 'Audio: microphone and sounds')).toBe(false)
   })
 })
 

@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { GameProfile } from '../src/shared/schemas'
 import { emptyApplied, MAX_SESSIONS, SESSIONS_FILE_VERSION, type SessionsSnapshot } from '../src/shared/sessions'
 import { SessionsService } from '../src/main/sessions/service'
-import { createDefaultData } from '../src/main/store'
 import { parseVersioned, VersionedFileError } from '../src/main/versioned-store'
 import { SESSIONS_SPEC } from '../src/main/sessions/service'
+import { legacyDefaultData } from './legacy-data'
 
 const MIN = 60_000
 const T0 = Date.parse('2026-10-13T18:00:00.000Z')
@@ -45,7 +45,7 @@ function open(): SessionsService {
 }
 
 function game(id = 'roblox', name = 'Roblox'): GameProfile {
-  const base = createDefaultData().games[0]
+  const base = legacyDefaultData().games[0]
   if (!base) throw new Error('no default game')
   return { ...base, id, name, exe: `${id}.exe` }
 }

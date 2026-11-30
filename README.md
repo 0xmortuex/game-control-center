@@ -89,14 +89,16 @@ node scripts/helper-smoke.mjs --exe "dist\win-unpacked\Game Control Center.exe"
 
 ## First-run setup (one admin prompt)
 
-The app runs as you, **without** admin rights. Four things need admin rights:
+The app runs as you, **without** admin rights. These need admin rights:
 
-- Starting `winws` (its WinDivert driver needs admin)
-- Switching the power plan
-- Raising a game's priority
+- The bypass: starting `winws` (its WinDivert driver needs admin)
+- FPS capture (PresentMon)
+- Switching the power plan and raising a game's priority
 - Changing DNS
+- Power throttling (EcoQoS) and CPU sets for a game
+- The disk scan (reading a drive's NTFS file table)
 
-A small **admin helper** does those four things. You create it once:
+A small **admin helper** does those things. It does **not** need Zapret: without it the helper does everything except the bypass. You create it once:
 
 1. Open **Settings > Admin helper > Set up admin helper**.
 2. Windows shows **one UAC prompt**. Accept it.
@@ -108,7 +110,7 @@ A small **admin helper** does those four things. You create it once:
 
    and then deletes the XML file.
 
-The task is set to "run with highest privileges" for your user. It has **no trigger**, so it never starts by itself, and no time limit. Run the setup again if you change the Zapret folder or update Zapret. **Settings > Remove** deletes the task, again with one prompt.
+The task is set to "run with highest privileges" for your user. It has **no trigger**, so it never starts by itself, and no time limit. If a `winws.exe` is in the Zapret folder, its SHA-256 is pinned in the task's arguments (only an elevated process can change a task, so a program running as you cannot swap the pin); with no Zapret the task carries no pin and the helper refuses to start winws. A Zapret import (Bypass page) re-registers the task with the new pin by itself, with one admin prompt. If you point Settings at your own Zapret folder instead, run the setup again after changing or updating it. **Settings > Remove** deletes the task, again with one prompt.
 
 You can check it at any time with `schtasks /query /tn "Game Control Center Helper" /v`.
 
@@ -178,13 +180,13 @@ The app and the helper are the same exe. Started with `--admin-helper` (only the
 
 The **Zapret in the app** section at the bottom of the Bypass page makes the app self-contained, so a separate Zapret folder and your own scheduled tasks are no longer needed. It has four parts. The app never downloads anything, and it never changes your original Zapret folder.
 
-**1. Zapret files (own copy).** *Import Zapret from a folder* (default `C:\zapret-v72.10`, or Browse) first only **reads** the folder and shows every file that would be copied with its size, file version (when the file has one) and full SHA-256. You tick a confirmation and the app copies exactly those files into `%APPDATA%\game-control-center\zapret\binaries\windows-x86_64`:
+**1. Zapret files (own copy).** *Import Zapret from a folder* (type the folder, or Browse) first only **reads** the folder and shows every file that would be copied with its size, file version (when the file has one) and full SHA-256. You tick a confirmation and the app copies exactly those files into `%APPDATA%\game-control-center\zapret\binaries\windows-x86_64`:
 
 - `winws.exe`, `WinDivert.dll`, `WinDivert64.sys` and `cygwin1.dll` are required; the import refuses when one is missing. Any other `.dll` or `.sys` beside them is taken only when a copied program or library names it (an import table is plain text inside the file). The tools winws does not need (`ip2net.exe`, `mdig.exe`, `killall.exe`, `.cmd` files) are listed as left out.
 - The `*.txt` hostlists (such as `list.txt`) are copied next to winws, because a relative `--hostlist=list.txt` is read from that folder. This keeps every profile's arguments and the allow-list unchanged.
 - The copy goes into a staging folder, is hashed again there, and is swapped in with one folder rename. If anything fails (a hash differs from what you confirmed, a copy fails, the disk is full) the staging folder is removed and the previous copy stays exactly as it was. Importing the same files again changes nothing. Updating means importing again from a newer folder; a hostlist you edited is kept, an unedited one is replaced by the new release's.
 - After an import the app sets the **Zapret folder** setting to its own copy and records where the files came from, their hashes and the versions it could read (the Zapret version comes from the folder name, such as `zapret-v72.10`; WinDivert's from the DLL's file version) in its own file `bypass-extra.json`. **Verify files now** re-hashes the copy against that record.
-- The admin helper pins the SHA-256 of `winws.exe` when it is set up. After an import, use **Set up admin helper again** (one admin prompt) so the pin refers to the app's copy.
+- The admin helper only runs the `winws.exe` whose SHA-256 is pinned in its scheduled task. When the helper is set up, an import that changes the files ends with **one admin prompt** that re-registers the task with the hash you confirmed, so there is nothing to do afterwards. If you cancel that prompt the files stay copied and the import says the helper still pins the old file; **Set up admin helper** in Settings pins it later. Without the helper the import asks nothing; setting it up later pins the imported file (and refuses if `winws.exe` no longer matches the import record).
 - `NOTICE.txt` is written next to the copy and shown under **Licences and notices**. Zapret is MIT. WinDivert is dual-licensed LGPL-3.0 or GPL-2.0 by its author; it is shipped as its own separate DLL and driver, unmodified, and the app does not link it. `cygwin1.dll` is the Cygwin runtime (LGPL). The notice is a summary of the projects' public statements, not legal advice.
 
 ![Import plan](docs/screenshots/bypass-import-plan.png)
@@ -289,7 +291,7 @@ A short, skippable tour of the sidebar (Dashboard, Games, Library, Bypass, Game 
 
 - **Simple / Advanced.** **Settings > Appearance and startup > Interface** switches the sidebar. Simple shows Dashboard, Games, Game boost, Overlay, Audio, Doctor and Settings, and keeps Library, Bypass, Network, Crosshair, Gamma light, Tools and Sessions under a collapsed **More tools** group (it opens by itself when you are on one of those pages). Advanced shows every page in one list, as before. Nothing is removed in either mode. A **new install starts in Simple**; a `data.json` written before the mode existed has no `uiMode` and stays **Advanced**, so an existing install never changes by itself. The rule is `effectiveUiMode` and `splitNav` in `src/shared/friendly.ts`; a page that is in neither list stays in the main list.
 - **Ready check.** The top of the Dashboard says **Ready to play**, **Almost ready** or **Needs attention**, lists up to three reasons in plain words, and has one button for the most useful next step (set up the admin helper, add a game, open the Doctor, open the microphone page...). It is built from signals the app already has: the helper state, the number of games, whether the overlay can read FPS, hotkey clashes, the background error, and the Doctor's counts (read at most once a minute). Safe mode counts the switched-off helper and hotkeys as fine.
-- **Set up card.** For a new install, after the tour, a three-step card on the Dashboard: connect the admin helper, add your first game, turn on the overlay. Each step is skippable and the card goes away when every step is done or skipped, or when you press **Hide this card**. The seeded Roblox profile does not count as your first game until you change it. What you skipped is remembered in `guide.json`.
+- **Set up card.** For a new install, after the tour, a three-step card on the Dashboard: connect the admin helper, add your first game, turn on the overlay. Each step is skippable and the card goes away when every step is done or skipped, or when you press **Hide this card**. The Roblox game that older versions seeded does not count as your first game until you change it (new installs start with no games; the Bypass page has an **Add Roblox preset** button for the Roblox bypass profile). What you skipped is remembered in `guide.json`.
 - **Quick find.** **Ctrl+K** (or the magnifier in the title bar) opens a search over every page, in both modes, and a few everyday actions: show or hide the overlay, restore after a boost, the three gamma levels, the tour, and the Simple/Advanced switch. Words like "dns", "mic" or "fps" find the right page.
 - **Plain words.** Technical terms (admin helper, bypass, hostlist, WinDivert, PresentMon, ETW, FPS, 1% low, jitter, packet loss and more) are dotted-underlined where they appear; hover, focus or press one for a one-sentence explanation (`<Term>`; the glossary is in `src/shared/friendly.ts`). When an action fails with text written for programmers (error codes, paths, HRESULTs) the message is shown as **what happened / what to do**, with the original text behind **Details**. Messages that are already plain are shown as they were. Pages that can be empty (Games, Sessions, the Dashboard's running games and recent sessions) say what the page does and offer the one button to start.
 - `node scripts/friendly-probe.mjs` drives all of it in a safe-mode dev run (a new install and an existing one) and takes `docs/screenshots/friendly-*.png`.

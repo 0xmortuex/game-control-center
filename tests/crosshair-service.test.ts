@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { CrosshairService, resolveCrosshair, type CrosshairDriver, type DisplayProvider } from '../src/main/crosshair/service'
-import { createDefaultData, removeCrosshair, upsertCrosshair, upsertGame } from '../src/main/store'
+import { removeCrosshair, upsertCrosshair, upsertGame } from '../src/main/store'
 import { DEFAULT_CROSSHAIR_SPEC, STOCK_CROSSHAIRS } from '../src/shared/crosshair-presets'
 import type { Rect } from '../src/shared/crosshair-geometry'
 import type { AppData, DisplayInfo } from '../src/shared/schemas'
 import type { Scheduler } from '../src/main/processes/watcher'
+import { legacyDefaultData } from './legacy-data'
 
 const D1: DisplayInfo = { id: 1, label: 'Display 1', primary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 }
 const D2: DisplayInfo = { id: 2, label: 'Display 2', primary: false, bounds: { x: 1920, y: 0, width: 2560, height: 1440 }, scaleFactor: 1.5 }
 
 function setup(opts: { displays?: DisplayInfo[]; data?: (d: AppData) => AppData } = {}) {
-  let data = opts.data ? opts.data(createDefaultData()) : createDefaultData()
+  let data = opts.data ? opts.data(legacyDefaultData()) : legacyDefaultData()
   const shows: { spec: unknown; bounds: Rect }[] = []
   let hides = 0
   let destroyed = 0
@@ -81,7 +82,7 @@ const game = (d: AppData, crosshair: { presetId: string; show: boolean } | null)
 
 describe('resolving a crosshair id', () => {
   it('finds stock and saved crosshairs and says nothing for unknown ones', () => {
-    const d = upsertCrosshair(createDefaultData(), { id: 'user-mine', name: 'Mine', spec: DEFAULT_CROSSHAIR_SPEC })
+    const d = upsertCrosshair(legacyDefaultData(), { id: 'user-mine', name: 'Mine', spec: DEFAULT_CROSSHAIR_SPEC })
     expect(resolveCrosshair(d, 'stock-small-dot-green')?.name).toBe('Small dot, green')
     expect(resolveCrosshair(d, 'user-mine')?.name).toBe('Mine')
     expect(resolveCrosshair(d, 'user-gone')).toBeNull()

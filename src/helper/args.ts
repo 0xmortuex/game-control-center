@@ -3,23 +3,26 @@ import path from 'node:path'
 
 export interface HelperArgs {
   dataDir: string
-  zapretDir: string
-  winwsSha256: string
+  /** The pinned Zapret folder and winws.exe hash; both null when the helper was set up without Zapret. */
+  zapretDir: string | null
+  winwsSha256: string | null
 }
 
 export function parseHelperArgs(argv: readonly string[]): HelperArgs {
-  const get = (name: string): string => {
+  const find = (name: string): string | null => {
     const prefix = `--${name}=`
     const hit = argv.filter((a) => a.startsWith(prefix))
-    if (hit.length !== 1) throw new Error(`helper needs exactly one ${prefix}... argument`)
-    return (hit[0] as string).slice(prefix.length)
+    if (hit.length > 1) throw new Error(`helper needs exactly one ${prefix}... argument`)
+    return hit.length === 1 ? (hit[0] as string).slice(prefix.length) : null
   }
-  const dataDir = get('data-dir')
-  const zapretDir = get('zapret-dir')
-  const winwsSha256 = get('winws-sha256').toLowerCase()
+  const dataDir = find('data-dir')
+  if (dataDir === null) throw new Error('helper needs exactly one --data-dir=... argument')
+  const zapretDir = find('zapret-dir')
+  const winwsSha256 = find('winws-sha256')?.toLowerCase() ?? null
   if (!path.isAbsolute(dataDir)) throw new Error('--data-dir must be an absolute path')
-  if (!path.isAbsolute(zapretDir)) throw new Error('--zapret-dir must be an absolute path')
-  if (!/^[0-9a-f]{64}$/.test(winwsSha256)) throw new Error('--winws-sha256 must be 64 hex characters')
+  if ((zapretDir === null) !== (winwsSha256 === null)) throw new Error('helper needs --zapret-dir=... and --winws-sha256=... together, or neither')
+  if (zapretDir !== null && !path.isAbsolute(zapretDir)) throw new Error('--zapret-dir must be an absolute path')
+  if (winwsSha256 !== null && !/^[0-9a-f]{64}$/.test(winwsSha256)) throw new Error('--winws-sha256 must be 64 hex characters')
   return { dataDir, zapretDir, winwsSha256 }
 }
 

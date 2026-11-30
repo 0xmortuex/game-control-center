@@ -12,7 +12,7 @@ import { HELPER_FLAG, HELPER_LOG_FILE } from '../shared/app'
 import { runFile } from '../main/exec'
 import { HelperLog } from '../main/helper/log'
 import { takeSession } from '../main/helper/session'
-import { isElevatedFromWhoami, parseHelperArgs } from './args'
+import { isElevatedFromWhoami, parseHelperArgs, type HelperArgs } from './args'
 import { HelperHandlers, type HandlerContext } from './handlers'
 import { connectToApp } from './link'
 import { realGateDeps } from './presentmon-deps'
@@ -72,11 +72,13 @@ export function launchFromArgv(argv: readonly string[], args: { dataDir: string;
   return { exePath, appPath, dataDir: args.dataDir, zapretDir: args.zapretDir, winwsSha256: args.winwsSha256 }
 }
 
-function realAutostart(argv: readonly string[], args: { dataDir: string; zapretDir: string; winwsSha256: string }, log: HelperLog): NonNullable<HandlerContext['autostart']> {
-  const make = (): BypassAutostart =>
-    new BypassAutostart({
+function realAutostart(argv: readonly string[], args: HelperArgs, log: HelperLog): NonNullable<HandlerContext['autostart']> {
+  const make = (): BypassAutostart => {
+    const { zapretDir, winwsSha256 } = args
+    return new BypassAutostart({
       run: (file, a) => runFile(file, a),
-      launch: launchFromArgv(argv, args),
+      // No pin, no logon task: enable refuses; disable still works.
+      launch: zapretDir !== null && winwsSha256 !== null ? launchFromArgv(argv, { dataDir: args.dataDir, zapretDir, winwsSha256 }) : null,
       profiles: () => readStoredProfiles(args.dataDir),
       tempDir: path.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'Temp'),
       nonce: randomNonce,
@@ -84,6 +86,7 @@ function realAutostart(argv: readonly string[], args: { dataDir: string; zapretD
       removeFile: (file) => fs.rmSync(file, { force: true }),
       log: (line) => log.info(line)
     })
+  }
   return { enable: (id) => make().enable(id), disable: () => make().disable() }
 }
 // zapret: end
@@ -117,7 +120,9 @@ function realActions(ctx: HandlerContext): HelperActions {
 export async function runHelper(argv: readonly string[], exit: (code: number) => void, deps: RunHelperDeps = {}): Promise<void> {
   const args = parseHelperArgs(argv)
   const log = deps.log ?? new HelperLog(path.join(args.dataDir, HELPER_LOG_FILE), 'helper')
-  log.info(`helper starting: data-dir=${args.dataDir} zapret-dir=${args.zapretDir} winws-sha256=${args.winwsSha256.slice(0, 12)}... (${argv.length} arguments)`)
+  log.info(
+    `helper starting: data-dir=${args.dataDir} ${args.winwsSha256 === null ? 'no winws pinned' : `zapret-dir=${args.zapretDir} winws-sha256=${args.winwsSha256.slice(0, 12)}...`} (${argv.length} arguments)`
+  )
   // zapret: begin
   const startBypass = parseStartBypass(argv)
   if (startBypass !== null) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildTrayMenu, bypassLabel, menuText, type TrayActions } from '../src/main/tray'
-import { createDefaultData } from '../src/main/store'
 import type { AppStatus } from '../src/shared/types'
+import { legacyDefaultData } from './legacy-data'
 
 const status = (over: Partial<AppStatus['bypass']> = {}, extra: Partial<AppStatus> = {}): AppStatus => ({
   safeMode: false,
@@ -22,7 +22,7 @@ const noop = (): void => undefined
 const actions: TrayActions = { show: noop, startBypass: noop, stopBypass: noop, toggleOverlay: noop, toggleCrosshair: noop, toggleGamma: noop, restoreBoost: noop, quit: noop }
 
 describe('tray menu', () => {
-  const data = createDefaultData()
+  const data = legacyDefaultData()
 
   it('describes the bypass state', () => {
     expect(bypassLabel(status(), data)).toBe('Bypass: off')

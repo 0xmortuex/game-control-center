@@ -24,6 +24,8 @@ import {
 } from '../src/main/helper/setup'
 import { newSession, takeSession, writeSession } from '../src/main/helper/session'
 import { isElevatedFromWhoami, parseHelperArgs } from '../src/helper/args'
+import { verifyPinnedWinws } from '../src/helper/handlers'
+import { winwsExePath } from '../src/main/bypass/winws-args'
 import { HELPER_TASK_NAME } from '../src/shared/app'
 
 describe('helper command schema (the allow-list)', () => {
@@ -451,6 +453,16 @@ describe('first-run setup command builder', () => {
     expect(xml).toContain('--admin-helper')
     expect(() => buildHelperTaskXml(spec, 'S-1-5-18')).toThrow(/SID/)
     expect(() => buildHelperTaskXml({ ...spec, winwsSha256: 'nope' }, sid)).toThrow(/hash/)
+    expect(() => buildHelperTaskXml({ ...spec, winwsSha256: null }, sid)).toThrow(/together/)
+    expect(() => buildHelperTaskXml({ ...spec, zapretDir: null }, sid)).toThrow(/together/)
+  })
+
+  it('builds a task without Zapret: no Zapret folder and no winws pin in its arguments', () => {
+    const xml = buildHelperTaskXml({ ...spec, zapretDir: null, winwsSha256: null }, sid)
+    expect(xml).toContain('<RunLevel>HighestAvailable</RunLevel>')
+    expect(xml).toContain('--admin-helper')
+    expect(xml).not.toContain('--zapret-dir')
+    expect(xml).not.toContain('--winws-sha256')
   })
 
   it('builds the elevated install script around schtasks /create /xml', () => {
@@ -505,13 +517,57 @@ describe('helper session handoff and arguments', () => {
   it('parses helper arguments strictly', () => {
     const argv = ['x.exe', '--admin-helper', '--data-dir=C:\\d', '--zapret-dir=C:\\z', `--winws-sha256=${'B'.repeat(64)}`]
     expect(parseHelperArgs(argv)).toEqual({ dataDir: 'C:\\d', zapretDir: 'C:\\z', winwsSha256: 'b'.repeat(64) })
-    expect(() => parseHelperArgs(argv.slice(0, 3))).toThrow(/zapret-dir/)
+    // Set up without Zapret: no pin at all is allowed; half a pin is not.
+    expect(parseHelperArgs(argv.slice(0, 3))).toEqual({ dataDir: 'C:\\d', zapretDir: null, winwsSha256: null })
+    expect(() => parseHelperArgs(argv.slice(0, 4))).toThrow(/together, or neither/)
+    expect(() => parseHelperArgs([...argv.slice(0, 3), argv[4] as string])).toThrow(/together, or neither/)
+    expect(() => parseHelperArgs(argv.slice(1).filter((a) => !a.startsWith('--data-dir')))).toThrow(/data-dir/)
     expect(() => parseHelperArgs([...argv, '--data-dir=C:\\e'])).toThrow(/exactly one/)
+    expect(() => parseHelperArgs([...argv, `--winws-sha256=${'c'.repeat(64)}`])).toThrow(/exactly one/)
     expect(() => parseHelperArgs(argv.map((a) => (a.startsWith('--data-dir') ? '--data-dir=relative' : a)))).toThrow(/absolute/)
   })
 
   it('detects elevation from whoami /groups', () => {
     expect(isElevatedFromWhoami('"Mandatory Label\\High Mandatory Level","Label","S-1-16-12288",""')).toBe(true)
     expect(isElevatedFromWhoami('"Mandatory Label\\Medium Mandatory Level","Label","S-1-16-8192",""')).toBe(false)
+  })
+})
+
+describe('winws.exe check when a bypass starts (against the pin in the helper task)', () => {
+  const made: string[] = []
+  afterEach(() => {
+    for (const d of made.splice(0)) fs.rmSync(d, { recursive: true, force: true })
+  })
+  const zapretWith = (content: string | null): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-pin-'))
+    made.push(dir)
+    if (content !== null) {
+      const exe = winwsExePath(dir)
+      fs.mkdirSync(path.dirname(exe), { recursive: true })
+      fs.writeFileSync(exe, content)
+    }
+    return dir
+  }
+  const sha = (text: string): string => crypto.createHash('sha256').update(text).digest('hex')
+
+  it('a file that matches the pin passes and the pinned folder is what winws runs from', () => {
+    const dir = zapretWith('imported winws')
+    expect(verifyPinnedWinws(dir, sha('imported winws'))).toBe(dir)
+  })
+
+  it('a file that differs from the pin is refused', () => {
+    const dir = zapretWith('swapped by another program')
+    expect(() => verifyPinnedWinws(dir, sha('imported winws'))).toThrow(/differs from the file pinned in the admin helper/)
+  })
+
+  it('no pin (helper set up without Zapret) refuses and points to the Zapret import', () => {
+    expect(() => verifyPinnedWinws(null, null)).toThrow(/No winws\.exe is pinned.*Import Zapret on the Bypass page/)
+    // half a pin is never trusted either
+    expect(() => verifyPinnedWinws(zapretWith('x'), null)).toThrow(/No winws\.exe is pinned/)
+  })
+
+  it('a pinned file that is gone is refused with its path', () => {
+    const dir = zapretWith(null)
+    expect(() => verifyPinnedWinws(dir, sha('imported winws'))).toThrow(winwsExePath(dir))
   })
 })

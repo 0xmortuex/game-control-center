@@ -7,10 +7,10 @@ import { emptyApplied, SESSIONS_FILE_VERSION, sessionsFileSchema, sessionSchema,
 import { defaultLagSettings, MAX_INCIDENTS_TOTAL, type LagIncident } from '../src/shared/lag'
 import { SESSIONS_MIGRATIONS, SESSIONS_SPEC, SessionsService } from '../src/main/sessions/service'
 import { parseVersioned } from '../src/main/versioned-store'
-import { createDefaultData } from '../src/main/store'
 import { LagTracker } from '../src/shared/lag-engine'
 import { run } from './lag-fixtures'
 import type { GameProfile } from '../src/shared/schemas'
+import { legacyDefaultData } from './legacy-data'
 
 const T = Date.parse('2026-10-14T20:00:00.000Z')
 
@@ -91,7 +91,7 @@ describe('migration', () => {
 
 describe('service', () => {
   function game(): GameProfile {
-    const base = createDefaultData().games[0]
+    const base = legacyDefaultData().games[0]
     if (!base) throw new Error('no default game')
     return { ...base, id: 'g', name: 'Game', exe: 'game.exe' }
   }

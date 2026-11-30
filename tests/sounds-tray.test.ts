@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildTrayMenu, type TrayActions } from '../src/main/tray'
-import { createDefaultData } from '../src/main/store'
 import type { AppStatus } from '../src/shared/types'
+import { legacyDefaultData } from './legacy-data'
 
 const status: AppStatus = {
   safeMode: false,
@@ -20,7 +20,7 @@ const noop = (): void => undefined
 const base: TrayActions = { show: noop, startBypass: noop, stopBypass: noop, toggleOverlay: noop, toggleGamma: noop, toggleCrosshair: noop, restoreBoost: noop, quit: noop }
 
 describe('tray: sound items', () => {
-  const data = createDefaultData()
+  const data = legacyDefaultData()
 
   it('has no sound items when the actions do not offer them (the older menu is unchanged)', () => {
     const labels = buildTrayMenu(status, data, base).map((i) => i.label)

@@ -10,16 +10,19 @@ import { DISCORD_PRESET_ARGS, ROBLOX_PRESET_ARGS } from './bypass/winws-args'
 import { loadAppData } from './data-migration'
 import { writeJsonFile } from './json-file'
 
-export const DEFAULT_ZAPRET_DIR = 'C:\\zapret-v72.10'
-
-export function createDefaultData(robloxArgs: readonly string[] = ROBLOX_PRESET_ARGS): AppData {
+/**
+ * What a NEW data.json starts with (an existing file is never replaced by these): no games, the
+ * Discord bypass profile, neutral ping targets, and the Zapret folder set to the app's own copy
+ * (`zapretDir`, %APPDATA%\game-control-center\zapret), which a Zapret import fills.
+ */
+export function createDefaultData(zapretDir: string): AppData {
   return {
     version: APP_DATA_VERSION,
     settings: {
       theme: 'dark',
       uiMode: 'simple',
       startMinimized: false,
-      zapretDir: DEFAULT_ZAPRET_DIR,
+      zapretDir,
       overlay: {
         hotkey: 'CommandOrControl+Shift+O',
         position: 'top-right',
@@ -39,36 +42,27 @@ export function createDefaultData(robloxArgs: readonly string[] = ROBLOX_PRESET_
         { id: 'cloudflare', label: 'Cloudflare 1.1.1.1', host: '1.1.1.1' },
         { id: 'google', label: 'Google 8.8.8.8', host: '8.8.8.8' },
         { id: 'discord', label: 'Discord', host: 'discord.com' },
-        { id: 'roblox', label: 'Roblox', host: 'roblox.com' }
+        { id: 'quad9', label: 'Quad9 9.9.9.9', host: '9.9.9.9' }
       ],
       crosshair: { ...DEFAULT_CROSSHAIR_SETTINGS }
     },
-    bypassProfiles: [
-      { id: 'roblox', name: 'Roblox (owner preset)', args: [...robloxArgs], builtIn: true },
-      { id: 'discord', name: 'Discord', args: [...DISCORD_PRESET_ARGS], builtIn: true }
-    ],
-    games: [
-      {
-        id: 'roblox',
-        name: 'Roblox',
-        exe: 'RobloxPlayerBeta.exe',
-        bypassProfileId: 'roblox',
-        boost: {
-          enabled: false,
-          auto: false,
-          closeApps: [],
-          suspendApps: [],
-          raisePriority: true,
-          powerPlan: 'none',
-          relaunchClosed: true
-        },
-        gammaPreset: 'off',
-        overlay: false
-      }
-    ],
+    bypassProfiles: [{ id: 'discord', name: 'Discord', args: [...DISCORD_PRESET_ARGS], builtIn: true }],
+    games: [],
     library: { confirmedExes: {} },
     crosshairs: []
   }
+}
+
+export const ROBLOX_PRESET_PROFILE_ID = 'roblox'
+
+/** The optional one-click Roblox bypass profile (Bypass page). A normal, deletable profile. */
+export function addRobloxPreset(data: AppData): AppData {
+  const clash = data.bypassProfiles.find((p) => p.id === ROBLOX_PRESET_PROFILE_ID)
+  if (clash) throw new Error(`There is already a bypass profile with the id "${ROBLOX_PRESET_PROFILE_ID}" ("${clash.name}").`)
+  return validated({
+    ...data,
+    bypassProfiles: [...data.bypassProfiles, { id: ROBLOX_PRESET_PROFILE_ID, name: 'Roblox', args: [...ROBLOX_PRESET_ARGS], builtIn: false }]
+  })
 }
 
 function validated(data: AppData): AppData {

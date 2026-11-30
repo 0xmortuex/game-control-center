@@ -12,13 +12,14 @@ import { GammaController, type GammaRestoreFile } from '../src/main/gamma/contro
 import { HelperConnection } from '../src/main/helper/connection'
 import { PingMonitor } from '../src/main/network/monitor'
 import { SessionsService } from '../src/main/sessions/service'
-import { createDefaultData, DataStore, upsertGame } from '../src/main/store'
+import { DataStore, upsertGame } from '../src/main/store'
 import { buildRamp, GAMMA_PRESETS, identityRamp, rampToArray } from '../src/shared/gamma-curve'
 import { BOOST_SESSION_FILE } from '../src/shared/app'
 import type { BoostOps, BoostSession, PriorityLevel } from '../src/main/boost/executor'
 import type { HelperCommand, HelperResults } from '../src/main/helper/protocol'
 import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
+import { legacyDefaultData } from './legacy-data'
 
 const MIN = 60_000
 const dirs: string[] = []
@@ -42,7 +43,7 @@ interface Opts {
 function setup(o: Opts = {}) {
   const dir = o.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-sesctl-'))
   if (!o.dir) dirs.push(dir)
-  const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
+  const store = DataStore.open(path.join(dir, 'data.json'), () => legacyDefaultData())
   const base = store.get().games[0]
   if (!base) throw new Error('no default game')
   store.update((d) => {

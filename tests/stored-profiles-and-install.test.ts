@@ -10,10 +10,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { winwsExePath } from '../src/main/bypass/winws-args'
-import { helperLaunchSpec } from '../src/main/helper/install'
+import { helperLaunchSpec, type InstallContext } from '../src/main/helper/install'
+import { buildHelperArguments, buildHelperTaskXml } from '../src/main/helper/setup'
 import { InvalidDataFileError } from '../src/main/json-file'
 import { readStoredProfiles } from '../src/main/zapret/stored-profiles'
-import { createDefaultData } from '../src/main/store'
+import { legacyDefaultData } from './legacy-data'
 
 const dirs: string[] = []
 const tmp = (): string => {
@@ -28,14 +29,14 @@ afterEach(() => {
 describe('the profiles the helper reads at logon', () => {
   it('reads the bypass profiles of a current data.json', () => {
     const dir = tmp()
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(d))
     expect(readStoredProfiles(dir)).toEqual(d.bypassProfiles)
   })
 
   it('reads an older (version 1) file too: only the profiles part matters', () => {
     const dir = tmp()
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify({ version: 1, settings: {}, bypassProfiles: d.bypassProfiles, games: [] }))
     expect(readStoredProfiles(dir).map((p) => p.id)).toEqual(d.bypassProfiles.map((p) => p.id))
   })
@@ -59,7 +60,7 @@ describe('the profiles the helper reads at logon', () => {
 
   it('more profiles than the app allows raises', () => {
     const dir = tmp()
-    const p = createDefaultData().bypassProfiles[0]
+    const p = legacyDefaultData().bypassProfiles[0]
     if (!p) throw new Error('no default profile')
     fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify({ bypassProfiles: Array.from({ length: 31 }, (_, i) => ({ ...p, id: `p${i}` })) }))
     expect(() => readStoredProfiles(dir)).toThrow(InvalidDataFileError)
@@ -67,18 +68,51 @@ describe('the profiles the helper reads at logon', () => {
 })
 
 describe('the helper launch spec the install button uses', () => {
-  const ctx = (zapretDir: string, over: Partial<Parameters<typeof helperLaunchSpec>[0]> = {}) => ({
+  const ctx = (zapretDir: string, over: Partial<InstallContext> = {}): InstallContext => ({
     isPackaged: true,
     execPath: 'C:\\Apps\\GCC\\Game Control Center.exe',
     appPath: 'C:\\Dev\\gcc',
     dataDir: 'C:\\Users\\x\\AppData\\Roaming\\game-control-center',
     zapretDir,
+    importedWinwsSha256: null,
     ...over
   })
+  const sha = (text: string): string => crypto.createHash('sha256').update(text).digest('hex')
 
-  it('refuses when winws.exe is not where the settings say, and names the place', () => {
+  it('sets up without Zapret: no winws.exe in the folder means no pin, and the task carries no Zapret arguments', () => {
+    const zapret = tmp() // empty, like a fresh install's own (not yet imported) copy
+    const spec = helperLaunchSpec(ctx(zapret))
+    expect(spec).toMatchObject({ zapretDir: null, winwsSha256: null, exePath: 'C:\\Apps\\GCC\\Game Control Center.exe' })
+    const args = buildHelperArguments(spec)
+    expect(args).toContain('--admin-helper')
+    expect(args).not.toContain('--zapret-dir')
+    expect(args).not.toContain('--winws-sha256')
+    expect(buildHelperTaskXml(spec, 'S-1-5-21-1-2-3-1001')).toContain('<RunLevel>HighestAvailable</RunLevel>')
+  })
+
+  it('the folder from a fresh install that does not exist at all is fine too', () => {
+    expect(helperLaunchSpec(ctx(path.join(tmp(), 'zapret'))).winwsSha256).toBeNull()
+  })
+
+  it('pins the winws.exe confirmed at import when the file still matches it', () => {
     const zapret = tmp()
-    expect(() => helperLaunchSpec(ctx(zapret))).toThrow(winwsExePath(zapret))
+    const exe = winwsExePath(zapret)
+    fs.mkdirSync(path.dirname(exe), { recursive: true })
+    fs.writeFileSync(exe, 'imported winws')
+    expect(helperLaunchSpec(ctx(zapret, { importedWinwsSha256: sha('imported winws') })).winwsSha256).toBe(sha('imported winws'))
+  })
+
+  it('refuses to pin a winws.exe that differs from the one confirmed at import', () => {
+    const zapret = tmp()
+    const exe = winwsExePath(zapret)
+    fs.mkdirSync(path.dirname(exe), { recursive: true })
+    fs.writeFileSync(exe, 'swapped by another program')
+    expect(() => helperLaunchSpec(ctx(zapret, { importedWinwsSha256: sha('imported winws') }))).toThrow(/differs from the winws\.exe you confirmed at the last Zapret import/)
+  })
+
+  it('refuses when an import was recorded but its winws.exe is gone (never silently set up without the pin)', () => {
+    const zapret = tmp()
+    expect(() => helperLaunchSpec(ctx(zapret, { importedWinwsSha256: sha('imported winws') }))).toThrow(/missing from the app's Zapret copy/)
   })
 
   it('carries the SHA-256 of the winws.exe that is there, so a swapped file is caught by the helper', () => {

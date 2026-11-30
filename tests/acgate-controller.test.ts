@@ -8,7 +8,7 @@ import { GammaController } from '../src/main/gamma/controller'
 import { HelperConnection } from '../src/main/helper/connection'
 import { PingMonitor } from '../src/main/network/monitor'
 import { SessionsService } from '../src/main/sessions/service'
-import { createDefaultData, DataStore, upsertGame } from '../src/main/store'
+import { DataStore, upsertGame } from '../src/main/store'
 import { identityRamp } from '../src/shared/gamma-curve'
 import { loadPresets } from '../src/main/library/presets'
 import { AcGateService, loadAcTable } from '../src/main/acgate/service'
@@ -18,6 +18,7 @@ import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
 import type { GameProfile } from '../src/shared/schemas'
 import type { DriverFacts } from '../src/shared/acgate'
+import { legacyDefaultData } from './legacy-data'
 
 const RES = path.join(__dirname, '..', 'resources')
 const table = loadAcTable(RES)
@@ -32,7 +33,7 @@ const cleanFacts: DriverFacts = { drivers: [], processes: [], testSigning: 'off'
 function setup(game: Partial<GameProfile>, opts: { bypassRunning?: boolean; facts?: DriverFacts } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-acgate-'))
   dirs.push(dir)
-  const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
+  const store = DataStore.open(path.join(dir, 'data.json'), () => legacyDefaultData())
   const base = store.get().games[0]
   if (!base) throw new Error('no default game')
   const profile: GameProfile = {

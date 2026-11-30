@@ -40,10 +40,10 @@ export function SettingsPage(): ReactNode {
           <div className="grid cols-2">
             <div className="stack">
               <p style={{ margin: 0 }}>
-                The app itself runs as you, without admin rights. A few things need admin rights: starting winws (its network driver), switching the power plan, raising a game's priority and changing DNS. For those, a small helper runs elevated through a Windows scheduled task that you create once.
+                The app itself runs as you, without admin rights. A few things need admin rights: the bypass (winws and its network driver), FPS capture (PresentMon), the power plan and a game's priority, DNS, power throttling and CPU sets, and the disk scan. For those, a small helper runs elevated through a Windows scheduled task that you create once. It does not need Zapret.
               </p>
               <p className="muted small" style={{ margin: 0 }}>
-                The helper only starts when the app needs it, connects to a private named pipe that the app creates, with a fresh random key each time (it logs what it does to the helper log), and accepts only that fixed list of commands. It cannot run other programs, and it only runs the winws.exe that was in your Zapret folder at setup (checked by its SHA-256). If you update Zapret, run the setup again.
+                The helper only starts when the app needs it, connects to a private named pipe that the app creates, with a fresh random key each time (it logs what it does to the helper log), and accepts only that fixed list of commands. It cannot run other programs, and it only runs the winws.exe pinned in its task (checked by its SHA-256). Importing Zapret on the Bypass page pins the new winws.exe with one admin prompt; if you use your own Zapret folder instead, run the setup again after updating it.
               </p>
               {h.message && <Notice tone={h.state === 'error' ? 'danger' : 'info'}>{h.message}</Notice>}
               {h.state === 'connected' && <Notice tone="ok">Connected and elevated. PresentMon: {h.presentMon ?? 'not installed (FPS unavailable)'}.</Notice>}

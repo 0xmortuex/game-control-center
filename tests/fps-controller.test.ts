@@ -16,9 +16,10 @@ import type { HelperCommand, HelperEvent } from '../src/main/helper/protocol'
 import { PingMonitor } from '../src/main/network/monitor'
 import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
-import { createDefaultData, DataStore } from '../src/main/store'
+import { DataStore } from '../src/main/store'
 import { identityRamp } from '../src/shared/gamma-curve'
 import type { HelperState, HelperStatus } from '../src/shared/types'
+import { legacyDefaultData } from './legacy-data'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -61,7 +62,7 @@ function setup(): {
 } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-fps-'))
   dirs.push(dir)
-  const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
+  const store = DataStore.open(path.join(dir, 'data.json'), () => legacyDefaultData())
   // the default first game is Marvel Rivals, a protected game that delays the capture; these tests are about the capture itself
   store.update((d) => ({ ...d, games: d.games.map((g, i) => (i === 0 ? { ...g, exe: 'game.exe', presetId: 'custom' } : g)) }))
   const game = store.get().games[0]

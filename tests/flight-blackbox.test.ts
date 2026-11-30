@@ -10,12 +10,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hitchEvents, sessionHooksWithBlackBox } from '../src/main/blackbox/adapter'
 import { BlackBoxService } from '../src/main/blackbox/service'
 import { SessionsService } from '../src/main/sessions/service'
-import { createDefaultData } from '../src/main/store'
 import { describeEvent } from '../src/shared/blackbox-logic'
 import { MAX_LINE_BYTES, eventsAround, queryEvents } from '../src/shared/pcbb'
 import { type LagIncident } from '../src/shared/lag'
 import type { GameProfile } from '../src/shared/schemas'
 import { emptyApplied } from '../src/shared/sessions'
+import { legacyDefaultData } from './legacy-data'
 
 let dir: string
 beforeEach(() => {
@@ -48,7 +48,7 @@ function incident(over: Partial<LagIncident> = {}): LagIncident {
 }
 
 function game(): GameProfile {
-  const base = createDefaultData().games[0] as GameProfile
+  const base = legacyDefaultData().games[0] as GameProfile
   return { ...base, id: 'arc', name: 'Arc Raiders', exe: 'arc.exe' }
 }
 

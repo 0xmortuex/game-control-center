@@ -145,7 +145,7 @@ function checkHelper(s: DoctorSnapshot): DoctorCheck {
     case 'safe-mode':
       return row('helper', 'helper', title, 'warn', h.message ?? 'Safe mode: the admin helper is disabled.', 'Start the app without GCC_SAFE_MODE to use the helper.')
     case 'not-installed':
-      return row('helper', 'helper', title, 'warn', 'The helper task is not installed, so starting winws, switching the power plan, raising priority and changing DNS are not available.', 'Open Settings > Admin helper > Set up admin helper and accept the one Windows prompt.')
+      return row('helper', 'helper', title, 'warn', 'The helper task is not installed, so the bypass, FPS capture, the power plan and priority, DNS, power throttling and CPU sets, and the disk scan are not available.', 'Open Settings > Admin helper > Set up admin helper and accept the one Windows prompt.')
     case 'error':
       return row('helper', 'helper', title, 'fail', `The helper reported a problem: ${h.message ?? 'no detail given'}`, 'Open Settings > Admin helper > Open helper log to see why, then use Test connection.')
     case 'installed':

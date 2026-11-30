@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileDown, Plus, Save, ScrollText, ShieldCheck, Trash } from 'lucide-react'
 import type { BypassProfile } from '../../../shared/schemas'
 import type { LogLine } from '../../../shared/types'
@@ -8,6 +8,7 @@ import { AsyncButton, Badge, Button, Card, Field, Notice, PageHead, Segmented } 
 import { BypassBadge } from '../components/status'
 import { formatUptime, slug, timeOfDay } from '../format'
 // zapret: begin
+import type { ZapretOverview } from '../../../shared/zapret'
 import { BypassExtra } from './bypass-extra/BypassExtra'
 // zapret: end
 
@@ -81,6 +82,11 @@ export function BypassPage(): ReactNode {
   const [draft, setDraft] = useState<{ name: string; args: string } | null>(null)
   const [batName, setBatName] = useState('roblox.bat')
   const b = status.bypass
+  // zapret: begin
+  /** No Zapret yet: Settings points at the app's own copy and nothing was imported into it (from the Zapret section's status). */
+  const [noZapret, setNoZapret] = useState(false)
+  const onZapretOverview = useCallback((o: ZapretOverview) => setNoZapret(o.bundle.settingsPointsHere && o.bundle.record === null), [])
+  // zapret: end
 
   useEffect(() => {
     setDraft(selected ? { name: selected.name, args: selected.args.join('\n') } : null)
@@ -124,6 +130,11 @@ export function BypassPage(): ReactNode {
           </Notice>
         )}
         {b.state === 'error' && b.message && <Notice tone="danger" title="Bypass problem">{b.message}</Notice>}
+        {noZapret && (
+          <Notice tone="warn" title="Zapret is not imported yet">
+            The bypass runs winws from Zapret, which does not come with the app. Import it from your Zapret folder in "Zapret in the app" below (Zapret files).
+          </Notice>
+        )}
         {status.helper.state === 'not-installed' && !info.safeMode && (
           <Notice tone="warn" title="The admin helper is not set up">
             Starting winws needs the one-time helper setup in Settings.
@@ -149,6 +160,18 @@ export function BypassPage(): ReactNode {
             ))}
           </div>
           <div className="divider" />
+          {!data.bypassProfiles.some((p) => p.id === 'roblox') && (
+            <AsyncButton
+              size="small"
+              icon={Plus}
+              onRun={async () => {
+                const r = await run('Add Roblox preset', () => invoke('bypass:addRobloxPreset'))
+                if (r) setSelectedId('roblox')
+              }}
+            >
+              Add Roblox preset
+            </AsyncButton>
+          )}
           <p className="faint small" style={{ margin: 0 }}>
             Games can start a profile automatically when they launch (Games page).
           </p>
@@ -262,7 +285,7 @@ export function BypassPage(): ReactNode {
         </div>
       </div>
       {/* zapret: begin */}
-      <BypassExtra />
+      <BypassExtra onOverview={onZapretOverview} />
       {/* zapret: end */}
     </div>
   )

@@ -47,9 +47,13 @@ export interface HelperLaunchSpec {
   /** Development only: the app folder electron.exe should load. */
   appPath: string | null
   dataDir: string
-  zapretDir: string
-  /** SHA-256 of winws.exe at setup time; the helper refuses a different file. */
-  winwsSha256: string
+  /**
+   * The Zapret folder and the SHA-256 of its winws.exe, pinned in the task (which only an elevated
+   * process can change); the helper refuses a different file. Both null when no Zapret was there at
+   * setup: the helper then does everything except start winws.
+   */
+  zapretDir: string | null
+  winwsSha256: string | null
 }
 
 export function buildHelperArguments(spec: HelperLaunchSpec): string {
@@ -57,15 +61,15 @@ export function buildHelperArguments(spec: HelperLaunchSpec): string {
     ...(spec.appPath ? [spec.appPath] : []),
     HELPER_FLAG,
     `--data-dir=${spec.dataDir}`,
-    `--zapret-dir=${spec.zapretDir}`,
-    `--winws-sha256=${spec.winwsSha256}`
+    ...(spec.zapretDir !== null && spec.winwsSha256 !== null ? [`--zapret-dir=${spec.zapretDir}`, `--winws-sha256=${spec.winwsSha256}`] : [])
   ]
   return args.map(quoteArg).join(' ')
 }
 
 export function buildHelperTaskXml(spec: HelperLaunchSpec, userSid: string): string {
   if (!/^S-1-5-21(-\d+){3,4}$/.test(userSid)) throw new Error(`unexpected user SID: ${userSid}`)
-  if (!/^[0-9a-f]{64}$/.test(spec.winwsSha256)) throw new Error('winws hash must be 64 hex characters')
+  if ((spec.zapretDir === null) !== (spec.winwsSha256 === null)) throw new Error('the Zapret folder and the winws hash must be given together')
+  if (spec.winwsSha256 !== null && !/^[0-9a-f]{64}$/.test(spec.winwsSha256)) throw new Error('winws hash must be 64 hex characters')
   return [
     '<?xml version="1.0" encoding="UTF-16"?>',
     '<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">',

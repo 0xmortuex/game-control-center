@@ -13,7 +13,7 @@ import { BypassManager } from '../src/main/bypass/manager'
 import { GammaController, type GammaRestoreFile } from '../src/main/gamma/controller'
 import { HelperConnection } from '../src/main/helper/connection'
 import { PingMonitor } from '../src/main/network/monitor'
-import { createDefaultData, DataStore, removeGame, upsertGame } from '../src/main/store'
+import { DataStore, removeGame, upsertGame } from '../src/main/store'
 import { identityRamp, buildRamp, GAMMA_PRESETS, rampToArray } from '../src/shared/gamma-curve'
 import { BOOST_SESSION_FILE } from '../src/shared/app'
 import type { BoostOps, BoostSession, PriorityLevel } from '../src/main/boost/executor'
@@ -21,6 +21,7 @@ import type { HelperCommand, HelperResults } from '../src/main/helper/protocol'
 import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
 import type { WeakReason } from '../src/shared/weak-names'
+import { legacyDefaultData } from './legacy-data'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -32,7 +33,7 @@ const noopScheduler: Scheduler = { setInterval: () => 1, clearInterval: () => un
 function setup(opts: { autoBoost?: boolean; preSession?: BoostSession; preGamma?: boolean; weakGuard?: WeakGuard; crosshair?: { show: boolean; failWith?: string }; sessions?: SessionHooks } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-ctl-'))
   dirs.push(dir)
-  const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
+  const store = DataStore.open(path.join(dir, 'data.json'), () => legacyDefaultData())
   const base = store.get().games[0]
   if (!base) throw new Error('no default game')
   store.update((d) =>

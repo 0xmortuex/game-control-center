@@ -208,7 +208,7 @@ export function deriveSetupSteps(i: SetupInput): SetupStep[] {
     overlay: i.overlayVisibleNow || i.overlayEverOn
   }
   const meta: Record<SetupStepId, { title: string; text: string; button: string }> = {
-    helper: { title: 'Connect the admin helper', text: 'One admin prompt, once. It lets the app start the bypass and change power plan, priority and DNS.', button: 'Set up the helper' },
+    helper: { title: 'Connect the admin helper', text: 'One admin prompt, once. It lets the app capture FPS, start the bypass and change power plan, priority and DNS.', button: 'Set up the helper' },
     game: { title: 'Add your first game', text: 'Pick it from the Library, or from the games the app found on this PC.', button: 'Add a game' },
     overlay: { title: 'Turn on the overlay', text: 'Shows FPS, ping and load on top of your game. You can turn it off with a hotkey.', button: 'Open the overlay page' }
   }
@@ -324,7 +324,7 @@ export function plainErrorOrNull(label: string, raw: string): PlainError | null 
 // ---- Glossary ----------------------------------------------------------------------------------
 
 export const GLOSSARY = {
-  helper: { label: 'admin helper', text: 'A small background task you set up once with one admin prompt. It does the few things that need admin rights: starting the bypass, changing the power plan, raising a game\'s priority and changing DNS.' },
+  helper: { label: 'admin helper', text: 'A small background task you set up once with one admin prompt. It does the few things that need admin rights: the bypass, FPS capture, the power plan and a game\'s priority, DNS, power throttling and CPU sets, and the disk scan.' },
   bypass: { label: 'bypass', text: 'A program (Zapret) that changes how your connection is described to your network so blocked games and sites load. It does not change your IP address.' },
   bypassProfile: { label: 'bypass profile', text: 'A saved set of settings for the bypass. One profile can suit Roblox, another Discord.' },
   hostlist: { label: 'hostlist', text: 'A list of site names. The bypass only acts on traffic to the names on the list.' },

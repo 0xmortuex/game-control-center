@@ -283,7 +283,7 @@ export async function importBundle(
     changed: true,
     record,
     keptLists,
-    next: 'The files are copied. Run "Set up admin helper" once more (Settings) so the helper pins the app\'s copy of winws.exe.'
+    next: 'The files are copied.'
   }
 }
 

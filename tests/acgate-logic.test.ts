@@ -16,12 +16,12 @@ import {
   type DriverFacts
 } from '../src/shared/acgate'
 import { appDataSchema } from '../src/shared/schemas'
-import { createDefaultData } from '../src/main/store'
 import { loadPresets } from '../src/main/library/presets'
 import { loadAcTable } from '../src/main/acgate/service'
 import { driverScanChecks } from '../src/main/acgate/doctor-rows'
 import { parsePowerShellFacts, readDriverFacts } from '../src/main/acgate/driver-scan'
 import { ExecError } from '../src/main/exec'
+import { legacyDefaultData } from './legacy-data'
 
 const RES = path.join(__dirname, '..', 'resources')
 const table = loadAcTable(RES)
@@ -245,7 +245,7 @@ describe('risky-driver table matching with fakes', () => {
 
 describe('migration: older data files', () => {
   it('a file without the new fields still loads and resolves to "warn"', () => {
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     const g = d.games[0]
     if (!g) throw new Error('no default game')
     expect('antiCheatGate' in g).toBe(false)
@@ -253,7 +253,7 @@ describe('migration: older data files', () => {
     expect(resolveGateMode(g)).toBe('warn')
   })
   it('the new fields are accepted and a wrong value is refused', () => {
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     const g = d.games[0]
     if (!g) throw new Error('no default game')
     expect(appDataSchema.safeParse({ ...d, games: [{ ...g, antiCheatGate: 'block', stopBypassBeforeGame: true }] }).success).toBe(true)

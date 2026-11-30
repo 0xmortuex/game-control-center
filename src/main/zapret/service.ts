@@ -44,6 +44,11 @@ export interface ZapretServiceDeps {
   run: CommandRunner
   probe: LegacyProbe
   helperRequest: <C extends HelperCommand>(command: C) => Promise<HelperResults[C['type']]>
+  /**
+   * The helper task, for pinning a newly imported winws.exe. `repin` re-registers the task with the
+   * Zapret folder from Settings and the winws hash recorded at import (one UAC prompt).
+   */
+  helperTask: { installed: () => Promise<boolean>; repin: () => Promise<void> }
   /** PIDs of GoodbyeDPI processes (read-only process list). */
   goodbyeDpiPids: () => Promise<number[]>
   clipboard: { readText: () => Promise<string>; writeText: (text: string) => void | Promise<void> }
@@ -109,19 +114,40 @@ export class ZapretService {
     return planImport(sourceDir, this.destDir(), this.deps.extra.get().bundle, this.deps.bundle)
   }
 
+  /** The winws.exe hash confirmed at import, when Settings points at the app's copy (what the helper must pin); else null. */
+  importedWinwsSha256(): string | null {
+    return this.bundleStatus().settingsPointsHere ? winwsShaOf(this.deps.extra.get().bundle) : null
+  }
+
   async import(sourceDir: string, confirmed: ConfirmedFile[]): Promise<ImportResult> {
     if (this.deps.bypassBusy()) throw new Error('Stop the bypass before importing: its files cannot be replaced while winws runs from them.')
     const result = await importBundle({ sourceDir, destRoot: this.destDir(), confirmed, previous: this.deps.extra.get().bundle }, this.deps.bundle)
     if (result.changed) this.deps.extra.update((d) => ({ ...d, bundle: result.record }))
-    if (path.resolve(this.deps.settingsZapretDir()).toLowerCase() !== path.resolve(this.destDir()).toLowerCase()) {
-      this.deps.setSettingsZapretDir(this.destDir())
-    }
+    const dirChanged = path.resolve(this.deps.settingsZapretDir()).toLowerCase() !== path.resolve(this.destDir()).toLowerCase()
+    if (dirChanged) this.deps.setSettingsZapretDir(this.destDir())
     this.deps.log(
       result.changed
         ? `zapret import: copied ${result.record.files.length} files from ${sourceDir} into ${this.destDir()}`
         : `zapret import: nothing to do, ${sourceDir} is identical to the app's copy`
     )
-    return result
+    if (!result.changed && !dirChanged) return result
+    // The helper runs winws only if it matches the pin in its task. A new copy means a new pin, written
+    // by re-registering the task elevated (one admin prompt); the app itself cannot change that pin.
+    if (!(await this.deps.helperTask.installed())) {
+      return { ...result, next: 'The files are copied. Set up the admin helper once in Settings (one admin prompt) to start the bypass.' }
+    }
+    try {
+      await this.deps.helperTask.repin()
+    } catch (err) {
+      const why = (err as Error).message
+      this.deps.log(`zapret import: the admin helper was not updated: ${why}`)
+      return {
+        ...result,
+        next: `The files are copied, but the admin helper still pins the previous winws.exe (${why}). Run "Set up admin helper" in Settings once to pin the app's copy.`
+      }
+    }
+    this.deps.log('zapret import: the admin helper now pins the imported winws.exe')
+    return { ...result, next: 'The files are copied and the admin helper now pins this winws.exe.' }
   }
 
   verify(): VerifyReport {

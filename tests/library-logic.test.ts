@@ -22,8 +22,8 @@ import {
 } from '../src/shared/library'
 import type { GamePreset } from '../src/shared/preset-schema'
 import { gameProfileSchema, type GameProfile } from '../src/shared/schemas'
-import { createDefaultData } from '../src/main/store'
 import { ipcArgSchemas, validateIpcArgs } from '../src/main/ipc-validation'
+import { legacyDefaultData } from './legacy-data'
 
 const presets = loadPresets(path.join(__dirname, '..', 'resources', 'game-presets')).presets
 const get = (id: string): GamePreset => {
@@ -291,7 +291,7 @@ describe('profile from a ticked preset', () => {
   })
 
   it('refuses a program already used by a profile made from another preset', () => {
-    const other: GameProfile = { ...createDefaultData().games[0], id: 'x', exe: 'RobloxPlayerBeta.exe', presetId: 'roblox-microsoft-store' } as GameProfile
+    const other: GameProfile = { ...legacyDefaultData().games[0], id: 'x', exe: 'RobloxPlayerBeta.exe', presetId: 'roblox-microsoft-store' } as GameProfile
     const sel = defaultSelection(get('roblox'), 'RobloxPlayerBeta.exe', builtIn)
     expect(() => buildProfileFromSelection(get('roblox'), sel, ctx({ games: [other] }))).toThrow(/another preset/)
   })

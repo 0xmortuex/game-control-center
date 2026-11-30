@@ -83,6 +83,7 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'games:delete': z.tuple([idSchema]),
   'bypass:saveProfile': z.tuple([bypassProfileSchema.strict()]),
   'bypass:deleteProfile': z.tuple([idSchema]),
+  'bypass:addRobloxPreset': none,
   'bypass:readBat': z.tuple([z.string().regex(/^[A-Za-z0-9 _.-]{1,64}\.bat$/i, 'a .bat file name inside the Zapret folder')]),
   'bypass:start': z.tuple([idSchema]),
   'bypass:stop': none,

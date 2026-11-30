@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest'
 import type { DetectFs } from '../src/main/library/detect'
 import { loadPresets } from '../src/main/library/presets'
 import { LibraryService, type LibraryDeps } from '../src/main/library/service'
-import { createDefaultData } from '../src/main/store'
 import { buildProfileFromSelection, defaultSelection, isSteamNonGame, presetMatchesQuery } from '../src/shared/library'
 import type { AppData } from '../src/shared/schemas'
 import {
@@ -19,6 +18,7 @@ import {
   weakReason,
   weakReasonText
 } from '../src/shared/weak-names'
+import { legacyDefaultData } from './legacy-data'
 
 const PRESETS = path.join(__dirname, '..', 'resources', 'game-presets')
 const shipped = loadPresets(PRESETS).presets
@@ -53,7 +53,7 @@ const acf = (appid: number, name: string, installdir: string): string =>
   `"AppState"\n{\n\t"appid"\t\t"${appid}"\n\t"name"\t\t"${name}"\n\t"installdir"\t\t"${installdir}"\n}\n`
 
 function make(files: Record<string, string>, over: { paths?: Record<number, string | null>; data?: AppData } = {}): { svc: LibraryService; state: { data: AppData } } {
-  const state = { data: over.data ?? createDefaultData() }
+  const state = { data: over.data ?? legacyDefaultData() }
   const deps: LibraryDeps = {
     presetsDir: PRESETS,
     log: () => undefined,
@@ -195,7 +195,7 @@ describe('LibraryService: where a weak name may run', () => {
   })
 
   it('confirming a running program remembers its folder, and only that folder matches afterwards', async () => {
-    const state = { data: createDefaultData() }
+    const state = { data: legacyDefaultData() }
     const confirming = new LibraryService({
       presetsDir: PRESETS,
       log: () => undefined,

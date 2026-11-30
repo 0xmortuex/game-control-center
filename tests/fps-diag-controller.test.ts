@@ -17,10 +17,11 @@ import { PingMonitor } from '../src/main/network/monitor'
 import { SensorReader, type SensorDeps } from '../src/main/overlay/sensors'
 import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
-import { createDefaultData, DataStore } from '../src/main/store'
+import { DataStore } from '../src/main/store'
 import { identityRamp } from '../src/shared/gamma-curve'
 import { EMPTY_CAPTURE_STATS, type FpsCaptureStats, type FpsTestRaw } from '../src/shared/fps-diag'
 import type { HelperState, HelperStatus } from '../src/shared/types'
+import { legacyDefaultData } from './legacy-data'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -70,7 +71,7 @@ class FakeHelper extends EventEmitter {
 function setup(safeMode = false) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-fpsdiag-'))
   dirs.push(dir)
-  const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
+  const store = DataStore.open(path.join(dir, 'data.json'), () => legacyDefaultData())
   // the default first game is Marvel Rivals, a protected game that delays the capture; these tests are about the capture itself
   store.update((d) => ({ ...d, games: d.games.map((g, i) => (i === 0 ? { ...g, exe: 'game.exe', presetId: 'custom' } : g)) }))
   const game = store.get().games[0]

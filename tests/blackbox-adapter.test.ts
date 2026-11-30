@@ -17,13 +17,13 @@ import { validateIpcArgs } from '../src/main/ipc-validation'
 import { NetqService, type NetqDeps } from '../src/main/netq/service'
 import { ChangeJournal } from '../src/main/restore/journal'
 import { SessionsService } from '../src/main/sessions/service'
-import { createDefaultData } from '../src/main/store'
 import { describeEvent, rangeFor } from '../src/shared/blackbox-logic'
 import { INVOKE_CHANNELS } from '../src/shared/ipc'
 import type { DnsBenchResult, NetDoctorReport } from '../src/shared/netq'
 import { queryEvents, type PcbbEvent, type PcbbEventInput } from '../src/shared/pcbb'
 import type { GameProfile } from '../src/shared/schemas'
 import { emptyApplied } from '../src/shared/sessions'
+import { legacyDefaultData } from './legacy-data'
 
 let dir: string
 beforeEach(() => {
@@ -40,7 +40,7 @@ class Sink {
 }
 
 function game(id = 'arc', name = 'Arc Raiders'): GameProfile {
-  const base = createDefaultData().games[0] as GameProfile
+  const base = legacyDefaultData().games[0] as GameProfile
   return { ...base, id, name, exe: `${id}.exe` }
 }
 

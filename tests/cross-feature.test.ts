@@ -22,7 +22,7 @@ import { GammaController, type GammaRestoreFile } from '../src/main/gamma/contro
 import { HelperConnection } from '../src/main/helper/connection'
 import { PingMonitor } from '../src/main/network/monitor'
 import { SessionsService } from '../src/main/sessions/service'
-import { createDefaultData, DataStore, upsertGame } from '../src/main/store'
+import { DataStore, upsertGame } from '../src/main/store'
 import { BOOST_SESSION_FILE } from '../src/shared/app'
 import { BOOST2_SESSION_FILE } from '../src/shared/boost2'
 import { identityRamp } from '../src/shared/gamma-curve'
@@ -31,6 +31,7 @@ import type { BoostOps, PriorityLevel } from '../src/main/boost/executor'
 import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
 import { FakeSystem } from './boost2-fakes'
+import { legacyDefaultData } from './legacy-data'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -73,7 +74,7 @@ const boostOps = (w: World): BoostOps => ({
 })
 
 function boot(w: World, opts: { second?: boolean } = {}) {
-  const store = DataStore.open(path.join(w.dir, 'data.json'), () => createDefaultData())
+  const store = DataStore.open(path.join(w.dir, 'data.json'), () => legacyDefaultData())
   const base = store.get().games[0]
   if (!base) throw new Error('no default game')
   store.update((d) => {

@@ -66,7 +66,8 @@ export interface WinwsStatus {
 
 export interface HelloResult {
   elevated: boolean
-  zapretDir: string
+  /** The Zapret folder pinned in the helper task; null when the helper was set up without Zapret. */
+  zapretDir: string | null
   /** Where the PresentMon.exe shipped with the app is (it is verified and copied on the first FPS capture), null when missing. */
   presentMon: string | null
   pid: number

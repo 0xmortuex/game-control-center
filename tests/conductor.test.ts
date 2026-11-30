@@ -8,7 +8,7 @@ import { ConductorService } from '../src/main/conductor/service'
 import { GammaController } from '../src/main/gamma/controller'
 import { HelperConnection } from '../src/main/helper/connection'
 import { PingMonitor } from '../src/main/network/monitor'
-import { createDefaultData, DataStore, upsertGame } from '../src/main/store'
+import { DataStore, upsertGame } from '../src/main/store'
 import { identityRamp } from '../src/shared/gamma-curve'
 import type { BoostOps, PriorityLevel } from '../src/main/boost/executor'
 import type { BypassManager } from '../src/main/bypass/manager'
@@ -16,6 +16,7 @@ import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
 import { buildRunSheet, movableOrder, summarizeRun, type ConductorFacts, type RunRecord } from '../src/shared/conductor'
 import type { GameProfile } from '../src/shared/schemas'
+import { legacyDefaultData } from './legacy-data'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -121,7 +122,7 @@ const noopScheduler: Scheduler = { setInterval: () => 1, clearInterval: () => un
 function setup(game: Partial<GameProfile>, o: { micExit?: string[]; order?: string[] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-conductor-'))
   dirs.push(dir)
-  const store = DataStore.open(path.join(dir, 'data.json'), () => createDefaultData())
+  const store = DataStore.open(path.join(dir, 'data.json'), () => legacyDefaultData())
   const base = store.get().games[0]
   if (!base) throw new Error('no default game')
   const profile: GameProfile = {

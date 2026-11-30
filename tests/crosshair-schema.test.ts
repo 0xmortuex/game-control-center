@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { blankGrid, DEFAULT_CROSSHAIR_SPEC, gridFromRows, resizeGrid, STOCK_CROSSHAIRS, stockCrosshair, toggleCell } from '../src/shared/crosshair-presets'
 import { appDataSchema, crosshairSpecSchema, gameProfileSchema, userCrosshairSchema } from '../src/shared/schemas'
-import { applySettingsPatch, createDefaultData } from '../src/main/store'
+import { applySettingsPatch } from '../src/main/store'
+import { legacyDefaultData } from './legacy-data'
 
 describe('CrosshairSpec schema', () => {
   it('accepts the designer default and every stock preset', () => {
@@ -32,7 +33,7 @@ describe('CrosshairSpec schema', () => {
 
 describe('crosshairs in the app data', () => {
   it('default data has the default hotkey, no default preset and no saved crosshairs', () => {
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     expect(d.version).toBe(3)
     expect(d.crosshairs).toEqual([])
     expect(d.settings.crosshair).toEqual({ hotkey: 'CommandOrControl+Shift+X', defaultPresetId: null, displayId: null, offsetX: 0, offsetY: 0 })
@@ -42,14 +43,14 @@ describe('crosshairs in the app data', () => {
     const spec = DEFAULT_CROSSHAIR_SPEC
     expect(userCrosshairSchema.safeParse({ id: 'stock-mine', name: 'x', spec }).success).toBe(false)
     expect(userCrosshairSchema.safeParse({ id: 'user-a', name: '  ', spec }).success).toBe(false)
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     const a = { id: 'user-a', name: 'A', spec }
     expect(appDataSchema.safeParse({ ...d, crosshairs: [a, a] }).success).toBe(false)
     expect(appDataSchema.safeParse({ ...d, crosshairs: [a, { ...a, id: 'user-b' }] }).success).toBe(true)
   })
 
   it('a game profile may carry a crosshair choice; it is optional and strict', () => {
-    const g = createDefaultData().games[0]
+    const g = legacyDefaultData().games[0]
     expect(gameProfileSchema.safeParse(g).success).toBe(true)
     expect(gameProfileSchema.safeParse({ ...g, crosshair: { presetId: 'stock-small-dot-green', show: false } }).success).toBe(true)
     expect(gameProfileSchema.safeParse({ ...g, crosshair: { presetId: 'stock-small-dot-green', show: true, auto: true } }).success).toBe(false)
@@ -57,7 +58,7 @@ describe('crosshairs in the app data', () => {
   })
 
   it('the crosshair hotkey must be modifier(s) + one key', () => {
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     const set = (hotkey: string): unknown => applySettingsPatch(d, { crosshair: { ...d.settings.crosshair, hotkey } })
     expect(() => set('CommandOrControl+Alt+C')).not.toThrow()
     expect(() => set('X')).toThrow()

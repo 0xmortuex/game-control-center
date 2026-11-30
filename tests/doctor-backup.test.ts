@@ -18,6 +18,7 @@ import {
 import { createDefaultData } from '../src/main/store'
 import { defaultMicFile } from '../src/shared/mic'
 import { createDefaultSoundsFile } from '../src/shared/sounds'
+import { legacyDefaultData } from './legacy-data'
 
 let dir: string
 beforeEach(() => {
@@ -28,7 +29,7 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
 const NOW = new Date('2026-10-13T12:00:00.000Z')
 
 function dataText(mutate?: (d: ReturnType<typeof createDefaultData>) => void): string {
-  const d = createDefaultData()
+  const d = legacyDefaultData()
   mutate?.(d)
   return JSON.stringify(d, null, 2)
 }

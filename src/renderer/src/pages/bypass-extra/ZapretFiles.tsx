@@ -76,7 +76,7 @@ export function ZapretFiles({ overview, reload }: { overview: ZapretOverview | n
   return (
     <div className="stack">
       <Notice tone="info" title="Your original Zapret folder is only ever read">
-        The app copies winws.exe and the files it needs into its own folder and runs from there. Nothing is downloaded: to update Zapret, import again from a newer folder.
+        The app copies winws.exe and the files it needs into its own folder and runs from there. Nothing is downloaded: to update Zapret, import again from a newer folder. When the admin helper is set up, an import that changes winws.exe ends with one Windows admin prompt so the helper pins the new file.
       </Notice>
 
       <Card title="The app's own copy" icon={PackageCheck}>

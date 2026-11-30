@@ -6,6 +6,7 @@ import { loadAppData } from '../src/main/data-migration'
 import { InvalidDataFileError } from '../src/main/json-file'
 import { createDefaultData, DataStore } from '../src/main/store'
 import { appDataSchema } from '../src/shared/schemas'
+import { legacyDefaultData } from './legacy-data'
 
 const tmpDirs: string[] = []
 function tmp(): string {
@@ -19,7 +20,7 @@ afterEach(() => {
 
 /** What a data.json written before the library looked like (version 1, no library, no presetId). */
 function v1Json(): string {
-  const d = createDefaultData()
+  const d = legacyDefaultData()
   const settings: Record<string, unknown> = { ...d.settings }
   delete settings['crosshair']
   return JSON.stringify({ version: 1, settings, bypassProfiles: d.bypassProfiles, games: d.games }, null, 2)
@@ -27,7 +28,7 @@ function v1Json(): string {
 
 /** What a data.json written after the library but before the crosshair section looked like (version 2). */
 function v2Json(): string {
-  const d = createDefaultData()
+  const d = legacyDefaultData()
   const settings: Record<string, unknown> = { ...d.settings }
   delete settings['crosshair']
   return JSON.stringify({ version: 2, settings, bypassProfiles: d.bypassProfiles, games: d.games, library: { confirmedExes: { roblox: 'RobloxPlayerBeta.exe' } } }, null, 2)
@@ -49,7 +50,7 @@ describe('data.json migration, version 1 to 3', () => {
     expect(onDisk.version).toBe(3)
     expect(onDisk.library).toEqual({ confirmedExes: {} })
     expect(onDisk.crosshairs).toEqual([])
-    expect(onDisk.settings.crosshair).toEqual(createDefaultData().settings.crosshair)
+    expect(onDisk.settings.crosshair).toEqual(legacyDefaultData().settings.crosshair)
     const before = JSON.parse(original) as ReturnType<typeof createDefaultData>
     expect({ ...onDisk.settings, crosshair: undefined }).toEqual({ ...before.settings, crosshair: undefined })
     expect(onDisk.games).toEqual(before.games)
@@ -59,7 +60,7 @@ describe('data.json migration, version 1 to 3', () => {
   it('does not run again on a current file and does not touch it', () => {
     const dir = tmp()
     const file = path.join(dir, 'data.json')
-    fs.writeFileSync(file, JSON.stringify(createDefaultData(), null, 2))
+    fs.writeFileSync(file, JSON.stringify(legacyDefaultData(), null, 2))
     const before = fs.readFileSync(file)
     const r = loadAppData(file)
     expect(r?.migratedFrom).toBeNull()
@@ -90,7 +91,7 @@ describe('data.json migration, version 1 to 3', () => {
   it('raises for an unknown version and for text that is not JSON', () => {
     const dir = tmp()
     const file = path.join(dir, 'data.json')
-    fs.writeFileSync(file, JSON.stringify({ ...createDefaultData(), version: 4 }))
+    fs.writeFileSync(file, JSON.stringify({ ...legacyDefaultData(), version: 4 }))
     expect(() => loadAppData(file)).toThrow(/version/)
     fs.writeFileSync(file, 'nope')
     expect(() => loadAppData(file)).toThrow(/not JSON/)
@@ -136,16 +137,16 @@ describe('data.json migration, version 1 to 3', () => {
     const file = path.join(dir, 'data.json')
     fs.writeFileSync(file, v1Json())
     const told: [number, string][] = []
-    const store = DataStore.open(file, () => createDefaultData(), (from, backup) => told.push([from, backup]))
+    const store = DataStore.open(file, () => legacyDefaultData(), (from, backup) => told.push([from, backup]))
     expect(store.get().version).toBe(3)
     expect(told).toEqual([[1, `${file}.v1.bak`]])
     const again: unknown[] = []
-    DataStore.open(file, () => createDefaultData(), (...a) => again.push(a))
+    DataStore.open(file, () => legacyDefaultData(), (...a) => again.push(a))
     expect(again).toEqual([])
   })
 
   it('a migrated profile list still accepts presetId on new games', () => {
-    const d = createDefaultData()
+    const d = legacyDefaultData()
     const g = d.games[0]
     expect(g).toBeDefined()
     expect(appDataSchema.safeParse({ ...d, games: [{ ...g, presetId: 'roblox' }] }).success).toBe(true)
