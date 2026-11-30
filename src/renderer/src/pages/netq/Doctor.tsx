@@ -4,34 +4,35 @@ import type { DoctorCheck, NetDoctorReport, DoctorSeverity } from '../../../../s
 import { invoke } from '../../api'
 import { AsyncButton, Badge, Button, Card, Notice } from '../../components/ui'
 import { useApp } from '../../state'
+import { useI18n } from '../../i18n'
 import './netq.css'
 
 const CHECK_TONE: Record<DoctorCheck['status'], 'ok' | 'warn' | 'danger' | 'default'> = { pass: 'ok', warn: 'warn', fail: 'danger', unknown: 'default' }
-const CHECK_LABEL: Record<DoctorCheck['status'], string> = { pass: 'OK', warn: 'Check', fail: 'Failed', unknown: 'Unknown' }
 const NOTICE_TONE: Record<DoctorSeverity, 'danger' | 'warn' | 'info' | 'ok'> = { problem: 'danger', warning: 'warn', info: 'info', ok: 'ok' }
 
 export function DoctorTab({ onOpenDns }: { onOpenDns: () => void }): ReactNode {
   const { run } = useApp()
+  const { t, fmt } = useI18n()
   const [report, setReport] = useState<NetDoctorReport | null>(null)
 
   return (
     <div className="stack">
-      <Card title="Network doctor" icon={Stethoscope}>
+      <Card title={t('network.doc.title')} icon={Stethoscope}>
         <div className="stack">
           <p className="muted small" style={{ margin: 0 }}>
-            Reads, never changes: it finds your router, pings it five times, tries a TCP connection to a neutral internet host, looks up five names with the DNS servers this PC uses, and fetches one neutral page over HTTPS. Then it explains what looks wrong, most important first. It applies nothing; you decide.
+            {t('network.doc.intro')}
           </p>
           <div className="btn-row">
-            <AsyncButton variant="primary" icon={Stethoscope} onRun={async () => setReport((await run('Network doctor', () => invoke('netq:doctor'))) ?? report)}>
-              {report ? 'Check again' : 'Check my connection'}
+            <AsyncButton variant="primary" icon={Stethoscope} onRun={async () => setReport((await run(t('network.doc.title'), () => invoke('netq:doctor'))) ?? report)}>
+              {report ? t('network.doc.again') : t('network.doc.run')}
             </AsyncButton>
-            <span className="faint small">Takes about 10 seconds.</span>
+            <span className="faint small">{t('network.doc.duration')}</span>
           </div>
         </div>
       </Card>
       {report && (
         <>
-          <Card title={`Advice (${new Date(report.at).toLocaleTimeString()})`}>
+          <Card title={t('network.doc.advice', { time: fmt.time(report.at, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) })}>
             <div className="stack">
               {report.suggestions.map((s) => (
                 <Notice key={s.id} tone={NOTICE_TONE[s.severity]} title={s.title}>
@@ -41,19 +42,19 @@ export function DoctorTab({ onOpenDns }: { onOpenDns: () => void }): ReactNode {
               {report.suggestions.some((s) => s.id.startsWith('dns-')) && (
                 <div className="btn-row">
                   <Button size="small" onClick={onOpenDns}>
-                    Open the DNS benchmark
+                    {t('network.doc.openBench')}
                   </Button>
                 </div>
               )}
             </div>
           </Card>
-          <Card title="What was checked">
-            <table className="table" aria-label="Checks">
+          <Card title={t('network.doc.checked')}>
+            <table className="table" aria-label={t('network.doc.checksAria')}>
               <thead>
                 <tr>
-                  <th>Check</th>
-                  <th>Result</th>
-                  <th>Detail</th>
+                  <th>{t('network.doc.colCheck')}</th>
+                  <th>{t('network.doc.colResult')}</th>
+                  <th>{t('network.doc.colDetail')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -61,7 +62,7 @@ export function DoctorTab({ onOpenDns }: { onOpenDns: () => void }): ReactNode {
                   <tr key={c.id}>
                     <td style={{ fontWeight: 600 }}>{c.title}</td>
                     <td>
-                      <Badge tone={CHECK_TONE[c.status]}>{CHECK_LABEL[c.status]}</Badge>
+                      <Badge tone={CHECK_TONE[c.status]}>{t(`network.doc.status.${c.status}`)}</Badge>
                     </td>
                     <td className="small">{c.detail}</td>
                   </tr>
@@ -69,7 +70,7 @@ export function DoctorTab({ onOpenDns }: { onOpenDns: () => void }): ReactNode {
               </tbody>
             </table>
             <p className="faint small" style={{ margin: '8px 0 0' }}>
-              A router that ignores ping shows as "Failed" here even though it is fine; the advice above takes that into account. The HTTPS check does not use the Windows proxy setting.
+              {t('network.doc.foot')}
             </p>
           </Card>
         </>

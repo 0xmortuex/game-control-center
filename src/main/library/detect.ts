@@ -19,6 +19,7 @@ import type { GamePreset } from '../../shared/preset-schema'
 import { isGameRole, isGenericPreset, isSteamNonGame } from '../../shared/library'
 import type { DetectedGame, DetectionResult, ExeCandidate, LauncherId, LauncherReport, UnmatchedSteamApp } from '../../shared/types'
 import { parseAppManifest, parseLibraryFolders } from './vdf'
+import { t } from '../i18n'
 
 const win = path.win32
 
@@ -129,17 +130,17 @@ function steamLibraries(ctx: DetectContext, steamPath: string, problems: string[
   try {
     text = ctx.fs.readText(file)
   } catch (err) {
-    problems.push(`Steam: could not read ${file}: ${(err as Error).message}`)
+    problems.push(t('library.detect.steamListUnreadable', { file, error: (err as Error).message }))
     return libs
   }
   if (text === null) {
-    problems.push(`Steam: ${file} does not exist, so only the main Steam folder was checked.`)
+    problems.push(t('library.detect.steamListMissing', { file }))
     return libs
   }
   try {
     for (const p of parseLibraryFolders(text)) libs.push(win.normalize(p))
   } catch (err) {
-    problems.push(`Steam: ${file} could not be read: ${(err as Error).message}`)
+    problems.push(t('library.detect.steamFileUnreadable', { file, error: (err as Error).message }))
   }
   const seen = new Set<string>()
   return libs.filter((l) => {
@@ -203,7 +204,7 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
       try {
         names = ctx.fs.listDir(steamapps).filter((n) => /^appmanifest_\d+\.acf$/i.test(n))
       } catch (err) {
-        problems.push(`Steam: could not list ${steamapps}: ${(err as Error).message}`)
+        problems.push(t('library.detect.steamDirUnlisted', { dir: steamapps, error: (err as Error).message }))
         continue
       }
       for (const name of names) {
@@ -214,11 +215,11 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
           if (text === null) continue
           manifest = parseAppManifest(text)
         } catch (err) {
-          problems.push(`Steam: ${file} could not be read: ${(err as Error).message}`)
+          problems.push(t('library.detect.steamFileUnreadable', { file, error: (err as Error).message }))
           continue
         }
         if (!isPlainFolderName(manifest.installDir)) {
-          problems.push(`Steam: ${file} has an install folder name that is not a plain folder name; skipped.`)
+          problems.push(t('library.detect.steamBadFolderName', { file }))
           continue
         }
         const installDir = win.join(steamapps, 'common', manifest.installDir)
@@ -233,7 +234,7 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
         if (hit.preset) {
           add({ presetId: hit.preset.id, launcher: 'steam', installDir, matchedBy: 'steam-install-folder', foundAs: manifest.installDir, exeHint: null })
         } else if (hit.ambiguous) {
-          problems.push(`Steam: the folder "${manifest.installDir}" matches several presets, so none was chosen.`)
+          problems.push(t('library.detect.steamAmbiguous', { folder: manifest.installDir }))
         } else if (isSteamNonGame(manifest.name) || isSteamNonGame(manifest.installDir)) {
           skippedNonGames++
         } else if (!unmatchedSteamApps.some((a) => a.appId === manifest.appId)) {
@@ -244,13 +245,18 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
     launchers.push({
       launcher: 'steam',
       found: true,
-      detail: `${steamPath} (${steamSource === 'registry' ? 'from the registry' : 'default folder'}); ${libraries.length} library folder${libraries.length === 1 ? '' : 's'}, ${installedApps} installed app${installedApps === 1 ? '' : 's'} with a folder on disk.`
+      detail: t('library.detect.steamFound', {
+        path: steamPath,
+        source: steamSource === 'registry' ? t('library.detect.steamFromRegistry') : t('library.detect.steamDefaultFolder'),
+        libraries: t('library.detect.steamLibraries', { count: libraries.length }),
+        apps: t('library.detect.steamApps', { count: installedApps })
+      })
     })
   } else {
     launchers.push({
       launcher: 'steam',
       found: false,
-      detail: `Steam was not found: no SteamPath in the registry and no folder at ${win.join(pf86, 'Steam')}.`
+      detail: t('library.detect.steamNotFound', { dir: win.join(pf86, 'Steam') })
     })
   }
 
@@ -275,15 +281,15 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
           const exe = typeof m.LaunchExecutable === 'string' ? win.basename(m.LaunchExecutable) : null
           add({ presetId: hit.preset.id, launcher: 'epic', installDir, matchedBy: 'epic-manifest', foundAs: m.DisplayName, exeHint: exe && /\.exe$/i.test(exe) ? exe : null })
         } else if (hit.ambiguous) {
-          problems.push(`Epic: "${m.DisplayName}" matches several presets, so none was chosen.`)
+          problems.push(t('library.detect.epicAmbiguous', { name: m.DisplayName }))
         }
       } catch (err) {
-        problems.push(`Epic: ${file} could not be read: ${(err as Error).message}`)
+        problems.push(t('library.detect.epicFileUnreadable', { file, error: (err as Error).message }))
       }
     }
-    launchers.push({ launcher: 'epic', found: true, detail: `${epicDir}; ${epicSeen} installed item${epicSeen === 1 ? '' : 's'}.` })
+    launchers.push({ launcher: 'epic', found: true, detail: t('library.detect.epicFound', { dir: epicDir, count: epicSeen }) })
   } else {
-    launchers.push({ launcher: 'epic', found: false, detail: `No Epic Games Launcher manifests at ${epicDir}.` })
+    launchers.push({ launcher: 'epic', found: false, detail: t('library.detect.epicNotFound', { dir: epicDir }) })
   }
 
   // Folder-name launchers ------------------------------------------------------------
@@ -312,7 +318,7 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
           count++
           add({ presetId: hit.preset.id, launcher: fr.launcher, installDir: dir, matchedBy: 'install-folder', foundAs: folder, exeHint: null })
         } else if (hit.ambiguous) {
-          problems.push(`${fr.label}: the folder "${dir}" matches several presets, so none was chosen.`)
+          problems.push(t('library.detect.folderAmbiguous', { launcher: fr.label, dir }))
         }
       }
     }
@@ -320,7 +326,7 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
     launchers.push({
       launcher: fr.launcher,
       found: present || count > 0,
-      detail: present || count > 0 ? `${fr.label} found; ${count} library game${count === 1 ? '' : 's'} matched by folder name.` : `${fr.label} was not found in its standard folders.`
+      detail: present || count > 0 ? t('library.detect.folderFound', { launcher: fr.label, count }) : t('library.detect.folderNotFound', { launcher: fr.label })
     })
   }
 
@@ -344,7 +350,7 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
   launchers.push({
     launcher: 'roblox',
     found: robloxDir !== null,
-    detail: robloxDir ? `Roblox Player found in ${robloxDir}.` : 'No RobloxPlayerBeta.exe under the Roblox Versions folders.'
+    detail: robloxDir ? t('library.detect.robloxFound', { dir: robloxDir }) : t('library.detect.robloxNotFound')
   })
 
   // Minecraft launcher ---------------------------------------------------------------
@@ -358,7 +364,7 @@ export function detectInstalledGames(presets: readonly GamePreset[], ctx: Detect
   launchers.push({
     launcher: 'minecraft',
     found: mcFolder !== null,
-    detail: mcFolder ? `Minecraft launcher files found in ${mcFolder}.` : 'No Minecraft launcher or .minecraft folder in the standard places.'
+    detail: mcFolder ? t('library.detect.minecraftFound', { dir: mcFolder }) : t('library.detect.minecraftNotFound')
   })
 
   return {

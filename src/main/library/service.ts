@@ -19,6 +19,7 @@ import type { AppData, GameProfile } from '../../shared/schemas'
 import type { AddPingTargetsResult, DetectionResult, ExeCandidate, LibrarySnapshot, ProcessInfo, UnmatchedSteamApp } from '../../shared/types'
 import { buildWeakNameIndex, isPathInside, weakReason, type WeakNameIndex, type WeakReason } from '../../shared/weak-names'
 import { applySettingsPatch, upsertGame } from '../store'
+import { t } from '../i18n'
 import { detectInstalledGames, listExeCandidates, type DetectContext } from './detect'
 import { loadPresets } from './presets'
 
@@ -120,7 +121,7 @@ export class LibraryService {
 
   preset(id: string): GamePreset {
     const p = this.snapshot().presets.find((x) => x.id === id)
-    if (!p) throw new Error(`There is no game preset "${id}".`)
+    if (!p) throw new Error(t('library.service.noPreset', { id }))
     return p
   }
 
@@ -150,7 +151,7 @@ export class LibraryService {
     const inFolder = this.candidates(presetId).some((c) => c.name.toLowerCase() === key)
     const runningPids = inFolder ? [] : (await this.d.listProcesses()).filter((p) => p.name.toLowerCase() === key).map((p) => p.pid)
     if (!inFolder && runningPids.length === 0) {
-      throw new Error(`${exe} was not found in the install folder of ${preset.name} and is not running. Start the game, then pick it from the running programs.`)
+      throw new Error(t('library.service.notFoundOrRunning', { exe, game: preset.name }))
     }
     // Remember which folder the program lives in: a weak (shared or generic) name is only matched there.
     let dir: string | null = this.detection?.games.find((g) => g.presetId === presetId)?.installDir ?? null
@@ -184,7 +185,8 @@ export class LibraryService {
       games: data.games,
       bypassProfileIds: data.bypassProfiles.map((b) => b.id),
       confirmedExes: data.library.confirmedExes,
-      runningExes: running
+      runningExes: running,
+      t
     })
     return this.d.update((d) => upsertGame(d, profile))
   }
@@ -193,7 +195,7 @@ export class LibraryService {
 
   private unmatchedApp(appId: number): UnmatchedSteamApp {
     const app = this.detection?.unmatchedSteamApps.find((a) => a.appId === appId)
-    if (!app) throw new Error(`Steam app ${appId} is not in the "Installed, no preset yet" list. Scan this PC again first.`)
+    if (!app) throw new Error(t('library.service.notInUnmatched', { appId }))
     return app
   }
 
@@ -213,7 +215,7 @@ export class LibraryService {
     const key = exe.toLowerCase()
     const seen = this.unmatchedCandidates(appId)
     if (!seen.some((c) => c.name.toLowerCase() === key)) {
-      throw new Error(`${exe} was not found in the install folder of ${app.name}. Pick one of the programs listed there.`)
+      throw new Error(t('library.service.notInAppFolder', { exe, game: app.name }))
     }
     const preset = this.preset(BASIC_PROFILE_PRESET_ID)
     const data = this.d.data()
@@ -223,7 +225,8 @@ export class LibraryService {
       bypassProfileIds: data.bypassProfiles.map((b) => b.id),
       confirmedExes: data.library.confirmedExes,
       runningExes: new Set(),
-      folderExes: new Set([key])
+      folderExes: new Set([key]),
+      t
     })
     return this.d.update((d) => upsertGame(d, profile))
   }
@@ -235,25 +238,25 @@ export class LibraryService {
     const data = this.d.update((d) => {
       let targets = [...d.settings.pingTargets]
       for (const host of hosts) {
-        const t = preset.network.pingTargets.find((x) => x.host.toLowerCase() === host.toLowerCase())
-        if (!t) {
-          result.skipped.push({ host, reason: 'not one of this game\'s listed hosts' })
+        const target = preset.network.pingTargets.find((x) => x.host.toLowerCase() === host.toLowerCase())
+        if (!target) {
+          result.skipped.push({ host, reason: t('library.service.skipNotListed') })
           continue
         }
-        if (targets.some((x) => x.host.toLowerCase() === t.host.toLowerCase())) {
-          result.skipped.push({ host: t.host, reason: 'already in the Network panel' })
+        if (targets.some((x) => x.host.toLowerCase() === target.host.toLowerCase())) {
+          result.skipped.push({ host: target.host, reason: t('library.service.skipAlready') })
           continue
         }
         if (targets.length >= MAX_PING_TARGETS) {
-          result.skipped.push({ host: t.host, reason: `the Network panel holds at most ${MAX_PING_TARGETS} targets` })
+          result.skipped.push({ host: target.host, reason: t('library.service.skipFull', { max: MAX_PING_TARGETS }) })
           continue
         }
         const taken = new Set(targets.map((x) => x.id))
-        const base = slug(`${preset.id}-${t.label}`).slice(0, 60)
+        const base = slug(`${preset.id}-${target.label}`).slice(0, 60)
         let id = base
         for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
-        targets = [...targets, { id, label: t.label.slice(0, 40), host: t.host }]
-        result.added.push(t.host)
+        targets = [...targets, { id, label: target.label.slice(0, 40), host: target.host }]
+        result.added.push(target.host)
       }
       return result.added.length > 0 ? applySettingsPatch(d, { pingTargets: targets }) : d
     })
@@ -263,11 +266,11 @@ export class LibraryService {
   /** https URL that one of the loaded presets cites as a source. Anything else is refused. */
   assertKnownSource(url: string): void {
     const known = this.snapshot().presets.some((p) => p.sources.some((s) => s.url === url))
-    if (!known) throw new Error('That link is not a source of any game preset, so it was not opened.')
+    if (!known) throw new Error(t('library.service.unknownSource'))
   }
 
   assertSettingsUri(uri: string): void {
-    if (!isAllowedSettingsUri(uri)) throw new Error(`"${uri}" is not a Windows Settings page the app may open (only ms-settings:<page>).`)
+    if (!isAllowedSettingsUri(uri)) throw new Error(t('library.service.badSettingsUri', { uri }))
   }
 }
 

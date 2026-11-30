@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { gamePresetSchema, presetIndexSchema, type GamePreset } from '../../shared/preset-schema'
 import type { LibrarySnapshot, PresetLoadProblem } from '../../shared/types'
+import { t } from '../i18n'
 
 export const PRESET_INDEX_FILE = 'index.json'
 
@@ -30,7 +31,7 @@ export function loadPresets(dir: string, log: (line: string) => void = () => und
   try {
     names = fs.readdirSync(dir).filter((n) => n.toLowerCase().endsWith('.json') && n !== PRESET_INDEX_FILE)
   } catch (err) {
-    skip(dir, `the preset folder could not be read (${(err as Error).message})`)
+    skip(dir, t('library.presets.dirUnreadable', { error: (err as Error).message }))
     return { presets, skipped, indexNote: null, presetsDir: dir }
   }
   names.sort()
@@ -41,7 +42,7 @@ export function loadPresets(dir: string, log: (line: string) => void = () => und
     try {
       raw = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
     } catch (err) {
-      skip(file, `not readable JSON (${(err as Error).message})`)
+      skip(file, t('library.presets.badJson', { error: (err as Error).message }))
       continue
     }
     const parsed = gamePresetSchema.safeParse(raw)
@@ -51,12 +52,12 @@ export function loadPresets(dir: string, log: (line: string) => void = () => und
     }
     const preset = parsed.data
     if (`${preset.id}.json` !== file) {
-      skip(file, `its id "${preset.id}" does not match the file name`)
+      skip(file, t('library.presets.idMismatch', { id: preset.id }))
       continue
     }
     const other = seen.get(preset.id)
     if (other) {
-      skip(file, `its id "${preset.id}" is already used by ${other}`)
+      skip(file, t('library.presets.idTaken', { id: preset.id, other }))
       continue
     }
     seen.set(preset.id, file)
@@ -73,24 +74,24 @@ function checkIndex(dir: string, presets: readonly GamePreset[]): string | null 
   try {
     text = fs.readFileSync(file, 'utf8')
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 'index.json is missing; the presets were read from the folder.'
-    return `index.json could not be read (${(err as Error).message}).`
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return t('library.presets.indexMissing')
+    return t('library.presets.indexUnreadable', { error: (err as Error).message })
   }
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch (err) {
-    return `index.json is not valid JSON (${(err as Error).message}).`
+    return t('library.presets.indexBadJson', { error: (err as Error).message })
   }
   const parsed = presetIndexSchema.safeParse(raw)
-  if (!parsed.success) return `index.json is not valid: ${firstIssue(parsed.error)}.`
+  if (!parsed.success) return t('library.presets.indexInvalid', { issue: firstIssue(parsed.error) })
   const listed = new Set(parsed.data.presets.map((p) => p.id))
   const loaded = new Set(presets.map((p) => p.id))
   const missing = [...listed].filter((id) => !loaded.has(id))
   const extra = [...loaded].filter((id) => !listed.has(id))
   if (missing.length === 0 && extra.length === 0) return null
   const parts: string[] = []
-  if (missing.length > 0) parts.push(`listed in index.json but not loaded: ${missing.join(', ')}`)
-  if (extra.length > 0) parts.push(`loaded but not in index.json: ${extra.join(', ')}`)
-  return `index.json and the preset files disagree (${parts.join('; ')}). Run scripts/build-presets-index.mjs.`
+  if (missing.length > 0) parts.push(t('library.presets.indexMissingIds', { ids: missing.join(', ') }))
+  if (extra.length > 0) parts.push(t('library.presets.indexExtraIds', { ids: extra.join(', ') }))
+  return t('library.presets.indexDisagree', { parts: parts.join('; ') })
 }

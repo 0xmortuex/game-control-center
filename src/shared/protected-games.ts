@@ -14,6 +14,7 @@
  *
  * Pure data and functions: no Electron, no Node.
  */
+import type { Translate } from './i18n'
 
 /** Lower-case program names (launcher stub, shipping exe, anti-cheat-guarded siblings). */
 export const PROTECTED_EXES: ReadonlySet<string> = new Set([
@@ -63,9 +64,10 @@ export function captureWaitMs(protectedGame: boolean, upMs: number): number {
   return Math.max(0, PROTECTED_CAPTURE_DELAY_MS - Math.max(0, upMs))
 }
 
-export const PROTECTED_TEXTS = {
-  bypassBlocked: (gameName: string, action: 'start' | 'stop'): string =>
-    `${gameName} is running and is guarded by an anti-cheat, so the app does not ${action} the bypass (WinDivert) now. Close the game first, or ${action} it from outside the app.`,
-  record: (gameName: string): string =>
-    `Protected game: ${gameName}; the app left the bypass, process priority, CPU sets, efficiency mode and the ETW frame capture alone.`
-} as const
+export function protectedTexts(t: Translate) {
+  return {
+    bypassBlocked: (gameName: string, action: 'start' | 'stop'): string =>
+      action === 'start' ? t('games.protected.startBlocked', { game: gameName }) : t('games.protected.stopBlocked', { game: gameName }),
+    record: (gameName: string): string => t('games.protected.record', { game: gameName })
+  } as const
+}

@@ -8,6 +8,7 @@
 import path from 'node:path'
 import { BOOST_SESSION_FILE, DNS_SNAPSHOT_FILE } from '../shared/app'
 import { plainErrorOrNull } from '../shared/friendly'
+import { t } from './i18n'
 import { settingsForPreset } from '../shared/gamma-curve'
 import type { AppData, CrosshairStatus, GameProfile, GammaPresetId } from '../shared/schemas'
 import type { AdapterDns, AppStatus, BoostPlan, BoostStatus, DnsPresetId, Metric, PowerPlan, ProcessInfo, RestoreResult, RunningGame } from '../shared/types'
@@ -45,13 +46,13 @@ import type { NoticeKind } from '../shared/extras'
 import type { FrameBatch } from './extras/frames'
 // extras: end
 // acgate: begin
-import { FEATURE_LABELS, GATE_TEXTS, type DriverScanResult, type GateFeature } from '../shared/acgate'
+import { featureList, gateTexts, type DriverScanResult, type GateFeature } from '../shared/acgate'
 import type { AcGateStart } from './acgate/service'
 // acgate: end
 // conductor: begin
 import { buildRunSheet, movableOrder, type ConductorChoice, type ConductorFacts, type MovableStep, type RunRecord, type RunResult, type RunSheet, type StepId } from '../shared/conductor'
 import { resolveGateMode } from '../shared/acgate'
-import { captureWaitMs, isProtectedGame, PROTECTED_TEXTS } from '../shared/protected-games'
+import { captureWaitMs, isProtectedGame, protectedTexts } from '../shared/protected-games'
 import { weakReasonDetail } from '../shared/weak-names'
 // conductor: end
 
@@ -401,7 +402,7 @@ export class AppController {
     // with the original behind "Details:"; text already written for people is shown as it is.
     const split = message.indexOf(': ')
     const label = split > 0 && split < 60 ? message.slice(0, split) : ''
-    const plain = plainErrorOrNull(label, label === '' ? message : message.slice(split + 2))
+    const plain = plainErrorOrNull(label, label === '' ? message : message.slice(split + 2), t)
     const shown = plain ? `${plain.what} ${plain.todo} Details: ${plain.detail}` : message
     this.lastError = `${(this.d.now ?? (() => new Date()))().toLocaleTimeString()} ${shown}`
     this.d.notices?.('problem', 'Something went wrong in the background', shown) // extras
@@ -864,7 +865,7 @@ export class AppController {
     const adv = this.d.advanced?.autoInfo?.(game) ?? { auto: false, tweaks: 0, tuned: false }
     return {
       game: { id: game.id, name: game.name, exe: game.exe },
-      weakReason: weak ? weakReasonDetail(weak) : null,
+      weakReason: weak ? weakReasonDetail(weak, t) : null,
       bypass: { profileName: game.bypassProfileId ? (profile?.name ?? game.bypassProfileId) : null, stopFirst: game.stopBypassBeforeGame === true, state: this.d.bypass.status.state },
       gamma: { preset: game.gammaPreset, activeNow: this.d.gamma.getStatus().active },
       refreshHz: this.d.display?.chosenHz?.(game) ?? null,
@@ -893,7 +894,7 @@ export class AppController {
     const record = this.runs.get(gameId) ?? null
     const live = record && record.endedAt === null ? record : null
     const last = record ?? this.d.conductor?.last(gameId) ?? null
-    return buildRunSheet(this.conductorFacts(game), last, live)
+    return buildRunSheet(this.conductorFacts(game), t, last, live)
   }
 
   /** Take the plan of this start (before anything changes) and open the record of the run. */
@@ -901,7 +902,7 @@ export class AppController {
     const planned = new Set<StepId>()
     const steps: RunResult[] = []
     try {
-      const sheet = buildRunSheet(this.conductorFacts(game))
+      const sheet = buildRunSheet(this.conductorFacts(game), t)
       for (const s of sheet.before) {
         if (s.id === null || s.id === 'gate') continue
         if (s.outcome === 'runs') planned.add(s.id)
@@ -1007,7 +1008,7 @@ export class AppController {
     }
     const { decision, notice } = start
     if (!decision.active) return new Set<GateFeature>()
-    void this.scanBeforeStart(game, start.profile.name ?? 'its anti-cheat') // the scan does not hold the start back
+    void this.scanBeforeStart(game, start.profile.name ?? t('games.ac.its')) // the scan does not hold the start back
     if (decision.risky.length > 0) this.gateRisky.set(game.id, decision.risky)
     if (decision.skip.length > 0) gate.addSkips(game.id, decision.skip)
     if (notice) {
@@ -1050,7 +1051,7 @@ export class AppController {
     if (!game.bypassProfileId) left.push('bypass')
     for (const f of left) skip.add(f)
     this.d.acgate?.addSkips(game.id, left)
-    this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), PROTECTED_TEXTS.record(game.name)])
+    this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), protectedTexts(t).record(game.name)])
   }
 
   /**
@@ -1062,7 +1063,7 @@ export class AppController {
     for (const r of this.runningGames()) {
       const game = this.data.games.find((g) => g.id === r.gameId)
       if (!game || game.bypassProfileId || game.stopBypassBeforeGame === true) continue
-      if (this.isProtected(game)) return PROTECTED_TEXTS.bypassBlocked(game.name, action)
+      if (this.isProtected(game)) return protectedTexts(t).bypassBlocked(game.name, action)
     }
     return null
   }
@@ -1074,8 +1075,9 @@ export class AppController {
     try {
       const found = (await gate.scan()).rows.filter((r) => r.attention).map((r) => r.label)
       if (found.length === 0 || !this.runningGames().some((r) => r.gameId === game.id)) return
-      this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), GATE_TEXTS.recordDrivers(found)])
-      this.d.ui.notify(GATE_TEXTS.driversTitle(game.name), GATE_TEXTS.driversFound(anticheat, found), () => this.d.ui.navigate('doctor'))
+      const g = gateTexts(t)
+      this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), g.recordDrivers(found)])
+      this.d.ui.notify(g.driversTitle(game.name), g.driversFound(anticheat, found), () => this.d.ui.navigate('doctor'))
     } catch (err) {
       this.reportError(`Risky-driver scan before ${game.name}: ${msg(err)}`)
     }
@@ -1087,11 +1089,11 @@ export class AppController {
     if (s.state !== 'running' && s.state !== 'starting') return
     try {
       await this.d.bypass.stop()
-      const note = GATE_TEXTS.bypassStopped(game.name)
+      const note = gateTexts(t).bypassStopped(game.name)
       this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), note])
-      this.d.ui.notify(`The bypass was stopped for ${game.name}`, note)
+      this.d.ui.notify(t('games.notify.bypassStopped', { game: game.name }), note)
     } catch (err) {
-      const why = GATE_TEXTS.bypassStopFailed(game.name, msg(err))
+      const why = gateTexts(t).bypassStopFailed(game.name, msg(err))
       this.gateNotes.set(game.id, [...(this.gateNotes.get(game.id) ?? []), why])
       this.reportError(why)
     }
@@ -1153,9 +1155,9 @@ export class AppController {
     if (wants.has('bypass') && this.d.bypass.status.autoStartedFor?.toLowerCase() === key) {
       await run('the bypass', () => this.d.bypass.stop())
     }
-    const line = GATE_TEXTS.skippedByYou(risky)
+    const line = gateTexts(t).skippedByYou(risky)
     this.gateNotes.set(gameId, [...(this.gateNotes.get(gameId) ?? []), line])
-    this.d.ui.notify(`Risky actions skipped for ${game.name}`, line)
+    this.d.ui.notify(t('games.notify.riskySkipped', { game: game.name }), line)
     this.d.ui.statusChanged()
     return [...risky]
   }
@@ -1211,8 +1213,8 @@ export class AppController {
       }
       const plan = buildBoostPlan(gated, processes, plans, this.d.ownPids, children)
       const left = [...skip].filter((f) => f === 'boost-priority' || f === 'boost-suspend')
-      const why = this.isProtected(game) ? `${game.name} is a protected game (anti-cheat), so the app does not touch its processes by itself` : "the game's anti-cheat documents them as risky"
-      plan.warnings.push(`Left out for this session because ${why}: ${left.map((f) => FEATURE_LABELS[f]).join(', ')}.`)
+      const why = this.isProtected(game) ? t('games.notify.leftOutProtected', { game: game.name }) : t('games.notify.leftOutRisky')
+      plan.warnings.push(t('games.notify.leftOut', { why, features: featureList(left, t) }))
       return plan
     }
     // acgate: end

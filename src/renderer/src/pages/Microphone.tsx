@@ -268,7 +268,7 @@ export function MicPanel({ snap, run }: { snap: MicSnapshot; run: <T>(label: str
         )}
         {status.error && !noEngine && status.phase !== 'failed' && status.phase !== 'restarting' && !blocked && (
           <Notice tone="danger" title={t('mic.notice.problemTitle')}>
-            {plainMicEngineError(status.error)}
+            {plainMicEngineError(status.error, t)}
           </Notice>
         )}
         {status.engineWarning && (

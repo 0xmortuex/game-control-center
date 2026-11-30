@@ -12,6 +12,7 @@
  * overlay). Pure functions, no zod, so the renderer can use them too.
  */
 import type { GamePreset } from './preset-schema'
+import type { Translate } from './i18n'
 
 /** Generic launcher, anti-cheat and utility names that never identify one game. Lower case. */
 export const WEAK_EXE_DENYLIST: readonly string[] = [
@@ -37,7 +38,9 @@ export type WeakReason =
   | { kind: 'shared'; presetIds: string[] }
 
 /** The sentence the interface shows for a weak name. */
-export const WEAK_NAME_NOTE = "Shared or generic program name: matched only inside the game's own folder."
+export function weakNameNote(t: Translate): string {
+  return t('library.weak.note')
+}
 
 /** Lower-case program name -> the presets that list it (only non-generic presets, launchers and game programs alike). */
 export type WeakNameIndex = ReadonlyMap<string, readonly string[]>
@@ -78,15 +81,13 @@ export function listWeakNames(presets: readonly Pick<GamePreset, 'id' | 'exes' |
 }
 
 /** Why a name is weak, in one sentence (without the standard note). */
-export function weakReasonDetail(r: WeakReason): string {
-  return r.kind === 'generic'
-    ? 'It is a generic launcher, anti-cheat or utility name.'
-    : `The same name is listed for ${r.presetIds.length} entries (${r.presetIds.join(', ')}).`
+export function weakReasonDetail(r: WeakReason, t: Translate): string {
+  return r.kind === 'generic' ? t('library.weak.generic') : t('library.weak.shared', { n: r.presetIds.length, ids: r.presetIds.join(', ') })
 }
 
 /** The standard note followed by the reason. */
-export function weakReasonText(r: WeakReason): string {
-  return `${WEAK_NAME_NOTE} ${weakReasonDetail(r)}`
+export function weakReasonText(r: WeakReason, t: Translate): string {
+  return `${weakNameNote(t)} ${weakReasonDetail(r, t)}`
 }
 
 function splitWin(p: string): string[] {

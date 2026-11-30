@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import { BypassManager } from '../src/main/bypass/manager'
 import type { BypassProfile } from '../src/shared/schemas'
-import { captureWaitMs, isProtectedGame, PROTECTED_CAPTURE_DELAY_MS, PROTECTED_TEXTS } from '../src/shared/protected-games'
+import { captureWaitMs, isProtectedGame, PROTECTED_CAPTURE_DELAY_MS, protectedTexts } from '../src/shared/protected-games'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en').t
 
 describe('isProtectedGame', () => {
   it('knows the games named in the Marvel Rivals report, by program name in any case', () => {
@@ -58,7 +61,7 @@ function manager(blockedBy?: (a: 'start' | 'stop') => string | null) {
 
 describe('the bypass while a protected game runs', () => {
   it('start raises the reason and sends nothing to the helper', async () => {
-    const { m, calls } = manager(() => PROTECTED_TEXTS.bypassBlocked('Marvel Rivals', 'start'))
+    const { m, calls } = manager(() => protectedTexts(en).bypassBlocked('Marvel Rivals', 'start'))
     await expect(m.start('roblox')).rejects.toThrow(/Marvel Rivals is running.*does not start the bypass/)
     expect(calls).toEqual([])
     expect(m.status.state).toBe('stopped')
@@ -69,7 +72,7 @@ describe('the bypass while a protected game runs', () => {
     const { m, calls } = manager(() => blocked)
     await m.start('roblox')
     expect(m.status.state).toBe('running')
-    blocked = PROTECTED_TEXTS.bypassBlocked('Marvel Rivals', 'stop')
+    blocked = protectedTexts(en).bypassBlocked('Marvel Rivals', 'stop')
     await expect(m.stop()).rejects.toThrow(/does not stop the bypass/)
     expect(calls).toEqual(['winws.start'])
     expect(m.status.state).toBe('running')

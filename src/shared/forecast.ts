@@ -17,7 +17,8 @@
  *  - nothing here changes anything: a link only opens a page.
  */
 import type { HealthItem } from './health'
-import type { DriverRow, GateGameRow } from './acgate'
+import { featureList, type DriverRow, type GateGameRow } from './acgate'
+import type { I18n } from './i18n'
 import { isStillOn, weekdayClock, type JournalEntry } from './restore'
 import { MIN_PER_SIDE, MIN_SESSION_MS, type ChangeFact, type RegressionReport } from './regression'
 import type { SessionRecord } from './sessions'
@@ -32,10 +33,9 @@ export const STALE_BASELINE_DAYS = 90
 
 export type ForecastLevel = 'fix' | 'watch' | 'fine'
 
-export const LEVEL_TITLE: Readonly<Record<ForecastLevel, string>> = {
-  fix: 'Fix before playing',
-  watch: 'Watch',
-  fine: 'Likely fine'
+/** The heading of a level: `games.level.<level>`. */
+export function levelTitle(level: ForecastLevel, t: I18n['t']): string {
+  return t(`games.level.${level}`)
 }
 
 /** The causes, in the order they are listed within a level. */
@@ -113,14 +113,12 @@ export interface ForecastInput {
   wifi: WifiSnapshot | null
   /** The anti-cheat summary of this game and the driver scan rows; null for both when unknown. */
   anticheat: { row: GateGameRow; scan: readonly DriverRow[] | null } | null
+  /** The words and number format of the forecast (the main process's language; tests pass English). */
+  i18n: Pick<I18n, 't' | 'fmt'>
 }
 
 const LEVEL_RANK: Record<ForecastLevel, number> = { fix: 0, watch: 1, fine: 2 }
 const GB = 1024 ** 3
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`
-}
 
 /** Sessions that say something about how the PC behaves: long enough, clock trusted. */
 export function countingSessions(sessions: readonly SessionRecord[], gameId: string): SessionRecord[] {
@@ -144,16 +142,18 @@ function journalItem(i: ForecastInput): ForecastItem | null {
   // Persistent entries are changes the person meant to keep; only temporary ones left on are leftovers.
   const left = i.journal.filter((e) => !e.persistent && isStillOn(e))
   if (left.length === 0) return null
+  const t = i.i18n.t
   const failed = left.filter((e) => e.status === 'failed').length
+  // The entry's own words and clock come from the restore journal (its area).
   const lines = left.slice(0, 3).map((e) => `${e.what} (${weekdayClock(e.at)}${e.gameName ? `, ${e.gameName}` : ''})`)
-  if (left.length > 3) lines.push(`and ${left.length - 3} more`)
+  if (left.length > 3) lines.push(t('games.fc.more', { count: left.length - 3 }))
   return item(
     'journal',
     'fix',
-    'Changes from an earlier session were not put back',
-    `${plural(left.length, 'change', 'changes')} made for an earlier game ${left.length === 1 ? 'is' : 'are'} still in effect${failed > 0 ? ` (putting back failed for ${failed})` : ''}. They would carry into this session.`,
+    t('games.fc.journal.title'),
+    failed > 0 ? t('games.fc.journal.textFailed', { count: left.length, failed }) : t('games.fc.journal.text', { count: left.length }),
     lines,
-    { label: 'Review them in the Doctor', page: 'doctor', withGame: false }
+    { label: t('games.fc.journal.link'), page: 'doctor', withGame: false }
   )
 }
 
@@ -164,37 +164,36 @@ function spaceItem(i: ForecastInput): ForecastItem | null {
   const pool = own ? [own] : spaces.filter((s) => i.gameDrives.length === 0 || i.gameDrives.some((d) => s.id === `space-${d}`))
   const worst = pool.filter((s) => s.verdict === 'act' || s.verdict === 'watch').sort((a, b) => (a.verdict === b.verdict ? 0 : a.verdict === 'act' ? -1 : 1))[0]
   if (!worst || worst.verdict === 'unavailable') return null
-  const where = own ? driveLabel(i.gameDrive as string) : 'a drive that holds your games'
+  const t = i.i18n.t
+  const where = own ? driveLabel(i.gameDrive as string) : t('games.fc.space.anyDrive')
+  const full = worst.verdict === 'act'
   return item(
     'space',
-    worst.verdict === 'act' ? 'fix' : 'watch',
-    `Low free space on ${where}`,
-    worst.verdict === 'act'
-      ? `${own ? `${where} is where this game lives and it` : 'A drive that holds your games'} is nearly full. Games stall when loading, patching and writing shader caches there.`
-      : `${own ? `${where} is where this game lives and it` : 'A drive that holds your games'} is getting full. Loading and shader caches can slow down as it fills.`,
+    full ? 'fix' : 'watch',
+    t('games.fc.space.title', { where }),
+    own ? t(full ? 'games.fc.space.ownFull' : 'games.fc.space.ownFilling', { where }) : t(full ? 'games.fc.space.anyFull' : 'games.fc.space.anyFilling'),
     [worst.reading, worst.meaning],
-    { label: 'Free up space in Tools', page: 'tools', withGame: false }
+    { label: t('games.fc.space.link'), page: 'tools', withGame: false }
   )
 }
 
 function anticheatItem(i: ForecastInput): ForecastItem | null {
   const ac = i.anticheat
   if (!ac || ac.row.kernel !== true) return null
-  const evidence: string[] = [`Anti-cheat: ${ac.row.anticheat}`]
+  const t = i.i18n.t
+  const evidence: string[] = [t('games.fc.ac.evidence', { name: ac.row.anticheat })]
   const attention = (ac.scan ?? []).filter((r) => r.attention)
   for (const r of attention.slice(0, 3)) evidence.push(`${r.label}: ${r.detail}`)
   const risky = ac.row.mode === 'warn' ? ac.row.risky : []
-  if (risky.length > 0) evidence.push(`Set up for this game and documented as risky with it: ${risky.join(', ')}`)
+  if (risky.length > 0) evidence.push(t('games.fc.ac.risky', { features: featureList(risky, t) }))
   if (attention.length === 0 && risky.length === 0) return null
   return item(
     'anticheat',
     'watch',
-    'Anti-cheat may object to something on this PC',
-    attention.length > 0
-      ? 'This game uses a kernel-level anti-cheat, and the scan found a driver or setting such anti-cheats are strict about.'
-      : 'This game uses a kernel-level anti-cheat, and a feature set up for it is documented as risky with that anti-cheat.',
+    t('games.fc.ac.title'),
+    attention.length > 0 ? t('games.fc.ac.scanText') : t('games.fc.ac.riskyText'),
     evidence,
-    { label: 'Open the anti-cheat settings', page: 'games', withGame: false }
+    { label: t('games.fc.ac.link'), page: 'games', withGame: false }
   )
 }
 
@@ -213,10 +212,11 @@ function changeItem(
   kind: 'driver' | 'windows',
   hist: readonly SessionRecord[],
   current: string | null,
-  pick: (s: SessionRecord) => string | undefined,
-  names: { title: string; what: string }
+  pick: (s: SessionRecord) => string | undefined
 ): ForecastItem | null {
   if (hist.length < MIN_PER_SIDE) return null
+  const t = i.i18n.t
+  const driver = kind === 'driver'
   const last = lastContext(hist, pick)
   const newest = hist[hist.length - 1]
   const evidence: string[] = []
@@ -224,7 +224,15 @@ function changeItem(
   if (current !== null && last && last.value !== current) {
     changed = true
     const ran = hist.filter((s) => pick(s) === last.value).length
-    evidence.push(`${names.what} was ${last.value} in your last session of this game (${last.since.startedAt.slice(0, 10)}) and is ${current} now; ${plural(ran, 'session', 'sessions')} ran on the old one.`)
+    evidence.push(
+      t('games.fc.change.evidence', {
+        what: driver ? t('games.fc.change.driverWhat') : t('games.fc.change.windowsWhat'),
+        old: last.value,
+        date: last.since.startedAt.slice(0, 10),
+        current,
+        count: ran
+      })
+    )
   }
   // The Black Box saw an update after the last session ended (covers a change the sessions' start facts missed).
   const lastEnd = newest ? Date.parse(newest.endedAt) : NaN
@@ -236,7 +244,7 @@ function changeItem(
   if (!changed) return null
   // The regression finder's own sentence when an earlier change of this kind already looked worse for this game.
   const worse = i.regression?.points.find((p) => p.overall === 'worse' && p.facts.some((f) => f.kind === kind))
-  if (worse) evidence.push(`Earlier: ${worse.sentence}`)
+  if (worse) evidence.push(t('games.fc.change.earlier', { sentence: worse.sentence }))
   if (kind === 'driver') {
     const resets = (i.health?.items ?? []).find((h) => h.id === 'gpu-resets' && (h.verdict === 'watch' || h.verdict === 'act'))
     if (resets) evidence.push(`${resets.title}: ${resets.reading}`)
@@ -244,14 +252,15 @@ function changeItem(
   return item(
     kind,
     'watch',
-    `${names.title} changed since your last session`,
-    `No session of this game has run on the new ${kind === 'driver' ? 'driver' : 'Windows build'} yet, so the app cannot say whether play will be better or worse. If it feels off, the page that compares sessions before and after the change will say.`,
+    driver ? t('games.fc.change.driverChanged') : t('games.fc.change.windowsChanged'),
+    driver ? t('games.fc.change.driverText') : t('games.fc.change.windowsText'),
     evidence,
-    { label: 'See "What changed?" for this game', page: 'sessions', withGame: true }
+    { label: t('games.fc.change.link'), page: 'sessions', withGame: true }
   )
 }
 
 function heatItem(i: ForecastInput, hist: readonly SessionRecord[]): ForecastItem | null {
+  const tr = i.i18n.t
   const evidence: string[] = []
   let level: ForecastLevel | null = null
   const hot = (i.health?.items ?? []).filter((h) => h.group === 'temperature' && (h.verdict === 'watch' || h.verdict === 'act'))
@@ -268,7 +277,7 @@ function heatItem(i: ForecastInput, hist: readonly SessionRecord[]): ForecastIte
     })
     if (held.length >= 2) {
       const worst = held.map((s) => s.summary?.throttle).filter((t): t is NonNullable<typeof t> => t !== null && t !== undefined).sort((a, b) => b.share - a.share)[0]
-      evidence.push(`${held.length} of your last ${recent.length} sessions held clocks back a quarter of the time or more.`)
+      evidence.push(tr('games.fc.heat.held', { held: held.length, recent: recent.length }))
       if (worst) evidence.push(summaryLine(worst))
       level = level ?? 'watch'
     }
@@ -277,10 +286,10 @@ function heatItem(i: ForecastInput, hist: readonly SessionRecord[]): ForecastIte
   return item(
     'heat',
     level,
-    'The graphics card or CPU was held back lately',
-    'Clocks were held back by heat or a power limit in recent play, so frame rate can sag after the first minutes. Nothing changes on its own.',
+    tr('games.fc.heat.title'),
+    tr('games.fc.heat.text'),
     evidence,
-    { label: 'See the Throttle view for each session', page: 'sessions', withGame: true }
+    { label: tr('games.fc.heat.link'), page: 'sessions', withGame: true }
   )
 }
 
@@ -307,6 +316,7 @@ export function culpritRecord(hist: readonly SessionRecord[]): Map<string, { ses
 
 function backgroundItems(i: ForecastInput, hist: readonly SessionRecord[]): ForecastItem[] {
   if (i.runningPrograms === null || hist.length < MIN_PER_SIDE) return []
+  const t = i.i18n.t
   const running = new Set(i.runningPrograms.map((n) => n.toLowerCase()))
   const out: ForecastItem[] = []
   const rec = [...culpritRecord(hist).entries()].filter(([name, v]) => running.has(name) && v.sessions >= 2).sort((a, b) => b[1].sessions - a[1].sessions)
@@ -316,10 +326,10 @@ function backgroundItems(i: ForecastInput, hist: readonly SessionRecord[]): Fore
       item(
         'background',
         often ? 'fix' : 'watch',
-        `${v.name} is running and has slowed this game before`,
-        `${v.name} was named as the busiest program (${v.what === 'cpu' ? 'processor' : 'disk'}) in ${v.sessions} of ${v.of} sessions of this game that had lag, and it is running now.`,
-        [`${v.name}: named in ${v.sessions} of ${v.of} sessions of this game that had lag incidents`],
-        { label: 'Close it automatically in the boost', page: 'boost', withGame: true }
+        t('games.fc.bg.title', { name: v.name }),
+        t(v.what === 'cpu' ? 'games.fc.bg.textCpu' : 'games.fc.bg.textDisk', { name: v.name, sessions: v.sessions, of: v.of }),
+        [t('games.fc.bg.evidence', { name: v.name, sessions: v.sessions, of: v.of })],
+        { label: t('games.fc.bg.link'), page: 'boost', withGame: true }
       )
     )
   }
@@ -331,13 +341,14 @@ function memoryItem(i: ForecastInput): ForecastItem | null {
   if (!m || m.totalBytes <= 0) return null
   const share = m.freeBytes / m.totalBytes
   if (share >= 0.15 && m.freeBytes >= 2 * GB) return null
+  const { t, fmt } = i.i18n
   return item(
     'memory',
     'watch',
-    'Little free memory right now',
-    'Windows would have to push things out of memory as soon as the game loads, which shows up as stutter.',
-    [`${(m.freeBytes / GB).toFixed(1)} GB free of ${(m.totalBytes / GB).toFixed(1)} GB (${Math.round(share * 100)}%)`],
-    { label: 'Free memory in Tools', page: 'tools', withGame: false }
+    t('games.fc.mem.title'),
+    t('games.fc.mem.text'),
+    [t('games.fc.mem.evidence', { free: gb(m.freeBytes, fmt), total: gb(m.totalBytes, fmt), share: fmt.percent(Math.round(share * 100)) })],
+    { label: t('games.fc.mem.link'), page: 'tools', withGame: false }
   )
 }
 
@@ -346,17 +357,20 @@ function wifiItem(i: ForecastInput): ForecastItem | null {
   if (!w || w.state !== 'connected') return null
   const recs = w.recommendations.filter((r) => r.id === 'roaming' || r.id === 'signal' || r.id === 'congestion')
   if (recs.length === 0) return null
+  const { t, fmt } = i.i18n
   const evidence: string[] = []
-  if (w.current) evidence.push(`Signal ${w.current.signalPercent}% (about ${w.rssiDbm} dBm), ${w.current.band ?? '?'} GHz channel ${w.current.channel}`)
+  if (w.current) {
+    evidence.push(t('games.fc.wifi.signal', { percent: fmt.percent(w.current.signalPercent), dbm: String(w.rssiDbm), band: w.current.band ?? '?', channel: String(w.current.channel) }))
+  }
   if (w.correlation.status === 'lines-up') evidence.push(w.correlation.text)
   evidence.push(...recs.map((r) => r.text))
   return item(
     'wifi',
     'watch',
-    'The Wi-Fi link is weak or busy',
-    'Online games feel this as short freezes and rubber-banding, not as lower frame rate.',
+    t('games.fc.wifi.title'),
+    t('games.fc.wifi.text'),
     evidence,
-    { label: 'Open the Wi-Fi shield', page: 'network', withGame: false }
+    { label: t('games.fc.wifi.link'), page: 'network', withGame: false }
   )
 }
 
@@ -366,23 +380,30 @@ function baselineItem(i: ForecastInput, hist: readonly SessionRecord[]): Forecas
   const withFrames = recent.filter((s) => s.summary !== null && s.summary.frames > 0)
   const newest = hist[hist.length - 1] as SessionRecord
   const ageDays = (i.now.getTime() - Date.parse(newest.endedAt)) / 86_400_000
+  const { t, fmt } = i.i18n
   const evidence: string[] = []
-  if (withFrames.length === 0) evidence.push(`None of the last ${plural(recent.length, 'session', 'sessions')} has frame data.`)
-  if (ageDays > STALE_BASELINE_DAYS) evidence.push(`The last session of this game was ${Math.round(ageDays)} days ago.`)
+  if (withFrames.length === 0) evidence.push(t('games.fc.base.noFrames', { count: recent.length }))
+  if (ageDays > STALE_BASELINE_DAYS) evidence.push(t('games.fc.base.old', { days: fmt.number(Math.round(ageDays)) }))
   if (evidence.length === 0) return null
   return item(
     'baseline',
     'watch',
-    'No recent session to compare with',
-    'Without a recent session with frame data the app cannot tell a slow session from a normal one. Turning the overlay on for this game records it.',
+    t('games.fc.base.title'),
+    t('games.fc.base.text'),
     evidence,
-    { label: 'Open the overlay page', page: 'overlay', withGame: false }
+    { label: t('games.fc.base.link'), page: 'overlay', withGame: false }
   )
 }
 
 // ---- composition -----------------------------------------------------------------------------------
 
+/** "12.5" / "12,5": gigabytes with one decimal. */
+function gb(bytes: number, fmt: I18n['fmt']): string {
+  return fmt.number(bytes / GB, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+}
+
 export function composeForecast(i: ForecastInput): Forecast {
+  const { t, fmt } = i.i18n
   const hist = countingSessions(i.sessions, i.gameId)
   const thin = hist.length < MIN_PER_SIDE
   const notChecked: string[] = []
@@ -391,8 +412,8 @@ export function composeForecast(i: ForecastInput): Forecast {
     journalItem(i),
     spaceItem(i),
     anticheatItem(i),
-    changeItem(i, 'driver', hist, i.currentDriver, (s) => s.context?.gpuDriver, { title: 'The graphics driver', what: 'The driver' }),
-    changeItem(i, 'windows', hist, i.currentOsBuild, (s) => s.context?.osBuild, { title: 'Windows', what: 'The Windows build' }),
+    changeItem(i, 'driver', hist, i.currentDriver, (s) => s.context?.gpuDriver),
+    changeItem(i, 'windows', hist, i.currentOsBuild, (s) => s.context?.osBuild),
     heatItem(i, hist),
     ...backgroundItems(i, hist),
     memoryItem(i),
@@ -413,14 +434,14 @@ export function composeForecast(i: ForecastInput): Forecast {
 
   // Things that were not read: honest "not checked", never a quiet pass.
   const healthItems = i.health?.items ?? []
-  if (i.health === null || i.health.at === null) notChecked.push('Drive health and free space have not been read yet (the Doctor reads them once a day).')
-  else if (!healthItems.some((h) => h.group === 'space' && h.verdict !== 'unavailable')) notChecked.push('Free space could not be read.')
-  if (i.runningPrograms === null) notChecked.push('The running programs could not be read.')
-  if (i.memory === null) notChecked.push('Free memory could not be read.')
-  if (i.wifi === null || i.wifi.state === 'waiting' || i.wifi.state === 'unreadable' || i.wifi.state === 'error') notChecked.push('The Wi-Fi link has not been measured (it is measured while the Network page is open or a game runs).')
-  if (i.currentDriver === null && !thin) notChecked.push('The graphics driver version could not be read, so a driver change cannot be ruled out.')
-  if (i.anticheat && i.anticheat.row.kernel === true && i.anticheat.scan === null) notChecked.push('The anti-cheat driver scan could not run.')
-  if (i.regression === null && !thin) notChecked.push('The "What changed?" analysis could not be built.')
+  if (i.health === null || i.health.at === null) notChecked.push(t('games.fc.nc.health'))
+  else if (!healthItems.some((h) => h.group === 'space' && h.verdict !== 'unavailable')) notChecked.push(t('games.fc.nc.space'))
+  if (i.runningPrograms === null) notChecked.push(t('games.fc.nc.programs'))
+  if (i.memory === null) notChecked.push(t('games.fc.nc.memory'))
+  if (i.wifi === null || i.wifi.state === 'waiting' || i.wifi.state === 'unreadable' || i.wifi.state === 'error') notChecked.push(t('games.fc.nc.wifi'))
+  if (i.currentDriver === null && !thin) notChecked.push(t('games.fc.nc.driver'))
+  if (i.anticheat && i.anticheat.row.kernel === true && i.anticheat.scan === null) notChecked.push(t('games.fc.nc.acScan'))
+  if (i.regression === null && !thin) notChecked.push(t('games.fc.nc.regression'))
 
   // Likely fine: what was checked and came back clean, from the same sources.
   const has = (c: ForecastCause): boolean => merged.some((m) => m.cause === c)
@@ -431,14 +452,14 @@ export function composeForecast(i: ForecastInput): Forecast {
   const spaceRead = healthItems.some((h) => h.group === 'space' && h.verdict === 'ok')
   if (spaceRead) {
     const own = i.gameDrive ? healthItems.find((h) => h.id === `space-${i.gameDrive}`) : undefined
-    fineItem('space', own ? `Free space on ${driveLabel(i.gameDrive as string)} is fine` : 'Free space is fine', own ? own.reading : 'The drives that hold games have room.')
+    fineItem('space', own ? t('games.fc.fine.spaceOn', { where: driveLabel(i.gameDrive as string) }) : t('games.fc.fine.space'), own ? own.reading : t('games.fc.fine.spaceText'))
   }
-  if (!i.gameRunning) fineItem('journal', 'Nothing left over from earlier sessions', 'Every change made for an earlier game was put back.')
-  if (!thin && i.currentDriver !== null) fineItem('driver', 'The graphics driver is the same as in your last session', i.currentDriver)
-  if (i.wifi && i.wifi.state === 'wired') fine.push(item('wifi', 'fine', 'The connection is wired', 'No Wi-Fi risk.', [], null))
-  else if (i.wifi && i.wifi.state === 'connected') fineItem('wifi', 'The Wi-Fi link looks steady', i.wifi.headline)
-  if (i.memory) fineItem('memory', 'Enough free memory', `${(i.memory.freeBytes / GB).toFixed(1)} GB free`)
-  if (i.anticheat && i.anticheat.row.kernel === true) fineItem('anticheat', 'No anti-cheat concern found', i.anticheat.row.anticheat)
+  if (!i.gameRunning) fineItem('journal', t('games.fc.fine.journal'), t('games.fc.fine.journalText'))
+  if (!thin && i.currentDriver !== null) fineItem('driver', t('games.fc.fine.driver'), i.currentDriver)
+  if (i.wifi && i.wifi.state === 'wired') fine.push(item('wifi', 'fine', t('games.fc.fine.wired'), t('games.fc.fine.wiredText'), [], null))
+  else if (i.wifi && i.wifi.state === 'connected') fineItem('wifi', t('games.fc.fine.wifi'), i.wifi.headline)
+  if (i.memory) fineItem('memory', t('games.fc.fine.memory'), t('games.fc.fine.memoryText', { free: gb(i.memory.freeBytes, fmt) }))
+  if (i.anticheat && i.anticheat.row.kernel === true) fineItem('anticheat', t('games.fc.fine.ac'), i.anticheat.row.anticheat)
 
   const all = [...merged, ...fine].sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || CAUSES.indexOf(a.cause) - CAUSES.indexOf(b.cause))
   const fixN = all.filter((x) => x.level === 'fix').length
@@ -446,15 +467,15 @@ export function composeForecast(i: ForecastInput): Forecast {
   const worst: ForecastLevel = fixN > 0 ? 'fix' : watchN > 0 ? 'watch' : 'fine'
   const headline =
     worst === 'fix'
-      ? `${plural(fixN, 'thing', 'things')} to fix before playing${watchN > 0 ? `, ${watchN} to watch` : ''}`
+      ? watchN > 0
+        ? t('games.fc.head.fixWatch', { count: fixN, watch: watchN })
+        : t('games.fc.head.fix', { count: fixN })
       : worst === 'watch'
-        ? `${plural(watchN, 'thing', 'things')} to watch`
+        ? t('games.fc.head.watch', { count: watchN })
         : notChecked.length > 0
-          ? 'Nothing found; some things could not be checked'
-          : 'Likely fine'
-  const thinNote = thin
-    ? `Not enough history yet: ${hist.length === 0 ? 'no session' : plural(hist.length, 'session', 'sessions')} of ${i.gameName} so far (${MIN_PER_SIDE} are needed to compare). Only what is true about this PC right now is listed.`
-    : null
+          ? t('games.fc.head.notChecked')
+          : t('games.fc.head.fine')
+  const thinNote = thin ? t('games.fc.thin', { count: hist.length, game: i.gameName, needed: MIN_PER_SIDE }) : null
 
   return { gameId: i.gameId, gameName: i.gameName, at: i.now.toISOString(), sessions: hist.length, thin, thinNote, headline, worst, items: all, notChecked }
 }

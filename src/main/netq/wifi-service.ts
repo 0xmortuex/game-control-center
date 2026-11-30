@@ -7,7 +7,7 @@
  */
 import {
   WIFI_IDLE_RECHECK_MS,
-  WIFI_LIMITS,
+  wifiLimits,
   WIFI_MAX_READINGS,
   WIFI_NEIGHBOR_INTERVAL_MS,
   WIFI_POWER_INTERVAL_MS,
@@ -27,6 +27,7 @@ import {
 } from '../../shared/wifi'
 import type { NetqTargetData } from '../../shared/netq'
 import { ExecError } from '../exec'
+import { fmt, t } from '../i18n'
 import { WifiParseError, createMasker, parseInterfaces, parseNetworks, type Masker } from './wifi-parse'
 
 export interface WifiDeps {
@@ -88,7 +89,7 @@ export class WifiShield {
     this.readOnce(now)
       .catch((err: unknown) => {
         this.state = 'error'
-        this.message = `The Wi-Fi reader failed: ${(err as Error).message}`
+        this.message = t('network.ws.readerFailed', { error: (err as Error).message })
         this.reportOnce('read', this.message)
       })
       .finally(() => {
@@ -103,10 +104,10 @@ export class WifiShield {
     } catch (err) {
       if (err instanceof ExecError && err.exitCode !== null && !err.timedOut) {
         // netsh exits with an error when there is no wireless adapter or the WLAN service is off.
-        this.setIdle('wired', 'No Wi-Fi adapter is active on this PC.')
+        this.setIdle('wired', t('network.ws.noAdapter'))
       } else {
         this.state = 'error'
-        this.message = `Could not run netsh: ${(err as Error).message}`
+        this.message = t('network.ws.netshFailed', { error: (err as Error).message })
         this.reportOnce('netsh', this.message)
       }
       return
@@ -117,13 +118,13 @@ export class WifiShield {
     } catch (err) {
       if (!(err instanceof WifiParseError)) throw err
       this.state = 'unreadable'
-      this.message = 'Could not read this on your Windows language: netsh printed the Wi-Fi status in a form this app does not understand, so nothing is guessed.'
+      this.message = t('network.ws.unreadableStatus')
       this.readings = []
       this.reportOnce('parse', err.message)
       return
     }
     if (parsed.kind === 'disconnected') {
-      this.setIdle('wired', 'The Wi-Fi adapter is not connected to a network right now.')
+      this.setIdle('wired', t('network.ws.notConnected'))
       return
     }
     const reading: WifiReading = { at: now, ...parsed.reading }
@@ -161,8 +162,8 @@ export class WifiShield {
         this.neighbors = null
         this.neighborNote =
           err instanceof WifiParseError
-            ? 'Could not read this on your Windows language: the nearby network list was not understood.'
-            : `Could not read the nearby networks: ${(err as Error).message}`
+            ? t('network.ws.unreadableNeighbors')
+            : t('network.ws.neighborsFailed', { error: (err as Error).message })
         this.reportOnce('networks', (err as Error).message)
       }
     }
@@ -173,7 +174,7 @@ export class WifiShield {
         this.powerNote = null
       } catch (err) {
         this.power = null
-        this.powerNote = `Could not read the Wi-Fi power saving setting: ${(err as Error).message}`
+        this.powerNote = t('network.ws.powerFailed', { error: (err as Error).message })
         this.reportOnce('power', (err as Error).message)
       }
     }
@@ -190,7 +191,7 @@ export class WifiShield {
   snapshot(): WifiSnapshot {
     const measuring = this.deps.measuring()
     const current = this.readings[this.readings.length - 1] ?? null
-    const empty: WifiCorrelation = { status: 'not-enough-data', readings: 0, spikes: 0, causes: [], text: 'No Wi-Fi link to compare with the ping.' }
+    const empty: WifiCorrelation = { status: 'not-enough-data', readings: 0, spikes: 0, causes: [], text: t('network.ws.noLink') }
     const base = {
       measuring,
       current: null,
@@ -204,19 +205,19 @@ export class WifiShield {
       powerSavingNote: null,
       correlation: empty,
       recommendations: [],
-      limits: WIFI_LIMITS
+      limits: wifiLimits(t)
     }
     if (this.state === 'wired') {
-      return { ...base, state: 'wired', headline: 'You are on a wired connection', detail: `${this.message} Nothing is measured here, so the Wi-Fi shield has nothing to report.` }
+      return { ...base, state: 'wired', headline: t('network.ws.wiredHead'), detail: `${this.message} ${t('network.ws.wiredDetail')}` }
     }
-    if (this.state === 'unreadable') return { ...base, state: 'unreadable', headline: 'Could not read this on your Windows language', detail: this.message }
-    if (this.state === 'error') return { ...base, state: 'error', headline: 'The Wi-Fi status could not be read', detail: this.message }
+    if (this.state === 'unreadable') return { ...base, state: 'unreadable', headline: t('network.ws.unreadableHead'), detail: this.message }
+    if (this.state === 'error') return { ...base, state: 'error', headline: t('network.ws.errorHead'), detail: this.message }
     if (current === null) {
       return {
         ...base,
         state: 'waiting',
-        headline: measuring ? 'Reading the Wi-Fi link...' : 'Open this page or start a monitored game to read the Wi-Fi link',
-        detail: 'The first reading arrives within a few seconds.'
+        headline: measuring ? t('network.ws.readingHead') : t('network.ws.idleHead'),
+        detail: t('network.ws.firstReading')
       }
     }
     const signals = this.readings.map((r) => r.signalPercent)
@@ -227,13 +228,15 @@ export class WifiShield {
       signalAvg: Math.round(signals.reduce((a, b) => a + b, 0) / signals.length)
     }
     const congestion: WifiCongestion | null = this.neighbors === null ? null : congestionScore(this.neighbors, current)
-    const correlation = correlateSpikes(this.readings, this.bestSamples())
-    const recommendations = recommend({ current, trend, congestion, powerSaving: this.power, correlation })
+    const correlation = correlateSpikes(this.readings, this.bestSamples(), t)
+    const recommendations = recommend({ current, trend, congestion, powerSaving: this.power, correlation }, t)
     const quality = trend.signalAvg >= 70 ? 'strong' : trend.signalAvg >= 45 ? 'fair' : 'weak'
+    const f = fmt()
+    const link = { rx: f.number(current.rxMbps), tx: f.number(current.txMbps) }
     return {
       state: 'connected',
-      headline: `Wi-Fi ${quality}: ${current.signalPercent}% on ${current.band ?? '?'} GHz channel ${current.channel}`,
-      detail: `Link speed ${current.rxMbps}/${current.txMbps} Mbps (receive/transmit)${current.radio ? `, ${current.radio}` : ''}.`,
+      headline: t(`network.ws.headline.${quality}`, { signal: f.percent(current.signalPercent), band: current.band ?? '?', channel: current.channel }),
+      detail: current.radio ? t('network.ws.linkRadio', { ...link, radio: current.radio }) : t('network.ws.link', link),
       measuring,
       current,
       rssiDbm: rssiFromQuality(current.signalPercent),
@@ -241,12 +244,12 @@ export class WifiShield {
       series: this.readings.slice(-120).map((r) => ({ at: r.at, signal: r.signalPercent, tx: r.txMbps })),
       roams: [...this.roams],
       congestion,
-      congestionNote: this.neighbors === null ? (this.neighborNote ?? 'The nearby networks have not been read yet.') : null,
+      congestionNote: this.neighbors === null ? (this.neighborNote ?? t('network.ws.neighborsNotRead')) : null,
       powerSaving: this.power,
-      powerSavingNote: this.power === null ? (this.powerNote ?? 'Not read yet.') : null,
+      powerSavingNote: this.power === null ? (this.powerNote ?? t('network.ws.notRead')) : null,
       correlation,
       recommendations,
-      limits: WIFI_LIMITS
+      limits: wifiLimits(t)
     }
   }
 }

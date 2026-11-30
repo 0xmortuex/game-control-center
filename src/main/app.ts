@@ -64,7 +64,7 @@ import { realScheduler } from './processes/watcher'
 import { addRobloxPreset, applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
 import { createCrosshairWindow, createMainWindow, createOverlayWindow, createTaskbarBarWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
-import { fmt, mainLanguage, setMainLanguage, t } from './i18n'
+import { fmt, mainLanguage, setMainLanguage, t, t as mainT } from './i18n'
 import { languageFromLocales, type Language } from '../shared/i18n'
 import { desiredShortcut, ensureStartShortcut } from './start-shortcut'
 // mic: begin
@@ -1564,7 +1564,7 @@ export async function startApp(): Promise<void> {
       // acgate: begin (read-only risky-driver scan and the per-game anti-cheat summary)
       acDrivers: () => acgate.scan(),
       acGames: () =>
-        store.get().games.map((g) => gameGateRow(g.name, acgate.profileForGame(g), g, controller.configuredFeatures(g))),
+        store.get().games.map((g) => gameGateRow(g.name, acgate.profileForGame(g), g, controller.configuredFeatures(g), mainT)),
       // acgate: end
       blackbox: () => blackbox.facts(), // blackbox
       freeSpace: () => {
@@ -1892,7 +1892,7 @@ export async function startApp(): Promise<void> {
         regression,
         changes: regression ? blackBoxFacts(events).filter((f) => f.kind === 'driver' || f.kind === 'windows') : [],
         wifi: wifiShield.snapshot(),
-        anticheat: { row: gameGateRow(game.name, acgate.profileForGame(game), game, controller.configuredFeatures(game)) }
+        anticheat: { row: gameGateRow(game.name, acgate.profileForGame(game), game, controller.configuredFeatures(game), mainT) }
       }
     },
     live: async () => {

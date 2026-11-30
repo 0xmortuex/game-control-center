@@ -4,10 +4,12 @@ import type { NetqSnapshot } from '../../../../shared/netq'
 import { errorMessage, invoke } from '../../api'
 import { Card, Notice, SwitchRow } from '../../components/ui'
 import { useApp } from '../../state'
+import { useT } from '../../i18n'
 
 /** The "monitor while a game runs" switch, also on the Settings page. Reading this does not start any measuring. */
 export function NetqSettingsCard(): ReactNode {
   const { run } = useApp()
+  const t = useT()
   const [snapshot, setSnapshot] = useState<NetqSnapshot | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -21,15 +23,15 @@ export function NetqSettingsCard(): ReactNode {
     }
   }, [])
   return (
-    <Card title="Network quality" icon={Activity}>
+    <Card title={t('network.settings.title')} icon={Activity}>
       <div className="stack">
         {error && <Notice tone="danger">{error}</Notice>}
         <SwitchRow
-          title="Monitor while a game runs"
-          desc="While one of your games runs, measure the targets from the Network page (and that game's servers) every 2 seconds in the background. Nothing is measured otherwise, and never at startup."
+          title={t('network.settings.monitor')}
+          desc={t('network.settings.monitorDesc')}
           checked={snapshot?.file.settings.monitorWhileGame ?? false}
           disabled={snapshot === null}
-          onChange={(v) => void run('Save setting', () => invoke('netq:settings', { monitorWhileGame: v })).then((s) => s && setSnapshot(s))}
+          onChange={(v) => void run(t('network.settings.save'), () => invoke('netq:settings', { monitorWhileGame: v })).then((s) => s && setSnapshot(s))}
         />
       </div>
     </Card>

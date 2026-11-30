@@ -10,6 +10,7 @@
  *  - Plain-language error text: "what happened / what to do", technical detail kept apart.
  *  - The glossary for the <Term> helper.
  */
+import type { I18n, Translate } from './i18n'
 
 // ---- Simple / Advanced -------------------------------------------------------------------------
 
@@ -268,57 +269,56 @@ export interface PlainError {
   detail: string
 }
 
+/** The texts of a rule are `errors.rule.<id>.what` and `errors.rule.<id>.todo`. */
+type ErrorRuleId = 'micSystems' | 'processList' | 'protected' | 'signature' | 'access' | 'missing' | 'helper' | 'timeout' | 'network' | 'busy'
+
 interface ErrorRule {
   test: RegExp
-  what: string
-  todo: string
+  id: ErrorRuleId
 }
 
 /** PortAudio refusing a microphone and an output that are on different Windows audio systems. The Audio page shows the same thing with a Fix button. */
-const MIC_SYSTEMS_RULE: ErrorRule = {
-  test: /Illegal combination of I\/O devices|PaErrorCode -9993/i,
-  what: 'Your microphone and the device your voice is sent to are on different Windows audio systems, and the microphone engine cannot open the two together.',
-  todo: 'On the Audio page, under Send your voice to, pick a device whose name begins with the same [...] label as your microphone.'
-}
+const MIC_SYSTEMS_RULE: ErrorRule = { test: /Illegal combination of I\/O devices|PaErrorCode -9993/i, id: 'micSystems' }
 
 /** The engine's own error text, for the places that show it without a label. Only the audio-systems refusal is reworded; any other text comes back as it is. */
-export function plainMicEngineError(raw: string): string {
-  return MIC_SYSTEMS_RULE.test.test(raw) ? `${MIC_SYSTEMS_RULE.what} ${MIC_SYSTEMS_RULE.todo}` : raw
+export function plainMicEngineError(raw: string, t: Translate): string {
+  return MIC_SYSTEMS_RULE.test.test(raw) ? `${t('errors.rule.micSystems.what')} ${t('errors.rule.micSystems.todo')}` : raw
 }
 
 const ERROR_RULES: readonly ErrorRule[] = [
   MIC_SYSTEMS_RULE,
-  { test: /could not read the process list/i, what: 'The app could not read the list of running programs for a while.', todo: 'It keeps trying by itself. If this keeps happening, close heavy programs or run the Doctor.' },
-  { test: /Win32 error 5(?!\d)|NTSTATUS 0xc0000022/i, what: 'Windows does not allow changing that program; it is probably protected by an anti-cheat.', todo: 'Nothing is wrong with the app. Leave that setting off for this game.' },
-  { test: /signature not re-verified/i, what: "The check of the FPS tool's signature could not run.", todo: 'Open the Doctor to see the details; the tool itself was still checked by its fingerprint.' },
-  { test: /\bEACCES\b|\bEPERM\b|access is denied|operation not permitted/i, what: 'Windows did not allow that.', todo: 'Set up the admin helper in Settings, then try again.' },
-  { test: /\bENOENT\b|no such file or directory|cannot find the (?:file|path)/i, what: 'A file or folder the app needs is missing.', todo: 'Check that the folder still exists, then try again.' },
-  { test: /helper (?:is )?not (?:connected|running|installed)/i, what: 'The admin helper is not connected.', todo: 'Open Settings and set up the admin helper.' },
-  { test: /\bETIMEDOUT\b|operation timed out/i, what: 'That took too long and was stopped.', todo: 'Try again. If it keeps happening, run the Doctor.' },
-  { test: /\bECONNREFUSED\b|\bECONNRESET\b|\bENETUNREACH\b|network is unreachable|\bgetaddrinfo\b/i, what: 'The app could not reach the network.', todo: 'Check your connection, then try again.' },
-  { test: /\bEBUSY\b|being used by another process/i, what: 'Another program is using that file.', todo: 'Close the other program, then try again.' }
+  { test: /could not read the process list/i, id: 'processList' },
+  { test: /Win32 error 5(?!\d)|NTSTATUS 0xc0000022/i, id: 'protected' },
+  { test: /signature not re-verified/i, id: 'signature' },
+  { test: /\bEACCES\b|\bEPERM\b|access is denied|operation not permitted/i, id: 'access' },
+  { test: /\bENOENT\b|no such file or directory|cannot find the (?:file|path)/i, id: 'missing' },
+  { test: /helper (?:is )?not (?:connected|running|installed)/i, id: 'helper' },
+  { test: /\bETIMEDOUT\b|operation timed out/i, id: 'timeout' },
+  { test: /\bECONNREFUSED\b|\bECONNRESET\b|\bENETUNREACH\b|network is unreachable|\bgetaddrinfo\b/i, id: 'network' },
+  { test: /\bEBUSY\b|being used by another process/i, id: 'busy' }
 ]
 
 /** Text that was written for programmers: error codes, stack frames, Windows paths, HRESULTs. */
 const TECHNICAL = /\bE[A-Z]{3,9}\b|\bERR_[A-Z_]+|0x[0-9a-f]{4,}|\bat \S+ \(|\b[A-Za-z]:\\|\bHRESULT\b|exit code \d+|\b\w*Error:|\bspawn\b/
 
 /** Turn a technical message into a "what happened / what to do" pair; the original stays in `detail`. */
-export function explainError(label: string, raw: string): PlainError {
+export function explainError(label: string, raw: string, t: Translate): PlainError {
   const detail = raw.trim()
   const rule = ERROR_RULES.find((r) => r.test.test(detail))
-  const subject = label.trim() === '' ? 'That' : label.trim()
-  if (rule) return { what: `${subject} did not work. ${rule.what}`, todo: rule.todo, detail }
-  return { what: `${subject} did not work.`, todo: 'Try again. If it keeps happening, open the Doctor.', detail }
+  const subject = label.trim()
+  const failed = subject === '' ? t('errors.failedNoLabel') : t('errors.failed', { subject })
+  if (rule) return { what: `${failed} ${t(`errors.rule.${rule.id}.what`)}`, todo: t(`errors.rule.${rule.id}.todo`), detail }
+  return { what: failed, todo: t('errors.genericTodo'), detail }
 }
 
 /**
  * The pair to show for a failure, or null when the message is already written for people (the
  * main process words most of its errors that way) and should be shown as it is.
  */
-export function plainErrorOrNull(label: string, raw: string): PlainError | null {
+export function plainErrorOrNull(label: string, raw: string, t: Translate): PlainError | null {
   const known = ERROR_RULES.some((r) => r.test.test(raw))
   if (!known && !TECHNICAL.test(raw)) return null
-  return explainError(label, raw)
+  return explainError(label, raw, t)
 }
 
 // ---- Glossary ----------------------------------------------------------------------------------
@@ -369,24 +369,21 @@ export interface IspSummaryText {
 }
 
 /** One plain sentence for the top of the ISP report tab. Never says "your ISP is at fault". */
-export function ispSummaryText(i: IspSummaryInput): IspSummaryText {
+export function ispSummaryText(i: IspSummaryInput, l: Pick<I18n, 't' | 'fmt'>): IspSummaryText {
+  const { t, fmt } = l
   if (i.measuredWindows === 0) {
-    return {
-      tone: 'info',
-      title: 'No evidence collected yet',
-      text: 'The app collects it while the Quality monitor tab is open, or in the background while a game runs if you turn that on. Nothing is collected while it is not measuring.'
-    }
+    return { tone: 'info', title: t('network.isp.noEvidenceTitle'), text: t('network.isp.noEvidenceText') }
   }
   const share = (i.problemWindows / i.measuredWindows) * 100
-  const span = `${i.days} ${i.days === 1 ? 'day' : 'days'}`
+  const span = t('network.isp.days', { count: i.days })
   if (i.problemWindows === 0) {
-    return { tone: 'ok', title: 'No problems seen', text: `${i.measuredWindows} minutes were measured over ${span} and none of them showed loss, spikes or slowness.` }
+    return { tone: 'ok', title: t('network.isp.okTitle'), text: t('network.isp.okText', { minutes: i.measuredWindows, span }) }
   }
-  const pct = share < 10 && share % 1 !== 0 ? share.toFixed(1) : share.toFixed(0)
+  const pct = fmt.percent(share, share < 10 && share % 1 !== 0 ? 1 : 0)
   return {
     tone: 'warn',
-    title: `${i.problemWindows} problem ${i.problemWindows === 1 ? 'minute' : 'minutes'} seen`,
-    text: `${i.problemWindows} of ${i.measuredWindows} measured minutes (${pct}%) over ${span} showed loss, spikes or slowness. A report for your provider lists when.`
+    title: t('network.isp.warnTitle', { count: i.problemWindows }),
+    text: t('network.isp.warnText', { problems: i.problemWindows, measured: i.measuredWindows, share: pct, span })
   }
 }
 
@@ -406,34 +403,24 @@ export function routeTone(kind: 'fine' | 'real-loss' | 'real-latency' | 'suspect
   }
 }
 
-export function routeZoneText(zone: 'home' | 'isp' | 'internet' | 'unknown'): string {
-  switch (zone) {
-    case 'home':
-      return 'Your home network'
-    case 'isp':
-      return "Your provider's network (a guess)"
-    case 'internet':
-      return 'The wider internet'
-    case 'unknown':
-      return 'Unknown'
-  }
+export function routeZoneText(zone: 'home' | 'isp' | 'internet' | 'unknown', t: Translate): string {
+  return t(`network.isp.zone.${zone}`)
 }
 
-/** A failed or stopped route check in words a person can act on. */
-export function explainRouteFailure(raw: string): PlainError {
-  const detail = raw.trim()
-  if (/cancel/i.test(detail)) return { what: 'The route check was stopped.', todo: 'Run it again whenever you like.', detail }
-  if (/already running/i.test(detail)) return { what: 'A route check is already running.', todo: 'Wait for it to finish, or cancel it.', detail }
-  if (/could not be read|no hop table|no statistics table|not in order|no address|do not add up/i.test(detail)) {
-    return {
-      what: "The route check ran, but its answer could not be understood (Windows may print it in a form this app does not know yet).",
-      todo: 'Nothing was changed and no guess was made. The Quality monitor and the Doctor still work.',
-      detail
-    }
-  }
-  if (/Unable to resolve|could not resolve|getaddrinfo/i.test(detail)) {
-    return { what: 'The name of that target could not be looked up.', todo: 'Check your internet connection, or pick a target that is an IP address.', detail }
-  }
-  return { what: 'The route check did not work.', todo: 'Try again. If it keeps happening, open the Doctor.', detail }
+/** Why a route check failed. The main process puts the code in front of the message ("[route:busy] ..."); the words are never matched. */
+export const ROUTE_FAILURES = ['cancelled', 'busy', 'unreadable', 'unresolved', 'failed'] as const
+export type RouteFailure = (typeof ROUTE_FAILURES)[number]
+
+/** The message the main process raises for a failed route check: the code, then the detail. */
+export function routeFailureMessage(code: RouteFailure, detail: string): string {
+  return `[route:${code}] ${detail}`
+}
+
+/** A failed or stopped route check in words a person can act on. A message without a known code is a plain failure. */
+export function explainRouteFailure(raw: string, t: Translate): PlainError {
+  const m = /^\[route:([a-z]+)\] ?([\s\S]*)$/.exec(raw.trim())
+  const code: RouteFailure = m && (ROUTE_FAILURES as readonly string[]).includes(m[1] ?? '') ? (m[1] as RouteFailure) : 'failed'
+  const detail = (m ? (m[2] ?? '') : raw).trim()
+  return { what: t(`network.route.${code}.what`), todo: t(`network.route.${code}.todo`), detail }
 }
 // isp: end

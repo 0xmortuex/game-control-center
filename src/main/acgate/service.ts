@@ -28,6 +28,7 @@ import {
 } from '../../shared/acgate'
 import type { GamePreset } from '../../shared/preset-schema'
 import type { GameProfile } from '../../shared/schemas'
+import { t } from '../i18n'
 
 export const AC_TABLE_FILE = 'anti-cheat-table.json'
 
@@ -38,9 +39,9 @@ export function loadAcTable(resourcesDir: string): AcTable {
   try {
     raw = JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch (err) {
-    throw new Error(`The anti-cheat table ${file} could not be read: ${(err as Error).message}`, { cause: err })
+    throw new Error(t('games.acTable.unreadable', { file, error: (err as Error).message }), { cause: err })
   }
-  return parseAcTable(raw)
+  return parseAcTable(raw, t)
 }
 
 export interface AcGateStart {
@@ -69,18 +70,18 @@ export class AcGateService {
   }
 
   profileForGame(game: Pick<GameProfile, 'presetId' | 'exe'>): AcProfile {
-    return buildAcProfile(presetForGame(this.d.presets(), game), this.d.table)
+    return buildAcProfile(presetForGame(this.d.presets(), game), this.d.table, t)
   }
 
   decide(game: GameProfile, actions: readonly GateFeature[]): AcGateStart {
     const profile = this.profileForGame(game)
     const decision = planGate(profile, resolveGateMode(game), actions)
-    return { profile, decision, notice: gateNotice(profile, decision, game.name) }
+    return { profile, decision, notice: gateNotice(profile, decision, game.name, t) }
   }
 
   /** The risky-driver scan: the one path the Doctor, the Games page and the game start all use. */
   async scan(): Promise<DriverScanResult> {
-    return scanDrivers(this.d.table, await this.d.readFacts(), (this.d.now ?? (() => new Date()))())
+    return scanDrivers(this.d.table, await this.d.readFacts(), (this.d.now ?? (() => new Date()))(), t)
   }
 
   addSkips(gameId: string, features: readonly GateFeature[]): void {
@@ -97,7 +98,7 @@ export class AcGateService {
   }
   /** "Easy Anti-Cheat, kernel-level" for log lines. */
   describe(game: Pick<GameProfile, 'presetId' | 'exe'>): string {
-    return antiCheatLine(this.profileForGame(game))
+    return antiCheatLine(this.profileForGame(game), t)
   }
 }
 // acgate: end

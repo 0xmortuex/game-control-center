@@ -20,6 +20,9 @@ import {
   type ReadyInput,
   type SetupInput
 } from '../src/shared/friendly'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en').t
 
 const ALL = ['dashboard', 'games', 'library', 'bypass', 'boost', 'network', 'overlay', 'crosshair', 'gamma', 'microphone', 'tools', 'sounds', 'doctor', 'sessions', 'settings']
 
@@ -177,32 +180,32 @@ describe('Quick find ranking', () => {
 
 describe('Plain-language errors', () => {
   it('turns an access error into a what / what to do pair and keeps the raw text', () => {
-    const e = explainError('Start bypass', "EPERM: operation not permitted, open 'C:\\x'")
+    const e = explainError('Start bypass', "EPERM: operation not permitted, open 'C:\\x'", en)
     expect(e.what).toContain('Start bypass did not work')
     expect(e.todo).toContain('admin helper')
     expect(e.detail).toContain('EPERM')
   })
   it('falls back to a generic pair for text it does not know', () => {
-    const e = explainError('Restore', 'weird thing 0x80070005')
+    const e = explainError('Restore', 'weird thing 0x80070005', en)
     expect(e.what).toBe('Restore did not work.')
     expect(e.todo).toContain('Doctor')
     expect(e.detail).toBe('weird thing 0x80070005')
   })
   it('handles an empty label', () => {
-    expect(explainError('', 'timeout').what.startsWith('That did not work')).toBe(true)
+    expect(explainError('', 'timeout', en).what.startsWith('That did not work')).toBe(true)
   })
   it('explains the microphone and output on different audio systems', () => {
     const raw = 'could not start audio: Error opening Stream: Illegal combination of I/O devices [PaErrorCode -9993]'
-    const e = plainErrorOrNull('Start microphone', raw)
+    const e = plainErrorOrNull('Start microphone', raw, en)
     expect(e?.what).toContain('Start microphone did not work')
     expect(e?.what).toContain('different Windows audio systems')
     expect(e?.todo).toContain('Send your voice to')
     expect(e?.detail).toBe(raw)
-    expect(plainMicEngineError(raw)).toContain('different Windows audio systems')
-    expect(plainMicEngineError(raw)).not.toContain('PaErrorCode')
+    expect(plainMicEngineError(raw, en)).toContain('different Windows audio systems')
+    expect(plainMicEngineError(raw, en)).not.toContain('PaErrorCode')
   })
   it('leaves any other engine error text as it is', () => {
-    expect(plainMicEngineError("input_name '[Windows WASAPI] No Such Mic' not found")).toBe("input_name '[Windows WASAPI] No Such Mic' not found")
+    expect(plainMicEngineError("input_name '[Windows WASAPI] No Such Mic' not found", en)).toBe("input_name '[Windows WASAPI] No Such Mic' not found")
   })
 })
 
