@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Activity } from 'lucide-react'
 import { windowStats } from '../../../shared/frame-stats'
 import type { OverlayMetrics } from '../../../shared/types'
+import { useI18n } from '../i18n'
 import { Card } from './ui'
 import './frametime.css'
 
@@ -11,10 +12,6 @@ const DRAW = 300
 const W = 600
 const H = 150
 
-function fmtFps(v: number | null): string {
-  return v === null ? 'collecting' : `${Math.round(v)}`
-}
-
 /**
  * Live frame-time graph from the same PresentMon frames the overlay's FPS comes from. Each push
  * carries the frames since the previous one; this card keeps the last few seconds and works out
@@ -22,6 +19,9 @@ function fmtFps(v: number | null): string {
  */
 export function FrametimeCard({ metrics }: { metrics: OverlayMetrics | null }): ReactNode {
   // State from the previous push is adjusted while rendering (the documented way to derive state from a changing prop).
+  const { t, fmt } = useI18n()
+  const fmtFps = (v: number | null): string => (v === null ? t('overlay.ft.collecting') : fmt.number(Math.round(v)))
+  const oneDecimal = (v: number): string => fmt.number(v, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const [frames, setFrames] = useState<number[]>([])
   const [seenAt, setSeenAt] = useState(0)
   if (metrics && metrics.at !== seenAt) {
@@ -40,10 +40,10 @@ export function FrametimeCard({ metrics }: { metrics: OverlayMetrics | null }): 
   const reference = [16.7, 33.3].filter((v) => v < yMax)
 
   return (
-    <Card title="Frame times" icon={Activity}>
+    <Card title={t('overlay.ft.title')} icon={Activity}>
       {drawn.length === 0 ? (
         <p className="muted small" style={{ margin: 0 }}>
-          No frames yet. The graph fills while a game from your list runs with the overlay shown and the admin helper set up (PresentMon needs it). A launcher or a loading screen sends no frames.
+          {t('overlay.ft.empty')}
         </p>
       ) : (
         <div className="stack tight">
@@ -52,7 +52,7 @@ export function FrametimeCard({ metrics }: { metrics: OverlayMetrics | null }): 
             viewBox={`0 0 ${W} ${H}`}
             preserveAspectRatio="none"
             role="img"
-            aria-label={`Frame times of the last ${drawn.length} frames. Average ${fmtFps(stats.avgFps)} FPS, longest frame ${stats.maxMs?.toFixed(1) ?? '0'} milliseconds.`}
+            aria-label={t('overlay.ft.graphLabel', { count: drawn.length, fps: fmtFps(stats.avgFps), ms: stats.maxMs === null ? '0' : oneDecimal(stats.maxMs) })}
           >
             {reference.map((v) => (
               <line key={v} className="ft-ref" x1={0} x2={W} y1={y(v)} y2={y(v)} />
@@ -60,37 +60,35 @@ export function FrametimeCard({ metrics }: { metrics: OverlayMetrics | null }): 
             <path className="ft-line" d={path} fill="none" />
           </svg>
           <div className="ft-axis muted small">
-            <span>0 ms (top is {yMax} ms; slower frames are cut off at the top)</span>
+            <span>{t('overlay.ft.axisTop', { max: fmt.number(yMax) })}</span>
             {reference.map((v) => (
-              <span key={v}>
-                {v} ms = {Math.round(1000 / v)} FPS
-              </span>
+              <span key={v}>{t('overlay.ft.reference', { ms: fmt.number(v), fps: fmt.number(Math.round(1000 / v)) })}</span>
             ))}
           </div>
           <dl className="ft-stats">
             <div>
-              <dt>Average</dt>
-              <dd>{fmtFps(stats.avgFps)} FPS</dd>
+              <dt>{t('overlay.ft.average')}</dt>
+              <dd>{t('overlay.ft.fps', { fps: fmtFps(stats.avgFps) })}</dd>
             </div>
             <div>
-              <dt>1% low</dt>
+              <dt>{t('overlay.ft.low1')}</dt>
               <dd>{fmtFps(stats.low1Fps)}</dd>
             </div>
             <div>
-              <dt>0.1% low</dt>
+              <dt>{t('overlay.ft.low01')}</dt>
               <dd>{fmtFps(stats.low01Fps)}</dd>
             </div>
             <div>
-              <dt>Longest frame</dt>
-              <dd>{stats.maxMs === null ? '-' : `${stats.maxMs.toFixed(1)} ms`}</dd>
+              <dt>{t('overlay.ft.longest')}</dt>
+              <dd>{stats.maxMs === null ? '-' : t('overlay.ft.ms', { ms: oneDecimal(stats.maxMs) })}</dd>
             </div>
             <div>
-              <dt>Spikes</dt>
-              <dd>{stats.spikes}</dd>
+              <dt>{t('overlay.ft.spikes')}</dt>
+              <dd>{fmt.number(stats.spikes)}</dd>
             </div>
           </dl>
           <p className="faint small" style={{ margin: 0 }}>
-            Numbers are from the last {stats.frames} frames. A spike is a frame that took over 3 times the recent average and over 20 ms. The same numbers are saved with each play session.
+            {t('overlay.ft.footer', { count: stats.frames })}
           </p>
         </div>
       )}

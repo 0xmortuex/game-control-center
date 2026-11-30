@@ -8,6 +8,7 @@ import { z } from 'zod'
 import type { GammaPresetId, GammaSettings } from '../../shared/schemas'
 import { buildRamp, rampFromArray, rampToArray, RAMP_LENGTH } from '../../shared/gamma-curve'
 import type { ChangeRecorder } from '../restore/types' // restore
+import { t } from '../i18n'
 
 /** The journal's name for the thing gamma changes. */
 export const GAMMA_TARGET = 'screen colour curve' // restore
@@ -55,7 +56,7 @@ export class GammaController {
     if (!saved) return false
     this.device.write(rampFromArray(saved.ramp))
     this.store.clear()
-    this.recorder?.reverted('gamma', GAMMA_TARGET, { ok: true, note: 'Put back at the next start.' }) // restore
+    this.recorder?.reverted('gamma', GAMMA_TARGET, { ok: true, note: t('gamma.journal.putBack') }) // restore
     this.status = { active: 'off', settings: null }
     return true
   }
@@ -69,13 +70,13 @@ export class GammaController {
     const first = !this.store.load()
     let jid = ''
     if (!first) {
-      this.recorder?.amended('gamma', GAMMA_TARGET, { what: `Changed the screen colours (${preset})`, after: preset })
+      this.recorder?.amended('gamma', GAMMA_TARGET, { what: t('gamma.journal.changed', { preset }), after: preset })
     }
     // restore: end
     if (first) {
       this.store.save({ ramp: rampToArray(this.device.read()), savedAt: this.now().toISOString() })
       // restore: begin
-      jid = this.recorder?.begin({ source: 'gamma', what: `Changed the screen colours (${preset})`, target: GAMMA_TARGET, before: 'off', after: preset, reversible: 'yes' }) ?? ''
+      jid = this.recorder?.begin({ source: 'gamma', what: t('gamma.journal.changed', { preset }), target: GAMMA_TARGET, before: 'off', after: preset, reversible: 'yes' }) ?? ''
       // restore: end
     }
     try {

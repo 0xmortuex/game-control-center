@@ -1477,7 +1477,7 @@ export class AppController {
       return { stage: 'ok', headline: `FPS: ${snap.fps.value} from ${child ? `${child} (started by ${watched})` : watched}.`, details, todo: null }
     }
     // Frames had arrived and stopped: the tracker's own wording, with the counts behind it.
-    if (snap.fps.short === FPS_REASONS.stalled.short) {
+    if (snap.stalled) {
       return plainDiagnosis(FPS_REASONS.stalled, verdict.details, todoForStage('stalled'))
     }
     return { stage: verdict.reason.stage, headline: verdict.reason.long, details: verdict.details, todo: verdict.todo ?? todoForStage(verdict.reason.stage) }

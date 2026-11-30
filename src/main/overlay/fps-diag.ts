@@ -16,6 +16,7 @@ import {
   type FpsTestResult
 } from '../../shared/fps-diag'
 import { FPS_REASONS, NO_FRAMES_AFTER_MS, type FpsReason } from './fps'
+import { fmt, t } from '../i18n'
 
 /** The test capture runs this long. */
 export const TEST_SECONDS = 5
@@ -51,7 +52,7 @@ export class StatsAccumulator {
     const key = app.toLowerCase()
     const known = this.apps.get(key)
     if (known) known.rows++
-    else if (this.apps.size < MAX_TRACKED_APPS) this.apps.set(key, { name: app === '' ? '(no name)' : app.slice(0, 120), rows: 1 })
+    else if (this.apps.size < MAX_TRACKED_APPS) this.apps.set(key, { name: app === '' ? t('overlay.diag.noName') : app.slice(0, 120), rows: 1 })
     else this.untracked++
   }
 
@@ -98,10 +99,10 @@ export class CaptureLog {
 
 /** "game.exe (1200 rows), launcher.exe (30 rows) and 2 more"; at most `limit` names. */
 export function describeApps(apps: readonly FpsAppSeen[], limit = 5): string {
-  if (apps.length === 0) return 'none'
-  const shown = apps.slice(0, limit).map((a) => `${a.name} (${a.rows} rows)`)
+  if (apps.length === 0) return t('overlay.diag.none')
+  const shown = apps.slice(0, limit).map((a) => t('overlay.diag.appRows', { name: a.name, count: a.rows }))
   const more = apps.length - shown.length
-  return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.join(', ')
+  return more > 0 ? t('overlay.diag.appsMore', { list: shown.join(', '), count: more }) : shown.join(', ')
 }
 
 function seconds(ms: number): number {
@@ -131,63 +132,79 @@ export interface NoFramesVerdict {
 export function noFramesVerdict(i: NoFramesInput): NoFramesVerdict {
   const s = i.stats ?? EMPTY_CAPTURE_STATS
   const running = seconds(i.sinceStartMs)
-  const base = [`Watching: ${i.exe}`, `PresentMon started ${running} s ago`]
+  const n = (v: number): string => fmt().number(v)
+  const base = [t('overlay.diag.watching', { exe: i.exe }), t('overlay.diag.startedAgo', { seconds: n(running) })]
   if (s.rows === 0) {
     const p = s.process
-    const counts = [...base, `Frames received from any program: 0`, `Bytes on PresentMon's output: ${s.bytes}`, `CSV header: ${s.headerSeen ? 'received' : 'not received'}`]
+    const exit = p
+      ? p.signal
+        ? t('overlay.diag.exitCodeSignal', { code: p.exitCode ?? t('overlay.diag.none'), signal: p.signal })
+        : t('overlay.diag.exitCode', { code: p.exitCode ?? t('overlay.diag.none') })
+      : ''
+    const counts = [
+      ...base,
+      t('overlay.diag.framesAny'),
+      t('overlay.diag.bytesOut', { bytes: n(s.bytes) }),
+      s.headerSeen ? t('overlay.diag.headerReceived') : t('overlay.diag.headerNotReceived')
+    ]
     if (p) {
       counts.push(
-        p.alive
-          ? `PresentMon process: running (PID ${p.pid ?? 'unknown'})`
-          : `PresentMon process: exited (exit code ${p.exitCode ?? 'none'}${p.signal ? `, signal ${p.signal}` : ''})`,
-        `First output from PresentMon: ${p.firstByteMs === null ? 'none yet' : `after ${Math.round(p.firstByteMs)} ms`}`
+        p.alive ? t('overlay.diag.processRunning', { pid: p.pid ?? t('overlay.diag.unknown') }) : t('overlay.diag.processExited', { exit }),
+        p.firstByteMs === null ? t('overlay.diag.firstOutputNone') : t('overlay.diag.firstOutputAfter', { ms: n(Math.round(p.firstByteMs)) })
       )
     }
     if (i.sinceStartMs < NO_FRAMES_AFTER_MS) {
       return { reason: FPS_REASONS.startingCapture, details: counts, todo: null }
     }
-    const tail = s.bytes > 0 && !s.headerSeen ? `, and it wrote ${s.bytes} bytes that are not a CSV table (see the capture log)` : ''
+    const junk = s.bytes > 0 && !s.headerSeen
     // PresentMon may print its CSV header only together with the first present event, so a missing
     // header on a running process means the same thing as zero rows: Windows has not delivered an event.
     const long =
       p && !p.alive
-        ? `FPS: PresentMon exited (exit code ${p.exitCode ?? 'none'}${p.signal ? `, signal ${p.signal}` : ''}) after ${running} s without reporting a frame from any program${tail}. See the capture log for what it printed.`
-        : `FPS: PresentMon is running${p?.pid ? ` (PID ${p.pid})` : ''} but Windows delivered no present events yet: no frame from any program in ${running} s${tail}. A launcher or a loading screen presents nothing; otherwise Windows is not handing it frame events.`
+        ? junk
+          ? t('overlay.diag.exitedLongBytes', { exit, seconds: n(running), bytes: n(s.bytes) })
+          : t('overlay.diag.exitedLong', { exit, seconds: n(running) })
+        : junk
+          ? t('overlay.diag.runningLongBytes', { pid: p?.pid ? t('overlay.diag.pidPart', { pid: p.pid }) : '', seconds: n(running), bytes: n(s.bytes) })
+          : t('overlay.diag.runningLong', { pid: p?.pid ? t('overlay.diag.pidPart', { pid: p.pid }) : '', seconds: n(running) })
     const reason: FpsReason = {
-      short: `no frames (${running} s)`,
+      short: t('overlay.diag.noFramesShort', { seconds: n(running) }),
       long,
       stage: p && !p.alive ? 'exited' : 'no-rows'
     }
     return {
       reason,
       details: counts,
-      todo:
-        'Wait until the game is drawing frames, then press "Test FPS capture". If it still reports 0 frames from every program while a game is on screen, close other frame-capture tools (another PresentMon, CapFrameX, FrameView) and check the capture log for what PresentMon printed.'
+      todo: t('overlay.diag.noRowsTodo')
     }
   }
   if (s.matchedRows === 0) {
     const list = describeApps(s.apps)
     const reason: FpsReason = {
-      short: 'other programs only',
-      long: `FPS: PresentMon sees frames from ${list}, but none from ${i.exe} or from a program ${i.exe} started. The game's frames come from a different program than the one in your library, or the game is not presenting yet.`,
+      short: t('overlay.diag.otherOnlyShort'),
+      long: t('overlay.diag.otherOnlyLong', { list, exe: i.exe }),
       stage: 'no-match'
     }
     return {
       reason,
-      details: [...base, `Frames received: ${s.rows}`, `None of them from ${i.exe} or from a program it started`, `Programs presenting: ${list}`],
-      todo: NO_MATCH_TODO
+      details: [...base, t('overlay.diag.framesReceived', { rows: n(s.rows) }), t('overlay.diag.noneFromGame', { exe: i.exe }), t('overlay.diag.programsPresenting', { list })],
+      todo: t('overlay.diag.noMatchTodo')
     }
   }
   if (s.usableFrames === 0) {
     const reason: FpsReason = {
-      short: 'frame times unreadable',
-      long: `FPS: PresentMon reports ${s.matchedRows} frames for ${i.exe}, but none has a frame time this app can use (NA or zero). The capture log shows the first rows.`,
+      short: t('overlay.diag.unreadableShort'),
+      long: t('overlay.diag.unreadableLong', { rows: n(s.matchedRows), exe: i.exe }),
       stage: 'no-usable'
     }
-    return { reason, details: [...base, `Rows for ${i.exe}: ${s.matchedRows}`, 'Rows with a usable frame time: 0'], todo: 'Press "Test FPS capture" and send the capture log with the diagnostics report.' }
+    return { reason, details: [...base, t('overlay.diag.rowsFor', { exe: i.exe, rows: n(s.matchedRows) }), t('overlay.diag.usableZero')], todo: t('overlay.diag.unreadableTodo') }
   }
   // Frames did arrive; the tracker decides between numbers and "stalled".
-  return { reason: FPS_REASONS.stalled, details: [...base, `Rows for ${i.exe}: ${s.matchedRows}`, `Usable frames: ${s.usableFrames}`], todo: null }
+  return {
+    reason: FPS_REASONS.stalled,
+    details: [...base, t('overlay.diag.rowsFor', { exe: i.exe, rows: n(s.matchedRows) }), t('overlay.diag.usableFrames', { frames: n(s.usableFrames) })],
+    todo: null
+  }
 }
 
 /**
@@ -195,30 +212,20 @@ export function noFramesVerdict(i: NoFramesInput): NoFramesVerdict {
  * itself is followed automatically, so what is left is a presenting program that is not one of
  * its children (or whose parent link could not be verified).
  */
-const NO_MATCH_TODO =
-  `If the game's real program is in the list, the library entry names a launcher or a stub that this app could not follow: it follows a program only when the entry itself started it. Edit the game in your library and use the real program's name. If it is not in the list, the game has not started presenting yet.`
 
 /** What to try for a stage that has no counts of its own; null when nothing needs doing. */
 export function todoForStage(stage: FpsStage): string | null {
   switch (stage) {
     case 'hidden':
-      return 'Show the overlay (hotkey or the button on the Overlay page); the capture runs only while it is shown.'
     case 'no-game':
-      return 'Start a game from your library. The capture starts by itself and follows the game.'
     case 'safe-mode':
-      return 'Start the app normally: safe mode keeps the admin helper off.'
     case 'helper-missing':
-      return 'Set up the admin helper in Settings. PresentMon needs administrator rights to read Windows frame events.'
     case 'helper-waiting':
-      return 'The helper is starting. If this stays, open Settings and check the helper.'
     case 'helper-error':
-      return 'Open Settings and restart or set up the admin helper again.'
     case 'launch-failed':
-      return 'Read the reason above, then check the "FPS capture (PresentMon)" row of the Doctor. Hiding and showing the overlay tries again.'
     case 'exited':
-      return 'Press "Test FPS capture" while the game is on screen, and read the capture log for what PresentMon printed. Hiding and showing the overlay starts it again.'
     case 'stalled':
-      return 'Frames arrived and then stopped: the game is paused, minimised, on a loading screen or closed. They come back when it draws again.'
+      return t(`overlay.todo.${stage}`)
     case 'starting':
     case 'no-rows':
     case 'no-match':
@@ -236,20 +243,20 @@ export function plainDiagnosis(reason: FpsReason, details: string[] = [], todo: 
 /** A line of stderr that most likely says what went wrong. */
 export function lastMeaningfulLine(lines: readonly string[]): string | null {
   for (let i = lines.length - 1; i >= 0; i--) {
-    const t = (lines[i] ?? '').trim()
-    if (t !== '') return t
+    const line = (lines[i] ?? '').trim()
+    if (line !== '') return line
   }
   return null
 }
 
 function hintForPresentMonMessage(text: string): string {
   if (/elevated|administrator|access is denied|access denied|privilege/i.test(text)) {
-    return 'PresentMon needs administrator rights. Set the admin helper up again in Settings (the helper must show "elevated").'
+    return t('overlay.hint.elevated')
   }
   if (/already running|trace session|session/i.test(text)) {
-    return 'Another trace session is in the way. Close other frame-capture tools (another PresentMon, CapFrameX, FrameView), or restart the helper from Settings.'
+    return t('overlay.hint.session')
   }
-  return 'Read the capture log for what PresentMon printed, then close other frame-capture tools and run the test again.'
+  return t('overlay.hint.other')
 }
 
 /**
@@ -258,6 +265,7 @@ function hintForPresentMonMessage(text: string): string {
  */
 export function shapeTestResult(raw: FpsTestRaw, gameStillRunning: boolean): FpsTestResult {
   const s = raw.stats
+  const n = (v: number): string => fmt().number(v)
   const base = {
     exe: raw.exe,
     seconds: raw.seconds,
@@ -272,19 +280,21 @@ export function shapeTestResult(raw: FpsTestRaw, gameStillRunning: boolean): Fps
   }
   const lastErr = lastMeaningfulLine(raw.stderr) ?? lastMeaningfulLine(raw.preamble)
   if (!raw.spawned || raw.startError !== null) {
-    const why = raw.startError ?? 'it did not start'
+    const why = raw.startError ?? t('overlay.test.didNotStart')
     return {
       ...base,
       verdict: 'not-started',
-      summary: `PresentMon did not start: ${why}`,
-      todo: 'The admin helper could not run PresentMon (see the reason above). Set the helper up again in Settings and check the "FPS capture (PresentMon)" row of the Doctor.'
+      summary: t('overlay.test.notStarted', { why }),
+      todo: t('overlay.test.notStartedTodo')
     }
   }
   if (raw.endedEarly) {
     return {
       ...base,
       verdict: 'exited',
-      summary: `PresentMon started and then ended by itself after ${s.rows} frames (exit code ${raw.exitCode ?? 'none'})${lastErr ? `: ${lastErr}` : '.'}`,
+      summary: lastErr
+        ? t('overlay.test.endedErr', { rows: n(s.rows), code: raw.exitCode ?? t('overlay.diag.none'), error: lastErr })
+        : t('overlay.test.ended', { rows: n(s.rows), code: raw.exitCode ?? t('overlay.diag.none') }),
       todo: hintForPresentMonMessage(lastErr ?? '')
     }
   }
@@ -292,17 +302,26 @@ export function shapeTestResult(raw: FpsTestRaw, gameStillRunning: boolean): Fps
     return {
       ...base,
       verdict: 'game-exited',
-      summary: `${raw.exe} closed during the test, so the result says nothing about FPS capture.`,
-      todo: 'Run the test again while the game is running.'
+      summary: t('overlay.test.gameExited', { exe: raw.exe }),
+      todo: t('overlay.test.gameExitedTodo')
     }
   }
   if (s.rows === 0) {
     return {
       ...base,
       verdict: 'no-rows',
-      summary: `PresentMon was running${s.process?.pid ? ` (PID ${s.process.pid})` : ''} for ${raw.seconds} s but Windows delivered no present events: 0 frames from any program (${s.bytes} bytes of output, CSV header ${s.headerSeen ? 'received' : 'not received'}${s.process ? `, first output ${s.process.firstByteMs === null ? 'never' : `after ${Math.round(s.process.firstByteMs)} ms`}` : ''}).`,
-      todo:
-        'Make sure the game is past its launcher and loading screen and is drawing frames, then test again. If it stays at 0 while the game is on screen, close other frame-capture tools and read the capture log.'
+      summary: t('overlay.test.noRows', {
+        pid: s.process?.pid ? t('overlay.diag.pidPart', { pid: s.process.pid }) : '',
+        seconds: n(raw.seconds),
+        bytes: n(s.bytes),
+        header: s.headerSeen ? t('overlay.test.headerReceived') : t('overlay.test.headerNotReceived'),
+        firstOutput: s.process
+          ? s.process.firstByteMs === null
+            ? t('overlay.test.firstOutputNever')
+            : t('overlay.test.firstOutputAfter', { ms: n(Math.round(s.process.firstByteMs)) })
+          : ''
+      }),
+      todo: t('overlay.test.noRowsTodo')
     }
   }
   if (s.matchedRows === 0) {
@@ -310,23 +329,25 @@ export function shapeTestResult(raw: FpsTestRaw, gameStillRunning: boolean): Fps
     return {
       ...base,
       verdict: 'no-match',
-      summary: `PresentMon saw ${s.rows} frames from: ${list}. None came from ${raw.exe} or from a program it started.`,
-      todo: `If the game's real program is in that list, edit the game in your library and use that program's name: ${raw.exe} may be a launcher or a stub that this app could not follow (it follows a program only when ${raw.exe} itself started it). If it is not in the list, the game was not presenting during the test.`
+      summary: t('overlay.test.noMatch', { rows: n(s.rows), list, exe: raw.exe }),
+      todo: t('overlay.test.noMatchTodo', { exe: raw.exe })
     }
   }
   if (s.usableFrames === 0 || raw.avgFps === null) {
     return {
       ...base,
       verdict: 'no-usable',
-      summary: `PresentMon reported ${s.matchedRows} frames for ${raw.exe}, but none had a usable frame time.`,
-      todo: 'Save a diagnostics report and send it with the capture log.'
+      summary: t('overlay.test.noUsable', { rows: n(s.matchedRows), exe: raw.exe }),
+      todo: t('overlay.test.noUsableTodo')
     }
   }
   const child = s.followed?.[0]
   return {
     ...base,
     verdict: 'ok',
-    summary: `FPS capture works: ${s.usableFrames} frames from ${child ? `${child.name} (started by ${raw.exe})` : raw.exe} in ${raw.seconds} s, about ${Math.round(raw.avgFps)} FPS on average.`,
-    todo: 'Nothing to do. If the overlay still says it has no FPS, hide and show the overlay to start the live capture again.'
+    summary: child
+      ? t('overlay.test.okChild', { frames: n(s.usableFrames), child: child.name, exe: raw.exe, seconds: n(raw.seconds), fps: n(Math.round(raw.avgFps)) })
+      : t('overlay.test.ok', { frames: n(s.usableFrames), exe: raw.exe, seconds: n(raw.seconds), fps: n(Math.round(raw.avgFps)) }),
+    todo: t('overlay.test.okTodo')
   }
 }

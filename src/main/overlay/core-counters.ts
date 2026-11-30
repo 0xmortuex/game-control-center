@@ -10,6 +10,7 @@
  * guessed. The first CPU column of the group totals ("0,_Total") and "_Total" are not cores.
  */
 import { CounterStream, RESTART_BACKOFF_MS, STALE_MS, type Reading, type SamplerDeps } from './counters'
+import { t } from '../i18n'
 
 // bottleneck: begin
 
@@ -89,7 +90,7 @@ export class CoreLoadSampler {
       paths.push(this.deps.localPath(CORE_UTILITY_EN))
     } catch (err) {
       this.unresolvable = true
-      this.problem = `the per-core CPU counter could not be resolved for this Windows language: ${(err as Error).message}`
+      this.problem = t('overlay.counter.coreUnresolved', { message: (err as Error).message })
       return
     }
     this.diskIncluded = false
@@ -98,7 +99,7 @@ export class CoreLoadSampler {
       paths.push(this.deps.localPath(DISK_TIME_EN))
       this.diskIncluded = true
     } catch (err) {
-      this.diskWhy = `the disk counter could not be resolved for this Windows language: ${(err as Error).message}`
+      this.diskWhy = t('overlay.counter.diskUnresolved', { message: (err as Error).message })
     }
     // throttle: begin (appended after the disk column; each one that cannot be resolved is left out and named)
     this.freqKeys = []
@@ -111,7 +112,7 @@ export class CoreLoadSampler {
         freqMissing.push(`${c.en.split('\\').pop() ?? c.en}: ${(err as Error).message}`)
       }
     }
-    this.freqWhy = freqMissing.length ? `CPU frequency counter(s) could not be resolved for this Windows language (${freqMissing.join('; ')})` : null
+    this.freqWhy = freqMissing.length ? t('overlay.counter.freqUnresolved', { list: freqMissing.join('; ') }) : null
     // throttle: end
     this.stream = new CounterStream(
       {
