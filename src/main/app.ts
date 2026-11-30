@@ -64,7 +64,7 @@ import { realScheduler } from './processes/watcher'
 import { applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
 import { createCrosshairWindow, createMainWindow, createOverlayWindow, createTaskbarBarWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
-import { mainLanguage, setMainLanguage, t } from './i18n'
+import { fmt, mainLanguage, setMainLanguage, t } from './i18n'
 import { languageFromLocales, type Language } from '../shared/i18n'
 import { desiredShortcut, ensureStartShortcut } from './start-shortcut'
 // mic: begin
@@ -2124,7 +2124,7 @@ export async function startApp(): Promise<void> {
       send(mainWindow, 'battery:snapshot', snapshot)
       batteryBar?.update(taskbarItems(snapshot.devices), snapshot.settings.enabled && snapshot.settings.taskbar)
       // The tray shows the levels: it is rebuilt when a line changed, not at every reading.
-      const lines = trayLines(snapshot.devices).join('\n')
+      const lines = trayLines(snapshot.devices, { t, fmt: fmt() }).join('\n')
       if (lines === batteryTray) return
       batteryTray = lines
       if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems())

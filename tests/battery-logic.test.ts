@@ -33,6 +33,9 @@ import {
   type BatterySample,
   type KnownDevice
 } from '../src/shared/battery'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -161,14 +164,14 @@ describe('Time left', () => {
     expect(e.perHour).toBeCloseTo(3, 1)
   })
   it('words the estimate in the unit that fits', () => {
-    expect(estimateText({ kind: 'left', hours: 72, perHour: 1 })).toBe('About 3 days of use left')
-    expect(estimateText({ kind: 'left', hours: 25, perHour: 2 })).toBe('About 25 hours of use left')
-    expect(estimateText({ kind: 'left', hours: 6.4, perHour: 5 })).toBe('About 6.5 hours of use left')
-    expect(estimateText({ kind: 'left', hours: 0.4, perHour: 20 })).toBe('About 25 minutes of use left')
-    expect(estimateText({ kind: 'left', hours: 0.01, perHour: 90 })).toBe('About 5 minutes of use left')
-    expect(estimateText({ kind: 'charging' })).toBe('Charging')
-    expect(estimateText({ kind: 'none' })).toBe('')
-    expect(estimateText({ kind: 'learning', activeMs: 0 })).toContain('still learning')
+    expect(estimateText({ kind: 'left', hours: 72, perHour: 1 }, en)).toBe('About 3 days of use left')
+    expect(estimateText({ kind: 'left', hours: 25, perHour: 2 }, en)).toBe('About 25 hours of use left')
+    expect(estimateText({ kind: 'left', hours: 6.4, perHour: 5 }, en)).toBe('About 6.5 hours of use left')
+    expect(estimateText({ kind: 'left', hours: 0.4, perHour: 20 }, en)).toBe('About 25 minutes of use left')
+    expect(estimateText({ kind: 'left', hours: 0.01, perHour: 90 }, en)).toBe('About 5 minutes of use left')
+    expect(estimateText({ kind: 'charging' }, en)).toBe('Charging')
+    expect(estimateText({ kind: 'none' }, en)).toBe('')
+    expect(estimateText({ kind: 'learning', activeMs: 0 }, en)).toContain('still learning')
   })
 })
 
@@ -214,9 +217,9 @@ describe('Notices', () => {
     expect(feed([[20, false]], { lowThreshold: 10, notifyLow: true, notifyFull: false })).toEqual([[]])
   })
   it('names the device and the level', () => {
-    expect(alertText('low', 'Wraith W1', 20)).toEqual({ title: 'Wraith W1: battery low', body: '20% left. Plug it in when you can.' })
-    expect(alertText('critical', 'Arctis Nova 5', 5).title).toBe('Arctis Nova 5: battery almost empty')
-    expect(alertText('full', 'Wraith W1', 100).title).toBe('Wraith W1: fully charged')
+    expect(alertText('low', 'Wraith W1', 20, en)).toEqual({ title: 'Wraith W1: battery low', body: '20% left. Plug it in when you can.' })
+    expect(alertText('critical', 'Arctis Nova 5', 5, en).title).toBe('Arctis Nova 5: battery almost empty')
+    expect(alertText('full', 'Wraith W1', 100, en).title).toBe('Wraith W1: fully charged')
   })
 })
 
@@ -272,18 +275,18 @@ describe('What the page shows', () => {
     expect(v).toMatchObject({ state: 'off', percent: null, seenAt: null })
   })
   it('words the state, the age and the tray lines', () => {
-    expect(stateText({ state: 'on', charging: true, kind: 'mouse' })).toBe('Charging')
-    expect(stateText({ state: 'on', charging: false, kind: 'mouse' })).toBe('On battery')
-    expect(stateText({ state: 'off', charging: false, kind: 'headset' })).toBe('Headset is off')
-    expect(stateText({ state: 'silent', charging: false, kind: 'mouse' })).toBe('Asleep or switched off')
-    expect(stateText({ state: 'absent', charging: false, kind: 'mouse' })).toBe('Not connected')
-    expect(agoText(0, 20_000)).toBe('just now')
-    expect(agoText(0, MIN)).toBe('1 minute ago')
-    expect(agoText(0, 5 * HOUR)).toBe('5 hours ago')
-    expect(agoText(0, 50 * HOUR)).toBe('2 days ago')
+    expect(stateText({ state: 'on', charging: true, kind: 'mouse' }, en.t)).toBe('Charging')
+    expect(stateText({ state: 'on', charging: false, kind: 'mouse' }, en.t)).toBe('On battery')
+    expect(stateText({ state: 'off', charging: false, kind: 'headset' }, en.t)).toBe('Headset is off')
+    expect(stateText({ state: 'silent', charging: false, kind: 'mouse' }, en.t)).toBe('Asleep or switched off')
+    expect(stateText({ state: 'absent', charging: false, kind: 'mouse' }, en.t)).toBe('Not connected')
+    expect(agoText(0, 20_000, en.t)).toBe('just now')
+    expect(agoText(0, MIN, en.t)).toBe('1 minute ago')
+    expect(agoText(0, 5 * HOUR, en.t)).toBe('5 hours ago')
+    expect(agoText(0, 50 * HOUR, en.t)).toBe('2 days ago')
     const on = buildDeviceView('w', known, { ...reading, state: 'on', percent: 61, charging: true }, { lowThreshold: 20 }, 5000)
     const gone = buildDeviceView('h', { ...known, name: 'Arctis Nova 5' }, null, { lowThreshold: 20 }, 5000)
-    expect(trayLines([on, gone])).toEqual(['Wraith W1: 61% (charging)'])
+    expect(trayLines([on, gone], en)).toEqual(['Wraith W1: 61% (charging)'])
   })
 })
 

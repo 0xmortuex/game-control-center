@@ -28,6 +28,7 @@ import {
   type LastLevel
 } from '../../shared/battery'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import { fmt, t } from '../i18n'
 import type { RoundResult } from './drivers'
 
 export const BATTERY_SPEC: VersionedFileSpec<BatteryFile> = {
@@ -125,7 +126,7 @@ export class BatteryService {
       mark = this.d.presence()
     } catch (err) {
       // Said once, then the look-out stops: the rounds go on and report their own failures.
-      this.d.report(`Battery: watching for plugged-in devices stopped: ${err instanceof Error ? err.message : String(err)}`)
+      this.d.report(t('battery.report.watchStopped', { error: err instanceof Error ? err.message : String(err) }))
       if (this.watch) clearInterval(this.watch)
       this.watch = null
       return
@@ -145,7 +146,7 @@ export class BatteryService {
 
   /** The lines the tray shows; empty while nothing is on. */
   trayLines(): string[] {
-    return trayLines(this.snapshot().devices)
+    return trayLines(this.snapshot().devices, { t, fmt: fmt() })
   }
 
   /** Ask the devices now (joins a round that is already running). A failure is reported, not thrown. */
@@ -179,7 +180,7 @@ export class BatteryService {
 
   private tick(): Promise<void> {
     this.running ??= this.round()
-      .catch((err: unknown) => this.d.report(`Battery: ${err instanceof Error ? err.message : String(err)}`))
+      .catch((err: unknown) => this.d.report(t('battery.report.failed', { error: err instanceof Error ? err.message : String(err) })))
       .finally(() => {
         this.running = null
         if (this.again) {
@@ -214,7 +215,7 @@ export class BatteryService {
         this.lastLevels.set(r.id, { percent: r.percent as number, charging: r.charging, at: now })
         const plan = planAlerts(this.alerts.get(r.id) ?? NO_ALERTS, { percent: r.percent as number, charging: r.charging }, this.file.settings)
         this.alerts.set(r.id, plan.memory)
-        for (const a of plan.alerts) due.push(alertText(a, r.name, r.percent as number))
+        for (const a of plan.alerts) due.push(alertText(a, r.name, r.percent as number, { t, fmt: fmt() }))
       }
     }
     // The levels are shown and the notices sent even when the history could not be written; the failure is then reported.

@@ -1,8 +1,10 @@
 // battery: the wireless headset's and mouse's battery level, an estimate of how long it lasts, and its history
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { BatteryMedium, BellRing, Headphones, Mouse, RefreshCw, Zap } from 'lucide-react'
-import { agoText, estimateText, LOW_THRESHOLDS, stateText, type BatteryDeviceView, type BatterySample, type BatterySettingsPatch, type BatterySnapshot } from '../../../shared/battery'
+import { agoText, CRITICAL_PERCENT, estimateText, linkText, LOW_THRESHOLDS, stateText, type BatteryDeviceView, type BatterySample, type BatterySettingsPatch, type BatterySnapshot } from '../../../shared/battery'
+import type { I18n } from '../../../shared/i18n'
 import { invoke } from '../api'
+import { useI18n } from '../i18n'
 import { AsyncButton, Badge, Card, EmptyState, Notice, PageHead, Segmented, Spinner, SwitchRow } from '../components/ui'
 import { useBattery } from '../hooks'
 import { useApp, useNow } from '../state'
@@ -15,10 +17,9 @@ const LINE_GAP_MS = 30 * 60_000
 type Range = '24h' | '7d'
 const RANGE_MS: Record<Range, number> = { '24h': 24 * HOUR, '7d': 7 * 24 * HOUR }
 
-function clock(t: number, range: Range): string {
-  const d = new Date(t)
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  return range === '24h' ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`
+function clock(at: number, range: Range, fmt: I18n['fmt']): string {
+  const time = fmt.time(at, { hour: '2-digit', minute: '2-digit' })
+  return range === '24h' ? time : `${fmt.date(at, { weekday: 'short' })} ${time}`
 }
 
 /**
@@ -27,6 +28,7 @@ function clock(t: number, range: Range): string {
  * Charging is the band along the bottom. Moving the pointer over it shows the level at that time.
  */
 function HistoryChart({ name, samples, range, now }: { name: string; samples: BatterySample[]; range: Range; now: number }): ReactNode {
+  const { t, fmt } = useI18n()
   const [hover, setHover] = useState<number | null>(null)
   const w = 600
   const h = 120
@@ -35,7 +37,7 @@ function HistoryChart({ name, samples, range, now }: { name: string; samples: Ba
   const x = (t: number): number => ((t - from) / RANGE_MS[range]) * w
   const y = (p: number): number => h - 8 - (p / 100) * (h - 16)
   if (pts.length < 2) {
-    return <p className="small faint bat-chart-empty">The history appears here after the device has been read for a few minutes.</p>
+    return <p className="small faint bat-chart-empty">{t('battery.chartEmpty')}</p>
   }
   let solid = ''
   let dashed = ''
@@ -66,7 +68,13 @@ function HistoryChart({ name, samples, range, now }: { name: string; samples: Ba
           viewBox={`0 0 ${w} ${h}`}
           preserveAspectRatio="none"
           role="img"
-          aria-label={`${name} battery level over the last ${range === '24h' ? '24 hours' : '7 days'}: from ${first.p}% (${clock(first.t, range)}) to ${last.p}% (${clock(last.t, range)})`}
+          aria-label={t(`battery.chartAria.${range}`, {
+            device: name,
+            from: fmt.percent(first.p),
+            fromTime: clock(first.t, range, fmt),
+            to: fmt.percent(last.p),
+            toTime: clock(last.t, range, fmt)
+          })}
           style={{ height: h }}
           onPointerMove={(e) => setHover(nearest(e.clientX, e.currentTarget.getBoundingClientRect()))}
           onPointerLeave={() => setHover(null)}
@@ -84,24 +92,30 @@ function HistoryChart({ name, samples, range, now }: { name: string; samples: Ba
         {/* Outside the stretched SVG, so the marker stays round and the labels keep their shape. */}
         {shown && <span className="bat-dot" style={{ left: `${(x(shown.t) / w) * 100}%`, top: y(shown.p) }} aria-hidden="true" />}
         <span className="bat-axis bat-axis-top" aria-hidden="true">
-          100%
+          {fmt.percent(100)}
         </span>
         <span className="bat-axis bat-axis-mid" aria-hidden="true">
-          50%
+          {fmt.percent(50)}
         </span>
       </div>
       <div className="row between small faint bat-chart-foot">
-        <span>{range === '24h' ? '24 hours ago' : '7 days ago'}</span>
+        <span>{t(`battery.ago.${range}`)}</span>
         <span className="bat-readout">
-          {shown ? `${clock(shown.t, range)}: ${shown.p}%${shown.c ? ', charging' : ''}` : charging.length > 0 ? 'Green band = charging' : ''}
+          {shown
+            ? t(shown.c ? 'battery.readoutCharging' : 'battery.readout', { time: clock(shown.t, range, fmt), percent: fmt.percent(shown.p) })
+            : charging.length > 0
+              ? t('battery.chargingBand')
+              : ''}
         </span>
-        <span>now</span>
+        <span>{t('battery.now')}</span>
       </div>
     </div>
   )
 }
 
 function DeviceCard({ d, range, now }: { d: BatteryDeviceView; range: Range; now: number }): ReactNode {
+  const i18n = useI18n()
+  const { t, fmt } = i18n
   const meterId = useId()
   const on = d.state === 'on'
   const tone = !on ? 'idle' : d.charging ? 'charging' : d.low ? 'low' : 'normal'
@@ -111,7 +125,7 @@ function DeviceCard({ d, range, now }: { d: BatteryDeviceView; range: Range; now
       icon={d.kind === 'headset' ? Headphones : Mouse}
       actions={
         <Badge tone={!on ? 'default' : d.charging ? 'ok' : d.low ? 'danger' : 'accent'} live={on}>
-          {d.low ? 'Battery low' : stateText(d)}
+          {d.low ? t('battery.batteryLow') : stateText(d, t)}
         </Badge>
       }
     >
@@ -119,7 +133,7 @@ function DeviceCard({ d, range, now }: { d: BatteryDeviceView; range: Range; now
         <div className={`bat-level ${tone}`}>
           <div className="bat-number">
             <span className="big-number" id={meterId}>
-              {d.percent === null ? '--' : `${d.percent}%`}
+              {d.percent === null ? '--' : fmt.percent(d.percent)}
             </span>
             {d.charging && <Zap size={18} className="bat-zap" aria-hidden="true" />}
           </div>
@@ -130,18 +144,19 @@ function DeviceCard({ d, range, now }: { d: BatteryDeviceView; range: Range; now
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={d.percent ?? 0}
-            aria-valuetext={d.percent === null ? 'not known' : `${d.percent} percent${on ? '' : ', last known'}`}
+            aria-valuetext={
+              d.percent === null ? t('battery.valueUnknown') : t(on ? 'battery.valueText' : 'battery.valueTextLast', { percent: fmt.number(d.percent) })
+            }
           >
             <span className="bat-fill" style={{ width: `${d.percent ?? 0}%` }} />
           </div>
         </div>
         <div className="stack tight">
-          {on && <span>{estimateText(d.estimate)}</span>}
-          {!on && d.percent !== null && d.seenAt !== null && <span>Last level: read {agoText(d.seenAt, now)}</span>}
-          {!on && d.percent === null && <span>It has not answered with a level yet.</span>}
+          {on && <span>{estimateText(d.estimate, i18n)}</span>}
+          {!on && d.percent !== null && d.seenAt !== null && <span>{t('battery.lastLevel', { ago: agoText(d.seenAt, now, t) })}</span>}
+          {!on && d.percent === null && <span>{t('battery.noLevelYet')}</span>}
           <span className="small muted">
-            {d.link}
-            {on && d.estimate.kind === 'left' ? `, using about ${d.estimate.perHour.toFixed(1)}% per hour of use` : ''}
+            {on && d.estimate.kind === 'left' ? t('battery.linkUsage', { link: linkText(d.link, t), rate: fmt.percent(d.estimate.perHour, 1) }) : linkText(d.link, t)}
           </span>
         </div>
         <HistoryChart name={d.name} samples={d.history} range={range} now={now} />
@@ -151,6 +166,7 @@ function DeviceCard({ d, range, now }: { d: BatteryDeviceView; range: Range; now
 }
 
 export function BatteryPage(): ReactNode {
+  const { t, fmt } = useI18n()
   const { run } = useApp()
   const { snapshot, error, setSnapshot } = useBattery()
   const [range, setRange] = useState<Range>('24h')
@@ -159,8 +175,8 @@ export function BatteryPage(): ReactNode {
   if (error) {
     return (
       <div className="page">
-        <PageHead title="Battery" />
-        <Notice tone="danger" title="The battery levels could not be loaded">
+        <PageHead title={t('battery.title')} />
+        <Notice tone="danger" title={t('battery.loadFailed')}>
           {error}
         </Notice>
       </div>
@@ -169,8 +185,8 @@ export function BatteryPage(): ReactNode {
   if (!snapshot) {
     return (
       <div className="page">
-        <PageHead title="Battery" />
-        <Spinner label="Loading the battery levels" />
+        <PageHead title={t('battery.title')} />
+        <Spinner label={t('battery.loading')} />
       </div>
     )
   }
@@ -178,40 +194,40 @@ export function BatteryPage(): ReactNode {
   const apply = (s: BatterySnapshot | undefined): void => {
     if (s) setSnapshot(s)
   }
-  const save = (patch: BatterySettingsPatch): void => void run('Save setting', () => invoke('battery:set', patch)).then(apply)
+  const save = (patch: BatterySettingsPatch): void => void run(t('battery.saveSetting'), () => invoke('battery:set', patch)).then(apply)
   const s = snapshot.settings
   const asking = s.enabled && snapshot.mode !== 'safe-mode'
 
   return (
     <div className="page">
       <PageHead
-        title="Battery"
-        sub="How full your wireless headset and mouse are, how long that lasts, and a notice before one runs out."
+        title={t('battery.title')}
+        sub={t('battery.sub')}
         actions={
           <>
             <Segmented
-              label="History range"
+              label={t('battery.historyRange')}
               value={range}
               onChange={setRange}
               options={[
-                { value: '24h', label: '24 hours' },
-                { value: '7d', label: '7 days' }
+                { value: '24h', label: t('battery.range.24h') },
+                { value: '7d', label: t('battery.range.7d') }
               ]}
             />
-            <AsyncButton icon={RefreshCw} disabled={!asking} onRun={() => run('Check the batteries', () => invoke('battery:refresh')).then(apply)}>
-              Check now
+            <AsyncButton icon={RefreshCw} disabled={!asking} onRun={() => run(t('battery.checkRun'), () => invoke('battery:refresh')).then(apply)}>
+              {t('battery.checkNow')}
             </AsyncButton>
           </>
         }
       />
       <div className="stack">
-        {snapshot.mode === 'safe-mode' && <Notice title="Safe mode: no device is asked for its battery level">Start the app normally to see the levels.</Notice>}
-        {snapshot.mode === 'fixture' && <Notice title="Made-up devices">These levels come from a fixture file, not from a device.</Notice>}
+        {snapshot.mode === 'safe-mode' && <Notice title={t('battery.safeTitle')}>{t('battery.safeBody')}</Notice>}
+        {snapshot.mode === 'fixture' && <Notice title={t('battery.fixtureTitle')}>{t('battery.fixtureBody')}</Notice>}
         {snapshot.loadError && (
-          <Notice tone="warn" title="The battery history could not be read">
-            <p>{snapshot.loadError}. The levels are still shown, but no history is kept and settings cannot be saved.</p>
-            <AsyncButton size="small" onRun={() => run('Start a fresh history', () => invoke('battery:resetBroken')).then(apply)}>
-              Keep a copy and start fresh
+          <Notice tone="warn" title={t('battery.historyErrorTitle')}>
+            <p>{t('battery.historyErrorBody', { error: snapshot.loadError })}</p>
+            <AsyncButton size="small" onRun={() => run(t('battery.resetRun'), () => invoke('battery:resetBroken')).then(apply)}>
+              {t('battery.resetButton')}
             </AsyncButton>
           </Notice>
         )}
@@ -220,13 +236,12 @@ export function BatteryPage(): ReactNode {
             {p}
           </Notice>
         ))}
-        {!s.enabled && <Notice title="Reading is switched off">No device is asked until you switch it on below. The levels shown are the last ones read.</Notice>}
+        {!s.enabled && <Notice title={t('battery.offTitle')}>{t('battery.offBody')}</Notice>}
 
         {snapshot.devices.length === 0 ? (
           <Card>
-            <EmptyState icon={BatteryMedium} title={asking && snapshot.checkedAt === null ? 'Looking for your devices' : 'No wireless device has answered yet'}>
-              This page reads a SteelSeries Arctis Nova 5 (through its 2.4 GHz receiver) and a Wraith W1 mouse (through its receiver or its cable). Plug the receiver in and switch the device on; it
-              shows up here within a few seconds.
+            <EmptyState icon={BatteryMedium} title={asking && snapshot.checkedAt === null ? t('battery.looking') : t('battery.noneAnswered')}>
+              {t('battery.emptyBody')}
             </EmptyState>
           </Card>
         ) : (
@@ -237,33 +252,28 @@ export function BatteryPage(): ReactNode {
           </div>
         )}
 
-        <Card title="Notices" icon={BellRing}>
+        <Card title={t('battery.notices')} icon={BellRing}>
           <div className="stack">
+            <SwitchRow title={t('battery.read.title')} desc={t('battery.read.desc')} checked={s.enabled} onChange={(v) => save({ enabled: v })} />
+            <SwitchRow title={t('battery.taskbar.title')} desc={t('battery.taskbar.desc')} checked={s.taskbar} disabled={!s.enabled} onChange={(v) => save({ taskbar: v })} />
             <SwitchRow
-              title="Read the battery levels"
-              desc="The headset is asked every 10 seconds with the read-only question its own software asks; the mouse reports by itself while it moves and is listened to. Nothing on a device is changed. Time left is learned from how fast the level drops while you use it."
-              checked={s.enabled}
-              onChange={(v) => save({ enabled: v })}
-            />
-            <SwitchRow
-              title="Show the levels on the taskbar"
-              desc="An icon and the level for each device, just left of the clock's icons. It hides while a game or a video fills the screen, and clicks go through it to the taskbar."
-              checked={s.taskbar}
+              title={t('battery.low.title')}
+              desc={t('battery.low.desc', { critical: fmt.percent(CRITICAL_PERCENT) })}
+              checked={s.notifyLow}
               disabled={!s.enabled}
-              onChange={(v) => save({ taskbar: v })}
+              onChange={(v) => save({ notifyLow: v })}
             />
-            <SwitchRow title="Tell me when a battery is low" desc="A Windows notice at the level you pick, and once more at 5%." checked={s.notifyLow} disabled={!s.enabled} onChange={(v) => save({ notifyLow: v })} />
             <div className="row between">
-              <span>Low means at or below</span>
+              <span>{t('battery.lowMeans')}</span>
               <Segmented
-                label="Low battery level"
+                label={t('battery.lowLevel')}
                 value={String(s.lowThreshold)}
-                onChange={(v) => save({ lowThreshold: LOW_THRESHOLDS.find((t) => String(t) === v) ?? s.lowThreshold })}
-                options={LOW_THRESHOLDS.map((t) => ({ value: String(t), label: `${t}%` }))}
+                onChange={(v) => save({ lowThreshold: LOW_THRESHOLDS.find((x) => String(x) === v) ?? s.lowThreshold })}
+                options={LOW_THRESHOLDS.map((x) => ({ value: String(x), label: fmt.percent(x) }))}
               />
             </div>
-            <SwitchRow title="Tell me when a device is fully charged" checked={s.notifyFull} disabled={!s.enabled} onChange={(v) => save({ notifyFull: v })} />
-            {snapshot.checkedAt !== null && asking && <span className="small faint">Last asked {agoText(snapshot.checkedAt, now)}.</span>}
+            <SwitchRow title={t('battery.full.title')} checked={s.notifyFull} disabled={!s.enabled} onChange={(v) => save({ notifyFull: v })} />
+            {snapshot.checkedAt !== null && asking && <span className="small faint">{t('battery.lastAsked', { ago: agoText(snapshot.checkedAt, now, t) })}</span>}
           </div>
         </Card>
       </div>

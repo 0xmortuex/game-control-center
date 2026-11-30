@@ -11,6 +11,10 @@
  */
 // battery: begin
 import { z } from 'zod'
+import type { I18n, Translate } from './i18n'
+
+/** The translator and number formatter of the caller's language (renderer: useI18n(); main: t and fmt()). */
+type Lang = Pick<I18n, 't' | 'fmt'>
 
 export const BATTERY_FILE = 'battery.json'
 /** Version 2 added the "show on the taskbar" switch. */
@@ -150,19 +154,19 @@ export function estimateTimeLeft(history: readonly BatterySample[], percent: num
   return { kind: 'left', hours: percent / perHour, perHour }
 }
 
-export function estimateText(e: BatteryEstimate): string {
+export function estimateText(e: BatteryEstimate, { t, fmt }: Lang): string {
   switch (e.kind) {
     case 'none':
       return ''
     case 'charging':
-      return 'Charging'
+      return t('battery.charging')
     case 'learning':
-      return 'Time left: still learning (needs about an hour of use on battery)'
+      return t('battery.estimate.learning')
     case 'left':
-      if (e.hours >= 48) return `About ${Math.round(e.hours / 24)} days of use left`
-      if (e.hours >= 10) return `About ${Math.round(e.hours)} hours of use left`
-      if (e.hours >= 1) return `About ${(Math.round(e.hours * 2) / 2).toString()} hours of use left`
-      return `About ${Math.max(5, Math.round((e.hours * 60) / 5) * 5)} minutes of use left`
+      if (e.hours >= 48) return t('battery.estimate.days', { days: fmt.number(Math.round(e.hours / 24)) })
+      if (e.hours >= 10) return t('battery.estimate.hours', { hours: fmt.number(Math.round(e.hours)) })
+      if (e.hours >= 1) return t('battery.estimate.hours', { hours: fmt.number(Math.round(e.hours * 2) / 2) })
+      return t('battery.estimate.minutes', { minutes: fmt.number(Math.max(5, Math.round((e.hours * 60) / 5) * 5)) })
   }
 }
 
@@ -271,14 +275,15 @@ export function planAlerts(
   return { alerts, memory: next }
 }
 
-export function alertText(alert: BatteryAlert, name: string, percent: number): { title: string; body: string } {
+export function alertText(alert: BatteryAlert, name: string, percent: number, { t, fmt }: Lang): { title: string; body: string } {
+  const left = fmt.percent(percent)
   switch (alert) {
     case 'low':
-      return { title: `${name}: battery low`, body: `${percent}% left. Plug it in when you can.` }
+      return { title: t('battery.alert.lowTitle', { device: name }), body: t('battery.alert.lowBody', { percent: left }) }
     case 'critical':
-      return { title: `${name}: battery almost empty`, body: `${percent}% left. It will switch off soon.` }
+      return { title: t('battery.alert.criticalTitle', { device: name }), body: t('battery.alert.criticalBody', { percent: left }) }
     case 'full':
-      return { title: `${name}: fully charged`, body: 'You can unplug it.' }
+      return { title: t('battery.alert.fullTitle', { device: name }), body: t('battery.alert.fullBody') }
   }
 }
 
@@ -381,28 +386,38 @@ export interface BatterySnapshot {
   loadError: string | null
 }
 
-export function stateText(d: Pick<BatteryDeviceView, 'state' | 'charging' | 'kind'>): string {
+export function stateText(d: Pick<BatteryDeviceView, 'state' | 'charging' | 'kind'>, t: Translate): string {
   switch (d.state) {
     case 'on':
-      return d.charging ? 'Charging' : 'On battery'
+      return d.charging ? t('battery.charging') : t('battery.state.onBattery')
     case 'off':
-      return d.kind === 'headset' ? 'Headset is off' : 'Switched off'
+      return d.kind === 'headset' ? t('battery.state.headsetOff') : t('battery.state.switchedOff')
     case 'silent':
-      return 'Asleep or switched off'
+      return t('battery.state.silent')
     case 'absent':
-      return 'Not connected'
+      return t('battery.state.absent')
   }
 }
 
 /** "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
-export function agoText(at: number, now: number): string {
+export function agoText(at: number, now: number, t: Translate): string {
   const min = Math.floor(Math.max(0, now - at) / 60_000)
-  if (min < 1) return 'just now'
-  if (min < 60) return `${min} minute${min === 1 ? '' : 's'} ago`
+  if (min < 1) return t('battery.ago.justNow')
+  if (min < 60) return t('battery.ago.minutes', { count: min })
   const h = Math.floor(min / 60)
-  if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`
+  if (h < 24) return t('battery.ago.hours', { count: h })
   const d = Math.floor(h / 24)
-  return `${d} day${d === 1 ? '' : 's'} ago`
+  return t('battery.ago.days', { count: d })
+}
+
+/**
+ * How a device is connected, in words. The readers store it in English ("2.4 GHz receiver", "USB cable") in
+ * battery.json, so the known values are translated when shown and anything else is shown as it is.
+ */
+export function linkText(link: string, t: Translate): string {
+  if (link === '2.4 GHz receiver') return t('battery.link.receiver')
+  if (link === 'USB cable') return t('battery.link.cable')
+  return link
 }
 
 // ---- the bar on the taskbar ------------------------------------------------------------------------------------
@@ -457,7 +472,12 @@ export function placeTaskbarBar(taskbar: ScreenRect, notifyArea: ScreenRect | nu
 }
 
 /** One short line per device that is on, for the tray: "Arctis Nova 5: 100%", "Wraith W1: 88% (charging)". */
-export function trayLines(devices: readonly BatteryDeviceView[]): string[] {
-  return devices.filter((d) => d.state === 'on' && d.percent !== null).map((d) => `${d.name}: ${d.percent}%${d.charging ? ' (charging)' : ''}`)
+export function trayLines(devices: readonly BatteryDeviceView[], { t, fmt }: Lang): string[] {
+  return devices
+    .filter((d) => d.state === 'on' && d.percent !== null)
+    .map((d) => {
+      const line = { device: d.name, percent: fmt.percent(d.percent as number) }
+      return d.charging ? t('battery.tray.lineCharging', line) : t('battery.tray.line', line)
+    })
 }
 // battery: end
