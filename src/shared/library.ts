@@ -5,9 +5,14 @@
  */
 import type { GamePreset } from './preset-schema'
 import type { BoostConfig, GameProfile, GammaPresetId, PowerPlanChoice } from './schemas'
+import type { Translate } from './i18n'
 
 export type PresetGenre = GamePreset['genre']
 
+/**
+ * The English genre names. The interface shows `library.genre.<id>` (genreLabel); these stay as search words,
+ * so "racing" finds racing games in every language.
+ */
 export const GENRE_LABELS: Record<PresetGenre, string> = {
   fps: 'Shooter',
   'battle-royale': 'Battle royale',
@@ -23,10 +28,8 @@ export const GENRE_LABELS: Record<PresetGenre, string> = {
   other: 'Other'
 }
 
-export const CONFIDENCE_LABELS: Record<GamePreset['confidence'], string> = {
-  high: 'High confidence',
-  medium: 'Medium confidence',
-  low: 'Low confidence'
+export function genreLabel(genre: PresetGenre, t: Translate): string {
+  return t(`library.genre.${genre}`)
 }
 
 /** Windows Settings pages the library may open. Must stay equal to MS_SETTINGS_URI_RE in preset-schema.ts (a test checks). */
@@ -89,11 +92,12 @@ export function knownExeNames(p: GamePreset, confirmed: Readonly<Record<string, 
 }
 
 /** The anti-cheat line shown on cards and in the detail view: what the data says, never "safe". */
-export function antiCheatLabel(p: Pick<GamePreset, 'antiCheat'>): string {
+export function antiCheatLabel(p: Pick<GamePreset, 'antiCheat'>, t: Translate): string {
   const a = p.antiCheat
-  if (!a || a.name === null) return 'Anti-cheat: none documented'
-  const kind = a.kernel === true ? ', kernel-level' : a.kernel === false ? ', not kernel-level' : ''
-  return `Anti-cheat: ${a.name}${kind}`
+  if (!a || a.name === null) return t('library.antiCheat.none')
+  if (a.kernel === true) return t('library.antiCheat.kernel', { name: a.name })
+  if (a.kernel === false) return t('library.antiCheat.notKernel', { name: a.name })
+  return t('library.antiCheat.named', { name: a.name })
 }
 
 /** "Evidence quality: news reports, medium." is part of the evidence text in the data; this pulls that phrase out. */
@@ -110,20 +114,21 @@ export interface LibraryFilter {
   genres: ReadonlySet<PresetGenre>
 }
 
-export function presetMatchesQuery(p: GamePreset, query: string, confirmed: Readonly<Record<string, string>> = {}): boolean {
+/** With `t`, the genre's name in the interface language is searched too (the English name always is). */
+export function presetMatchesQuery(p: GamePreset, query: string, confirmed: Readonly<Record<string, string>> = {}, t?: Translate): boolean {
   const tokens = query
     .toLowerCase()
     .split(/\s+/)
     .filter((t) => t !== '')
   if (tokens.length === 0) return true
-  const hay = [p.name, p.id.replace(/-/g, ' '), p.genre, GENRE_LABELS[p.genre], ...knownExeNames(p, confirmed)].join(' | ').toLowerCase()
+  const hay = [p.name, p.id.replace(/-/g, ' '), p.genre, GENRE_LABELS[p.genre], ...(t ? [genreLabel(p.genre, t).toLowerCase()] : []), ...knownExeNames(p, confirmed)].join(' | ').toLowerCase()
   // A Steam app id only matches as a whole number, so "570" does not match every id that contains it.
   const appId = p.steamAppId === null ? null : String(p.steamAppId)
   return tokens.every((t) => hay.includes(t) || (appId !== null && t === appId))
 }
 
-export function filterPresets(presets: readonly GamePreset[], filter: LibraryFilter, confirmed: Readonly<Record<string, string>> = {}): GamePreset[] {
-  return presets.filter((p) => (filter.genres.size === 0 || filter.genres.has(p.genre)) && presetMatchesQuery(p, filter.query, confirmed))
+export function filterPresets(presets: readonly GamePreset[], filter: LibraryFilter, confirmed: Readonly<Record<string, string>> = {}, t?: Translate): GamePreset[] {
+  return presets.filter((p) => (filter.genres.size === 0 || filter.genres.has(p.genre)) && presetMatchesQuery(p, filter.query, confirmed, t))
 }
 
 export interface LibrarySections {
@@ -139,9 +144,10 @@ export function sectionPresets(
   presets: readonly GamePreset[],
   installedIds: ReadonlySet<string>,
   filter: LibraryFilter,
-  confirmed: Readonly<Record<string, string>> = {}
+  confirmed: Readonly<Record<string, string>> = {},
+  t?: Translate
 ): LibrarySections {
-  const shown = filterPresets(presets, filter, confirmed)
+  const shown = filterPresets(presets, filter, confirmed, t)
   return {
     installed: shown.filter((p) => !isGenericPreset(p) && installedIds.has(p.id)).sort(byName),
     others: shown.filter((p) => !isGenericPreset(p) && !installedIds.has(p.id)).sort(byName),
@@ -229,6 +235,8 @@ export interface BuildProfileContext {
   runningExes: ReadonlySet<string>
   /** Program names seen in the game's own install folder (lower case), used only for generic presets ("Create a basic profile"). */
   folderExes?: ReadonlySet<string>
+  /** The language the refusals are written in (the main process's; tests pass English). */
+  t: Translate
 }
 
 const lc = (s: string): string => s.toLowerCase()
@@ -249,7 +257,8 @@ function slugify(name: string): string {
  * Errors are raised, never swallowed.
  */
 export function buildProfileFromSelection(preset: GamePreset, sel: PresetSelection, ctx: BuildProfileContext): GameProfile {
-  if (sel.presetId !== preset.id) throw new PresetSelectionError(`The selection is for "${sel.presetId}", not "${preset.id}".`)
+  const t = ctx.t
+  if (sel.presetId !== preset.id) throw new PresetSelectionError(t('library.selection.wrongPreset', { selected: sel.presetId, preset: preset.id }))
   const generic = isGenericPreset(preset)
 
   // The program the profile watches must come from the data, from the owner's confirmation, or (generic) from what is running.
@@ -261,34 +270,32 @@ export function buildProfileFromSelection(preset: GamePreset, sel: PresetSelecti
   const inFolder = ctx.folderExes?.has(exeKey) === true
   if (!verified && !confirmed && !(generic && (running || inFolder))) {
     throw new PresetSelectionError(
-      generic
-        ? `${sel.exe} is not running right now. Start the game first, then pick its program from the running programs.`
-        : `${sel.exe} is not a verified or confirmed program name for ${preset.name}. Confirm it from the install folder or the running programs first.`
+      generic ? t('library.selection.notRunning', { exe: sel.exe }) : t('library.selection.notVerified', { exe: sel.exe, game: preset.name })
     )
   }
 
   const sameId = generic ? undefined : ctx.games.find((g) => g.presetId === preset.id)
   const sameExe = ctx.games.find((g) => lc(g.exe) === exeKey)
   if (sameExe?.presetId && sameExe.presetId !== preset.id) {
-    throw new PresetSelectionError(`${sel.exe} is already used by the profile "${sameExe.name}", which was made from another preset.`)
+    throw new PresetSelectionError(t('library.selection.usedByOther', { exe: sel.exe, profile: sameExe.name }))
   }
   // A generic preset serves many games, so only the program name identifies "the same game" there.
   const existing = sameId ?? sameExe
 
   if (sel.bypassProfileId !== null) {
     const allowed = sel.bypassProfileId === preset.bypass.profile || sel.bypassProfileId === existing?.bypassProfileId
-    if (!allowed) throw new PresetSelectionError(`"${sel.bypassProfileId}" is not a bypass profile this preset points at.`)
-    if (!ctx.bypassProfileIds.includes(sel.bypassProfileId)) throw new PresetSelectionError(`The bypass profile "${sel.bypassProfileId}" does not exist.`)
+    if (!allowed) throw new PresetSelectionError(t('library.selection.notPresetBypass', { bypass: sel.bypassProfileId }))
+    if (!ctx.bypassProfileIds.includes(sel.bypassProfileId)) throw new PresetSelectionError(t('library.selection.bypassMissing', { bypass: sel.bypassProfileId }))
   }
 
   const allowedClose = new Set([...preset.boost.closeSuggestions.map((s) => lc(s.exe)), ...(existing?.boost.closeApps ?? []).map(lc)])
   const allowedSuspend = new Set([...preset.boost.suspendSuggestions.map((s) => lc(s.exe)), ...(existing?.boost.suspendApps ?? []).map(lc)])
-  for (const e of sel.closeApps) if (!allowedClose.has(lc(e))) throw new PresetSelectionError(`${e} is not in the close list for ${preset.name}.`)
-  for (const e of sel.suspendApps) if (!allowedSuspend.has(lc(e))) throw new PresetSelectionError(`${e} is not in the suspend list for ${preset.name}.`)
+  for (const e of sel.closeApps) if (!allowedClose.has(lc(e))) throw new PresetSelectionError(t('library.selection.notInClose', { exe: e, game: preset.name }))
+  for (const e of sel.suspendApps) if (!allowedSuspend.has(lc(e))) throw new PresetSelectionError(t('library.selection.notInSuspend', { exe: e, game: preset.name }))
   const both = sel.closeApps.find((e) => sel.suspendApps.some((s) => lc(s) === lc(e)))
-  if (both) throw new PresetSelectionError(`${both} cannot be both closed and suspended.`)
+  if (both) throw new PresetSelectionError(t('library.selection.both', { exe: both }))
   const itself = [...sel.closeApps, ...sel.suspendApps].find((e) => lc(e) === exeKey)
-  if (itself) throw new PresetSelectionError(`${itself} is the game itself and cannot be closed or suspended.`)
+  if (itself) throw new PresetSelectionError(t('library.selection.itself', { exe: itself }))
 
   const enabled = boostIsEnabledBy(sel)
   const boost: BoostConfig = {
@@ -303,7 +310,7 @@ export function buildProfileFromSelection(preset: GamePreset, sel: PresetSelecti
   }
 
   const name = sel.name.trim()
-  if (name === '' || name.length > 60) throw new PresetSelectionError('The profile name must be 1 to 60 characters.')
+  if (name === '' || name.length > 60) throw new PresetSelectionError(t('library.selection.nameLength'))
 
   let id = existing?.id
   if (!id) {
@@ -335,8 +342,8 @@ export function buildProfileFromSelection(preset: GamePreset, sel: PresetSelecti
 export const MAX_PING_TARGETS = 8
 
 /** How a host the data lists is labelled in the interface. */
-export function hostTrustLabel(verified: boolean): string {
-  return verified ? 'listed by a source' : 'publisher web host / unverified'
+export function hostTrustLabel(verified: boolean, t: Translate): string {
+  return verified ? t('library.hostTrust.verified') : t('library.hostTrust.unverified')
 }
 
 // ---- honest labels ---------------------------------------------------------------
@@ -356,15 +363,15 @@ export interface SourceLabel {
  * root (empty path or "/") is a home page the research did not actually read; anything else shows
  * its title.
  */
-export function sourceLabel(source: { url: string; title: string }): SourceLabel {
+export function sourceLabel(source: { url: string; title: string }, t: Translate): SourceLabel {
   let u: URL
   try {
     u = new URL(source.url)
   } catch {
     return { kind: 'titled', text: source.title, detail: null }
   }
-  if (STEAM_DATA_HOSTS.includes(u.hostname.toLowerCase())) return { kind: 'steam-data', text: 'Steam data', detail: source.title }
-  if (u.pathname === '' || u.pathname === '/') return { kind: 'publisher-home', text: 'Publisher site (home page, not read)', detail: source.title }
+  if (STEAM_DATA_HOSTS.includes(u.hostname.toLowerCase())) return { kind: 'steam-data', text: t('library.source.steamData'), detail: source.title }
+  if (u.pathname === '' || u.pathname === '/') return { kind: 'publisher-home', text: t('library.source.publisherHome'), detail: source.title }
   return { kind: 'titled', text: source.title, detail: null }
 }
 
@@ -373,18 +380,15 @@ export function exeQuality(p: Pick<GamePreset, 'exes' | 'confidence'>): { verifi
   return { verified: p.exes.filter((e) => e.verified).length, total: p.exes.length }
 }
 
-export function dataQualityLine(p: Pick<GamePreset, 'exes' | 'confidence'>): string {
+export function dataQualityLine(p: Pick<GamePreset, 'exes' | 'confidence'>, t: Translate): string {
   const q = exeQuality(p)
-  const conf = p.confidence === 'high' ? 'High' : p.confidence === 'medium' ? 'Medium' : 'Low'
-  return `Program names: ${q.verified} of ${q.total} verified. Confidence: ${conf}.`
+  return t('library.dataQuality', { verified: q.verified, total: q.total, confidence: t(`library.dataQuality.${p.confidence}`) })
 }
 
 // ---- installed games without a preset -------------------------------------------
 
 /** The preset a "basic profile" is based on: only the general options, everything unticked. */
 export const BASIC_PROFILE_PRESET_ID = 'generic-any-game'
-
-export const NO_PRESET_NOTE = 'No game-specific advice yet: only the general options.'
 
 /**
  * Steam apps that are tools, runtimes or extras, not games. Names are matched as whole words

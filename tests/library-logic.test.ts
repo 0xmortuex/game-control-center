@@ -21,6 +21,9 @@ import {
   type PresetSelection
 } from '../src/shared/library'
 import type { GamePreset } from '../src/shared/preset-schema'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en').t
 import { gameProfileSchema, type GameProfile } from '../src/shared/schemas'
 import { createDefaultData } from '../src/main/store'
 import { ipcArgSchemas, validateIpcArgs } from '../src/main/ipc-validation'
@@ -202,6 +205,7 @@ describe('profile from a ticked preset', () => {
     bypassProfileIds: builtIn,
     confirmedExes: {},
     runningExes: new Set(),
+    t: en,
     ...over
   })
 
@@ -316,9 +320,9 @@ describe('profile from a ticked preset', () => {
 
 describe('card and evidence wording', () => {
   it('states what the data says about anti-cheat and never calls it safe', () => {
-    expect(antiCheatLabel(get('valorant'))).toMatch(/^Anti-cheat: .+, kernel-level$/)
-    expect(antiCheatLabel(get('hearthstone'))).toBe('Anti-cheat: none documented')
-    for (const p of presets) expect(antiCheatLabel(p).toLowerCase(), p.id).not.toMatch(/\bsafe\b/)
+    expect(antiCheatLabel(get('valorant'), en)).toMatch(/^Anti-cheat: .+, kernel-level$/)
+    expect(antiCheatLabel(get('hearthstone'), en)).toBe('Anti-cheat: none documented')
+    for (const p of presets) expect(antiCheatLabel(p, en).toLowerCase(), p.id).not.toMatch(/\bsafe\b/)
   })
 
   it('pulls the evidence quality phrase out of the Turkey evidence text', () => {

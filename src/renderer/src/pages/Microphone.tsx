@@ -18,6 +18,7 @@ import {
 } from '../../../shared/mic'
 import { plainMicEngineError } from '../../../shared/friendly'
 import { errorMessage, invoke, on } from '../api'
+import { useT } from '../i18n'
 import { AsyncButton, Badge, Button, Card, Field, Notice, Segmented, SwitchRow } from '../components/ui'
 import { MicLive } from './MicrophoneLive'
 import './Microphone.css'
@@ -191,6 +192,7 @@ export function useMicSnapshot(): { snap: MicSnapshot | null; loadError: string 
 /** The microphone tab of the Audio page: sound, live levels, devices, startup, import. Start and Stop live in the Audio page's top strip. */
 export function MicPanel({ snap, run }: { snap: MicSnapshot; run: <T>(label: string, action: () => Promise<T>, okText?: string) => Promise<T | undefined> }): ReactNode {
   const { status, app } = snap
+  const t = useT()
   const send = useCallback((patch: MicSettingsPatch) => run('Microphone', () => invoke('mic:set', patch)).then(() => undefined), [run])
   const { settings: s, change } = usePendingSettings(snap, send)
   const [importPath, setImportPath] = useState(app.importPath ?? '')
@@ -250,7 +252,7 @@ export function MicPanel({ snap, run }: { snap: MicSnapshot; run: <T>(label: str
         )}
         {status.error && !noEngine && status.phase !== 'failed' && status.phase !== 'restarting' && !blocked && (
           <Notice tone="danger" title="Problem">
-            {plainMicEngineError(status.error)}
+            {plainMicEngineError(status.error, t)}
           </Notice>
         )}
         {status.engineWarning && (

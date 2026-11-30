@@ -15,10 +15,13 @@ import {
   isPathInside,
   listWeakNames,
   WEAK_EXE_DENYLIST,
-  WEAK_NAME_NOTE,
+  weakNameNote,
   weakReason,
   weakReasonText
 } from '../src/shared/weak-names'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en').t
 
 const PRESETS = path.join(__dirname, '..', 'resources', 'game-presets')
 const shipped = loadPresets(PRESETS).presets
@@ -128,9 +131,9 @@ describe('weak program names: the rules', () => {
   })
 
   it('explains itself in the words the interface uses', () => {
-    expect(WEAK_NAME_NOTE).toBe("Shared or generic program name: matched only inside the game's own folder.")
-    expect(weakReasonText({ kind: 'shared', presetIds: ['a', 'b'] })).toContain(WEAK_NAME_NOTE)
-    expect(weakReasonText({ kind: 'generic' })).toContain(WEAK_NAME_NOTE)
+    expect(weakNameNote(en)).toBe("Shared or generic program name: matched only inside the game's own folder.")
+    expect(weakReasonText({ kind: 'shared', presetIds: ['a', 'b'] }, en)).toContain(weakNameNote(en))
+    expect(weakReasonText({ kind: 'generic' }, en)).toContain(weakNameNote(en))
   })
 })
 
@@ -317,7 +320,8 @@ describe('installed Steam apps without a preset', () => {
         bypassProfileIds: [],
         confirmedExes: {},
         runningExes: new Set(),
-        folderExes: new Set(['other.exe'])
+        folderExes: new Set(['other.exe']),
+        t: en
       })
     ).toThrow(/not running right now/)
   })

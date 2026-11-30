@@ -108,12 +108,12 @@ export function AppProvider({ children }: { children: (ready: boolean) => ReactN
         return r
       } catch (err) {
         const raw = errorMessage(err)
-        const plain = plainErrorOrNull(label, raw)
+        const plain = plainErrorOrNull(label, raw, t)
         pushToast('error', plain ? `${plain.what} ${plain.todo}` : `${label}: ${raw}`, plain ?? undefined)
         return undefined
       }
     },
-    [pushToast]
+    [pushToast, t]
   )
 
   const value = useMemo<AppState | null>(

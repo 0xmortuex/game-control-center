@@ -8,6 +8,7 @@
 import path from 'node:path'
 import { BOOST_SESSION_FILE, DNS_SNAPSHOT_FILE } from '../shared/app'
 import { plainErrorOrNull } from '../shared/friendly'
+import { t } from './i18n'
 import { settingsForPreset } from '../shared/gamma-curve'
 import type { AppData, CrosshairStatus, GameProfile, GammaPresetId } from '../shared/schemas'
 import type { AdapterDns, AppStatus, BoostPlan, BoostStatus, DnsPresetId, Metric, PowerPlan, ProcessInfo, RestoreResult, RunningGame } from '../shared/types'
@@ -401,7 +402,7 @@ export class AppController {
     // with the original behind "Details:"; text already written for people is shown as it is.
     const split = message.indexOf(': ')
     const label = split > 0 && split < 60 ? message.slice(0, split) : ''
-    const plain = plainErrorOrNull(label, label === '' ? message : message.slice(split + 2))
+    const plain = plainErrorOrNull(label, label === '' ? message : message.slice(split + 2), t)
     const shown = plain ? `${plain.what} ${plain.todo} Details: ${plain.detail}` : message
     this.lastError = `${(this.d.now ?? (() => new Date()))().toLocaleTimeString()} ${shown}`
     this.d.notices?.('problem', 'Something went wrong in the background', shown) // extras
@@ -864,7 +865,7 @@ export class AppController {
     const adv = this.d.advanced?.autoInfo?.(game) ?? { auto: false, tweaks: 0, tuned: false }
     return {
       game: { id: game.id, name: game.name, exe: game.exe },
-      weakReason: weak ? weakReasonDetail(weak) : null,
+      weakReason: weak ? weakReasonDetail(weak, t) : null,
       bypass: { profileName: game.bypassProfileId ? (profile?.name ?? game.bypassProfileId) : null, stopFirst: game.stopBypassBeforeGame === true, state: this.d.bypass.status.state },
       gamma: { preset: game.gammaPreset, activeNow: this.d.gamma.getStatus().active },
       refreshHz: this.d.display?.chosenHz?.(game) ?? null,
