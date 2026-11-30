@@ -4,22 +4,23 @@ import type { MemoryProcess, MemorySnapshot, TrimResult } from '../../../shared/
 import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Button, Card, Modal, Notice, Spinner } from '../components/ui'
-import { bytes, count, plural } from './tools-format'
+import { useI18n } from '../i18n'
+import { bytes, count, emphasize } from './tools-format'
 
-export const TRIM_HONEST_TEXT = 'Windows already manages memory. Trimming frees RAM now, but those apps may be slower for a moment while they reload; it does not raise FPS.'
 const REFRESH_MS = 3000
 
 function Meter({ label, value, of, explain }: { label: string; value: number; of: number; explain: string }): ReactNode {
+  const { t, fmt } = useI18n()
   const share = of > 0 ? Math.min(100, (value / of) * 100) : 0
   return (
     <div className="tools-meter">
       <div className="row between">
         <span>{label}</span>
         <strong>
-          {bytes(value)} <span className="small muted">of {bytes(of)}</span>
+          {bytes(fmt, value)} <span className="small muted">{t('tools.mem.of', { total: bytes(fmt, of) })}</span>
         </strong>
       </div>
-      <div className="tools-meter-bar" role="img" aria-label={`${label}: ${bytes(value)} of ${bytes(of)}`}>
+      <div className="tools-meter-bar" role="img" aria-label={t('tools.mem.meterAria', { label, value: bytes(fmt, value), total: bytes(fmt, of) })}>
         <span style={{ width: `${share}%` }} />
       </div>
       <div className="small muted">{explain}</div>
@@ -28,6 +29,7 @@ function Meter({ label, value, of, explain }: { label: string; value: number; of
 }
 
 export function MemoryTool({ active }: { active: boolean }): ReactNode {
+  const { t, fmt } = useI18n()
   const { run, info } = useApp()
   const [snap, setSnap] = useState<MemorySnapshot | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -54,10 +56,10 @@ export function MemoryTool({ active }: { active: boolean }): ReactNode {
     if (!active) return
     void refresh()
     if (paused) return
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       if (!document.hidden) void refresh()
     }, REFRESH_MS)
-    return () => clearInterval(t)
+    return () => clearInterval(timer)
   }, [refresh, paused, active])
 
   // A ticked process that is gone or now protected is un-ticked.
@@ -66,9 +68,11 @@ export function MemoryTool({ active }: { active: boolean }): ReactNode {
   const chosen = useMemo(() => [...ticked].filter(([pid, name]) => live.get(pid) === name), [ticked, live])
   const chosenBytes = useMemo(() => chosen.reduce((s, [pid]) => s + (rows.find((r) => r.pid === pid)?.workingSetBytes ?? 0), 0), [chosen, rows])
 
+  const procs = t('tools.processes', { count: chosen.length, n: count(fmt, chosen.length) })
+
   const doTrim = async (): Promise<void> => {
     setConfirm(false)
-    const r = await run('Trim working sets', () => invoke('tools:trim', chosen.map(([pid, name]) => ({ pid, name }))))
+    const r = await run(t('tools.mem.run'), () => invoke('tools:trim', chosen.map(([pid, name]) => ({ pid, name }))))
     if (r) {
       setResult(r)
       setTicked(new Map())
@@ -79,47 +83,46 @@ export function MemoryTool({ active }: { active: boolean }): ReactNode {
   return (
     <div className="stack">
       <Notice tone="info">
-        {TRIM_HONEST_TEXT} Nothing here runs by itself: no schedule, no automatic trimming, no standby-list purge. Protected programs (Windows, security, drivers, anti-cheat and your games) cannot be ticked.
+        {t('tools.mem.honest')} {t('tools.mem.nothingAuto')}
       </Notice>
       {error && <Notice tone="danger">{error}</Notice>}
       {!snap && !error && (
         <div className="row">
-          <Spinner /> <span className="muted">Reading memory</span>
+          <Spinner /> <span className="muted">{t('tools.mem.reading')}</span>
         </div>
       )}
       {snap && (
         <>
-          <Card title="Memory now" icon={MemoryStick} actions={<Button size="small" variant="ghost" onClick={() => setPaused(!paused)}>{paused ? 'Resume live updates' : 'Pause live updates'}</Button>}>
+          <Card title={t('tools.mem.nowTitle')} icon={MemoryStick} actions={<Button size="small" variant="ghost" onClick={() => setPaused(!paused)}>{paused ? t('tools.mem.resume') : t('tools.mem.pause')}</Button>}>
             <div className="grid cols-2">
-              <Meter label="In use" value={snap.totalBytes - snap.availableBytes} of={snap.totalBytes} explain={`${bytes(snap.availableBytes)} is available: free memory plus cached data Windows can reuse at once.`} />
-              <Meter label="Committed" value={snap.committedBytes} of={snap.commitLimitBytes} explain="Memory that programs have asked Windows to promise them (RAM plus the page file). Running near the limit is what causes out-of-memory errors." />
+              <Meter label={t('tools.mem.inUse')} value={snap.totalBytes - snap.availableBytes} of={snap.totalBytes} explain={t('tools.mem.inUseExplain', { available: bytes(fmt, snap.availableBytes) })} />
+              <Meter label={t('tools.mem.committed')} value={snap.committedBytes} of={snap.commitLimitBytes} explain={t('tools.mem.committedExplain')} />
             </div>
             <div className="small muted" style={{ marginTop: 10 }}>
-              System cache: {bytes(snap.cacheBytes)}. Windows keeps recently used files here so they open fast and hands it back the moment a program needs RAM; a large cache is normal and is not wasted memory.
-              Updated {new Date(snap.at).toLocaleTimeString()}.
+              {t('tools.mem.cache', { size: bytes(fmt, snap.cacheBytes) })} {t('tools.mem.updated', { time: fmt.time(snap.at, { hour: 'numeric', minute: '2-digit', second: '2-digit' }) })}
             </div>
           </Card>
 
           <Card
-            title="Programs by memory"
+            title={t('tools.mem.listTitle')}
             actions={
               <Button variant="primary" size="small" icon={Scissors} disabled={chosen.length === 0 || info.safeMode} onClick={() => setConfirm(true)}>
-                Trim selected apps...{chosen.length > 0 ? ` (${chosen.length})` : ''}
+                {chosen.length > 0 ? t('tools.mem.trimSelectedCount', { n: count(fmt, chosen.length) }) : t('tools.mem.trimSelected')}
               </Button>
             }
           >
             <div className="small muted" style={{ marginBottom: 8 }}>
-              Working set is the RAM a program holds right now. Private bytes is what only that program uses. Showing the biggest {count(rows.length)} of {count(snap.processCount)} processes.
-              {info.safeMode && ' Safe mode: trimming is switched off.'}
+              {t('tools.mem.listHelp', { shown: count(fmt, rows.length), total: count(fmt, snap.processCount) })}
+              {info.safeMode && ` ${t('tools.mem.safeOff')}`}
             </div>
             <table className="table tools-table">
               <thead>
                 <tr>
                   <th className="tools-check" />
-                  <th>Program</th>
-                  <th className="num">PID</th>
-                  <th className="num">Working set</th>
-                  <th className="num">Private bytes</th>
+                  <th>{t('tools.program')}</th>
+                  <th className="num">{t('tools.mem.colPid')}</th>
+                  <th className="num">{t('tools.mem.colWorkingSet')}</th>
+                  <th className="num">{t('tools.mem.colPrivate')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -133,7 +136,7 @@ export function MemoryTool({ active }: { active: boolean }): ReactNode {
                           type="checkbox"
                           disabled={p.protectedReason !== null}
                           checked={ticked.get(p.pid) === p.name}
-                          aria-label={`Select ${p.name} (${p.pid})`}
+                          aria-label={t('tools.mem.select', { name: p.name, pid: p.pid })}
                           onChange={(e) =>
                             setTicked((m) => {
                               const n = new Map(m)
@@ -146,11 +149,11 @@ export function MemoryTool({ active }: { active: boolean }): ReactNode {
                       </td>
                       <td>
                         <label htmlFor={id}>{p.name}</label>
-                        {p.protectedReason && <div className="small muted">Protected: {p.protectedReason}</div>}
+                        {p.protectedReason && <div className="small muted">{t('tools.mem.protected', { reason: p.protectedReason })}</div>}
                       </td>
                       <td className="num">{p.pid}</td>
-                      <td className="num">{p.workingSetBytes === null ? 'not readable' : bytes(p.workingSetBytes)}</td>
-                      <td className="num">{p.privateBytes === null ? '-' : bytes(p.privateBytes)}</td>
+                      <td className="num">{p.workingSetBytes === null ? t('tools.mem.notReadable') : bytes(fmt, p.workingSetBytes)}</td>
+                      <td className="num">{p.privateBytes === null ? '-' : bytes(fmt, p.privateBytes)}</td>
                     </tr>
                   )
                 })}
@@ -162,38 +165,34 @@ export function MemoryTool({ active }: { active: boolean }): ReactNode {
 
       {confirm && (
         <Modal
-          title="Trim these apps?"
+          title={t('tools.mem.confirmTitle')}
           onClose={() => setConfirm(false)}
           footer={
             <>
-              <Button onClick={() => setConfirm(false)}>Cancel</Button>
+              <Button onClick={() => setConfirm(false)}>{t('tools.cancel')}</Button>
               <AsyncButton variant="primary" onRun={doTrim}>
-                Trim {plural(chosen.length, 'process', 'processes')}
+                {t('tools.mem.confirmButton', { processes: procs })}
               </AsyncButton>
             </>
           }
         >
           <div className="stack">
-            <p>
-              Ask Windows to move the memory of <strong>{plural(chosen.length, 'process', 'processes')}</strong> (holding {bytes(chosenBytes)} now) out of their working sets:
-            </p>
+            <p>{emphasize(t('tools.mem.confirmBody', { processes: procs, size: bytes(fmt, chosenBytes) }), procs)}</p>
             <p className="small">{chosen.map(([pid, name]) => `${name} (${pid})`).join(', ')}</p>
-            <p className="small muted">{TRIM_HONEST_TEXT}</p>
+            <p className="small muted">{t('tools.mem.honest')}</p>
           </div>
         </Modal>
       )}
       {result && (
-        <Modal title="Trim finished" onClose={() => setResult(null)} footer={<Button variant="primary" onClick={() => setResult(null)}>Close</Button>}>
+        <Modal title={t('tools.mem.doneTitle')} onClose={() => setResult(null)} footer={<Button variant="primary" onClick={() => setResult(null)}>{t('tools.close')}</Button>}>
           <div className="stack">
-            <p>
-              Working sets dropped by <strong>{bytes(result.freedBytes)}</strong> in total, measured just after the trim. Programs pull what they need back in as they run, so this number shrinks again.
-            </p>
+            <p>{emphasize(t('tools.mem.doneBody', { size: bytes(fmt, result.freedBytes) }), bytes(fmt, result.freedBytes))}</p>
             <table className="table tools-table">
               <thead>
                 <tr>
-                  <th>Program</th>
-                  <th className="num">Before</th>
-                  <th className="num">After</th>
+                  <th>{t('tools.program')}</th>
+                  <th className="num">{t('tools.mem.colBefore')}</th>
+                  <th className="num">{t('tools.mem.colAfter')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -203,8 +202,8 @@ export function MemoryTool({ active }: { active: boolean }): ReactNode {
                       {i.name} <span className="small muted">({i.pid})</span>
                       {!i.ok && <div className="small tools-problem">{i.error}</div>}
                     </td>
-                    <td className="num">{i.ok ? bytes(i.beforeBytes) : '-'}</td>
-                    <td className="num">{i.ok ? bytes(i.afterBytes) : '-'}</td>
+                    <td className="num">{i.ok ? bytes(fmt, i.beforeBytes) : '-'}</td>
+                    <td className="num">{i.ok ? bytes(fmt, i.afterBytes) : '-'}</td>
                   </tr>
                 ))}
               </tbody>

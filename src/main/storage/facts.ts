@@ -6,7 +6,9 @@
  * This file imports nothing that can write, delete or move (a test checks the imports).
  */
 import { createHash } from 'node:crypto'
+import { t } from '../i18n'
 import {
+  CATEGORY_IDS,
   MAX_GAMES,
   MAX_ROWS,
   type CategoryId,
@@ -56,46 +58,26 @@ export interface FactsInput {
 const win32join = (a: string, ...rest: string[]): string => [a.replace(/[\\/]+$/, ''), ...rest].join('\\')
 const baseName = (p: string): string => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? p
 
-const CATEGORY_LABEL: Record<CategoryId, string> = {
-  windows: 'Windows',
-  'program-files': 'Program Files',
-  'program-data': 'ProgramData',
-  'user-profile': 'Your user folder',
-  'system-files': 'Hibernation, page and swap files',
-  other: 'Everything else',
-  games: 'Games',
-  winsxs: 'Windows component store (WinSxS)',
-  documents: 'Documents',
-  downloads: 'Downloads',
-  pictures: 'Pictures',
-  videos: 'Videos',
-  music: 'Music',
-  desktop: 'Desktop',
-  'appdata-local': 'AppData\\Local',
-  'appdata-roaming': 'AppData\\Roaming',
-  'appdata-locallow': 'AppData\\LocalLow',
-  caches: 'Caches and temporary files',
-  'installers-archives': 'Archives and disc images',
-  'recycle-bin': 'Recycle Bin'
-}
-export const categoryLabel = (id: CategoryId): string => CATEGORY_LABEL[id]
+/** A category's name in the app's language (built when used, so it follows a language switch). */
+export const categoryLabel = (id: CategoryId): string => t(`space.cat.${id}`)
 
 /** Where caches and temporary files live, relative to a base folder. */
-const LOCAL_CACHES: readonly { rel: string; label: string }[] = [
-  { rel: 'Temp', label: 'User temporary files' },
-  { rel: 'D3DSCache', label: 'DirectX shader cache' },
-  { rel: 'NVIDIA\\DXCache', label: 'NVIDIA DirectX shader cache' },
-  { rel: 'NVIDIA\\GLCache', label: 'NVIDIA OpenGL shader cache' },
-  { rel: 'AMD\\DxCache', label: 'AMD shader cache' },
-  { rel: 'CrashDumps', label: 'Crash dumps' },
-  { rel: 'Microsoft\\Windows\\INetCache', label: 'Internet cache' },
-  { rel: 'Microsoft\\Windows\\Explorer', label: 'Thumbnail cache' },
-  { rel: 'Google\\Chrome\\User Data\\Default\\Cache', label: 'Chrome cache' },
-  { rel: 'Microsoft\\Edge\\User Data\\Default\\Cache', label: 'Edge cache' }
+type CacheKey = 'userTemp' | 'd3d' | 'nvidiaDx' | 'nvidiaGl' | 'amd' | 'crashDumps' | 'inet' | 'thumbnails' | 'chrome' | 'edge' | 'windowsTemp' | 'windowsUpdate'
+const LOCAL_CACHES: readonly { rel: string; key: CacheKey }[] = [
+  { rel: 'Temp', key: 'userTemp' },
+  { rel: 'D3DSCache', key: 'd3d' },
+  { rel: 'NVIDIA\\DXCache', key: 'nvidiaDx' },
+  { rel: 'NVIDIA\\GLCache', key: 'nvidiaGl' },
+  { rel: 'AMD\\DxCache', key: 'amd' },
+  { rel: 'CrashDumps', key: 'crashDumps' },
+  { rel: 'Microsoft\\Windows\\INetCache', key: 'inet' },
+  { rel: 'Microsoft\\Windows\\Explorer', key: 'thumbnails' },
+  { rel: 'Google\\Chrome\\User Data\\Default\\Cache', key: 'chrome' },
+  { rel: 'Microsoft\\Edge\\User Data\\Default\\Cache', key: 'edge' }
 ]
-const WINDOWS_CACHES: readonly { rel: string; label: string }[] = [
-  { rel: 'Temp', label: 'Windows temporary files' },
-  { rel: 'SoftwareDistribution\\Download', label: 'Windows Update downloads' }
+const WINDOWS_CACHES: readonly { rel: string; key: CacheKey }[] = [
+  { rel: 'Temp', key: 'windowsTemp' },
+  { rel: 'SoftwareDistribution\\Download', key: 'windowsUpdate' }
 ]
 const SYSTEM_FILE_NAMES = ['hiberfil.sys', 'pagefile.sys', 'swapfile.sys']
 /** Extensions that look like something that was downloaded to install from. */
@@ -106,7 +88,7 @@ export function rootKeyFor(rootPath: string): { key: string; label: string } {
   const p = strictNormalize(rootPath)
   if (/^[A-Za-z]:\\$/.test(p)) return { key: p.toUpperCase(), label: p.toUpperCase() }
   const hash = createHash('sha256').update(foldAscii(p)).digest('hex').slice(0, 10)
-  return { key: `h:${hash}`, label: 'A folder scan' }
+  return { key: `h:${hash}`, label: t('space.folderScan') }
 }
 
 function categoryKind(id: CategoryId): CategoryKind {
@@ -148,7 +130,7 @@ export function buildStorageFacts(input: FactsInput): StorageFacts {
 
   const categories: StorageCategory[] = []
   const put = (id: CategoryId, bytes: number, files: number | null, found: boolean, note: string | null = null): void => {
-    categories.push({ id, label: CATEGORY_LABEL[id], kind: categoryKind(id), bytes, files, found, note })
+    categories.push({ id, label: categoryLabel(id), kind: categoryKind(id), bytes, files, found, note })
   }
   const putFolder = (id: CategoryId, f: Folder | null, note: string | null = null): void => put(id, f?.bytes ?? 0, f?.files ?? null, f !== null, note)
 
@@ -159,20 +141,20 @@ export function buildStorageFacts(input: FactsInput): StorageFacts {
   const pd = folder(env.programData)
   const profile = folder(env.userProfile)
   putFolder('windows', windows)
-  put('program-files', (pf?.bytes ?? 0) + (pf86?.bytes ?? 0), pf || pf86 ? (pf?.files ?? 0) + (pf86?.files ?? 0) : null, pf !== null || pf86 !== null, 'Program Files and Program Files (x86) together.')
+  put('program-files', (pf?.bytes ?? 0) + (pf86?.bytes ?? 0), pf || pf86 ? (pf?.files ?? 0) + (pf86?.files ?? 0) : null, pf !== null || pf86 !== null, t('space.note.programFiles'))
   putFolder('program-data', pd)
   putFolder('user-profile', profile)
 
   // root-level hibernation, page and swap files
   const systemFiles = rootView.children.filter((c) => c.kind === 'file' && SYSTEM_FILE_NAMES.includes(c.name.toLowerCase())).map((c) => ({ name: c.name, bytes: c.size }))
   const sysBytes = systemFiles.reduce((s, f) => s + f.bytes, 0)
-  put('system-files', sysBytes, systemFiles.length, systemFiles.length > 0, systemFiles.length > 0 ? null : 'Not found in this scan (not on this drive, or Windows would not list them).')
+  put('system-files', sysBytes, systemFiles.length, systemFiles.length > 0, systemFiles.length > 0 ? null : t('space.note.systemNotFound'))
   const topSum = categories.filter((c) => c.kind === 'top').reduce((s, c) => s + c.bytes, 0)
-  put('other', Math.max(0, totalBytes - topSum), null, true, 'What is left of the scanned total after the buckets above.')
+  put('other', Math.max(0, totalBytes - topSum), null, true, t('space.note.other'))
 
   // inside the buckets
   const winsxs = windows ? folder(win32join(env.systemRoot as string, 'WinSxS')) : null
-  putFolder('winsxs', winsxs, winsxs ? 'Hard-linked files are counted once per name here, so this looks bigger than the space it really takes.' : 'Not readable in this scan (it normally needs administrator rights).')
+  putFolder('winsxs', winsxs, winsxs ? t('space.note.winsxs') : t('space.note.winsxsUnreadable'))
   const userSub = (name: string): Folder | null => (env.userProfile ? folder(win32join(env.userProfile, name)) : null)
   putFolder('documents', userSub('Documents'))
   putFolder('downloads', userSub('Downloads'))
@@ -192,17 +174,17 @@ export function buildStorageFacts(input: FactsInput): StorageFacts {
 
   // caches
   const caches: StorageItem[] = []
-  const addCache = (base: string | null, defs: readonly { rel: string; label: string }[]): void => {
+  const addCache = (base: string | null, defs: readonly { rel: string; key: CacheKey }[]): void => {
     if (!base) return
     for (const d of defs) {
       const f = folder(win32join(base, d.rel))
-      if (f && f.bytes > 0) caches.push({ name: d.label, path: win32join(base, d.rel), bytes: f.bytes, nodeId: f.id })
+      if (f && f.bytes > 0) caches.push({ name: t(`space.cache.${d.key}`), path: win32join(base, d.rel), bytes: f.bytes, nodeId: f.id })
     }
   }
   addCache(localBase, LOCAL_CACHES)
   addCache(env.systemRoot, WINDOWS_CACHES)
   caches.sort((a, b) => b.bytes - a.bytes)
-  put('caches', caches.reduce((s, c) => s + c.bytes, 0), null, caches.length > 0, 'The usual cache and temporary folders found in this scan; the Disk cleaner lists what it may clear.')
+  put('caches', caches.reduce((s, c) => s + c.bytes, 0), null, caches.length > 0, t('space.note.caches'))
 
   // games
   const roots = [...new Set(input.gameFolders.filter((g) => g !== ''))]
@@ -223,14 +205,14 @@ export function buildStorageFacts(input: FactsInput): StorageFacts {
   }
   games.sort((a, b) => b.bytes - a.bytes)
   const gamesKept = games.slice(0, MAX_GAMES)
-  put('games', games.reduce((s, g) => s + g.bytes, 0), null, games.length > 0, games.length > 0 ? 'Game folders the app knows about that are inside this scan; they overlap Program Files or other folders.' : 'No known game folder is inside this scan.')
+  put('games', games.reduce((s, g) => s + g.bytes, 0), null, games.length > 0, games.length > 0 ? t('space.note.games') : t('space.r.noGameShort'))
 
   // file types
   const types = {} as Record<FileTypeId, number>
-  for (const t of FILE_TYPE_IDS) types[t] = rootView.typeBytes[t]
-  put('installers-archives', types.archive + types.disc, null, true, 'All archive and disc-image files in the scan; some are game data packages, not installers.')
+  for (const ft of FILE_TYPE_IDS) types[ft] = rootView.typeBytes[ft]
+  put('installers-archives', types.archive + types.disc, null, true, t('space.note.installers'))
   const rb = input.cleaner?.recycleBin
-  put('recycle-bin', rb && rb.ok ? rb.bytes : 0, rb && rb.ok ? rb.items : null, !!rb && rb.ok, rb && rb.ok ? 'Read by the Disk cleaner scan.' : 'Run a Disk cleaner scan to read it.')
+  put('recycle-bin', rb && rb.ok ? rb.bytes : 0, rb && rb.ok ? rb.items : null, !!rb && rb.ok, rb && rb.ok ? t('space.note.rbRead') : t('space.note.rbRun'))
 
   const largest = tree.largest()
   const toFile = (f: LargestFile): StorageFileItem => ({ name: f.name, path: f.path, bytes: f.size, type: f.type })
@@ -283,7 +265,7 @@ export function toHistoryRecord(f: StorageFacts): HistoryRecord {
   const categories: Record<string, number> = {}
   for (const c of f.categories) if (c.found || c.bytes > 0) categories[c.id] = Math.max(0, Math.round(c.bytes))
   const types: Record<string, number> = {}
-  for (const t of FILE_TYPE_IDS) types[t] = Math.max(0, Math.round(f.types[t]))
+  for (const ft of FILE_TYPE_IDS) types[ft] = Math.max(0, Math.round(f.types[ft]))
   return {
     at: f.scannedAt,
     rootKey: key.key,
@@ -305,10 +287,10 @@ export function diffAgainst(prev: HistoryRecord, cur: HistoryRecord): StorageCha
     if (Math.abs(delta) >= 1024 * 1024) items.push({ id, label, before, after, delta })
   }
   for (const [id, after] of Object.entries(cur.categories)) {
-    if (id in prev.categories) add(id, CATEGORY_LABEL[id as CategoryId] ?? id, prev.categories[id] as number, after)
+    if (id in prev.categories) add(id, (CATEGORY_IDS as readonly string[]).includes(id) ? categoryLabel(id as CategoryId) : id, prev.categories[id] as number, after)
   }
-  for (const t of FILE_TYPE_IDS) {
-    if (t in prev.types && t in cur.types) add(`type:${t}`, `${t} files`, prev.types[t] as number, cur.types[t] as number)
+  for (const ft of FILE_TYPE_IDS) {
+    if (ft in prev.types && ft in cur.types) add(`type:${ft}`, t(`space.typeFiles.${ft}`), prev.types[ft] as number, cur.types[ft] as number)
   }
   items.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
   return {

@@ -12,6 +12,7 @@ import path from 'node:path'
 import type { CleanCategory, CleanCategoryId, CleanFileList, CleanFileRow, CleanMode, CleanResult, CleanSkipped } from '../../shared/tools'
 import { AllowList, PathRefusedError, foldAscii, type AllowedRoot, type RealPathFn } from './allowlist'
 import { isSkippable, mapLimit, realIo, throwIfAborted, type WalkIo } from './walk'
+import { t } from '../i18n'
 
 const win = path.win32
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -68,9 +69,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
   return [
     {
       id: 'user-temp-old',
-      label: 'Temp files older than 7 days',
-      description: 'Files in your Temp folder that have not been changed for a week. Apps and installers leave these behind.',
-      note: 'Files that are in use are skipped.',
+      label: t('tools.cat.user-temp-old.label'),
+      description: t('tools.cat.user-temp-old.desc'),
+      note: t('tools.cat.user-temp-old.note'),
       access: 'user',
       selectedByDefault: true,
       recommendedMode: 'delete',
@@ -79,9 +80,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'user-temp-recent',
-      label: 'Temp files from the last 7 days',
-      description: 'Newer files in your Temp folder. Running apps may still need them.',
-      note: 'Not selected by default: an app that is open may be using these.',
+      label: t('tools.cat.user-temp-recent.label'),
+      description: t('tools.cat.user-temp-recent.desc'),
+      note: t('tools.cat.user-temp-recent.note'),
       access: 'user',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -90,9 +91,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'windows-temp',
-      label: 'Windows Temp',
-      description: 'C:\\Windows\\Temp. Listed for size only.',
-      note: 'Needs administrator rights: this page cannot clean it.',
+      label: t('tools.cat.windows-temp.label'),
+      description: t('tools.cat.windows-temp.desc'),
+      note: t('tools.cat.noteAdmin'),
       access: 'needs-admin',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -100,8 +101,8 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'inet-cache',
-      label: 'Internet cache (Windows)',
-      description: 'The Windows internet cache used by older apps and the system web components.',
+      label: t('tools.cat.inet-cache.label'),
+      description: t('tools.cat.inet-cache.desc'),
       note: null,
       access: 'user',
       selectedByDefault: false,
@@ -110,9 +111,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'thumbnails',
-      label: 'Explorer thumbnail cache',
-      description: 'The thumbnail and icon cache files Explorer keeps (thumbcache_*.db). Windows rebuilds them when you open a folder.',
-      note: 'Explorer keeps these open, so most are skipped while it runs.',
+      label: t('tools.cat.thumbnails.label'),
+      description: t('tools.cat.thumbnails.desc'),
+      note: t('tools.cat.thumbnails.note'),
       access: 'user',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -120,8 +121,8 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'wer-user',
-      label: 'Error reports (your account)',
-      description: 'Windows Error Reporting reports of crashed apps, kept for your account.',
+      label: t('tools.cat.wer-user.label'),
+      description: t('tools.cat.wer-user.desc'),
       note: null,
       access: 'user',
       selectedByDefault: false,
@@ -130,9 +131,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'wer-system',
-      label: 'Error reports (system)',
-      description: 'Windows Error Reporting reports kept for the whole PC. Listed for size only.',
-      note: 'Needs administrator rights: this page cannot clean it.',
+      label: t('tools.cat.wer-system.label'),
+      description: t('tools.cat.wer-system.desc'),
+      note: t('tools.cat.noteAdmin'),
       access: 'needs-admin',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -140,9 +141,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'crash-dumps',
-      label: 'Crash dumps',
-      description: 'Memory dumps written when an app of yours crashed (%LOCALAPPDATA%\\CrashDumps).',
-      note: 'Keep them if you are sending a crash report to a developer.',
+      label: t('tools.cat.crash-dumps.label'),
+      description: t('tools.cat.crash-dumps.desc'),
+      note: t('tools.cat.crash-dumps.note'),
       access: 'user',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -150,9 +151,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'shader-d3d',
-      label: 'DirectX shader cache',
-      description: 'Compiled shaders DirectX keeps so games load faster (D3DSCache).',
-      note: 'Rebuilt when games start. The first launch of a game can stutter more while it rebuilds.',
+      label: t('tools.cat.shader-d3d.label'),
+      description: t('tools.cat.shader-d3d.desc'),
+      note: t('tools.cat.noteShader'),
       access: 'user',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -160,9 +161,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'shader-nvidia',
-      label: 'NVIDIA shader cache',
-      description: 'Compiled shaders the NVIDIA driver keeps (DXCache, GLCache).',
-      note: 'Rebuilt when games start. The first launch of a game can stutter more while it rebuilds.',
+      label: t('tools.cat.shader-nvidia.label'),
+      description: t('tools.cat.shader-nvidia.desc'),
+      note: t('tools.cat.noteShader'),
       access: 'user',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -173,9 +174,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'shader-amd',
-      label: 'AMD shader cache',
-      description: 'Compiled shaders the AMD driver keeps (DxCache, DxcCache, GLCache, VkCache).',
-      note: 'Rebuilt when games start. The first launch of a game can stutter more while it rebuilds.',
+      label: t('tools.cat.shader-amd.label'),
+      description: t('tools.cat.shader-amd.desc'),
+      note: t('tools.cat.noteShader'),
       access: 'user',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -183,9 +184,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'browser-chrome',
-      label: 'Chrome cache',
-      description: 'Only the Cache, Code Cache and GPUCache folders of each Chrome profile. Cookies, history and saved logins are never read.',
-      note: 'Close Chrome first. Pages load slower once while the cache refills.',
+      label: t('tools.cat.browser-chrome.label'),
+      description: t('tools.cat.browser-chrome.desc'),
+      note: t('tools.cat.browser-chrome.note'),
       access: 'user',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -193,9 +194,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'browser-edge',
-      label: 'Edge cache',
-      description: 'Only the Cache, Code Cache and GPUCache folders of each Edge profile. Cookies, history and saved logins are never read.',
-      note: 'Close Edge first. Pages load slower once while the cache refills.',
+      label: t('tools.cat.browser-edge.label'),
+      description: t('tools.cat.browser-edge.desc'),
+      note: t('tools.cat.browser-edge.note'),
       access: 'user',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -203,9 +204,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'browser-firefox',
-      label: 'Firefox cache',
-      description: 'Only the cache2 folder of each Firefox profile. Cookies, history and saved logins are never read.',
-      note: 'Close Firefox first. Pages load slower once while the cache refills.',
+      label: t('tools.cat.browser-firefox.label'),
+      description: t('tools.cat.browser-firefox.desc'),
+      note: t('tools.cat.browser-firefox.note'),
       access: 'user',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -213,9 +214,9 @@ export function categorySpecs(env: CleanerEnv): CategorySpec[] {
     },
     {
       id: 'windows-update',
-      label: 'Windows Update download cache',
-      description: 'C:\\Windows\\SoftwareDistribution\\Download. Listed for size only.',
-      note: 'Needs administrator rights: this page cannot clean it.',
+      label: t('tools.cat.windows-update.label'),
+      description: t('tools.cat.windows-update.desc'),
+      note: t('tools.cat.noteAdmin'),
       access: 'needs-admin',
       selectedByDefault: false,
       recommendedMode: 'delete',
@@ -265,7 +266,7 @@ async function resolveRoots(spec: CategorySpec, io: WalkIo, realpath: (p: string
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return // not present on this PC
       if (isSkippable(err)) {
-        problems.push(`${dir} could not be read (${(err as NodeJS.ErrnoException).code})`)
+        problems.push(t('tools.cat.unreadable', { dir, code: String((err as NodeJS.ErrnoException).code) }))
         return
       }
       throw err
@@ -283,7 +284,7 @@ async function resolveRoots(spec: CategorySpec, io: WalkIo, realpath: (p: string
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue
       if (isSkippable(err)) {
-        problems.push(`${r.base} could not be read (${(err as NodeJS.ErrnoException).code})`)
+        problems.push(t('tools.cat.unreadable', { dir: r.base, code: String((err as NodeJS.ErrnoException).code) }))
         continue
       }
       throw err
@@ -438,7 +439,7 @@ export function selectionTotals(scan: CleanScan, ids: readonly CleanCategoryId[]
   for (const id of ids) {
     const cat = scan.categories.find((c) => c.id === id)
     if (!cat) throw new Error(`unknown category ${id}`)
-    if (cat.access !== 'user') throw new Error(`"${cat.label}" needs administrator rights and cannot be cleaned from here`)
+    if (cat.access !== 'user') throw new Error(t('tools.cat.needsAdminError', { label: cat.label }))
     for (const f of scan.files.get(id) ?? []) {
       count++
       bytes += f.size
@@ -512,11 +513,11 @@ export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[],
       st = await deps.lstat(f.path)
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-        skip(f.path, 'it was already gone')
+        skip(f.path, t('tools.skip.gone'))
         return
       }
       if (isSkippable(err)) {
-        skip(f.path, `Windows would not let us look at it (${(err as NodeJS.ErrnoException).code})`)
+        skip(f.path, t('tools.skip.noLook', { code: String((err as NodeJS.ErrnoException).code) }))
         return
       }
       throw err
@@ -531,7 +532,7 @@ export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[],
       throw err
     }
     if (!st.isFile || st.isLink) {
-      skip(f.path, 'it is no longer a plain file')
+      skip(f.path, t('tools.skip.notPlain'))
       return
     }
     let permanent = deps.mode === 'delete' || st.size >= TRASH_LIMIT_BYTES
@@ -552,8 +553,8 @@ export async function runClean(scan: CleanScan, ids: readonly CleanCategoryId[],
       }
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code
-      const why = code === 'EBUSY' || code === 'EPERM' || code === 'EACCES' ? 'in use or not permitted' : 'Windows would not remove it (it may be in use)'
-      skip(f.path, `${why}: ${(err as Error).message}`)
+      const detail = (err as Error).message
+      skip(f.path, code === 'EBUSY' || code === 'EPERM' || code === 'EACCES' ? t('tools.skip.inUse', { detail }) : t('tools.skip.notRemoved', { detail }))
       return
     }
     removedCount++

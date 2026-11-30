@@ -14,6 +14,7 @@
  *    junctions and symbolic links that lead outside the folder are refused.
  */
 import path from 'node:path'
+import { t } from '../i18n'
 
 const win = path.win32
 
@@ -69,18 +70,18 @@ export interface AllowedRoot {
 export function assertSaneRoot(rootPath: string): void {
   const n = strictNormalize(rootPath)
   const segs = foldAscii(n).slice(3).split('\\').filter((s) => s !== '')
-  if (segs.length === 0) throw new PathRefusedError(`${rootPath} is a whole drive, not a junk folder`)
+  if (segs.length === 0) throw new PathRefusedError(t('tools.refuse.drive', { path: rootPath }))
   const first = segs[0] ?? ''
   const last = segs[segs.length - 1] ?? ''
   if (segs.length === 1 && first !== 'temp' && first !== 'tmp') {
-    throw new PathRefusedError(`${rootPath} is a top-level folder, not a junk folder`)
+    throw new PathRefusedError(t('tools.refuse.topLevel', { path: rootPath }))
   }
-  if (first === 'users' && segs.length <= 2) throw new PathRefusedError(`${rootPath} is a user profile folder, not a junk folder`)
+  if (first === 'users' && segs.length <= 2) throw new PathRefusedError(t('tools.refuse.profile', { path: rootPath }))
   if (['documents', 'downloads', 'desktop', 'pictures', 'videos', 'music', 'onedrive'].includes(last)) {
-    throw new PathRefusedError(`${rootPath} is one of your personal folders`)
+    throw new PathRefusedError(t('tools.refuse.personal', { path: rootPath }))
   }
   if (['program files', 'program files (x86)', 'programdata', 'windows'].includes(last) && segs.length <= 2) {
-    throw new PathRefusedError(`${rootPath} is a protected system folder`)
+    throw new PathRefusedError(t('tools.refuse.system', { path: rootPath }))
   }
 }
 
@@ -132,22 +133,22 @@ export class AllowList {
    */
   verify(candidate: string, realpath: RealPathFn): RootMatch {
     const m = this.match(candidate)
-    if (!m) throw new PathRefusedError(`${candidate} is not inside a known junk folder`)
+    if (!m) throw new PathRefusedError(t('tools.refuse.notInside', { path: candidate }))
     let real: string
     try {
       real = realpath(candidate)
     } catch (err) {
-      throw new PathRefusedError(`${candidate} cannot be resolved: ${(err as Error).message}`)
+      throw new PathRefusedError(t('tools.refuse.unresolved', { path: candidate, detail: (err as Error).message }))
     }
     let realNormalized: string
     try {
       realNormalized = strictNormalize(real)
     } catch (err) {
-      throw new PathRefusedError(`${candidate} resolves to an unusable path (${(err as Error).message})`)
+      throw new PathRefusedError(t('tools.refuse.unusable', { path: candidate, detail: (err as Error).message }))
     }
     const given = strictNormalize(candidate)
     if (foldAscii(realNormalized) !== foldAscii(given)) {
-      throw new PathRefusedError(`${candidate} really lives at ${real} (a short name, junction or link), so it is left alone`)
+      throw new PathRefusedError(t('tools.refuse.realElsewhere', { path: candidate, real }))
     }
     return m
   }

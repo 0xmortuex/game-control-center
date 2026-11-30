@@ -1,21 +1,19 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Power, RotateCcw } from 'lucide-react'
-import { STARTUP_SOURCE_LABELS, type StartupEntry, type StartupImpact, type StartupList } from '../../../shared/extras'
+import type { StartupEntry, StartupImpact, StartupList } from '../../../shared/extras'
 import { invoke } from '../api'
 import { errorMessage } from '../errors'
 import { useApp } from '../state'
+import { useI18n } from '../i18n'
 import { AsyncButton, Badge, Button, Card, Modal, Notice, Spinner, Switch } from '../components/ui'
 import './startup.css'
 
-const IMPACT_LABEL: Record<StartupImpact, string> = { high: 'Usually high', medium: 'Usually medium', low: 'Usually low', unknown: 'No hint' }
 const IMPACT_TONE: Record<StartupImpact, 'default' | 'warn' | 'accent'> = { high: 'warn', medium: 'accent', low: 'default', unknown: 'default' }
 
-function when(iso: string): string {
-  return new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
-}
-
 export function StartupTool({ active }: { active: boolean }): ReactNode {
+  const { t, locale } = useI18n()
   const { run } = useApp()
+  const when = (iso: string): string => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const [list, setList] = useState<StartupList | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmSelf, setConfirmSelf] = useState<StartupEntry | null>(null)
@@ -33,33 +31,33 @@ export function StartupTool({ active }: { active: boolean }): ReactNode {
   }, [active, list, error, load])
 
   const set = async (entry: StartupEntry, enabled: boolean): Promise<void> => {
-    const next = await run(`${enabled ? 'Turn on' : 'Turn off'} ${entry.name}`, () => invoke('startup:set', entry.id, enabled))
+    const next = await run(enabled ? t('tools.startup.turnOn', { name: entry.name }) : t('tools.startup.turnOff', { name: entry.name }), () => invoke('startup:set', entry.id, enabled))
     if (next) setList(next)
   }
 
   if (error) {
     return (
-      <Notice tone="danger" title="The start-up list could not be read">
+      <Notice tone="danger" title={t('tools.startup.readError')}>
         {error}
         <div className="btn-row" style={{ marginTop: 10 }}>
-          <Button onClick={() => void load()}>Try again</Button>
+          <Button onClick={() => void load()}>{t('tools.tryAgain')}</Button>
         </div>
       </Notice>
     )
   }
-  if (!list) return <Spinner label="Reading the start-up entries" />
+  if (!list) return <Spinner label={t('tools.startup.reading')} />
 
   const enabledCount = list.entries.filter((e) => e.enabled).length
   const recent = list.changes.filter((c) => !c.undone).slice(0, 8)
 
   return (
     <div className="stack">
-      <Notice tone="info" title="What this does">
-        Windows starts these programs when you sign in. Turning one off here is exactly what Task Manager does (it only flips the Startup apps switch): nothing is deleted, the program stays installed, and every change below can be undone with one click. The hint column is a rough guide from a built-in list; nothing is measured, so no start-up time is promised.
+      <Notice tone="info" title={t('tools.startup.whatTitle')}>
+        {t('tools.startup.what')}
       </Notice>
-      {list.safeMode && <Notice tone="warn">Safe mode: this is a made-up list and changes stay inside the app. Your real start-up entries are not read or changed.</Notice>}
+      {list.safeMode && <Notice tone="warn">{t('tools.startup.safe')}</Notice>}
       {list.problems.length > 0 && (
-        <Notice tone="warn" title="Some entries could not be read">
+        <Notice tone="warn" title={t('tools.startup.problemsTitle')}>
           <ul className="startup-problems">
             {list.problems.map((p) => (
               <li key={p}>{p}</li>
@@ -68,26 +66,26 @@ export function StartupTool({ active }: { active: boolean }): ReactNode {
         </Notice>
       )}
       <Card
-        title={`Start-up entries (${enabledCount} of ${list.entries.length} on)`}
+        title={t('tools.startup.listTitle', { on: enabledCount, total: list.entries.length })}
         icon={Power}
         actions={
           <Button size="small" onClick={() => void load()}>
-            Refresh
+            {t('tools.refresh')}
           </Button>
         }
       >
         {list.entries.length === 0 ? (
           <p className="muted small" style={{ margin: 0 }}>
-            Nothing starts with Windows from the places this page reads.
+            {t('tools.startup.empty')}
           </p>
         ) : (
           <table className="table startup-table">
             <thead>
               <tr>
-                <th scope="col">Program</th>
-                <th scope="col">Publisher</th>
-                <th scope="col">Impact hint</th>
-                <th scope="col">On</th>
+                <th scope="col">{t('tools.program')}</th>
+                <th scope="col">{t('tools.startup.colPublisher')}</th>
+                <th scope="col">{t('tools.startup.colImpact')}</th>
+                <th scope="col">{t('tools.startup.colOn')}</th>
               </tr>
             </thead>
             <tbody>
@@ -96,23 +94,23 @@ export function StartupTool({ active }: { active: boolean }): ReactNode {
                   <th scope="row">
                     <div className="startup-name">
                       {e.name}
-                      {e.isSelf && <Badge tone="accent">This app</Badge>}
+                      {e.isSelf && <Badge tone="accent">{t('tools.startup.thisApp')}</Badge>}
                     </div>
                     <div className="startup-path mono small faint" title={e.command}>
                       {e.path ?? e.command}
                     </div>
-                    <div className="small faint">{STARTUP_SOURCE_LABELS[e.source]}</div>
+                    <div className="small faint">{t(`tools.startup.source.${e.source}`)}</div>
                   </th>
-                  <td>{e.publisher ?? <span className="faint">unknown</span>}</td>
+                  <td>{e.publisher ?? <span className="faint">{t('tools.startup.unknown')}</span>}</td>
                   <td>
                     <span title={e.impactNote}>
-                      <Badge tone={IMPACT_TONE[e.impact]}>{IMPACT_LABEL[e.impact]}</Badge>
+                      <Badge tone={IMPACT_TONE[e.impact]}>{t(`tools.startup.impact.${e.impact}`)}</Badge>
                     </span>
                   </td>
                   <td>
                     <div title={e.readOnlyReason ?? undefined}>
                       <Switch
-                        label={`${e.name} starts with Windows`}
+                        label={t('tools.startup.switch', { name: e.name })}
                         checked={e.enabled}
                         disabled={!e.canChange}
                         onChange={(v) => {
@@ -121,7 +119,7 @@ export function StartupTool({ active }: { active: boolean }): ReactNode {
                         }}
                       />
                     </div>
-                    {!e.canChange && <div className="small faint">needs admin</div>}
+                    {!e.canChange && <div className="small faint">{t('tools.startup.needsAdmin')}</div>}
                   </td>
                 </tr>
               ))}
@@ -130,10 +128,10 @@ export function StartupTool({ active }: { active: boolean }): ReactNode {
         )}
       </Card>
 
-      <Card title="Recent changes" icon={RotateCcw}>
+      <Card title={t('tools.startup.recentTitle')} icon={RotateCcw}>
         {recent.length === 0 ? (
           <p className="muted small" style={{ margin: 0 }}>
-            No change made from this page yet.
+            {t('tools.startup.noChanges')}
           </p>
         ) : (
           <ul className="startup-changes">
@@ -145,11 +143,11 @@ export function StartupTool({ active }: { active: boolean }): ReactNode {
                 <AsyncButton
                   size="small"
                   onRun={async () => {
-                    const next = await run('Undo start-up change', () => invoke('startup:undo', c.id), `${c.name} is back as it was`)
+                    const next = await run(t('tools.startup.undoRun'), () => invoke('startup:undo', c.id), t('tools.startup.undoDone', { name: c.name }))
                     if (next) setList(next)
                   }}
                 >
-                  Undo
+                  {t('tools.startup.undo')}
                 </AsyncButton>
               </li>
             ))}
@@ -159,11 +157,11 @@ export function StartupTool({ active }: { active: boolean }): ReactNode {
 
       {confirmSelf && (
         <Modal
-          title="Stop Game Control Center starting with Windows?"
+          title={t('tools.startup.selfTitle')}
           onClose={() => setConfirmSelf(null)}
           footer={
             <>
-              <Button onClick={() => setConfirmSelf(null)}>Keep it</Button>
+              <Button onClick={() => setConfirmSelf(null)}>{t('tools.startup.keep')}</Button>
               <AsyncButton
                 variant="primary"
                 onRun={async () => {
@@ -172,13 +170,13 @@ export function StartupTool({ active }: { active: boolean }): ReactNode {
                   await set(entry, false)
                 }}
               >
-                Turn it off
+                {t('tools.startup.turnItOff')}
               </AsyncButton>
             </>
           }
         >
           <p style={{ margin: 0 }}>
-            Games are then only recognised, and bypass, boost and the overlay only start for them, after you open this app yourself. You can turn it back on here at any time.
+            {t('tools.startup.selfBody')}
           </p>
         </Modal>
       )}

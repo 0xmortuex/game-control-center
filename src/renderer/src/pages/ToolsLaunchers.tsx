@@ -3,15 +3,11 @@ import { ExternalLink, Wrench } from 'lucide-react'
 import type { LauncherInfo } from '../../../shared/tools'
 import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
+import { useT } from '../i18n'
 import { AsyncButton, Badge, Card, Notice, Spinner } from '../components/ui'
 
-const SOURCE_LABEL: Record<NonNullable<LauncherInfo['source']>, string> = {
-  'fixed-path': 'found in its usual folder',
-  registry: 'found through Windows installed programs',
-  'start-menu': 'found through a Start menu shortcut'
-}
-
 export function LaunchersCard(): ReactNode {
+  const t = useT()
   const { run, info } = useApp()
   const [tools, setTools] = useState<LauncherInfo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -19,38 +15,38 @@ export function LaunchersCard(): ReactNode {
     invoke('tools:launchers').then(setTools, (e: unknown) => setError(errorMessage(e)))
   }, [])
   return (
-    <Card title="Your installed tools" icon={Wrench}>
+    <Card title={t('tools.launchers.title')} icon={Wrench}>
       {error && <Notice tone="danger">{error}</Notice>}
       {!tools && !error && (
         <div className="row">
-          <Spinner /> <span className="muted">Looking for installed tools</span>
+          <Spinner /> <span className="muted">{t('tools.launchers.looking')}</span>
         </div>
       )}
       {tools && (
         <div className="grid cols-3">
-          {tools.map((t) => (
-            <div key={t.id} className="tools-launcher">
+          {tools.map((l) => (
+            <div key={l.id} className="tools-launcher">
               <div className="row between">
-                <strong>{t.name}</strong>
-                {t.installed ? <Badge tone="ok">Installed</Badge> : <Badge>Not installed</Badge>}
+                <strong>{l.name}</strong>
+                {l.installed ? <Badge tone="ok">{t('tools.launchers.installed')}</Badge> : <Badge>{t('tools.launchers.notInstalled')}</Badge>}
               </div>
-              <div className="small muted">{t.what}</div>
-              {t.installed && t.path ? (
-                <div className="small muted mono tools-path" title={t.path}>
-                  {t.path}
-                  {t.source ? ` (${SOURCE_LABEL[t.source]})` : ''}
+              <div className="small muted">{t(`tools.launcher.${l.id}.what`)}</div>
+              {l.installed && l.path ? (
+                <div className="small muted mono tools-path" title={l.path}>
+                  {l.path}
+                  {l.source ? ` (${t(`tools.launchers.source.${l.source}`)})` : ''}
                 </div>
               ) : (
-                <div className="small muted">Not installed. It is made by {t.vendor}.</div>
+                <div className="small muted">{t('tools.launchers.notInstalledBy', { vendor: l.vendor })}</div>
               )}
               <AsyncButton
                 size="small"
                 icon={ExternalLink}
-                disabled={!t.installed || info.safeMode}
-                aria-label={`Open ${t.name}`}
-                onRun={() => run(`Open ${t.name}`, () => invoke('tools:launch', t.id))}
+                disabled={!l.installed || info.safeMode}
+                aria-label={t('tools.launchers.open', { name: l.name })}
+                onRun={() => run(t('tools.launchers.open', { name: l.name }), () => invoke('tools:launch', l.id))}
               >
-                Open {t.name}
+                {t('tools.launchers.open', { name: l.name })}
               </AsyncButton>
             </div>
           ))}

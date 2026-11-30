@@ -4,6 +4,7 @@
  * junction is reported as a link and is not entered.
  */
 import fs from 'node:fs'
+import { t } from '../i18n'
 
 export interface DirEntry {
   name: string
@@ -47,7 +48,7 @@ export function isSkippable(err: unknown): boolean {
 export class ScanCancelledError extends Error {
   override name = 'ScanCancelledError'
   constructor() {
-    super('The scan was cancelled.')
+    super(t('space.cancelled'))
   }
 }
 

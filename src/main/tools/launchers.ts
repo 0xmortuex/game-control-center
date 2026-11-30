@@ -9,6 +9,7 @@ import path from 'node:path'
 import type { ChildProcess, spawn as spawnType } from 'node:child_process'
 import type { LauncherId, LauncherInfo } from '../../shared/tools'
 import { PathRefusedError, foldAscii, strictNormalize } from './allowlist'
+import { t } from '../i18n'
 
 const win = path.win32
 
@@ -16,7 +17,6 @@ export interface LauncherDef {
   id: LauncherId
   name: string
   vendor: string
-  what: string
   /** The only file names that may ever be started for this tool (compared case-insensitively). */
   exeNames: readonly string[]
   fixedPaths: readonly string[]
@@ -29,7 +29,6 @@ export const LAUNCHERS: readonly LauncherDef[] = [
     id: 'wise-disk-cleaner',
     name: 'Wise Disk Cleaner',
     vendor: 'WiseCleaner',
-    what: 'A deeper junk-file cleaner with its own scan rules.',
     exeNames: ['WiseDiskCleaner.exe'],
     fixedPaths: [
       'C:\\Program Files (x86)\\Wise\\Wise Disk Cleaner\\WiseDiskCleaner.exe',
@@ -42,7 +41,6 @@ export const LAUNCHERS: readonly LauncherDef[] = [
     id: 'wiztree',
     name: 'WizTree',
     vendor: 'Antibody Software',
-    what: 'The fastest disk space viewer: it reads the NTFS master file table directly (needs administrator rights), which this page cannot do.',
     exeNames: ['WizTree64.exe', 'WizTree.exe'],
     fixedPaths: ['C:\\Program Files\\WizTree\\WizTree64.exe', 'C:\\Program Files\\WizTree\\WizTree.exe'],
     uninstallPattern: /^WizTree\b/i,
@@ -52,7 +50,6 @@ export const LAUNCHERS: readonly LauncherDef[] = [
     id: 'wise-memory-optimizer',
     name: 'Wise Memory Optimizer',
     vendor: 'WiseCleaner',
-    what: 'A memory optimizer that frees RAM on demand or on a schedule.',
     // The vendor's file really is spelled "Optimzer"; the correct spelling is accepted too.
     exeNames: ['WiseMemoryOptimzer.exe', 'WiseMemoryOptimizer.exe'],
     fixedPaths: [
@@ -154,7 +151,7 @@ export async function detectAll(deps: DetectDeps): Promise<LauncherInfo[]> {
   const out: LauncherInfo[] = []
   for (const def of LAUNCHERS) {
     const found = await detectLauncher(def, deps)
-    out.push({ id: def.id, name: def.name, vendor: def.vendor, what: def.what, installed: found !== null, path: found?.path ?? null, source: found?.source ?? null })
+    out.push({ id: def.id, name: def.name, vendor: def.vendor, what: t(`tools.launcher.${def.id}.what`), installed: found !== null, path: found?.path ?? null, source: found?.source ?? null })
   }
   return out
 }
@@ -165,16 +162,16 @@ export type SpawnFn = typeof spawnType
 export async function launchTool(id: string, deps: DetectDeps, spawn: SpawnFn): Promise<string> {
   const def = launcherDef(id)
   const found = await detectLauncher(def, deps)
-  if (!found) throw new Error(`${def.name} (${def.vendor}) is not installed.`)
+  if (!found) throw new Error(t('tools.launcher.notInstalled', { name: def.name, vendor: def.vendor }))
   // Re-check immediately before starting: absolute, allow-listed name, a real file.
   const exe = acceptableExe(def, found.path, deps.isFile)
-  if (!exe) throw new Error(`Refused: ${found.path} is not an allowed ${def.name} program.`)
+  if (!exe) throw new Error(t('tools.launcher.refused', { path: found.path, name: def.name }))
   await new Promise<void>((resolve, reject) => {
     let child: ChildProcess
     try {
       child = spawn(exe, [], { shell: false, detached: true, stdio: 'ignore', windowsHide: false, cwd: win.dirname(exe) })
     } catch (err) {
-      reject(new Error(`${def.name} could not be started: ${(err as Error).message}`))
+      reject(new Error(t('tools.launcher.couldNotStart', { name: def.name, detail: (err as Error).message })))
       return
     }
     child.once('error', (err: NodeJS.ErrnoException) => {
@@ -182,8 +179,8 @@ export async function launchTool(id: string, deps: DetectDeps, spawn: SpawnFn): 
       reject(
         new Error(
           needsAdmin
-            ? `${def.name} asks for administrator rights, which this app does not have. Start it from the Start menu instead. (${err.message})`
-            : `${def.name} could not be started: ${err.message}`
+            ? t('tools.launcher.needsAdmin', { name: def.name, detail: err.message })
+            : t('tools.launcher.couldNotStart', { name: def.name, detail: err.message })
         )
       )
     })

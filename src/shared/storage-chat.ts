@@ -22,8 +22,6 @@ export const STORAGE_HISTORY_VERSION = 1
 /** At most this many scans are remembered, oldest dropped first. */
 export const MAX_HISTORY = 30
 
-export const STORAGE_AI_LABEL = 'AI-written by a model on this PC. It may be wrong; check the numbers under "Based on".'
-
 // ---- limits -------------------------------------------------------------------------------------
 
 /** Query calls one question may make in total. */
@@ -255,17 +253,10 @@ export interface StorageAnswer {
 }
 export type StorageAskResult = StorageAnswer | { kind: 'cancelled' }
 
-export const RULE_QUESTIONS = [
-  { id: 'biggest', label: 'What is taking the most space?' },
-  { id: 'games', label: 'How many GB are my games?' },
-  { id: 'biggest-game', label: 'Which game is biggest?' },
-  { id: 'appdata', label: 'What is in AppData?' },
-  { id: 'why-full', label: 'Why is this drive nearly full?' },
-  { id: 'safe-delete', label: 'What can I safely delete?' },
-  { id: 'changed', label: 'What changed since the last scan?' }
-] as const
-export type RuleQuestionId = (typeof RULE_QUESTIONS)[number]['id']
-export const ruleQuestionIdSchema = z.enum(RULE_QUESTIONS.map((q) => q.id) as [RuleQuestionId, ...RuleQuestionId[]])
+/** The one-click questions; their texts are the catalog keys `space.rule.<id>`. */
+export const RULE_QUESTION_IDS = ['biggest', 'games', 'biggest-game', 'appdata', 'why-full', 'safe-delete', 'changed'] as const
+export type RuleQuestionId = (typeof RULE_QUESTION_IDS)[number]
+export const ruleQuestionIdSchema = z.enum(RULE_QUESTION_IDS)
 export const storageQuestionSchema = z.string().trim().min(2).max(MAX_QUESTION_CHARS)
 
 export type StorageScanState = 'none' | 'fresh' | 'old'
@@ -290,14 +281,10 @@ export interface StoragePreview {
   chars: number
 }
 
-export const STORAGE_LIMITS = [
-  'Sizes are file sizes, not the space Windows has reserved for them (compression, sparse files, hard links and cluster rounding are not counted).',
-  'A folder Windows will not open for this account is counted but not sized, so the real total can be higher.',
-  'This is a normal folder walk, not an administrator scan of the file table, so it is slower than WizTree and sees only what this account can see.',
-  'The chat can only read the scan. It never deletes or moves anything; changes go through the Disk cleaner and the Space viewer confirmations.'
-] as const
+/** What the chat can and cannot see: the catalog keys `space.limit.<n>`. */
+export const STORAGE_LIMIT_KEYS = ['space.limit.0', 'space.limit.1', 'space.limit.2', 'space.limit.3'] as const
 
-/** 1536 -> "1.5 KB" (binary units, the same words the Tools page uses). */
+/** 1536 -> "1.5 KB" (binary units, the same words the Tools page uses). Always in English number format: the model reads it and the number check (grounding) parses it. */
 export function formatBytes(n: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'] as const
   let v = Math.max(0, n)

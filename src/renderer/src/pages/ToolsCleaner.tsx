@@ -1,21 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, RefreshCw, Trash2 } from 'lucide-react'
-import {
-  CLEAN_ALREADY_RUNNING,
-  type CleanCategory,
-  type CleanCategoryId,
-  type CleanFileRow,
-  type CleanLogEntry,
-  type CleanMode,
-  type CleanResult,
-  type CleanScanResult,
-  type CleanState,
-  type ToolsProgress
-} from '../../../shared/tools'
+import type { CleanCategory, CleanCategoryId, CleanFileRow, CleanLogEntry, CleanMode, CleanResult, CleanScanResult, CleanState, ToolsProgress } from '../../../shared/tools'
 import { errorMessage, invoke, on } from '../api'
 import { useApp } from '../state'
+import { useI18n } from '../i18n'
 import { AsyncButton, Badge, Button, Card, Modal, Notice, Spinner } from '../components/ui'
-import { bytes, count, duration, estimateRemaining, plural } from './tools-format'
+import { bytes, count, duration, emphasize, estimateRemaining } from './tools-format'
 
 /** What the progress card shows; built from the clean-run events and from the service's own state. */
 interface LiveRun {
@@ -29,44 +19,39 @@ interface LiveRun {
   cancelling: boolean
 }
 
-const isAlreadyRunning = (e: unknown): boolean => errorMessage(e).includes(CLEAN_ALREADY_RUNNING)
-
 function liveFromState(st: CleanState): LiveRun {
   return { startedAt: st.startedAt, done: st.done, bytes: st.bytes, total: st.total, totalBytes: st.totalBytes, label: st.label, mode: st.mode ?? 'delete', cancelling: st.cancelling }
 }
 
 function RunProgress({ live, now, onCancel }: { live: LiveRun; now: number; onCancel: () => void }): ReactNode {
+  const { t, fmt } = useI18n()
   const pct = live.total > 0 ? Math.min(100, Math.floor((live.done / live.total) * 100)) : 0
   const elapsed = Math.max(0, now - live.startedAt)
   const left = estimateRemaining(live.done, live.total, elapsed)
   return (
     <Card
-      title={live.cancelling ? 'Stopping the clean-up' : 'Cleaning up'}
+      title={live.cancelling ? t('tools.clean.stoppingTitle') : t('tools.clean.runningTitle')}
       actions={
         <Button size="small" disabled={live.cancelling} onClick={onCancel}>
-          {live.cancelling ? 'Stopping...' : 'Cancel'}
+          {live.cancelling ? t('tools.clean.stopping') : t('tools.cancel')}
         </Button>
       }
     >
       <div className="stack tight" data-testid="clean-progress">
         <div className="row between">
-          <strong>
-            {count(live.done)} of {plural(live.total, 'file')}
-          </strong>
-          <span>
-            {bytes(live.bytes)} freed of {bytes(live.totalBytes)} · {pct}%
-          </span>
+          <strong>{t('tools.clean.progressCount', { count: live.total, n: count(fmt, live.total), done: count(fmt, live.done) })}</strong>
+          <span>{t('tools.clean.freed', { freed: bytes(fmt, live.bytes), total: bytes(fmt, live.totalBytes), pct: fmt.percent(pct) })}</span>
         </div>
-        <div className="tools-meter-bar tools-run-bar" role="progressbar" aria-label="Clean-up progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <div className="tools-meter-bar tools-run-bar" role="progressbar" aria-label={t('tools.clean.progressAria')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
           <span style={{ width: `${pct}%` }} />
         </div>
         <div className="small muted tools-path mono" title={live.label}>
-          {live.label === '' ? 'Starting...' : `Working in ${live.label}`}
+          {live.label === '' ? t('tools.clean.starting') : t('tools.clean.workingIn', { folder: live.label })}
         </div>
         <div className="small muted">
-          {live.mode === 'delete' ? 'Deleting for good.' : 'Moving to the Recycle Bin.'} Elapsed {duration(elapsed)}
-          {left !== null ? `, about ${duration(left)} left` : ''}.
-          {live.cancelling ? ' Finishing the files already started, then stopping.' : ' Cancel stops between files; nothing is left half-deleted.'}
+          {live.mode === 'delete' ? t('tools.clean.deleting') : t('tools.clean.moving')}{' '}
+          {left !== null ? t('tools.clean.elapsedLeft', { elapsed: duration(t, elapsed), left: duration(t, left) }) : t('tools.clean.elapsed', { elapsed: duration(t, elapsed) })}{' '}
+          {live.cancelling ? t('tools.clean.finishing') : t('tools.clean.cancelHint')}
         </div>
       </div>
     </Card>
@@ -84,6 +69,7 @@ function CategoryRow({
   onToggle: (v: boolean) => void
   scanId: string
 }): ReactNode {
+  const { t, fmt } = useI18n()
   const [open, setOpen] = useState(false)
   const [files, setFiles] = useState<{ total: number; rows: CleanFileRow[] } | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -111,15 +97,23 @@ function CategoryRow({
           <span className="small muted">{cat.description}</span>
           {cat.note && <span className="small tools-note">{cat.note}</span>}
           {cat.problem && <span className="small tools-problem">{cat.problem}</span>}
-          {cat.notListed > 0 && <span className="small tools-problem">{count(cat.notListed)} more files are not listed and will not be touched; clean this and scan again.</span>}
+          {cat.notListed > 0 && <span className="small tools-problem">{t('tools.clean.notListed', { n: count(fmt, cat.notListed) })}</span>}
         </label>
         <div className="tools-cat-size">
-          <strong>{bytes(cat.bytes)}</strong>
-          <span className="small muted">{plural(cat.fileCount, 'file')}</span>
-          {cat.access === 'needs-admin' && <Badge tone="warn">Needs admin</Badge>}
-          {cat.unreadable > 0 && <span className="small muted">{plural(cat.unreadable, 'folder')} not readable</span>}
+          <strong>{bytes(fmt, cat.bytes)}</strong>
+          <span className="small muted">{t('tools.files', { count: cat.fileCount, n: count(fmt, cat.fileCount) })}</span>
+          {cat.access === 'needs-admin' && <Badge tone="warn">{t('tools.clean.needsAdmin')}</Badge>}
+          {cat.unreadable > 0 && <span className="small muted">{t('tools.clean.unreadable', { count: cat.unreadable, n: count(fmt, cat.unreadable) })}</span>}
         </div>
-        <Button size="small" variant="ghost" iconOnly aria-label={`${open ? 'Hide' : 'Show'} the files in ${cat.label}`} aria-expanded={open} disabled={cat.fileCount === 0} onClick={() => setOpen(!open)}>
+        <Button
+          size="small"
+          variant="ghost"
+          iconOnly
+          aria-label={open ? t('tools.clean.hideFiles', { label: cat.label }) : t('tools.clean.showFiles', { label: cat.label })}
+          aria-expanded={open}
+          disabled={cat.fileCount === 0}
+          onClick={() => setOpen(!open)}
+        >
           {open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
         </Button>
       </div>
@@ -128,20 +122,22 @@ function CategoryRow({
           {err && <Notice tone="danger">{err}</Notice>}
           {!err && files === null && (
             <div className="row">
-              <Spinner /> <span className="muted">Reading the list</span>
+              <Spinner /> <span className="muted">{t('tools.clean.readingList')}</span>
             </div>
           )}
           {files && (
             <>
               <div className="small muted">
-                {files.rows.length < files.total ? `The ${count(files.rows.length)} largest of ${count(files.total)} files, biggest first.` : `${plural(files.total, 'file')}, biggest first.`}
+                {files.rows.length < files.total
+                  ? t('tools.clean.largestOf', { shown: count(fmt, files.rows.length), total: count(fmt, files.total) })
+                  : t('tools.clean.allFiles', { count: files.total, n: count(fmt, files.total) })}
               </div>
               <table className="table tools-table">
                 <thead>
                   <tr>
-                    <th>File</th>
-                    <th className="num">Size</th>
-                    <th>Changed</th>
+                    <th>{t('tools.clean.colFile')}</th>
+                    <th className="num">{t('tools.clean.colSize')}</th>
+                    <th>{t('tools.clean.colChanged')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -150,8 +146,8 @@ function CategoryRow({
                       <td className="mono tools-path" title={f.path}>
                         {f.path}
                       </td>
-                      <td className="num">{bytes(f.size)}</td>
-                      <td>{new Date(f.mtimeMs).toLocaleDateString()}</td>
+                      <td className="num">{bytes(fmt, f.size)}</td>
+                      <td>{fmt.date(f.mtimeMs)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -165,28 +161,47 @@ function CategoryRow({
 }
 
 function ResultDialog({ result, onClose }: { result: CleanResult; onClose: () => void }): ReactNode {
+  const { t, fmt } = useI18n()
+  const files = (n: number): string => t('tools.files', { count: n, n: count(fmt, n) })
+  const removed = files(result.removedCount)
+  const big = result.permanentCount - result.fallbackCount
+  const trashed = { trashed: files(result.trashedCount), big: files(big), fallback: files(result.fallbackCount) }
+  const recycleLine =
+    big > 0 && result.fallbackCount > 0
+      ? t('tools.result.trashedBigFallback', trashed)
+      : big > 0
+        ? t('tools.result.trashedBig', { trashed: trashed.trashed, big: trashed.big })
+        : result.fallbackCount > 0
+          ? t('tools.result.trashedFallback', { trashed: trashed.trashed, fallback: trashed.fallback })
+          : t('tools.result.trashed', { trashed: trashed.trashed })
   return (
-    <Modal title={result.cancelled ? 'Clean-up stopped' : 'Clean-up finished'} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
+    <Modal
+      title={result.cancelled ? t('tools.result.stopped') : t('tools.result.finished')}
+      onClose={onClose}
+      footer={
+        <Button variant="primary" onClick={onClose}>
+          {t('tools.close')}
+        </Button>
+      }
+    >
       <div className="stack">
         <p>
-          Removed <strong>{plural(result.removedCount, 'file')}</strong> ({bytes(result.removedBytes)}).
-          {result.cancelled ? ` Stopped early; ${plural(result.leftCount, 'file')} left.` : ''}
+          {emphasize(t('tools.result.removed', { files: removed, size: bytes(fmt, result.removedBytes) }), removed)}
+          {result.cancelled ? ` ${t('tools.result.stoppedLeft', { files: files(result.leftCount) })}` : ''}
         </p>
         {result.directInSafeMode ? (
-          <Notice tone="info">Safe mode test folder: files were deleted directly; nothing went to the Recycle Bin.</Notice>
+          <Notice tone="info">{t('tools.result.safeModeDirect')}</Notice>
         ) : result.mode === 'delete' ? (
-          <p className="small muted">Deleted for good: nothing went to the Recycle Bin, so the space is free now.</p>
+          <p className="small muted">{t('tools.result.deletedForGood')}</p>
         ) : (
           <p className="small muted">
-            {plural(result.trashedCount, 'file')} moved to the Recycle Bin
-            {result.permanentCount - result.fallbackCount > 0 ? `, ${plural(result.permanentCount - result.fallbackCount, 'file')} of 2 GB or more deleted for good` : ''}
-            {result.fallbackCount > 0 ? `, ${plural(result.fallbackCount, 'file')} that Windows would not move to the Recycle Bin deleted for good instead` : ''}. Space is freed in the drive only after the Recycle Bin is emptied.
+            {recycleLine} {t('tools.result.spaceAfterEmpty')}
           </p>
         )}
         {result.skippedCount > 0 && (
           <div className="stack tight">
-            <Notice tone="warn" title={`${plural(result.skippedCount, 'file')} skipped`}>
-              Files that are in use, or that Windows would not let us remove, were left alone.
+            <Notice tone="warn" title={t('tools.result.skippedTitle', { count: result.skippedCount, n: count(fmt, result.skippedCount) })}>
+              {t('tools.result.skippedBody')}
             </Notice>
             <ul className="tools-skipped">
               {result.skipped.map((s) => (
@@ -196,7 +211,7 @@ function ResultDialog({ result, onClose }: { result: CleanResult; onClose: () =>
                 </li>
               ))}
             </ul>
-            {result.skipped.length < result.skippedCount && <div className="small muted">Showing the first {count(result.skipped.length)}.</div>}
+            {result.skipped.length < result.skippedCount && <div className="small muted">{t('tools.result.showingFirst', { n: count(fmt, result.skipped.length) })}</div>}
           </div>
         )}
       </div>
@@ -205,6 +220,7 @@ function ResultDialog({ result, onClose }: { result: CleanResult; onClose: () =>
 }
 
 export function CleanerTool(): ReactNode {
+  const { t, fmt, locale } = useI18n()
   const { run, info } = useApp()
   const [scan, setScan] = useState<CleanScanResult | null>(null)
   const [scanning, setScanning] = useState(false)
@@ -247,8 +263,8 @@ export function CleanerTool(): ReactNode {
     } catch (e) {
       if (mine !== seq.current) return
       // A run is going (this page was reopened, or a second click got here): show it, never an error.
-      if (isAlreadyRunning(e)) await attach()
-      else setError(errorMessage(e))
+      // The service's own state says so; the error text is not matched (it is translated).
+      if (!(await attach())) setError(errorMessage(e))
     } finally {
       if (mine === seq.current) setScanning(false)
     }
@@ -312,8 +328,8 @@ export function CleanerTool(): ReactNode {
   const running = live !== null
   useEffect(() => {
     if (!running) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
   }, [running])
 
   const chosen = useMemo(() => (scan ? scan.categories.filter((c) => selected.has(c.id)) : []), [scan, selected])
@@ -341,13 +357,13 @@ export function CleanerTool(): ReactNode {
     setNow(Date.now())
     setLive({ startedAt: Date.now(), done: 0, bytes: 0, total: totals.count, totalBytes: totals.bytes, label: '', mode, cancelling: false })
     let attached = false
-    const r = await run('Clean up', async () => {
+    const r = await run(t('tools.clean.run'), async () => {
       try {
         return await invoke('tools:cleanRun', scan.scanId, chosen.map((c) => c.id), totals.count, totals.bytes, mode)
       } catch (e) {
-        // A run is already going: that is not a failure of this click; show it running instead.
-        if (!isAlreadyRunning(e)) throw e
+        // A run is already going (the service's state says so): that is not a failure of this click; show it running instead.
         attached = await attach()
+        if (!attached) throw e
         return undefined
       }
     })
@@ -363,33 +379,37 @@ export function CleanerTool(): ReactNode {
 
   const cancelRun = async (): Promise<void> => {
     setLive((l) => (l ? { ...l, cancelling: true } : l))
-    await run('Cancel', () => invoke('tools:cleanCancel'))
+    await run(t('tools.cancel'), () => invoke('tools:cleanCancel'))
   }
-  const busyReason = live ? 'A clean-up is running. Cancel it or wait for it to finish.' : null
+  const busyReason = live ? t('tools.clean.busy') : null
   const needsBin = chosen.filter((c) => c.recommendedMode === 'recycle')
 
   const adminTotal = scan ? scan.categories.filter((c) => c.access === 'needs-admin').reduce((s, c) => s + c.bytes, 0) : 0
+  const files = (n: number): string => t('tools.files', { count: n, n: count(fmt, n) })
+  const items = (n: number): string => t('tools.items', { count: n, n: count(fmt, n) })
+  const tickedPart = `${files(totals.count)}, ${bytes(fmt, totals.bytes)}`
+  const chosenFiles = files(totals.count)
+  const places = chosen.map((c) => c.label).join(', ')
 
   return (
     <div className="stack">
       <Notice tone="info">
-        Only a fixed list of junk folders is looked at: your Temp folder, Windows caches, crash dumps, shader caches and the cache folders of Chrome, Edge and Firefox. Nothing in your documents, downloads, desktop or
-        browser logins is ever read. Nothing is deleted until you tick it, click Clean and confirm the exact count.
-        {info.safeMode && ' Safe mode: cleaning does not run on this PC.'}
+        {t('tools.clean.intro')}
+        {info.safeMode && ` ${t('tools.clean.introSafe')}`}
       </Notice>
       {error && <Notice tone="danger">{error}</Notice>}
       {live && <RunProgress live={live} now={now} onCancel={() => void cancelRun()} />}
       <Card
-        title="Junk locations"
+        title={t('tools.clean.junkTitle')}
         actions={
           <>
             {scanning && (
               <Button size="small" onClick={() => void invoke('tools:cleanCancel')}>
-                Cancel
+                {t('tools.cancel')}
               </Button>
             )}
             <AsyncButton size="small" variant="ghost" icon={RefreshCw} onRun={load} disabled={scanning || live !== null} title={busyReason ?? undefined}>
-              Scan again
+              {t('tools.clean.scanAgain')}
             </AsyncButton>
           </>
         }
@@ -397,9 +417,7 @@ export function CleanerTool(): ReactNode {
         {scanning && (
           <div className="row" role="status">
             <Spinner />
-            <span className="muted">
-              Scanning{progress ? `: ${count(progress.done)} files, ${bytes(progress.bytes)}` : ''}
-            </span>
+            <span className="muted">{progress ? t('tools.clean.scanningProgress', { files: count(fmt, progress.done), size: bytes(fmt, progress.bytes) }) : t('tools.clean.scanning')}</span>
           </div>
         )}
         {scan && !scanning && (
@@ -424,11 +442,8 @@ export function CleanerTool(): ReactNode {
             </ul>
             <div className="tools-actionbar">
               <div>
-                <strong>
-                  {plural(totals.count, 'file')}, {bytes(totals.bytes)}
-                </strong>{' '}
-                ticked
-                {adminTotal > 0 && <span className="small muted"> · {bytes(adminTotal)} more in places that need administrator rights</span>}
+                {emphasize(t('tools.clean.ticked', { files: files(totals.count), size: bytes(fmt, totals.bytes) }), tickedPart)}
+                {adminTotal > 0 && <span className="small muted"> · {t('tools.clean.adminMore', { size: bytes(fmt, adminTotal) })}</span>}
               </div>
               <div className="tools-actionbar-buttons">
                 {busyReason && (
@@ -437,7 +452,7 @@ export function CleanerTool(): ReactNode {
                   </span>
                 )}
                 <Button variant="danger" icon={Trash2} disabled={totals.count === 0 || live !== null} aria-describedby={busyReason ? 'clean-busy-reason' : undefined} onClick={openConfirm}>
-                  Clean ticked...
+                  {t('tools.clean.cleanTicked')}
                 </Button>
               </div>
             </div>
@@ -446,48 +461,45 @@ export function CleanerTool(): ReactNode {
       </Card>
 
       {scan && (
-        <Card title="Recycle Bin">
+        <Card title={t('tools.bin.title')}>
           {scan.recycleBin.ok ? (
             <div className="row between">
               <div>
-                <strong>{bytes(scan.recycleBin.bytes)}</strong> in {plural(scan.recycleBin.items, 'item')}.
-                <div className="small muted">Emptying it deletes everything in it for good, including files other apps put there.</div>
+                {emphasize(t('tools.bin.summary', { size: bytes(fmt, scan.recycleBin.bytes), items: items(scan.recycleBin.items) }), bytes(fmt, scan.recycleBin.bytes))}
+                <div className="small muted">{t('tools.bin.warn')}</div>
               </div>
               <Button icon={Trash2} disabled={scan.recycleBin.items === 0} onClick={() => setBinConfirm(true)}>
-                Empty Recycle Bin...
+                {t('tools.bin.empty')}
               </Button>
             </div>
           ) : (
-            <div className="small muted">The Recycle Bin size is not available: {scan.recycleBin.error}</div>
+            <div className="small muted">{t('tools.bin.unavailable', { error: scan.recycleBin.error })}</div>
           )}
         </Card>
       )}
 
-      <Card title="What was removed">
+      <Card title={t('tools.log.title')}>
         {log.length === 0 ? (
-          <div className="small muted">Nothing has been cleaned from here yet.</div>
+          <div className="small muted">{t('tools.log.empty')}</div>
         ) : (
           <table className="table tools-table">
             <thead>
               <tr>
-                <th>When</th>
-                <th>Removed</th>
-                <th className="num">Size</th>
-                <th>Places</th>
-                <th className="num">Skipped</th>
+                <th>{t('tools.log.colWhen')}</th>
+                <th>{t('tools.log.colRemoved')}</th>
+                <th className="num">{t('tools.clean.colSize')}</th>
+                <th>{t('tools.log.colPlaces')}</th>
+                <th className="num">{t('tools.log.colSkipped')}</th>
               </tr>
             </thead>
             <tbody>
               {[...log].reverse().slice(0, 15).map((l) => (
                 <tr key={l.at}>
-                  <td>{new Date(l.at).toLocaleString()}</td>
-                  <td>
-                    {plural(l.removedCount, 'file')}
-                    {l.permanentCount > 0 ? ` (${count(l.permanentCount)} for good)` : ''}
-                  </td>
-                  <td className="num">{bytes(l.removedBytes)}</td>
-                  <td className="small">{l.categories.join(', ')}</td>
-                  <td className="num">{count(l.skippedCount)}</td>
+                  <td>{new Date(l.at).toLocaleString(locale)}</td>
+                  <td>{l.permanentCount > 0 ? t('tools.log.forGood', { files: files(l.removedCount), n: count(fmt, l.permanentCount) }) : files(l.removedCount)}</td>
+                  <td className="num">{bytes(fmt, l.removedBytes)}</td>
+                  <td className="small">{l.categories.map((id) => t(`tools.cat.${id}.label`)).join(', ')}</td>
+                  <td className="num">{count(fmt, l.skippedCount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -497,79 +509,73 @@ export function CleanerTool(): ReactNode {
 
       {confirm && scan && (
         <Modal
-          title="Clean these files?"
+          title={t('tools.confirm.title')}
           onClose={() => setConfirm(false)}
           footer={
             <>
-              <Button onClick={() => setConfirm(false)}>Cancel</Button>
+              <Button onClick={() => setConfirm(false)}>{t('tools.cancel')}</Button>
               <Button variant="danger" onClick={() => void doClean()}>
-                {mode === 'delete' ? `Delete ${plural(totals.count, 'file')} for good` : `Move ${plural(totals.count, 'file')} to the Recycle Bin`}
+                {mode === 'delete' ? t('tools.confirm.delete', { files: chosenFiles }) : t('tools.confirm.move', { files: chosenFiles })}
               </Button>
             </>
           }
         >
           <div className="stack">
-            <p>
-              <strong>{plural(totals.count, 'file')}</strong> ({bytes(totals.bytes)}) from {chosen.map((c) => c.label).join(', ')}.
-            </p>
+            <p>{emphasize(t('tools.confirm.what', { files: chosenFiles, size: bytes(fmt, totals.bytes), places }), chosenFiles)}</p>
             <fieldset className="tools-mode">
-              <legend className="small muted">How should they be removed?</legend>
+              <legend className="small muted">{t('tools.confirm.how')}</legend>
               <label className="tools-mode-opt">
                 <input type="radio" name="clean-mode" checked={mode === 'delete'} onChange={() => setMode('delete')} />
                 <span>
-                  <strong>Delete for good</strong> (fast, recommended for temp files and caches)
-                  <span className="small muted tools-mode-why">Temp files and caches are rebuilt by the apps that use them, so they are not worth keeping in the Recycle Bin. This cannot be undone.</span>
+                  <strong>{t('tools.confirm.deleteOpt')}</strong> {t('tools.confirm.deleteOptHint')}
+                  <span className="small muted tools-mode-why">{t('tools.confirm.deleteWhy')}</span>
                 </span>
               </label>
               <label className="tools-mode-opt">
                 <input type="radio" name="clean-mode" checked={mode === 'recycle'} onChange={() => setMode('recycle')} />
                 <span>
-                  <strong>Move to the Recycle Bin</strong> (slower, can be undone)
-                  <span className="small muted tools-mode-why">Each file is sent to the Recycle Bin one by one, which takes a long time for thousands of files and fills the Recycle Bin.</span>
+                  <strong>{t('tools.confirm.moveOpt')}</strong> {t('tools.confirm.moveOptHint')}
+                  <span className="small muted tools-mode-why">{t('tools.confirm.moveWhy')}</span>
                 </span>
               </label>
             </fieldset>
-            {needsBin.length > 0 && <p className="small muted">{needsBin.map((c) => c.label).join(', ')} is not simply rebuilt by an app, so the Recycle Bin is preselected.</p>}
+            {needsBin.length > 0 && <p className="small muted">{t('tools.confirm.needsBin', { places: needsBin.map((c) => c.label).join(', ') })}</p>}
             <p className="small muted" data-testid="clean-mode-effect">
               {mode === 'delete'
-                ? `${plural(totals.count, 'file')} (${bytes(totals.bytes)}) will be deleted for good. They will not go to the Recycle Bin and cannot be put back.`
+                ? t('tools.confirm.effectDelete', { files: chosenFiles, size: bytes(fmt, totals.bytes) })
                 : totals.permCount === 0
-                  ? `${plural(totals.count, 'file')} (${bytes(totals.bytes)}) will be moved to the Recycle Bin, so you can still put them back.`
-                  : `${plural(totals.count - totals.permCount, 'file')} will be moved to the Recycle Bin. ${plural(totals.permCount, 'file')} of 2 GB or more (${bytes(totals.permBytes)}) are too big for it and are deleted for good.`}
-              {mode === 'recycle' && ' If Windows will not move a smaller file to the Recycle Bin, that file is deleted for good instead.'} Files that are in use are skipped and listed afterwards.
-              {' '}You can cancel while it runs; files already removed stay removed.
+                  ? t('tools.confirm.effectMove', { files: chosenFiles, size: bytes(fmt, totals.bytes) })
+                  : t('tools.confirm.effectMixed', { moved: files(totals.count - totals.permCount), big: files(totals.permCount), bigSize: bytes(fmt, totals.permBytes) })}
+              {mode === 'recycle' && ` ${t('tools.confirm.effectFallback')}`} {t('tools.confirm.effectInUse')} {t('tools.confirm.effectCancel')}
             </p>
-            {chosen.some((c) => c.id.startsWith('shader-')) && <p className="small muted">Shader caches are rebuilt when games start; the first launch of a game can stutter more.</p>}
+            {chosen.some((c) => c.id.startsWith('shader-')) && <p className="small muted">{t('tools.confirm.shader')}</p>}
           </div>
         </Modal>
       )}
       {binConfirm && scan?.recycleBin.ok && (
         <Modal
-          title="Empty the Recycle Bin?"
+          title={t('tools.bin.confirmTitle')}
           onClose={() => setBinConfirm(false)}
           footer={
             <>
-              <Button onClick={() => setBinConfirm(false)}>Cancel</Button>
+              <Button onClick={() => setBinConfirm(false)}>{t('tools.cancel')}</Button>
               <AsyncButton
                 variant="danger"
                 onRun={async () => {
                   setBinConfirm(false)
-                  const r = await run('Empty Recycle Bin', () => invoke('tools:recycleEmpty'), 'Recycle Bin emptied')
+                  const r = await run(t('tools.bin.run'), () => invoke('tools:recycleEmpty'), t('tools.bin.done'))
                   if (r) await load()
                 }}
               >
-                Empty it for good
+                {t('tools.bin.confirmButton')}
               </AsyncButton>
             </>
           }
         >
-          <p>
-            This deletes <strong>{plural(scan.recycleBin.items, 'item')}</strong> ({bytes(scan.recycleBin.bytes)}) for good. It cannot be undone.
-          </p>
+          <p>{emphasize(t('tools.bin.confirmBody', { items: items(scan.recycleBin.items), size: bytes(fmt, scan.recycleBin.bytes) }), items(scan.recycleBin.items))}</p>
         </Modal>
       )}
       {result && <ResultDialog result={result} onClose={() => setResult(null)} />}
     </div>
   )
 }
-

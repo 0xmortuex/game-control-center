@@ -2,10 +2,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { MessageSquare, ScanSearch } from 'lucide-react'
 import type { CoachStatus } from '../../../shared/coach'
+import type { Formatter, Translate } from '../../../shared/i18n'
 import type { StorageAction, StorageAnswer, StoragePreview, StorageStatus } from '../../../shared/storage-chat'
 import { errorMessage, invoke } from '../api'
 import { Badge, Button, Card, Field, Notice } from '../components/ui'
-import { bytes, plural } from './tools-format'
+import { useI18n } from '../i18n'
+import { bytes, count } from './tools-format'
 import './storage-chat.css'
 
 interface Entry {
@@ -17,9 +19,12 @@ interface Entry {
   stopped: boolean
 }
 
-function hours(ms: number): string {
+function hours(t: Translate, fmt: Formatter, ms: number): string {
   const h = Math.floor(ms / 3600_000)
-  return h < 1 ? 'under an hour' : h < 48 ? plural(h, 'hour') : plural(Math.floor(h / 24), 'day')
+  if (h < 1) return t('space.chat.underHour')
+  if (h < 48) return t('space.chat.hours', { count: h, n: count(fmt, h) })
+  const d = Math.floor(h / 24)
+  return t('space.chat.days', { count: d, n: count(fmt, d) })
 }
 
 /**
@@ -39,6 +44,7 @@ export function StorageChat({
   onOpenFolder: (nodeId: number) => void
   onOpenCleaner: () => void
 }): ReactNode {
+  const { t, fmt, locale } = useI18n()
   const [status, setStatus] = useState<StorageStatus | null>(null)
   const [coach, setCoach] = useState<CoachStatus | null>(null)
   const [preview, setPreview] = useState<StoragePreview | null>(null)
@@ -146,51 +152,52 @@ export function StorageChat({
   const facts = status?.facts ?? null
   const cats = facts ? facts.categories.filter((c) => (c.found || c.bytes > 0) && c.bytes > 0) : []
   const maxCat = Math.max(1, ...cats.map((c) => c.bytes))
-  const chatOff = !ready ? (coach?.state === 'no-ollama' ? 'Chat is off: Ollama is not running on this PC. The one-click questions above still work, with no AI.' : coach?.state === 'off' ? 'Chat is off until you choose a local model below. The one-click questions above still work, with no AI.' : coach?.state === 'model-missing' ? 'Chat is off: the chosen model is gone from Ollama. Choose another below.' : 'Chat is off: checking for a local model.') : null
+  const chatOff = !ready ? (coach?.state === 'no-ollama' ? t('space.chat.offNoOllama') : coach?.state === 'off' ? t('space.chat.offNone') : coach?.state === 'model-missing' ? t('space.chat.offMissing') : t('space.chat.offChecking')) : null
 
   return (
-    <Card title="Ask about your storage" icon={MessageSquare}>
+    <Card title={t('space.chat.title')} icon={MessageSquare}>
       <div className="stack storage-chat">
         <p className="small muted" style={{ margin: 0 }}>
-          Answers come from the scan below. The chat can only read it: it never deletes or moves anything, and it never scans by itself.
+          {t('space.chat.intro')}
         </p>
         {error && <Notice tone="danger">{error}</Notice>}
         {noScan && (
-          <Notice tone="info" title="Nothing is scanned yet">
+          <Notice tone="info" title={t('space.chat.noScanTitle')}>
             <div className="stack">
               <span>
-                Scan a drive or folder to ask about it.
+                {t('space.chat.noScanBody')}
                 {status?.lastRecorded
-                  ? ` The last scan recorded was ${status.lastRecorded.rootLabel}, ${bytes(status.lastRecorded.totalBytes)}, on ${new Date(status.lastRecorded.at).toLocaleString()}.`
+                  ? ` ${t('space.chat.lastRecorded', { label: status.lastRecorded.rootLabel, size: bytes(fmt, status.lastRecorded.totalBytes), when: new Date(status.lastRecorded.at).toLocaleString(locale) })}`
                   : ''}
               </span>
               <div>
                 <Button variant="primary" icon={ScanSearch} busy={scanning} onClick={onScan}>
-                  Scan now
+                  {t('space.chat.scanNow')}
                 </Button>
               </div>
             </div>
           </Notice>
         )}
         {scan?.state === 'old' && scan.ageMs !== null && (
-          <Notice tone="warn" title="This scan is old">
+          <Notice tone="warn" title={t('space.chat.oldTitle')}>
             <div className="stack">
-              <span>It was made {hours(scan.ageMs)} ago, so the sizes may have moved.</span>
+              <span>{t('space.chat.oldBody', { age: hours(t, fmt, scan.ageMs) })}</span>
               <div>
                 <Button icon={ScanSearch} busy={scanning} onClick={onScan}>
-                  Scan again
+                  {t('tools.clean.scanAgain')}
                 </Button>
               </div>
             </div>
           </Notice>
         )}
-        {status?.historyError && <Notice tone="warn">The scan history file could not be used: {status.historyError} The chat still works, but "what changed" has nothing to compare with.</Notice>}
+        {status?.historyError && <Notice tone="warn">{t('space.chat.historyError', { error: status.historyError })}</Notice>}
 
         {facts && (
-          <section aria-label="Breakdown of the scan">
+          <section aria-label={t('space.chat.breakdownAria')}>
             <h4 className="storage-chat-h">
-              What the scan found ({bytes(facts.totalBytes)} in {facts.scannedFiles.toLocaleString('en-US')} files
-              {facts.drive ? `; ${bytes(facts.drive.freeBytes)} free of ${bytes(facts.drive.totalBytes)}` : ''})
+              {facts.drive
+                ? t('space.chat.foundDrive', { size: bytes(fmt, facts.totalBytes), files: count(fmt, facts.scannedFiles), free: bytes(fmt, facts.drive.freeBytes), total: bytes(fmt, facts.drive.totalBytes) })
+                : t('space.chat.found', { size: bytes(fmt, facts.totalBytes), files: count(fmt, facts.scannedFiles) })}
             </h4>
             <ul className="storage-chat-bars">
               {cats.map((c) => (
@@ -202,18 +209,18 @@ export function StorageChat({
                   <span className="storage-chat-bar" aria-hidden="true">
                     <span style={{ width: `${(c.bytes / maxCat) * 100}%` }} />
                   </span>
-                  <span className="small num">{bytes(c.bytes)}</span>
+                  <span className="small num">{bytes(fmt, c.bytes)}</span>
                 </li>
               ))}
             </ul>
             <p className="small muted" style={{ margin: '4px 0 0' }}>
-              * overlaps the others (games and caches live inside Program Files, AppData and so on).
+              {t('space.chat.overlapNote')}
             </p>
           </section>
         )}
 
-        <section aria-label="One-click questions">
-          <h4 className="storage-chat-h">One-click questions (no AI)</h4>
+        <section aria-label={t('space.chat.oneClickAria')}>
+          <h4 className="storage-chat-h">{t('space.chat.oneClickTitle')}</h4>
           <div className="btn-row" style={{ flexWrap: 'wrap' }}>
             {(status?.questions ?? []).map((q) => (
               <Button key={q.id} size="small" disabled={noScan || busy || scanning} onClick={() => void ruleAsk(q.id, q.label)}>
@@ -223,11 +230,11 @@ export function StorageChat({
           </div>
         </section>
 
-        <section aria-label="Ask in your own words">
-          <h4 className="storage-chat-h">Ask in your own words</h4>
+        <section aria-label={t('space.chat.ownWords')}>
+          <h4 className="storage-chat-h">{t('space.chat.ownWords')}</h4>
           {coach && coach.state !== 'no-ollama' && coach.models.length > 0 && (
             <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
-              <Field label="Local model" htmlFor="storage-model">
+              <Field label={t('space.chat.localModel')} htmlFor="storage-model">
                 <select id="storage-model" value={pick} onChange={(e) => setPick(e.target.value)}>
                   {coach.models.map((m) => (
                     <option key={m} value={m}>
@@ -237,27 +244,27 @@ export function StorageChat({
                 </select>
               </Field>
               <Button size="small" disabled={pick === '' || pick === coach.model} onClick={() => void choose(pick)}>
-                Use this model
+                {t('space.chat.useModel')}
               </Button>
               {coach.model !== null && (
                 <Button size="small" variant="ghost" onClick={() => void choose(null)}>
-                  Turn the model off
+                  {t('space.chat.modelOff')}
                 </Button>
               )}
             </div>
           )}
           <details onToggle={(e) => (e.currentTarget.open ? void loadPreview() : undefined)} open={ready && !seen}>
-            <summary className="small">What is sent to the model (it runs on this PC; nothing leaves it)</summary>
+            <summary className="small">{t('space.chat.sentSummary')}</summary>
             {preview ? (
               <>
                 <pre className="storage-chat-sees mono small">{preview.instructions}</pre>
                 <p className="small muted" style={{ margin: '4px 0' }}>
-                  A sample of the first thing it is shown:
+                  {t('space.chat.sample')}
                 </p>
                 <pre className="storage-chat-sees mono small">{preview.sample}</pre>
               </>
             ) : (
-              <p className="small muted">Loading...</p>
+              <p className="small muted">{t('space.chat.loading')}</p>
             )}
           </details>
           {ready && (
@@ -270,15 +277,15 @@ export function StorageChat({
                   if (e.target.checked) void loadPreview()
                 }}
               />
-              <span>I have seen what is sent to the model.</span>
+              <span>{t('space.chat.seen')}</span>
             </label>
           )}
           <div className="row" style={{ gap: 8 }}>
             <input
               className="input"
               style={{ flex: 1 }}
-              aria-label="Ask a question about your storage"
-              placeholder={chatOff ? 'Chat is off' : 'For example: what is taking the most space in AppData?'}
+              aria-label={t('space.chat.askAria')}
+              placeholder={chatOff ? t('space.chat.placeholderOff') : t('space.chat.placeholder')}
               value={text}
               disabled={!ready || noScan || !seen}
               maxLength={300}
@@ -288,10 +295,10 @@ export function StorageChat({
               }}
             />
             <Button variant="primary" busy={busy && entries.some((e) => e.pending && e.answer === null)} disabled={!ready || noScan || !seen || text.trim() === '' || busy} onClick={() => void ask()}>
-              Ask
+              {t('space.chat.ask')}
             </Button>
             {busy && (
-              <Button onClick={() => void invoke('storage:cancel')}>Cancel</Button>
+              <Button onClick={() => void invoke('storage:cancel')}>{t('tools.cancel')}</Button>
             )}
           </div>
           {chatOff && (
@@ -302,23 +309,23 @@ export function StorageChat({
         </section>
 
         {entries.length > 0 && (
-          <section aria-label="Conversation" className="storage-chat-log" aria-live="polite">
+          <section aria-label={t('space.chat.conversationAria')} className="storage-chat-log" aria-live="polite">
             <div className="row" style={{ justifyContent: 'space-between' }}>
-              <h4 className="storage-chat-h">This session</h4>
+              <h4 className="storage-chat-h">{t('space.chat.session')}</h4>
               <Button size="small" variant="ghost" onClick={() => void clear()}>
-                Clear chat
+                {t('space.chat.clear')}
               </Button>
             </div>
             {entries.map((e) => (
               <div key={e.id} className="storage-chat-entry">
                 <div className="storage-chat-q">{e.question}</div>
-                {e.pending && <p className="small muted">Working on it...</p>}
-                {e.stopped && <p className="small muted">Stopped. Nothing was changed.</p>}
+                {e.pending && <p className="small muted">{t('space.chat.working')}</p>}
+                {e.stopped && <p className="small muted">{t('space.chat.stopped')}</p>}
                 {e.error && <Notice tone="danger">{e.error}</Notice>}
                 {e.answer && (
                   <div className="storage-chat-a">
                     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                      <Badge tone={e.answer.ai ? 'warn' : 'accent'}>{e.answer.ai ? 'AI-written, may be wrong' : 'Worked out by the app, no AI'}</Badge>
+                      <Badge tone={e.answer.ai ? 'warn' : 'accent'}>{e.answer.ai ? t('space.chat.badgeAi') : t('space.chat.badgeRule')}</Badge>
                       {e.answer.model && <span className="small muted">{e.answer.model}</span>}
                     </div>
                     <p style={{ margin: '8px 0' }} data-testid="storage-answer">
@@ -330,9 +337,9 @@ export function StorageChat({
                       </p>
                     ))}
                     <div className="small" data-testid="storage-based-on">
-                      <strong>Based on:</strong>
+                      <strong>{t('space.chat.basedOn')}</strong>
                       <ul className="storage-chat-based">
-                        {e.answer.basedOn.length === 0 && <li className="muted">No query result.</li>}
+                        {e.answer.basedOn.length === 0 && <li className="muted">{t('space.chat.noQuery')}</li>}
                         {e.answer.basedOn.map((b, i) => (
                           <li key={`${i}-${b.call}`}>
                             <code>{b.call}</code>
@@ -352,7 +359,7 @@ export function StorageChat({
                     )}
                     {e.answer.actions.length > 0 && (
                       <p className="faint small" style={{ margin: '4px 0 0' }}>
-                        These buttons only open the folder or the Disk cleaner; each asks you before anything is changed.
+                        {t('space.chat.buttonsNote')}
                       </p>
                     )}
                   </div>
@@ -363,12 +370,12 @@ export function StorageChat({
         )}
 
         <details>
-          <summary className="small">What this can and cannot see</summary>
+          <summary className="small">{t('space.chat.limitsSummary')}</summary>
           <ul className="small">
             {(status?.limits ?? []).map((l) => (
               <li key={l}>{l}</li>
             ))}
-            {facts && facts.unreadableDirs > 0 && <li>{plural(facts.unreadableDirs, 'folder')} in this scan could not be read.</li>}
+            {facts && facts.unreadableDirs > 0 && <li>{t('space.chat.unreadableLimit', { folders: t('tools.folders', { count: facts.unreadableDirs, n: count(fmt, facts.unreadableDirs) }) })}</li>}
           </ul>
         </details>
       </div>
