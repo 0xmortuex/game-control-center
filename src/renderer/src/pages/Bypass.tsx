@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileDown, Plus, Save, ScrollText, ShieldCheck, Trash } from 'lucide-react'
 import type { BypassProfile } from '../../../shared/schemas'
 import type { LogLine } from '../../../shared/types'
+import type { Translate } from '../../../shared/i18n'
 import { invoke, on } from '../api'
 import { useApp, useNow } from '../state'
 import { AsyncButton, Badge, Button, Card, Field, Notice, PageHead, Segmented } from '../components/ui'
 import { BypassBadge } from '../components/status'
-import { formatUptime, slug, timeOfDay } from '../format'
+import { slug } from '../format'
+import { useI18n, useT } from '../i18n'
 // zapret: begin
 import type { ZapretOverview } from '../../../shared/zapret'
 import { BypassExtra } from './bypass-extra/BypassExtra'
@@ -28,6 +30,7 @@ function useBypassLog(): LogLine[] {
 }
 
 function LogView({ lines }: { lines: LogLine[] }): ReactNode {
+  const { t, fmt } = useI18n()
   const [filter, setFilter] = useState<'all' | 'winws' | 'app'>('all')
   const ref = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -39,20 +42,20 @@ function LogView({ lines }: { lines: LogLine[] }): ReactNode {
   return (
     <div className="stack">
       <Segmented
-        label="Log filter"
+        label={t('bypass.log.filter')}
         value={filter}
         onChange={setFilter}
         options={[
-          { value: 'all', label: 'All' },
-          { value: 'winws', label: 'winws output' },
-          { value: 'app', label: 'App events' }
+          { value: 'all', label: t('bypass.log.all') },
+          { value: 'winws', label: t('bypass.log.winws') },
+          { value: 'app', label: t('bypass.log.app') }
         ]}
       />
       <div
         className="log"
         ref={ref}
         role="log"
-        aria-label="Bypass log"
+        aria-label={t('bypass.log.aria')}
         tabIndex={0}
         onScroll={(e) => {
           const el = e.currentTarget
@@ -60,11 +63,11 @@ function LogView({ lines }: { lines: LogLine[] }): ReactNode {
         }}
       >
         {shown.length === 0 ? (
-          <span className="faint">Nothing logged yet. winws output appears here while the app runs the bypass.</span>
+          <span className="faint">{t('bypass.log.empty')}</span>
         ) : (
           shown.map((l, i) => (
             <div key={`${l.at}-${i}`} className="line">
-              <span className="time">{timeOfDay(l.at)}</span>
+              <span className="time">{fmt.time(l.at, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
               <span className={l.stream === 'stdout' ? '' : l.stream}>{l.text}</span>
             </div>
           ))
@@ -74,8 +77,19 @@ function LogView({ lines }: { lines: LogLine[] }): ReactNode {
   )
 }
 
+/** How long the bypass has run: "1h 05m" / "4m 09s". */
+function uptime(t: Translate, startedAt: string | null, now: number): string {
+  if (!startedAt) return '-'
+  const s = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = s % 60
+  return h > 0 ? t('bypass.page.uptimeHours', { h, m: String(m).padStart(2, '0') }) : t('bypass.page.uptimeMinutes', { m, s: String(sec).padStart(2, '0') })
+}
+
 export function BypassPage(): ReactNode {
   const { data, status, run, info } = useApp()
+  const t = useT()
   const now = useNow()
   const lines = useBypassLog()
   const [selectedId, setSelectedId] = useState<string>(data.bypassProfiles[0]?.id ?? '')
@@ -111,8 +125,8 @@ export function BypassPage(): ReactNode {
     const base = 'custom'
     let id = base
     for (let i = 2; data.bypassProfiles.some((p) => p.id === id); i++) id = `${base}-${i}`
-    const r = await run('New profile', () =>
-      invoke('bypass:saveProfile', { id, name: 'Custom profile', args: ['--wf-tcp=443', '--filter-tcp=443', '--hostlist=list.txt', '--dpi-desync=fake,split2'], builtIn: false })
+    const r = await run(t('bypass.page.newProfileRun'), () =>
+      invoke('bypass:saveProfile', { id, name: t('bypass.page.customProfileName'), args: ['--wf-tcp=443', '--filter-tcp=443', '--hostlist=list.txt', '--dpi-desync=fake,split2'], builtIn: false })
     )
     if (r) setSelectedId(id)
   }
@@ -122,40 +136,40 @@ export function BypassPage(): ReactNode {
 
   return (
     <div className="page">
-      <PageHead title="Bypass" sub={`Zapret winws profiles. winws runs from ${data.settings.zapretDir} through the admin helper; it needs admin rights for its network driver.`} />
+      <PageHead title={t('shell.nav.bypass')} sub={t('bypass.page.sub', { dir: data.settings.zapretDir })} />
 
       <div className="stack" style={{ marginBottom: 16 }}>
         {b.state === 'external' && (
-          <Notice tone="info" title={`winws is already running outside the app (PID ${b.externalPids.join(', ')})`}>
-            Probably your "Zapret Roblox Bypass" scheduled task. The app leaves it alone and will not start a second winws, because two would fight over the same traffic. Stop that one first if you want the app to run a profile.
+          <Notice tone="info" title={t('bypass.page.externalTitle', { pids: b.externalPids.join(', ') })}>
+            {t('bypass.page.externalText')}
           </Notice>
         )}
-        {b.state === 'error' && b.message && <Notice tone="danger" title="Bypass problem">{b.message}</Notice>}
+        {b.state === 'error' && b.message && <Notice tone="danger" title={t('bypass.page.problem')}>{b.message}</Notice>}
         {noZapret && (
-          <Notice tone="warn" title="Zapret is not imported yet">
-            The bypass runs winws from Zapret, which does not come with the app. Import it from your Zapret folder in "Zapret in the app" below (Zapret files).
+          <Notice tone="warn" title={t('bypass.page.noZapretTitle')}>
+            {t('bypass.page.noZapretText')}
           </Notice>
         )}
         {noZapret && <DependencyCard id="zapret" place="bypass" /> /* deps */}
         {status.helper.state === 'not-installed' && !info.safeMode && (
-          <Notice tone="warn" title="The admin helper is not set up">
-            Starting winws needs the one-time helper setup in Settings.
+          <Notice tone="warn" title={t('bypass.page.noHelperTitle')}>
+            {t('bypass.page.noHelperText')}
           </Notice>
         )}
       </div>
 
       <div className="grid sidebar-layout">
-        <Card title="Profiles" icon={ShieldCheck} actions={<Button size="small" icon={Plus} onClick={() => void newProfile()}>New</Button>}>
-          <div className="list" role="listbox" aria-label="Bypass profiles">
+        <Card title={t('bypass.page.profiles')} icon={ShieldCheck} actions={<Button size="small" icon={Plus} onClick={() => void newProfile()}>{t('bypass.page.new')}</Button>}>
+          <div className="list" role="listbox" aria-label={t('bypass.page.profilesAria')}>
             {data.bypassProfiles.map((p) => (
               <button key={p.id} type="button" role="option" className="list-item" aria-selected={p.id === selectedId} onClick={() => setSelectedId(p.id)}>
                 <div className="grow">
                   <div className="title">{p.name}</div>
-                  <div className="sub">{p.args.length} arguments{p.builtIn ? ' - built in' : ''}</div>
+                  <div className="sub">{p.builtIn ? t('bypass.page.argCountBuiltIn', { count: p.args.length }) : t('bypass.page.argCount', { count: p.args.length })}</div>
                 </div>
                 {b.profileId === p.id && running && (
                   <Badge tone="ok" live>
-                    On
+                    {t('bypass.page.on')}
                   </Badge>
                 )}
               </button>
@@ -167,15 +181,15 @@ export function BypassPage(): ReactNode {
               size="small"
               icon={Plus}
               onRun={async () => {
-                const r = await run('Add Roblox preset', () => invoke('bypass:addRobloxPreset'))
+                const r = await run(t('bypass.page.addRoblox'), () => invoke('bypass:addRobloxPreset'))
                 if (r) setSelectedId('roblox')
               }}
             >
-              Add Roblox preset
+              {t('bypass.page.addRoblox')}
             </AsyncButton>
           )}
           <p className="faint small" style={{ margin: 0 }}>
-            Games can start a profile automatically when they launch (Games page).
+            {t('bypass.page.gamesHint')}
           </p>
         </Card>
 
@@ -187,12 +201,12 @@ export function BypassPage(): ReactNode {
                 <>
                   <BypassBadge s={b.profileId === selected.id || b.state === 'external' ? b : { ...b, state: 'stopped' }} />
                   {running && b.profileId === selected.id ? (
-                    <AsyncButton variant="danger" onRun={() => run('Stop bypass', () => invoke('bypass:stop'))}>
-                      Stop
+                    <AsyncButton variant="danger" onRun={() => run(t('bypass.page.stopRun'), () => invoke('bypass:stop'))}>
+                      {t('bypass.page.stop')}
                     </AsyncButton>
                   ) : (
-                    <AsyncButton variant="primary" disabled={startBlocked || running || dirty} onRun={() => run('Start bypass', () => invoke('bypass:start', selected.id))}>
-                      Start
+                    <AsyncButton variant="primary" disabled={startBlocked || running || dirty} onRun={() => run(t('bypass.page.startRun'), () => invoke('bypass:start', selected.id))}>
+                      {t('bypass.page.start')}
                     </AsyncButton>
                   )}
                 </>
@@ -202,44 +216,44 @@ export function BypassPage(): ReactNode {
                 {running && b.profileId === selected.id && (
                   <div className="stat-row">
                     <div className="stat">
-                      <span className="label">PID</span>
+                      <span className="label">{t('bypass.page.pid')}</span>
                       <span className="value">{b.pid}</span>
                     </div>
                     <div className="stat">
-                      <span className="label">Uptime</span>
-                      <span className="value">{formatUptime(b.startedAt, now)}</span>
+                      <span className="label">{t('bypass.page.uptime')}</span>
+                      <span className="value">{uptime(t, b.startedAt, now)}</span>
                     </div>
                     {b.autoStartedFor && (
                       <div className="stat">
-                        <span className="label">Auto-started for</span>
+                        <span className="label">{t('bypass.page.autoStartedFor')}</span>
                         <span className="value">{b.autoStartedFor}</span>
                       </div>
                     )}
                   </div>
                 )}
-                <Field label="Name" htmlFor="bp-name">
+                <Field label={t('bypass.page.name')} htmlFor="bp-name">
                   <input id="bp-name" className="input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
                 </Field>
                 <Field
-                  label="winws arguments (one per line)"
+                  label={t('bypass.page.args')}
                   htmlFor="bp-args"
-                  hint="Only known winws options are accepted. Files (hostlists, ipsets, fake payloads) must be inside the Zapret folder; relative names are read from binaries\windows-x86_64."
+                  hint={t('bypass.page.argsHint')}
                 >
                   <textarea id="bp-args" className="input" rows={9} spellCheck={false} value={draft.args} onChange={(e) => setDraft({ ...draft, args: e.target.value })} />
                 </Field>
                 <div className="row between">
                   <div className="btn-row">
-                    <input aria-label=".bat file in the Zapret folder" className="input" style={{ width: 160 }} value={batName} onChange={(e) => setBatName(e.target.value)} />
+                    <input aria-label={t('bypass.page.batAria')} className="input" style={{ width: 160 }} value={batName} onChange={(e) => setBatName(e.target.value)} />
                     <AsyncButton
                       icon={FileDown}
                       onRun={() =>
-                        run('Read .bat', async () => {
+                        run(t('bypass.page.readBatRun'), async () => {
                           const args = await invoke('bypass:readBat', batName.trim())
                           setDraft({ ...draft, args: args.join('\n') })
                         })
                       }
                     >
-                      Load arguments from .bat
+                      {t('bypass.page.loadBat')}
                     </AsyncButton>
                   </div>
                   <div className="btn-row">
@@ -248,13 +262,13 @@ export function BypassPage(): ReactNode {
                         variant="ghost"
                         icon={Trash}
                         onRun={() =>
-                          run('Delete profile', async () => {
+                          run(t('bypass.page.deleteRun'), async () => {
                             await invoke('bypass:deleteProfile', selected.id)
                             setSelectedId(data.bypassProfiles[0]?.id ?? '')
                           })
                         }
                       >
-                        Delete
+                        {t('bypass.page.delete')}
                       </AsyncButton>
                     )}
                     <AsyncButton
@@ -263,17 +277,17 @@ export function BypassPage(): ReactNode {
                       disabled={!dirty}
                       onRun={() =>
                         run(
-                          'Save profile',
+                          t('bypass.page.saveRun'),
                           async () => {
                             const p = draftProfile()
                             if (!p) return
                             await invoke('bypass:saveProfile', { ...p, id: p.id || slug(p.name) })
                           },
-                          'Profile saved'
+                          t('bypass.page.saved')
                         )
                       }
                     >
-                      Save
+                      {t('common.save')}
                     </AsyncButton>
                   </div>
                 </div>
@@ -281,7 +295,7 @@ export function BypassPage(): ReactNode {
             </Card>
           )}
 
-          <Card title="Log" icon={ScrollText}>
+          <Card title={t('bypass.log.title')} icon={ScrollText}>
             <LogView lines={lines} />
           </Card>
         </div>

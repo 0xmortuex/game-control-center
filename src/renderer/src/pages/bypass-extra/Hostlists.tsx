@@ -4,11 +4,13 @@ import type { HostlistEditResult, HostlistOverview, HostlistView } from '../../.
 import { HOSTLIST_HISTORY_LIMIT } from '../../../../shared/zapret'
 import { invoke } from '../../api'
 import { useApp } from '../../state'
+import { useT } from '../../i18n'
 import { AsyncButton, Badge, Button, Card, Field, Notice } from '../../components/ui'
 import { defaultProfileId, describeEdit, filterLines, hasDiscordHosts, isRobloxProfile, listsForProfile, nonRobloxHosts, restartTarget, splitPasted } from './logic'
 
 export function Hostlists(): ReactNode {
   const { status, run } = useApp()
+  const t = useT()
   const [overview, setOverview] = useState<HostlistOverview | null>(null)
   const [profileId, setProfileId] = useState<string | null>(null)
   const [file, setFile] = useState<string | null>(null)
@@ -19,11 +21,11 @@ export function Hostlists(): ReactNode {
   const [feedback, setFeedback] = useState<string[] | null>(null)
 
   const loadOverview = useCallback(async (): Promise<void> => {
-    const o = await run('Read hostlists', () => invoke('zapret:hostlists'))
+    const o = await run(t('bypass.hostlists.readRun'), () => invoke('zapret:hostlists'))
     if (!o) return
     setOverview(o)
     setProfileId((cur) => cur ?? defaultProfileId(o))
-  }, [run])
+  }, [run, t])
 
   useEffect(() => {
     void loadOverview()
@@ -40,28 +42,28 @@ export function Hostlists(): ReactNode {
       setView(null)
       return
     }
-    void run('Read list', () => invoke('zapret:hostlistView', file)).then((v) => alive && v && setView(v))
+    void run(t('bypass.hostlists.readListRun'), () => invoke('zapret:hostlistView', file)).then((v) => alive && v && setView(v))
     return () => {
       alive = false
     }
-  }, [file, run])
+  }, [file, run, t])
 
   const applyResult = (r: HostlistEditResult): void => {
     setView(r.view)
-    setFeedback(describeEdit(r))
+    setFeedback(describeEdit(r, t))
     void loadOverview()
   }
 
   const edit = async (kind: 'add', inputs: string[]): Promise<void> => {
     if (!file) return
-    const r = await run('Edit hostlist', () => invoke('zapret:hostlistEdit', file, { kind, inputs }))
+    const r = await run(t('bypass.hostlists.editRun'), () => invoke('zapret:hostlistEdit', file, { kind, inputs }))
     if (r) applyResult(r)
   }
 
-  if (!overview) return <p className="muted">Reading the hostlists...</p>
+  if (!overview) return <p className="muted">{t('bypass.hostlists.reading')}</p>
   if (!overview.available) {
     return (
-      <Notice tone="info" title="Hostlist editor is not available yet">
+      <Notice tone="info" title={t('bypass.hostlists.unavailable')}>
         {overview.reason}
       </Notice>
     )
@@ -75,48 +77,48 @@ export function Hostlists(): ReactNode {
   return (
     <div className="stack">
       {overview.warning && (
-        <Notice tone="warn" title="Edits here would not reach your profiles">
+        <Notice tone="warn" title={t('bypass.hostlists.notReachTitle')}>
           {overview.warning}
         </Notice>
       )}
-      <Notice tone="info" title="Changes apply the next time a profile starts">
-        winws reads its hostlist when it starts. After editing, start the profile again{restart ? ' (the Restart button below does that)' : ''}.
+      <Notice tone="info" title={t('bypass.hostlists.nextStartTitle')}>
+        {restart ? t('bypass.hostlists.nextStartRestart') : t('bypass.hostlists.nextStart')}
       </Notice>
 
       <Card
-        title="Hostlist"
+        title={t('bypass.hostlists.title')}
         actions={
           <>
             <AsyncButton
               icon={Undo2}
               disabled={overview.historyCount === 0}
-              title={overview.lastEdit ? `Undo: ${overview.lastEdit.label}` : 'Nothing to undo'}
+              title={overview.lastEdit ? t('bypass.hostlists.undoTitle', { label: overview.lastEdit.label }) : t('bypass.hostlists.nothingToUndo')}
               onRun={() =>
-                run('Undo', async () => {
+                run(t('bypass.hostlists.undoRun'), async () => {
                   const r = await invoke('zapret:hostlistUndo')
-                  setFeedback([`Undone: ${r.label}`])
+                  setFeedback([t('bypass.hostlists.undone', { label: r.label })])
                   setFile(r.file)
                   setView(r.view)
                   await loadOverview()
                 })
               }
             >
-              Undo last edit ({overview.historyCount}/{HOSTLIST_HISTORY_LIMIT})
+              {t('bypass.hostlists.undo', { n: overview.historyCount, max: HOSTLIST_HISTORY_LIMIT })}
             </AsyncButton>
             {restart && (
               <AsyncButton
                 onRun={() =>
                   run(
-                    'Restart bypass',
+                    t('bypass.hostlists.restart'),
                     async () => {
                       await invoke('bypass:stop')
                       await invoke('bypass:start', restart)
                     },
-                    'Bypass restarted'
+                    t('bypass.hostlists.restarted')
                   )
                 }
               >
-                Restart bypass
+                {t('bypass.hostlists.restart')}
               </AsyncButton>
             )}
           </>
@@ -124,7 +126,7 @@ export function Hostlists(): ReactNode {
       >
         <div className="stack">
           <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-            <Field label="Profile" htmlFor="hl-profile">
+            <Field label={t('bypass.hostlists.profile')} htmlFor="hl-profile">
               <select id="hl-profile" className="input" value={profileId ?? ''} onChange={(e) => setProfileId(e.target.value)}>
                 {overview.profiles.map((p) => (
                   <option key={p.profileId} value={p.profileId}>
@@ -133,7 +135,7 @@ export function Hostlists(): ReactNode {
                 ))}
               </select>
             </Field>
-            <Field label="List file" htmlFor="hl-file">
+            <Field label={t('bypass.hostlists.listFile')} htmlFor="hl-file">
               <select id="hl-file" className="input" value={file ?? ''} onChange={(e) => setFile(e.target.value)}>
                 {files.map((f) => (
                   <option key={f} value={f}>
@@ -145,17 +147,17 @@ export function Hostlists(): ReactNode {
           </div>
           {profile && profile.outside.length > 0 && (
             <p className="faint small" style={{ margin: 0 }}>
-              This profile also reads {profile.outside.join(', ')}, which is outside the app's lists folder and not editable here.
+              {t('bypass.hostlists.outside', { files: profile.outside.join(', ') })}
             </p>
           )}
 
           {roblox && view && (
-            <div className="stack tight" aria-label="Roblox hosts">
-              <span className="faint small">The Roblox preset needs these hosts (nothing is added for you):</span>
+            <div className="stack tight" aria-label={t('bypass.hostlists.robloxAria')}>
+              <span className="faint small">{t('bypass.hostlists.robloxNeeds')}</span>
               <div className="btn-row">
                 {view.robloxCoverage.map((c) => (
                   <Badge key={c.host} tone={c.present ? 'ok' : 'warn'}>
-                    {c.host}: {c.present ? (c.by === c.host ? 'in the list' : `covered by ${c.by ?? ''}`) : 'missing'}
+                    {c.present ? (c.by === c.host ? t('bypass.hostlists.hostInList', { host: c.host }) : t('bypass.hostlists.hostCovered', { host: c.host, by: c.by ?? '' })) : t('bypass.hostlists.hostMissing', { host: c.host })}
                   </Badge>
                 ))}
               </div>
@@ -163,26 +165,27 @@ export function Hostlists(): ReactNode {
           )}
 
           {roblox && view && nonRobloxHosts(view.hosts).length > 0 && (
-            <Notice tone="warn" title="This Roblox list holds other sites">
-              {hasDiscordHosts(view.hosts) ? 'Discord is in this list: it can break Discord screen sharing. ' : ''}
-              The Roblox preset only needs roblox.com and rbxcdn.com. Other sites in the list: {nonRobloxHosts(view.hosts).join(', ')}.
+            <Notice tone="warn" title={t('bypass.hostlists.otherSitesTitle')}>
+              {hasDiscordHosts(view.hosts)
+                ? t('bypass.hostlists.otherSitesDiscord', { hosts: nonRobloxHosts(view.hosts).join(', ') })
+                : t('bypass.hostlists.otherSites', { hosts: nonRobloxHosts(view.hosts).join(', ') })}
               <div className="btn-row" style={{ marginTop: 8 }}>
                 <AsyncButton
                   variant="primary"
                   onRun={async () => {
                     if (!file) return
-                    const r = await run('Roblox only', () => invoke('zapret:hostlistEdit', file, { kind: 'remove', hosts: nonRobloxHosts(view.hosts) }))
+                    const r = await run(t('bypass.hostlists.robloxOnly'), () => invoke('zapret:hostlistEdit', file, { kind: 'remove', hosts: nonRobloxHosts(view.hosts) }))
                     if (r) applyResult(r)
                   }}
                 >
-                  Keep Roblox only
+                  {t('bypass.hostlists.robloxOnly')}
                 </AsyncButton>
               </div>
             </Notice>
           )}
 
           <div className="divider" />
-          <Field label="Add a site" htmlFor="hl-site" hint="Type or paste the site you are on (an address like https://www.example.com/page works). Lower-cased and de-duplicated; a domain also covers its subdomains.">
+          <Field label={t('bypass.hostlists.addSite')} htmlFor="hl-site" hint={t('bypass.hostlists.addSiteHint')}>
             <div className="btn-row">
               <input
                 id="hl-site"
@@ -205,23 +208,23 @@ export function Hostlists(): ReactNode {
                   setSite('')
                 }}
               >
-                Add
+                {t('bypass.hostlists.add')}
               </AsyncButton>
             </div>
           </Field>
-          <Field label="Add many (paste a list)" htmlFor="hl-paste">
-            <textarea id="hl-paste" className="input" rows={3} value={pasted} spellCheck={false} onChange={(e) => setPasted(e.target.value)} placeholder="one domain per line; # comments are ignored" />
+          <Field label={t('bypass.hostlists.addMany')} htmlFor="hl-paste">
+            <textarea id="hl-paste" className="input" rows={3} value={pasted} spellCheck={false} onChange={(e) => setPasted(e.target.value)} placeholder={t('bypass.hostlists.pastePlaceholder')} />
           </Field>
           <div className="btn-row">
             <AsyncButton
               icon={ClipboardPaste}
               onRun={() =>
-                run('Read clipboard', async () => {
+                run(t('bypass.hostlists.clipboardRun'), async () => {
                   setPasted(await invoke('zapret:readClipboard'))
                 })
               }
             >
-              Paste from clipboard
+              {t('bypass.hostlists.paste')}
             </AsyncButton>
             <AsyncButton
               variant="primary"
@@ -233,7 +236,7 @@ export function Hostlists(): ReactNode {
                 setPasted('')
               }}
             >
-              Add these
+              {t('bypass.hostlists.addThese')}
             </AsyncButton>
           </div>
 
@@ -249,15 +252,15 @@ export function Hostlists(): ReactNode {
         </div>
       </Card>
 
-      <Card title={file ?? 'List'} actions={view ? <Badge>{view.hosts.length} domains</Badge> : undefined}>
+      <Card title={file ?? t('bypass.hostlists.list')} actions={view ? <Badge>{t('bypass.hostlists.domains', { count: view.hosts.length })}</Badge> : undefined}>
         <div className="stack">
           <div className="btn-row">
             <Search size={16} aria-hidden="true" />
-            <input aria-label="Search the list" className="input" style={{ flex: 1 }} value={query} placeholder="Search" onChange={(e) => setQuery(e.target.value)} />
+            <input aria-label={t('bypass.hostlists.searchAria')} className="input" style={{ flex: 1 }} value={query} placeholder={t('bypass.hostlists.search')} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          <div className="log" role="list" aria-label="Hostlist lines">
+          <div className="log" role="list" aria-label={t('bypass.hostlists.linesAria')}>
             {filtered.shown.length === 0 ? (
-              <span className="faint">{view ? 'No lines match.' : 'Reading...'}</span>
+              <span className="faint">{view ? t('bypass.hostlists.noMatch') : t('bypass.hostlists.readingShort')}</span>
             ) : (
               filtered.shown.map((l, i) => (
                 <div key={`${i}-${l.text}`} className="line" role="listitem" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -270,11 +273,11 @@ export function Hostlists(): ReactNode {
                       variant="ghost"
                       iconOnly
                       icon={X}
-                      aria-label={`Remove ${l.host}`}
+                      aria-label={t('bypass.hostlists.removeAria', { host: l.host })}
                       onClick={() => {
                         if (!file || !l.host) return
                         const host = l.host
-                        void run('Remove domain', () => invoke('zapret:hostlistEdit', file, { kind: 'remove', hosts: [host] })).then((r) => r && applyResult(r))
+                        void run(t('bypass.hostlists.removeRun'), () => invoke('zapret:hostlistEdit', file, { kind: 'remove', hosts: [host] })).then((r) => r && applyResult(r))
                       }}
                     />
                   )}
@@ -282,7 +285,7 @@ export function Hostlists(): ReactNode {
               ))
             )}
           </div>
-          {filtered.hidden > 0 && <span className="faint small">{filtered.hidden} more lines match; narrow the search to see them.</span>}
+          {filtered.hidden > 0 && <span className="faint small">{t('bypass.hostlists.moreMatch', { count: filtered.hidden })}</span>}
         </div>
       </Card>
     </div>

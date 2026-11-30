@@ -30,7 +30,7 @@ import { destBinDir, importBundle, planImport, verifyBundle, winwsShaOf, type Bu
 import type { ExtraStore } from './extra-store'
 import { HostlistService, LIST_FILE_RE } from './hostlist'
 import { detectLegacy, type LegacyProbe } from './legacy'
-import { ZAPRET_NOTICE } from './notice'
+import { t } from '../i18n'
 
 export interface ZapretServiceDeps {
   dataDir: string
@@ -92,7 +92,8 @@ export class ZapretService {
       settingsZapretDir: settingsDir,
       defaultSourceDir: this.deps.defaultSourceDir,
       winwsSha256: winwsShaOf(record),
-      notice: ZAPRET_NOTICE
+      // NOTICE.txt on disk stays English (bundle.ts); the page shows it in the app's language.
+      notice: t('bypass.notice.text')
     }
   }
 
@@ -120,7 +121,7 @@ export class ZapretService {
   }
 
   async import(sourceDir: string, confirmed: ConfirmedFile[]): Promise<ImportResult> {
-    if (this.deps.bypassBusy()) throw new Error('Stop the bypass before importing: its files cannot be replaced while winws runs from them.')
+    if (this.deps.bypassBusy()) throw new Error(t('bypass.service.stopFirst'))
     const result = await importBundle({ sourceDir, destRoot: this.destDir(), confirmed, previous: this.deps.extra.get().bundle }, this.deps.bundle)
     if (result.changed) this.deps.extra.update((d) => ({ ...d, bundle: result.record }))
     const dirChanged = path.resolve(this.deps.settingsZapretDir()).toLowerCase() !== path.resolve(this.destDir()).toLowerCase()
@@ -134,7 +135,7 @@ export class ZapretService {
     // The helper runs winws only if it matches the pin in its task. A new copy means a new pin, written
     // by re-registering the task elevated (one admin prompt); the app itself cannot change that pin.
     if (!(await this.deps.helperTask.installed())) {
-      return { ...result, next: 'The files are copied. Set up the admin helper once in Settings (one admin prompt) to start the bypass.' }
+      return { ...result, next: t('bypass.service.nextSetUpHelper') }
     }
     try {
       await this.deps.helperTask.repin()
@@ -143,16 +144,16 @@ export class ZapretService {
       this.deps.log(`zapret import: the admin helper was not updated: ${why}`)
       return {
         ...result,
-        next: `The files are copied, but the admin helper still pins the previous winws.exe (${why}). Run "Set up admin helper" in Settings once to pin the app's copy.`
+        next: t('bypass.service.nextRepinFailed', { why })
       }
     }
     this.deps.log('zapret import: the admin helper now pins the imported winws.exe')
-    return { ...result, next: 'The files are copied and the admin helper now pins this winws.exe.' }
+    return { ...result, next: t('bypass.service.nextPinned') }
   }
 
   verify(): VerifyReport {
     const record = this.deps.extra.get().bundle
-    if (!record) throw new Error('Nothing has been imported yet.')
+    if (!record) throw new Error(t('bypass.service.nothingImported'))
     return verifyBundle(record, this.destDir(), this.deps.now)
   }
 
@@ -162,7 +163,7 @@ export class ZapretService {
     const record = this.deps.extra.get().bundle
     const dir = this.binDir()
     if (!record) {
-      return { available: false, reason: 'Import Zapret into the app first. The editor only changes the app\'s own copy, never your original folder.', dir, lists: [], profiles: [], warning: null, historyCount: 0, lastEdit: null }
+      return { available: false, reason: t('bypass.service.importFirst'), dir, lists: [], profiles: [], warning: null, historyCount: 0, lastEdit: null }
     }
     const lists = this.hostlists.lists()
     const profiles: HostlistProfileLists[] = this.deps.profiles().map((p) => {
@@ -185,7 +186,7 @@ export class ZapretService {
       profiles,
       warning: here
         ? null
-        : `Profiles currently read their lists from ${this.deps.settingsZapretDir()}, not from the app's copy, so edits here would not apply. Import again (or set the Zapret folder in Settings to ${this.destDir()}).`,
+        : t('bypass.service.listsElsewhere', { dir: this.deps.settingsZapretDir(), own: this.destDir() }),
       historyCount: this.hostlists.historyCount(),
       lastEdit: this.hostlists.lastEdit()
     }
@@ -207,8 +208,8 @@ export class ZapretService {
 
   async setAutostart(enable: boolean, profileId: string | null): Promise<AutostartStatus> {
     if (enable) {
-      if (!profileId) throw new Error('Choose the profile to start at sign-in.')
-      if (!this.deps.profiles().some((p) => p.id === profileId)) throw new Error(`There is no bypass profile "${profileId}".`)
+      if (!profileId) throw new Error(t('bypass.service.chooseProfile'))
+      if (!this.deps.profiles().some((p) => p.id === profileId)) throw new Error(t('bypass.service.noProfile', { id: profileId }))
       await this.deps.helperRequest({ type: 'bypass.autostart.enable', profileId })
       this.deps.extra.update((d) => ({ ...d, autostart: { profileId, registeredAt: this.deps.now().toISOString() } }))
       this.deps.log(`bypass autostart turned on for profile "${profileId}" (task "${BYPASS_TASK_NAME}")`)

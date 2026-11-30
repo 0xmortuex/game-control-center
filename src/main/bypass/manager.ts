@@ -10,6 +10,7 @@ import type { BypassStatus, LogLine } from '../../shared/types'
 import type { ProcessInfo } from '../processes/list'
 import type { HelperCommand, HelperEvent, HelperResults } from '../helper/protocol'
 import { validateWinwsArgs } from './winws-args'
+import { t } from '../i18n'
 
 export interface BypassDeps {
   request: <C extends HelperCommand>(command: C) => Promise<HelperResults[C['type']]>
@@ -68,7 +69,7 @@ export class BypassManager extends EventEmitter<{ status: []; log: [LogLine] }> 
     const changed = external.join(',') !== this._status.externalPids.join(',')
     if (!changed) return
     if (external.length > 0 && this._status.externalPids.length === 0) {
-      this.log('app', `winws.exe is running outside the app (PID ${external.join(', ')}). It is left alone; the app will not start a second one.`)
+      this.log('app', t('bypass.manager.externalLog', { pids: external.join(', ') }))
     }
     const state = this._status.state === 'stopped' || this._status.state === 'external' ? (external.length > 0 ? 'external' : 'stopped') : this._status.state
     this.set({ externalPids: external, state })
@@ -78,24 +79,27 @@ export class BypassManager extends EventEmitter<{ status: []; log: [LogLine] }> 
     const s = this._status
     const blocked = this.deps.blockedBy?.('start') ?? null
     if (blocked) throw new Error(blocked)
-    if (s.state === 'running' || s.state === 'starting') throw new Error(`The bypass is already ${s.state} (PID ${s.pid ?? '?'}).`)
+    if (s.state === 'running' || s.state === 'starting') {
+      throw new Error(s.state === 'running' ? t('bypass.manager.alreadyRunning', { pid: s.pid ?? '?' }) : t('bypass.manager.alreadyStarting', { pid: s.pid ?? '?' }))
+    }
     if (s.externalPids.length > 0) {
-      throw new Error(`winws.exe is already running outside the app (PID ${s.externalPids.join(', ')}); not starting a second one.`)
+      throw new Error(t('bypass.manager.externalRefused', { pids: s.externalPids.join(', ') }))
     }
     const { profiles, zapretDir } = this.deps.profiles()
     const profile = profiles.find((p) => p.id === profileId)
-    if (!profile) throw new Error(`Bypass profile "${profileId}" does not exist.`)
+    if (!profile) throw new Error(t('bypass.manager.noProfile', { id: profileId }))
     validateWinwsArgs(profile.args, zapretDir) // fail early with a readable message
     this.set({ state: 'starting', profileId, message: null, autoStartedFor })
-    this.log('app', `Starting ${profile.name}${autoStartedFor ? ` (auto, for ${autoStartedFor})` : ''}: winws ${profile.args.join(' ')}`)
+    const args = profile.args.join(' ')
+    this.log('app', autoStartedFor ? t('bypass.manager.startingAuto', { name: profile.name, game: autoStartedFor, args }) : t('bypass.manager.starting', { name: profile.name, args }))
     try {
       const { pid } = await this.deps.request({ type: 'winws.start', args: profile.args })
       this.set({ state: 'running', pid, startedAt: new Date((this.deps.now ?? Date.now)()).toISOString() })
-      this.log('app', `winws running, PID ${pid}`)
+      this.log('app', t('bypass.manager.running', { pid }))
     } catch (err) {
       const message = (err as Error).message
       this.set({ state: 'error', pid: null, startedAt: null, message, autoStartedFor: null })
-      this.log('app', `Start failed: ${message}`)
+      this.log('app', t('bypass.manager.startFailed', { message }))
       throw err
     }
   }
@@ -104,7 +108,7 @@ export class BypassManager extends EventEmitter<{ status: []; log: [LogLine] }> 
     const s = this._status
     const blocked = this.deps.blockedBy?.('stop') ?? null
     if (blocked && (s.state === 'running' || s.state === 'starting')) throw new Error(blocked)
-    if (s.state === 'external') throw new Error('This winws was started outside the app (for example by the "Zapret Roblox Bypass" task); stop it there.')
+    if (s.state === 'external') throw new Error(t('bypass.manager.stopExternal'))
     if (s.state !== 'running') {
       this.set({ state: s.externalPids.length > 0 ? 'external' : 'stopped', message: null, profileId: null, autoStartedFor: null })
       return
@@ -123,15 +127,15 @@ export class BypassManager extends EventEmitter<{ status: []; log: [LogLine] }> 
     if (event.type === 'winws.output') this.log(event.stream, event.line)
     else if (event.type === 'winws.exit' && event.pid === this._status.pid) {
       const expected = this._status.state === 'stopping'
-      this.log('app', `winws (PID ${event.pid}) exited${event.code !== null ? ` with code ${event.code}` : ''}`)
-      this.markStopped(expected ? null : `winws exited unexpectedly${event.code !== null ? ` (code ${event.code})` : ''}. See the log.`)
+      this.log('app', event.code !== null ? t('bypass.manager.exitedCode', { pid: event.pid, code: event.code }) : t('bypass.manager.exited', { pid: event.pid }))
+      this.markStopped(expected ? null : event.code !== null ? t('bypass.manager.unexpectedCode', { code: event.code }) : t('bypass.manager.unexpected'))
     }
   }
 
   /** The helper went away: anything it ran is gone with it. */
   onHelperClosed(): void {
     if (this._status.state === 'running' || this._status.state === 'starting' || this._status.state === 'stopping') {
-      this.markStopped('The admin helper stopped, so the bypass stopped too.')
+      this.markStopped(t('bypass.manager.helperStopped'))
     }
   }
 

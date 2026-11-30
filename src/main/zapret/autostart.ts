@@ -18,6 +18,7 @@ import { BYPASS_TASK_NAME, START_BYPASS_FLAG, type AutostartStatus } from '../..
 import { validateWinwsArgs } from '../bypass/winws-args'
 import { ExecError, type ExecResult } from '../exec'
 import { parseWhoamiSid, quoteArg, xmlEscape } from '../helper/setup'
+import { t } from '../i18n'
 
 export type CommandRunner = (file: string, args: readonly string[]) => Promise<ExecResult>
 
@@ -156,10 +157,10 @@ export class BypassAutostart {
     const d = this.deps
     if (!idSchema.safeParse(profileId).success) throw new AutostartError(`"${profileId}" is not a valid profile id`)
     const profile = d.profiles().find((p) => p.id === profileId)
-    if (!profile) throw new AutostartError(`There is no stored bypass profile "${profileId}", so it cannot be started at sign-in.`)
+    if (!profile) throw new AutostartError(t('bypass.autostartMain.noProfile', { id: profileId }))
     const launch = d.launch
     if (launch === null) {
-      throw new AutostartError('No winws.exe is pinned in the admin helper, so the bypass cannot be started at sign-in. Import Zapret on the Bypass page first.')
+      throw new AutostartError(t('bypass.autostartMain.noPin'))
     }
     validateWinwsArgs(profile.args, launch.zapretDir) // refuse now, not at the next sign-in
     const sid = parseWhoamiSid((await d.run('whoami.exe', ['/user', '/fo', 'csv', '/nh'])).stdout)
@@ -171,7 +172,7 @@ export class BypassAutostart {
     } finally {
       d.removeFile(file)
     }
-    if (!(await taskExists(d.run))) throw new AutostartError('schtasks finished but the bypass task does not exist.')
+    if (!(await taskExists(d.run))) throw new AutostartError(t('bypass.autostartMain.notCreated'))
     d.log(`bypass autostart registered for profile "${profileId}" (task "${BYPASS_TASK_NAME}")`)
     return { taskName: BYPASS_TASK_NAME, profileId }
   }
@@ -183,7 +184,7 @@ export class BypassAutostart {
       return { removed: false }
     }
     await d.run('schtasks.exe', ['/delete', '/tn', BYPASS_TASK_NAME, '/f'])
-    if (await taskExists(d.run)) throw new AutostartError(`The task "${BYPASS_TASK_NAME}" still exists after removal.`)
+    if (await taskExists(d.run)) throw new AutostartError(t('bypass.autostartMain.notRemoved', { task: BYPASS_TASK_NAME }))
     d.log(`bypass autostart removed (task "${BYPASS_TASK_NAME}")`)
     return { removed: true }
   }
@@ -202,7 +203,7 @@ export async function readAutostartStatus(run: CommandRunner, recordedProfileId:
     if (err instanceof ExecError && err.exitCode === 1) {
       return { registered: false, profileId: null, profileSource: 'none', detail: null }
     }
-    return { registered: null, profileId: recordedProfileId, profileSource: recordedProfileId ? 'app-record' : 'none', detail: `Could not read the task: ${(err as Error).message}` }
+    return { registered: null, profileId: recordedProfileId, profileSource: recordedProfileId ? 'app-record' : 'none', detail: t('bypass.autostartMain.unreadable', { error: (err as Error).message }) }
   }
   const parsed = parseAutostartTaskXml(xml)
   if (parsed.profileId) return { registered: true, profileId: parsed.profileId, profileSource: 'task', detail: null }
@@ -210,6 +211,6 @@ export async function readAutostartStatus(run: CommandRunner, recordedProfileId:
     registered: true,
     profileId: recordedProfileId,
     profileSource: recordedProfileId ? 'app-record' : 'none',
-    detail: 'The task exists but its arguments do not name a bypass profile. Turn autostart off and on again.'
+    detail: t('bypass.autostartMain.noProfileInTask')
   }
 }

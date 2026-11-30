@@ -18,7 +18,10 @@ import {
   splitPasted,
   summarizePlan
 } from '../src/renderer/src/pages/bypass-extra/logic'
+import { i18nFor } from '../src/shared/i18n'
 import type { HostlistEditResult, HostlistLine, HostlistOverview, ImportFilePlan, ImportPlan, LegacyItem } from '../src/shared/zapret'
+
+const { t, fmt } = i18nFor('en')
 
 const file = (name: string, role: ImportFilePlan['role'], state: ImportFilePlan['state'], size = 100): ImportFilePlan => ({
   name,
@@ -57,12 +60,12 @@ describe('import confirmation', () => {
   })
 
   it('summarises what will happen in plain words', () => {
-    const s = summarizePlan(p)
+    const s = summarizePlan(p, t)
     expect(s).toMatchObject({ toCopy: 2, same: 1, kept: 1, importable: true })
     expect(s.sentence).toBe('2 files will be copied, 1 edited list kept. Your original folder is not changed.')
-    expect(summarizePlan(plan([file('a', 'program', 'same')], { upToDate: true })).sentence).toMatch(/already has exactly these files/)
-    expect(summarizePlan(plan([], { problems: ['x'] })).sentence).toBe('This folder cannot be imported.')
-    expect(summarizePlan(plan([file('a', 'program', 'new')])).sentence).toMatch(/^1 file will be copied\./)
+    expect(summarizePlan(plan([file('a', 'program', 'same')], { upToDate: true }), t).sentence).toMatch(/already has exactly these files/)
+    expect(summarizePlan(plan([], { problems: ['x'] }), t).sentence).toBe('This folder cannot be imported.')
+    expect(summarizePlan(plan([file('a', 'program', 'new')]), t).sentence).toMatch(/^1 file will be copied\./)
   })
 
   it('groups files for display: program, support, lists', () => {
@@ -73,10 +76,10 @@ describe('import confirmation', () => {
   })
 
   it('formats sizes', () => {
-    expect(formatBytes(512)).toBe('512 B')
-    expect(formatBytes(2048)).toBe('2.0 KB')
-    expect(formatBytes(203776)).toBe('199.0 KB')
-    expect(formatBytes(2954293)).toBe('2.82 MB')
+    expect(formatBytes(512, fmt)).toBe('512 B')
+    expect(formatBytes(2048, fmt)).toBe('2.0 KB')
+    expect(formatBytes(203776, fmt)).toBe('199.0 KB')
+    expect(formatBytes(2954293, fmt)).toBe('2.82 MB')
   })
 })
 
@@ -133,8 +136,8 @@ describe('hostlist panel', () => {
       view: { file: 'list.txt', lines: [], hosts: [], sizeBytes: 0, robloxCoverage: [] },
       historyCount: 1
     }
-    expect(describeEdit(r)).toEqual(['Added: a.example.com', 'Already in the list: roblox.com', 'Skipped "bad host": contains a space'])
-    expect(describeEdit({ ...r, added: [], alreadyThere: [], rejected: [] })).toEqual(['Nothing to change.'])
+    expect(describeEdit(r, t)).toEqual(['Added: a.example.com', 'Already in the list: roblox.com', 'Skipped "bad host": contains a space'])
+    expect(describeEdit({ ...r, added: [], alreadyThere: [], rejected: [] }, t)).toEqual(['Nothing to change.'])
   })
 
   it('offers a restart only while the app\'s own bypass runs', () => {
@@ -146,15 +149,15 @@ describe('hostlist panel', () => {
 
 describe('autostart panel', () => {
   it('says what is on, and blocks the toggle when the helper is missing or in safe mode', () => {
-    const on = describeAutostart({ registered: true, profileId: 'roblox', profileSource: 'task', detail: null }, 'connected', 'Roblox (owner preset)')
+    const on = describeAutostart({ registered: true, profileId: 'roblox', profileSource: 'task', detail: null }, 'connected', 'Roblox (owner preset)', t)
     expect(on).toMatchObject({ tone: 'ok', canToggle: true, blockedReason: null })
     expect(on.headline).toBe('On: starts Roblox (owner preset) when you sign in')
-    const off = describeAutostart({ registered: false, profileId: null, profileSource: 'none', detail: null }, 'installed', null)
+    const off = describeAutostart({ registered: false, profileId: null, profileSource: 'none', detail: null }, 'installed', null, t)
     expect(off).toMatchObject({ tone: 'info', canToggle: true })
-    expect(describeAutostart({ registered: false, profileId: null, profileSource: 'none', detail: null }, 'not-installed', null)).toMatchObject({ canToggle: false, blockedReason: expect.stringMatching(/admin helper/) as unknown })
-    expect(describeAutostart({ registered: false, profileId: null, profileSource: 'none', detail: null }, 'safe-mode', null).canToggle).toBe(false)
-    expect(describeAutostart({ registered: null, profileId: null, profileSource: 'none', detail: 'x' }, 'connected', null).tone).toBe('warn')
-    expect(describeAutostart(null, 'connected', null).canToggle).toBe(false)
+    expect(describeAutostart({ registered: false, profileId: null, profileSource: 'none', detail: null }, 'not-installed', null, t)).toMatchObject({ canToggle: false, blockedReason: expect.stringMatching(/admin helper/) as unknown })
+    expect(describeAutostart({ registered: false, profileId: null, profileSource: 'none', detail: null }, 'safe-mode', null, t).canToggle).toBe(false)
+    expect(describeAutostart({ registered: null, profileId: null, profileSource: 'none', detail: 'x' }, 'connected', null, t).tone).toBe('warn')
+    expect(describeAutostart(null, 'connected', null, t).canToggle).toBe(false)
   })
 })
 
@@ -177,9 +180,9 @@ describe('other starters panel', () => {
   })
 
   it('summarises what was found', () => {
-    expect(legacyHeadline([])).toBe('No other bypass starters found.')
-    expect(legacyHeadline([item({ ownedByApp: true })])).toBe('No other bypass starters found.')
-    expect(legacyHeadline([item({}), item({ name: 'B' }), item({ kind: 'startup-item', deleteCommand: null }), item({ kind: 'process', deleteCommand: null })])).toBe(
+    expect(legacyHeadline([], t)).toBe('No other bypass starters found.')
+    expect(legacyHeadline([item({ ownedByApp: true })], t)).toBe('No other bypass starters found.')
+    expect(legacyHeadline([item({}), item({ name: 'B' }), item({ kind: 'startup-item', deleteCommand: null }), item({ kind: 'process', deleteCommand: null })], t)).toBe(
       'Found 2 scheduled tasks, 1 startup entry, 1 running winws.'
     )
   })

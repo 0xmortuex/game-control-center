@@ -13,6 +13,7 @@ import path from 'node:path'
 import { HELPER_FLAG, HELPER_TASK_NAME } from '../../shared/app'
 import { BYPASS_TASK_NAME, type LegacyItem, type LegacyReport } from '../../shared/zapret'
 import { runFile, runPowerShell } from '../exec'
+import { t } from '../i18n'
 
 // ---- what the probe returns ----------------------------------------------------
 
@@ -155,37 +156,32 @@ function isOwnTask(name: string): boolean {
   return n === HELPER_TASK_NAME.toLowerCase() || n === BYPASS_TASK_NAME.toLowerCase()
 }
 
-const ADVICE_TASK =
-  'This task starts a bypass at sign-in on its own. With the app\'s autostart on, the same bypass would be started twice: remove it in Task Scheduler once the app\'s autostart is on.'
-const ADVICE_STARTUP = 'This item runs at sign-in. Remove it from the Startup folder (or turn it off in Settings > Apps > Startup) once the app\'s autostart is on.'
-const ADVICE_RUNKEY = 'This registry value runs at sign-in. Remove it yourself (Settings > Apps > Startup, or regedit) once the app\'s autostart is on.'
-
-async function taskItem(t: TaskInfo, readText: (f: string) => Promise<string | null>): Promise<LegacyItem | null> {
-  if (!t.uri) return null
-  const name = taskDisplayName(t.uri)
-  if (t.actions.length === 0) return null
+async function taskItem(task: TaskInfo, readText: (f: string) => Promise<string | null>): Promise<LegacyItem | null> {
+  if (!task.uri) return null
+  const name = taskDisplayName(task.uri)
+  if (task.actions.length === 0) return null
   const own = isOwnTask(name)
-  for (const a of t.actions) {
+  for (const a of task.actions) {
     const line = [a.command, a.arguments ?? ''].join(' ').trim()
-    const detail = a.workingDirectory ? `${line} (in ${a.workingDirectory})` : line
+    const detail = a.workingDirectory ? t('bypass.legacy.detailIn', { line, dir: a.workingDirectory }) : line
     let reason: string | null = null
-    if (WINWS_RE.test(line)) reason = 'its action runs winws.exe'
+    if (WINWS_RE.test(line)) reason = t('bypass.legacy.reasonWinws')
     else if (ZAPRET_BAT_RE.test(line) || (/\.(bat|cmd)\b/i.test(line) && /zapret/i.test(a.workingDirectory ?? ''))) {
-      reason = 'its action runs a .bat file in a Zapret folder'
+      reason = t('bypass.legacy.reasonBat')
     } else if (/\.(bat|cmd)$/i.test(a.command)) {
       const text = await readText(a.command)
-      if (text !== null && WINWS_RE.test(text)) reason = 'its .bat file starts winws.exe'
+      if (text !== null && WINWS_RE.test(text)) reason = t('bypass.legacy.reasonBatWinws')
     }
     if (reason === null) continue
-    const trig = t.triggers.length > 0 ? ` Trigger: ${t.triggers.join(', ')}.` : ''
+    const triggers = task.triggers.join(', ')
     if (own) {
       return {
         kind: 'scheduled-task',
         name,
         detail,
-        reason: `${reason}.${trig} This is the app's own task.`,
+        reason: triggers !== '' ? t('bypass.legacy.taskOwnTrigger', { reason, triggers }) : t('bypass.legacy.taskOwn', { reason }),
         deleteCommand: null,
-        advice: 'This is the app\'s own task; nothing to remove here.',
+        advice: t('bypass.legacy.adviceOwn'),
         ownedByApp: true
       }
     }
@@ -193,9 +189,9 @@ async function taskItem(t: TaskInfo, readText: (f: string) => Promise<string | n
       kind: 'scheduled-task',
       name,
       detail,
-      reason: `${reason}.${trig}`,
+      reason: triggers !== '' ? t('bypass.legacy.taskTrigger', { reason, triggers }) : t('bypass.legacy.task', { reason }),
       deleteCommand: deleteCommandFor(name),
-      advice: deleteCommandFor(name) ? ADVICE_TASK : `${ADVICE_TASK} Its name has unusual characters, so delete it from the Task Scheduler window.`,
+      advice: deleteCommandFor(name) ? t('bypass.legacy.adviceTask') : t('bypass.legacy.adviceTaskUnusual'),
       ownedByApp: false
     }
   }
@@ -221,15 +217,15 @@ export async function detectLegacy(probe: LegacyProbe, opts: DetectOptions): Pro
     }
   }
 
-  const xml = await attempt('Scheduled tasks could not be read', () => probe.tasksXml())
+  const xml = await attempt(t('bypass.legacy.tasksUnreadable'), () => probe.tasksXml())
   if (xml !== null) {
-    for (const t of parseTasksXml(xml)) {
-      const item = await taskItem(t, (f) => probe.readTextFile(f))
+    for (const task of parseTasksXml(xml)) {
+      const item = await taskItem(task, (f) => probe.readTextFile(f))
       if (item) items.push(item)
     }
   }
 
-  const startup = await attempt('Startup folders could not be read', () => probe.startupItems())
+  const startup = await attempt(t('bypass.legacy.startupUnreadable'), () => probe.startupItems())
   for (const s of startup ?? []) {
     const hitName = /zapret|winws/i.test(s.file)
     const hitContent = s.content !== null && /zapret|winws/i.test(s.content)
@@ -238,40 +234,41 @@ export async function detectLegacy(probe: LegacyProbe, opts: DetectOptions): Pro
       kind: 'startup-item',
       name: s.file,
       detail: path.join(s.dir, s.file),
-      reason: hitName ? 'its name mentions zapret or winws.' : 'the script inside it mentions zapret or winws.',
+      reason: hitName ? t('bypass.legacy.reasonName') : t('bypass.legacy.reasonScript'),
       deleteCommand: null,
-      advice: ADVICE_STARTUP,
+      advice: t('bypass.legacy.adviceStartup'),
       ownedByApp: false
     })
   }
 
-  const runKeys = await attempt('Run keys could not be read', () => probe.runKeys())
+  const runKeys = await attempt(t('bypass.legacy.runKeysUnreadable'), () => probe.runKeys())
   for (const r of runKeys ?? []) {
     if (!/zapret|winws/i.test(r.name) && !/zapret|winws/i.test(r.value)) continue
     items.push({
       kind: 'run-key',
       name: r.name,
       detail: `${r.key}: ${r.value}`,
-      reason: 'a Run key value mentions zapret or winws.',
+      reason: t('bypass.legacy.reasonRunKey'),
       deleteCommand: null,
-      advice: ADVICE_RUNKEY,
+      advice: t('bypass.legacy.adviceRunKey'),
       ownedByApp: false
     })
   }
 
-  const procs = await attempt('Running programs could not be read', () => probe.winwsProcesses())
+  const procs = await attempt(t('bypass.legacy.processesUnreadable'), () => probe.winwsProcesses())
   for (const p of procs ?? []) {
     const byApp = (p.parentCommandLine ?? '').includes(HELPER_FLAG)
-    const parent = p.parentName ? `${p.parentName}${p.parentPid !== null ? ` (PID ${p.parentPid})` : ''}` : p.parentPid !== null ? `PID ${p.parentPid}` : 'unknown'
+    const parent = p.parentName ? `${p.parentName}${p.parentPid !== null ? ` (PID ${p.parentPid})` : ''}` : p.parentPid !== null ? `PID ${p.parentPid}` : t('bypass.legacy.unknownParent')
+    const command = p.commandLine ?? p.path ?? t('bypass.legacy.noCommandLine')
     items.push({
       kind: 'process',
       name: `winws.exe (PID ${p.pid})`,
-      detail: `${p.commandLine ?? p.path ?? 'command line not readable'}  |  started by ${parent}${p.parentCommandLine ? `: ${p.parentCommandLine}` : ''}`,
-      reason: 'a winws.exe is running right now.',
+      detail: p.parentCommandLine
+        ? t('bypass.legacy.detailProcessCmd', { command, parent, parentCommand: p.parentCommandLine })
+        : t('bypass.legacy.detailProcess', { command, parent }),
+      reason: t('bypass.legacy.reasonRunning'),
       deleteCommand: null,
-      advice: byApp
-        ? 'Started by this app\'s admin helper (the bypass you started here, or the logon task).'
-        : 'The app will not start a second winws while this one runs. Stop it from whatever started it (see "started by").',
+      advice: byApp ? t('bypass.legacy.adviceByApp') : t('bypass.legacy.adviceOther'),
       ownedByApp: byApp
     })
   }
@@ -279,9 +276,9 @@ export async function detectLegacy(probe: LegacyProbe, opts: DetectOptions): Pro
   const starters = items.filter((i) => i.kind !== 'process' && !i.ownedByApp)
   let duplicateWarning: string | null = null
   if (starters.length >= 2) {
-    duplicateWarning = `${starters.length} other things start a bypass at sign-in. They start the same bypass more than once: keep one and remove the others in Task Scheduler.`
+    duplicateWarning = t('bypass.legacy.duplicateMany', { count: starters.length })
   } else if (starters.length === 1 && opts.autostartRegistered === true) {
-    duplicateWarning = 'One other starter exists and the app\'s autostart is on: these start the same bypass twice. Remove the other one in Task Scheduler.'
+    duplicateWarning = t('bypass.legacy.duplicateOne')
   }
   return {
     at: opts.now().toISOString(),

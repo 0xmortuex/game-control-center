@@ -5,6 +5,7 @@
  * inside the Zapret folder. Anything else throws.
  */
 import path from 'node:path'
+import { t } from '../i18n'
 
 export class WinwsArgError extends Error {
   override name = 'WinwsArgError'
@@ -112,13 +113,13 @@ export function winwsExePath(zapretDir: string): string {
 
 function resolveInside(zapretDir: string, value: string, option: string): string {
   if (value.length === 0 || value.length > 260 || /["<>|*?\r\n]/.test(value)) {
-    throw new WinwsArgError(`--${option}: "${value}" is not a valid file name`)
+    throw new WinwsArgError(t('bypass.args.badFileName', { option, value }))
   }
   const root = path.resolve(zapretDir)
   const resolved = path.resolve(winwsBinDir(root), value)
   const rootWithSep = root.endsWith(path.sep) ? root : root + path.sep
   if (!resolved.toLowerCase().startsWith(rootWithSep.toLowerCase())) {
-    throw new WinwsArgError(`--${option}: "${value}" is outside the Zapret folder (${root})`)
+    throw new WinwsArgError(t('bypass.args.outside', { option, value, root }))
   }
   return resolved
 }
@@ -129,16 +130,16 @@ function resolveInside(zapretDir: string, value: string, option: string): string
  * problem, naming the argument.
  */
 export function validateWinwsArgs(args: readonly string[], zapretDir: string): string[] {
-  if (args.length === 0) throw new WinwsArgError('a profile needs at least one winws argument')
-  if (args.length > 60) throw new WinwsArgError('too many winws arguments (max 60)')
+  if (args.length === 0) throw new WinwsArgError(t('bypass.args.none'))
+  if (args.length > 60) throw new WinwsArgError(t('bypass.args.tooMany', { max: 60 }))
   return args.map((arg) => {
     const m = OPTION_RE.exec(arg)
-    if (!m) throw new WinwsArgError(`"${arg}" is not a --option`)
+    if (!m) throw new WinwsArgError(t('bypass.args.notOption', { arg }))
     const option = m[1] as string
     const value = m[2]
     if (value === undefined) {
       if (!FLAG_OPTIONS.has(option)) {
-        throw new WinwsArgError(`--${option} is not an allowed winws flag (or it needs a value)`)
+        throw new WinwsArgError(t('bypass.args.badFlag', { option }))
       }
       return arg
     }
@@ -150,10 +151,10 @@ export function validateWinwsArgs(args: readonly string[], zapretDir: string): s
       return `--${option}=${resolveInside(zapretDir, value, option)}`
     }
     if (VALUE_OPTIONS.has(option)) {
-      if (!SAFE_VALUE.test(value)) throw new WinwsArgError(`--${option}: value "${value}" has characters that are not allowed`)
+      if (!SAFE_VALUE.test(value)) throw new WinwsArgError(t('bypass.args.badValue', { option, value }))
       return arg
     }
-    throw new WinwsArgError(`--${option} is not on the allowed winws option list`)
+    throw new WinwsArgError(t('bypass.args.notAllowed', { option }))
   })
 }
 
@@ -190,7 +191,7 @@ export function tokenizeCommandLine(line: string): string[] {
       hasToken = true
     }
   }
-  if (inQuotes) throw new WinwsArgError('unbalanced quotes in command line')
+  if (inQuotes) throw new WinwsArgError(t('bypass.args.quotes'))
   if (hasToken) tokens.push(current)
   return tokens
 }
@@ -203,14 +204,14 @@ export function tokenizeCommandLine(line: string): string[] {
 export function parseBatPreset(batText: string): string[] {
   const joined = batText.replace(/\^\r?\n/g, ' ')
   const line = joined.split(/\r?\n/).find((l) => /(^|[\s"\\])winws\.exe(\s|"|$)/i.test(l) && !/^\s*(rem|::)/i.test(l) && !/tasklist/i.test(l))
-  if (!line) throw new WinwsArgError('no winws.exe command found in the .bat file')
+  if (!line) throw new WinwsArgError(t('bypass.args.noCommand'))
   const tokens = tokenizeCommandLine(line)
-  const exeIndex = tokens.findIndex((t) => /(^|\\)winws\.exe$/i.test(t))
-  if (exeIndex < 0) throw new WinwsArgError('no winws.exe command found in the .bat file')
-  return tokens.slice(exeIndex + 1).map((t) => {
-    const replaced = t.replace(/%CD%[\\/]/gi, '')
+  const exeIndex = tokens.findIndex((tok) => /(^|\\)winws\.exe$/i.test(tok))
+  if (exeIndex < 0) throw new WinwsArgError(t('bypass.args.noCommand'))
+  return tokens.slice(exeIndex + 1).map((tok) => {
+    const replaced = tok.replace(/%CD%[\\/]/gi, '')
     if (/%[A-Za-z0-9_~]+%?/.test(replaced)) {
-      throw new WinwsArgError(`"${t}" uses a batch variable this parser cannot resolve`)
+      throw new WinwsArgError(t('bypass.args.batchVar', { token: tok }))
     }
     return replaced
   })

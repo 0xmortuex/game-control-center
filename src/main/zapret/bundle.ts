@@ -31,6 +31,7 @@ import {
 import { runPowerShell } from '../exec'
 import { psQuote } from '../helper/setup'
 import { ZAPRET_NOTICE } from './notice'
+import { t } from '../i18n'
 
 export class ImportRefusedError extends Error {
   override name = 'ImportRefusedError'
@@ -107,13 +108,13 @@ export async function planImport(sourceDir: string, destRoot: string, previous: 
   const versions: BundleRecord['versions'] = { zapretFromFolderName: zapretVersionFromPath(sourceDir), winws: null, windivert: null }
   const empty: ImportPlan = { sourceDir, destDir: destRoot, at: deps.now().toISOString(), files: [], skipped, problems, versions, upToDate: false }
 
-  if (!path.isAbsolute(sourceDir)) return { ...empty, problems: ['The Zapret folder must be a full path.'] }
+  if (!path.isAbsolute(sourceDir)) return { ...empty, problems: [t('bypass.bundle.notFullPath')] }
   if (!fs.existsSync(sourceDir) || !fs.statSync(sourceDir).isDirectory()) {
-    return { ...empty, problems: [`${sourceDir} is not a folder.`] }
+    return { ...empty, problems: [t('bypass.bundle.notFolder', { dir: sourceDir })] }
   }
   const binDir = findSourceBinDir(sourceDir)
   if (!binDir) {
-    return { ...empty, problems: [`winws.exe was not found in ${path.join(sourceDir, BIN_SUBDIR)} (nor directly in ${sourceDir}).`] }
+    return { ...empty, problems: [t('bypass.bundle.noWinws', { bin: path.join(sourceDir, BIN_SUBDIR), dir: sourceDir })] }
   }
 
   const entries = fs
@@ -126,7 +127,7 @@ export async function planImport(sourceDir: string, destRoot: string, previous: 
   const load = (name: string, why: string): void => {
     if (chosen.has(name.toLowerCase())) return
     if (!SAFE_NAME.test(name)) {
-      skipped.push({ name, reason: 'the file name has characters the app does not copy' })
+      skipped.push({ name, reason: t('bypass.bundle.skipName') })
       return
     }
     const full = path.join(binDir, name)
@@ -134,7 +135,7 @@ export async function planImport(sourceDir: string, destRoot: string, previous: 
     const role = roleOf(name)
     const limit = role === 'hostlist' ? MAX_LIST_BYTES : MAX_BINARY_BYTES
     if (size > limit) {
-      skipped.push({ name, reason: `larger than ${Math.round(limit / 1024 / 1024)} MB` })
+      skipped.push({ name, reason: t('bypass.bundle.skipSize', { mb: Math.round(limit / 1024 / 1024) }) })
       return
     }
     const buf = fs.readFileSync(full)
@@ -144,8 +145,8 @@ export async function planImport(sourceDir: string, destRoot: string, previous: 
   // Required files first.
   for (const req of REQUIRED_BUNDLE_FILES) {
     const actual = byLower.get(req.toLowerCase())
-    if (!actual) problems.push(`${req} is missing from ${binDir}. winws cannot run without it.`)
-    else load(actual, req === 'winws.exe' ? 'the bypass program' : 'required by winws')
+    if (!actual) problems.push(t('bypass.bundle.missing', { file: req, dir: binDir }))
+    else load(actual, req === 'winws.exe' ? t('bypass.bundle.whyProgram') : t('bypass.bundle.whyRequired'))
   }
   // Anything else a copied program/library names (its imports are plain text inside the file).
   let grew = true
@@ -156,7 +157,7 @@ export async function planImport(sourceDir: string, destRoot: string, previous: 
       for (const [lower, actual] of byLower) {
         if (chosen.has(lower) || !/\.(dll|sys)$/.test(lower)) continue
         if (containsName(c.buf, actual)) {
-          load(actual, `named inside ${c.name}`)
+          load(actual, t('bypass.bundle.whyNamed', { file: c.name }))
           grew = true
         }
       }
@@ -164,12 +165,12 @@ export async function planImport(sourceDir: string, destRoot: string, previous: 
   }
   // Hostlists.
   const lists = entries.filter((n) => n.toLowerCase().endsWith('.txt')).sort((a, b) => a.localeCompare(b))
-  for (const n of lists.slice(0, MAX_LISTS)) load(n, 'hostlist (domains winws applies the bypass to)')
-  for (const n of lists.slice(MAX_LISTS)) skipped.push({ name: n, reason: `only ${MAX_LISTS} hostlists are copied` })
+  for (const n of lists.slice(0, MAX_LISTS)) load(n, t('bypass.bundle.whyHostlist'))
+  for (const n of lists.slice(MAX_LISTS)) skipped.push({ name: n, reason: t('bypass.bundle.skipLists', { max: MAX_LISTS }) })
   // Say what is left out, once, so nothing is silent.
   for (const n of entries) {
     if (!chosen.has(n.toLowerCase()) && !skipped.some((s) => s.name === n)) {
-      skipped.push({ name: n, reason: 'not needed by winws' })
+      skipped.push({ name: n, reason: t('bypass.bundle.skipUnneeded') })
     }
   }
 
@@ -216,21 +217,19 @@ export async function importBundle(
   const confirmed = new Map(args.confirmed.map((c) => [c.name.toLowerCase(), c.sha256.toLowerCase()]))
   for (const f of plan.files) {
     const seen = confirmed.get(f.name.toLowerCase())
-    if (seen === undefined) throw new ImportRefusedError(`${f.name} was not in the list you confirmed. Nothing was copied; review the list again.`)
+    if (seen === undefined) throw new ImportRefusedError(t('bypass.bundle.notConfirmed', { file: f.name }))
     if (seen !== f.sha256) {
-      throw new ImportRefusedError(
-        `${f.name} is different now from the file you confirmed (confirmed ${seen.slice(0, 12)}..., now ${f.sha256.slice(0, 12)}...). Nothing was copied; review the list again.`
-      )
+      throw new ImportRefusedError(t('bypass.bundle.changed', { file: f.name, confirmed: seen.slice(0, 12), now: f.sha256.slice(0, 12) }))
     }
   }
   const planned = new Set(plan.files.map((f) => f.name.toLowerCase()))
   for (const name of confirmed.keys()) {
-    if (!planned.has(name)) throw new ImportRefusedError(`${name} was confirmed but is no longer part of the import. Nothing was copied; review the list again.`)
+    if (!planned.has(name)) throw new ImportRefusedError(t('bypass.bundle.gone', { file: name }))
   }
 
   const keptLists = plan.files.filter((f) => f.state === 'kept-edited').map((f) => f.name)
   if (plan.upToDate && args.previous) {
-    return { changed: false, record: args.previous, keptLists, next: 'Everything is already identical to the app\'s copy. Nothing was changed.' }
+    return { changed: false, record: args.previous, keptLists, next: t('bypass.bundle.identical') }
   }
 
   const copy = deps.copyFile ?? ((from: string, to: string): void => fs.copyFileSync(from, to))
@@ -249,7 +248,7 @@ export async function importBundle(
       copy(from, to)
       const got = sha256Buffer(fs.readFileSync(to))
       const want = f.state === 'kept-edited' ? sha256Buffer(fs.readFileSync(from)) : f.sha256
-      if (got !== want) throw new ImportRefusedError(`${f.name} was damaged while copying (hash after copy does not match). Nothing was changed.`)
+      if (got !== want) throw new ImportRefusedError(t('bypass.bundle.damaged', { file: f.name }))
     }
     fs.mkdirSync(args.destRoot, { recursive: true })
     fs.writeFileSync(path.join(args.destRoot, 'NOTICE.txt'), ZAPRET_NOTICE, 'utf8')
@@ -260,9 +259,7 @@ export async function importBundle(
       fs.renameSync(stagingBin, destBin)
     } catch (err) {
       if (hadOld && !fs.existsSync(destBin) && fs.existsSync(oldBin)) fs.renameSync(oldBin, destBin) // put the previous copy back
-      throw new ImportRefusedError(
-        `Could not put the new files in place (${(err as Error).message}). The previous copy was left as it was. If the bypass is running from the app's copy, stop it first.`
-      )
+      throw new ImportRefusedError(t('bypass.bundle.swapFailed', { error: (err as Error).message }))
     }
     swapped = true
   } finally {
@@ -283,7 +280,7 @@ export async function importBundle(
     changed: true,
     record,
     keptLists,
-    next: 'The files are copied.'
+    next: t('bypass.bundle.copied')
   }
 }
 
