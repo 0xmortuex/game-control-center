@@ -4,6 +4,7 @@ import type { GameProfile, GammaPresetId } from '../../../shared/schemas'
 import type { ProcessGroup } from '../../../shared/types'
 import { libraryHint } from '../../../shared/game-tree'
 import { invoke } from '../api'
+import { useT } from '../i18n'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHead, Spinner, Switch } from '../components/ui'
 import { CrosshairGameChoice } from '../components/CrosshairGame'
@@ -12,7 +13,7 @@ import { GameSceneChoice } from '../components/ScenesPanel' // scenes
 import { GameAntiCheat } from '../components/AntiCheatPanel' // acgate
 import { GameRunSheet } from '../components/RunSheetPanel' // conductor
 import { ForecastSummary, ForecastView, useForecast } from '../components/ForecastPanel' // forecast
-import { GATE_MODE_LABELS, resolveGateMode } from '../../../shared/acgate' // acgate
+import { gateModeLabel, resolveGateMode } from '../../../shared/acgate' // acgate
 import { slug } from '../format'
 import { checkNewGame, MAX_GAME_EXE, MAX_GAME_NAME } from './games-logic'
 
@@ -30,64 +31,65 @@ function newGame(name: string, exe: string): GameProfile {
 
 function AddGameModal({ onClose }: { onClose: () => void }): ReactNode {
   const { run, data } = useApp()
+  const t = useT()
   const [name, setName] = useState('')
   const [exe, setExe] = useState('')
   const [groups, setGroups] = useState<ProcessGroup[] | null>(null)
   useEffect(() => {
-    void run('List processes', () => invoke('processes:list')).then((g) => setGroups(g ?? []))
-  }, [run])
-  const check = checkNewGame(name, exe, data.games)
+    void run(t('games.listProcesses'), () => invoke('processes:list')).then((g) => setGroups(g ?? []))
+  }, [run, t])
+  const check = checkNewGame(name, exe, data.games, t)
   return (
     <Modal
-      title="Add a game"
+      title={t('games.addAGame')}
       onClose={onClose}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('games.cancel')}
           </Button>
           <AsyncButton
             variant="primary"
             disabled={!check.ok}
             onRun={async () => {
-              const r = await run('Add game', () => invoke('games:save', newGame(name.trim(), exe.trim())), `${name.trim()} added`)
+              const r = await run(t('games.add'), () => invoke('games:save', newGame(name.trim(), exe.trim())), t('games.added', { name: name.trim() }))
               if (r) onClose()
             }}
           >
-            Add game
+            {t('games.add')}
           </AsyncButton>
         </>
       }
     >
       <div className="stack">
         {check.listProblem && <Notice tone="warn">{check.listProblem}</Notice>}
-        <Field label="Name" htmlFor="ng-name" hint={check.nameProblem ?? undefined}>
+        <Field label={t('games.name')} htmlFor="ng-name" hint={check.nameProblem ?? undefined}>
           <input
             id="ng-name"
             className="input"
             value={name}
-            placeholder="e.g. Valorant"
+            placeholder={t('games.namePlaceholder')}
             maxLength={MAX_GAME_NAME + 20}
             aria-invalid={check.nameProblem ? true : undefined}
             onChange={(e) => setName(e.target.value)}
           />
         </Field>
-        <Field label="Game exe (file name only)" htmlFor="ng-exe" hint={check.exeProblem ?? 'Start the game first to pick it from the list below.'}>
+        <Field label={t('games.exe')} htmlFor="ng-exe" hint={check.exeProblem ?? t('games.exeHint')}>
           <input
             id="ng-exe"
             className="input mono"
             value={exe}
-            placeholder="e.g. VALORANT-Win64-Shipping.exe"
+            placeholder={t('games.exePlaceholder')}
             maxLength={MAX_GAME_EXE + 20}
             aria-invalid={check.exeProblem ? true : undefined}
             onChange={(e) => setExe(e.target.value)}
           />
         </Field>
         <div className="field">
-          <span className="label">Running now</span>
+          <span className="label">{t('games.runningNow')}</span>
           {groups === null ? (
             <div className="row">
-              <Spinner /> <span className="muted small">Reading the process list</span>
+              <Spinner /> <span className="muted small">{t('games.readingProcesses')}</span>
             </div>
           ) : (
             <div className="list" style={{ maxHeight: 220, overflow: 'auto' }}>
@@ -117,17 +119,23 @@ function AddGameModal({ onClose }: { onClose: () => void }): ReactNode {
 
 function GameCard({ game }: { game: GameProfile }): ReactNode {
   const { data, status, run, go } = useApp()
+  const t = useT()
   const forecast = useForecast(game.id) // forecast
   const running = status.runningGames.find((r) => r.gameId === game.id)
   const save = (patch: Partial<GameProfile>): void => {
-    void run('Save game', () => invoke('games:save', { ...game, ...patch }))
+    void run(t('games.save'), () => invoke('games:save', { ...game, ...patch }))
   }
   const b = game.boost
   const boostSummary = b.enabled
-    ? [b.closeApps.length ? `close ${b.closeApps.length}` : null, b.suspendApps.length ? `suspend ${b.suspendApps.length}` : null, b.raisePriority ? 'high priority' : null, b.powerPlan !== 'none' ? `${b.powerPlan} power` : null]
+    ? [
+        b.closeApps.length ? t('games.boost.close', { n: b.closeApps.length }) : null,
+        b.suspendApps.length ? t('games.boost.suspend', { n: b.suspendApps.length }) : null,
+        b.raisePriority ? t('games.boost.priority') : null,
+        b.powerPlan !== 'none' ? t(`games.boost.power.${b.powerPlan}`) : null
+      ]
         .filter(Boolean)
-        .join(', ') || 'on, nothing selected'
-    : 'off'
+        .join(', ') || t('games.boost.onNothing')
+    : t('games.boost.off')
   return (
     <Card
       title={game.name}
@@ -136,12 +144,12 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
         <>
           {running ? (
             <Badge tone="ok" live>
-              Running
+              {t('games.running')}
             </Badge>
           ) : (
-            <Badge>Not running</Badge>
+            <Badge>{t('games.notRunning')}</Badge>
           )}
-          <AsyncButton size="small" variant="ghost" iconOnly icon={Trash} aria-label={`Delete ${game.name}`} onRun={() => run('Delete game', () => invoke('games:delete', game.id))} />
+          <AsyncButton size="small" variant="ghost" iconOnly icon={Trash} aria-label={t('games.deleteAria', { name: game.name })} onRun={() => run(t('games.deleteRun'), () => invoke('games:delete', game.id))} />
         </>
       }
     >
@@ -150,7 +158,7 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
           <span className="mono small faint">{game.exe}</span>
           {game.presetId && (
             <Button size="small" variant="ghost" icon={Library} onClick={() => go('library', game.presetId ?? undefined)}>
-              From the library
+              {t('games.fromLibrary')}
             </Button>
           )}
         </div>
@@ -163,9 +171,9 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
             </p>
           ))}
         <div className="grid cols-2">
-          <Field label="Bypass when it starts" htmlFor={`gb-${game.id}`}>
+          <Field label={t('games.bypassWhenStarts')} htmlFor={`gb-${game.id}`}>
             <select id={`gb-${game.id}`} className="input" value={game.bypassProfileId ?? ''} onChange={(e) => save({ bypassProfileId: e.target.value === '' ? null : e.target.value })}>
-              <option value="">None</option>
+              <option value="">{t('games.none')}</option>
               {data.bypassProfiles.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -173,32 +181,32 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
               ))}
             </select>
           </Field>
-          <Field label="Gamma while playing" htmlFor={`gg-${game.id}`}>
+          <Field label={t('games.gammaWhilePlaying')} htmlFor={`gg-${game.id}`}>
             <select id={`gg-${game.id}`} className="input" value={game.gammaPreset} onChange={(e) => save({ gammaPreset: e.target.value as GammaPresetId })}>
-              <option value="off">Off</option>
-              <option value="light">Light</option>
-              <option value="strong">Strong</option>
-              <option value="custom">Custom</option>
+              <option value="off">{t('games.gamma.off')}</option>
+              <option value="light">{t('games.gamma.light')}</option>
+              <option value="strong">{t('games.gamma.strong')}</option>
+              <option value="custom">{t('games.gamma.custom')}</option>
             </select>
           </Field>
         </div>
         <div className="switch-row">
           <div className="text">
-            <span>Show the overlay while playing</span>
+            <span>{t('games.showOverlay')}</span>
           </div>
-          <Switch label={`Overlay for ${game.name}`} checked={game.overlay} onChange={(v) => save({ overlay: v })} />
+          <Switch label={t('games.overlayFor', { name: game.name })} checked={game.overlay} onChange={(v) => save({ overlay: v })} />
         </div>
         <details className="xh-gamerow">
           <summary>
-            <span className="xh-gamerow-name">Crosshair</span>
-            <span className="small muted">{game.crosshair ? (game.crosshair.show ? 'shows when it runs' : 'chosen, does not show by itself') : 'none'}</span>
+            <span className="xh-gamerow-name">{t('games.crosshair')}</span>
+            <span className="small muted">{game.crosshair ? (game.crosshair.show ? t('games.crosshair.shows') : t('games.crosshair.chosen')) : t('games.crosshair.none')}</span>
           </summary>
           <CrosshairGameChoice game={game} />
         </details>
         {/* forecast: begin */}
         <details className="xh-gamerow" data-testid={`forecast-${game.id}`}>
           <summary>
-            <span className="xh-gamerow-name">Before you play</span>
+            <span className="xh-gamerow-name">{t('games.beforeYouPlay')}</span>
             <ForecastSummary state={forecast} />
           </summary>
           <ForecastView gameId={game.id} state={forecast} showHead={false} />
@@ -207,8 +215,8 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
         {/* acgate: begin */}
         <details className="xh-gamerow" data-testid={`ac-${game.id}`}>
           <summary>
-            <span className="xh-gamerow-name">Anti-cheat</span>
-            <span className="small muted">{GATE_MODE_LABELS[resolveGateMode(game)]}</span>
+            <span className="xh-gamerow-name">{t('games.antiCheat')}</span>
+            <span className="small muted">{gateModeLabel(resolveGateMode(game), t)}</span>
           </summary>
           <GameAntiCheat game={game} />
         </details>
@@ -216,8 +224,8 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
         {/* conductor: begin */}
         <details className="xh-gamerow">
           <summary>
-            <span className="xh-gamerow-name">Run sheet</span>
-            <span className="small muted">What happens before, during and after this game</span>
+            <span className="xh-gamerow-name">{t('games.runSheet')}</span>
+            <span className="small muted">{t('games.runSheetSub')}</span>
           </summary>
           <GameRunSheet game={game} />
         </details>
@@ -225,7 +233,7 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
         {/* extras: begin */}
         <details className="xh-gamerow">
           <summary>
-            <span className="xh-gamerow-name">Display refresh rate</span>
+            <span className="xh-gamerow-name">{t('games.refreshRate')}</span>
           </summary>
           <GameDisplayChoice game={game} />
         </details>
@@ -233,18 +241,19 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
         {/* scenes: begin */}
         <details className="xh-gamerow">
           <summary>
-            <span className="xh-gamerow-name">Scene</span>
+            <span className="xh-gamerow-name">{t('games.scene')}</span>
           </summary>
           <GameSceneChoice gameId={game.id} />
         </details>
         {/* scenes: end */}
         <div className="row between">
           <span className="small muted">
-            Boost: <strong style={{ color: 'var(--text)' }}>{boostSummary}</strong>
-            {b.enabled && (b.auto ? ' (automatic)' : ' (asks first)')}
+            {t('games.boostLabel')}{' '}
+            <strong style={{ color: 'var(--text)' }}>{boostSummary}</strong>
+            {b.enabled && (b.auto ? t('games.boost.auto') : t('games.boost.asks'))}
           </span>
           <Button size="small" icon={Rocket} onClick={() => go('boost', game.id)}>
-            Edit boost
+            {t('games.editBoost')}
           </Button>
         </div>
       </div>
@@ -254,29 +263,30 @@ function GameCard({ game }: { game: GameProfile }): ReactNode {
 
 export function GamesPage(): ReactNode {
   const { data } = useApp()
+  const t = useT()
   const [adding, setAdding] = useState(false)
   return (
     <div className="page">
       <PageHead
-        title="Games"
-        sub="Each game decides what happens when its exe starts: which bypass profile to run, the boost, gamma and overlay. All of it is undone when the game exits."
+        title={t('games.title')}
+        sub={t('games.sub')}
         actions={
           <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>
-            Add game
+            {t('games.add')}
           </Button>
         }
       />
       {data.games.length === 0 ? (
         <EmptyState
           icon={Gamepad2}
-          title="No games yet"
+          title={t('games.emptyTitle')}
           action={
             <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>
-              Add a game
+              {t('games.addAGame')}
             </Button>
           }
         >
-          A game profile tells the app what to do when that game starts: which bypass to run, what to boost, and whether to show the overlay. You can also pick a game from the Library, which has ready-made suggestions.
+          {t('games.emptyBody')}
         </EmptyState>
       ) : (
         <div className="grid cols-2">

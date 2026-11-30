@@ -16,6 +16,9 @@ import type { ProcessInfo } from '../src/main/processes/list'
 import type { Scheduler } from '../src/main/processes/watcher'
 import { buildRunSheet, movableOrder, summarizeRun, type ConductorFacts, type RunRecord } from '../src/shared/conductor'
 import type { GameProfile } from '../src/shared/schemas'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en').t
 
 const dirs: string[] = []
 afterEach(() => {
@@ -47,7 +50,7 @@ const step = (s: ReturnType<typeof buildRunSheet>, id: string, phase: 'before' |
 
 describe('run sheet from a configuration', () => {
   it('lists the start steps in the controller order, with the end steps in the restore order', () => {
-    const s = buildRunSheet(facts())
+    const s = buildRunSheet(facts(), en)
     expect(s.before.map((x) => x.id)).toEqual(['gate', 'stop-bypass', 'bypass', 'gamma', 'refresh-rate', 'overlay', 'crosshair', 'boost', 'advanced', 'mic'])
     expect(s.before.map((x) => x.position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     expect(s.after.filter((x) => x.id).map((x) => x.id)).toEqual(['advanced', 'mic', 'boost', 'bypass', 'gamma', 'overlay', 'crosshair', 'refresh-rate'])
@@ -59,7 +62,7 @@ describe('run sheet from a configuration', () => {
 
   it('a saved order moves only the movable steps; unknown names are dropped', () => {
     expect(movableOrder(['mic', 'bogus', 'gamma'])).toEqual(['mic', 'gamma', 'refresh-rate', 'overlay', 'crosshair', 'boost', 'advanced'])
-    const s = buildRunSheet(facts({ choice: { off: [], order: ['mic', 'advanced'] } }))
+    const s = buildRunSheet(facts({ choice: { off: [], order: ['mic', 'advanced'] } }), en)
     expect(s.before.map((x) => x.id).slice(0, 5)).toEqual(['gate', 'stop-bypass', 'bypass', 'mic', 'advanced'])
   })
 
@@ -70,7 +73,8 @@ describe('run sheet from a configuration', () => {
         choice: { off: ['mic'], order: [] },
         boost: { enabled: true, auto: false, closeApps: 1, suspendApps: 0, raisePriority: false, powerPlan: 'none', activeNow: false },
         bypass: { profileName: 'Discord', stopFirst: false, state: 'running' }
-      })
+      }),
+      en
     )
     expect(step(g, 'gamma').outcome).toBe('skipped')
     expect(step(g, 'gamma').reason).toMatch(/Easy Anti-Cheat documents screen gamma as risky/)
@@ -82,21 +86,22 @@ describe('run sheet from a configuration', () => {
     expect(step(g, 'gate').outcome).toBe('runs')
     expect(g.note).toMatch(/blocks 2/)
 
-    const w = buildRunSheet(facts({ weakReason: 'It is a generic launcher name.' }))
+    const w = buildRunSheet(facts({ weakReason: 'It is a generic launcher name.' }), en)
     expect(w.before.every((x) => x.outcome !== 'runs')).toBe(true)
     expect(step(w, 'gamma').reason).toMatch(/shared or generic program name/)
     expect(w.note).toMatch(/nothing below is applied/)
   })
 
   it('the gate leaves risky boost parts out but still runs the rest; with nothing left the step is skipped', () => {
-    const partly = buildRunSheet(facts({ gate: { active: true, mode: 'block', product: 'BattlEye', risky: ['boost-priority'], skip: ['boost-priority'] } }))
+    const partly = buildRunSheet(facts({ gate: { active: true, mode: 'block', product: 'BattlEye', risky: ['boost-priority'], skip: ['boost-priority'] } }), en)
     expect(step(partly, 'boost').outcome).toBe('runs')
     expect(step(partly, 'boost').reason).toMatch(/left out/)
     const none = buildRunSheet(
       facts({
         boost: { enabled: true, auto: true, closeApps: 0, suspendApps: 0, raisePriority: true, powerPlan: 'none', activeNow: false },
         gate: { active: true, mode: 'block', product: 'BattlEye', risky: ['boost-priority'], skip: ['boost-priority'] }
-      })
+      }),
+      en
     )
     expect(step(none, 'boost').outcome).toBe('skipped')
   })
@@ -106,11 +111,11 @@ describe('restore summary', () => {
   const rec = (steps: RunRecord['steps'], endedAt: string | null = '2026-10-15T10:00:00Z'): RunRecord => ({ gameId: 'g', gameName: 'Game', startedAt: '2026-10-15T09:00:00Z', endedAt, steps, problems: [] })
   it('counts restored and failed changes', () => {
     const ok = { applied: true, note: '', startFailed: false, undo: 'restored' as const }
-    expect(summarizeRun(rec([{ id: 'gamma', ...ok }, { id: 'bypass', ...ok }, { id: 'mic', ...ok }, { id: 'overlay', ...ok }, { id: 'boost', ...ok }])).line).toBe('Restored 5 of 5 changes, 0 failed.')
-    const s = summarizeRun(rec([{ id: 'gamma', ...ok }, { id: 'mic', ...ok, undo: 'failed' }, { id: 'boost', applied: false, note: 'x', startFailed: true, undo: 'none' }]))
+    expect(summarizeRun(rec([{ id: 'gamma', ...ok }, { id: 'bypass', ...ok }, { id: 'mic', ...ok }, { id: 'overlay', ...ok }, { id: 'boost', ...ok }]), en).line).toBe('Restored 5 of 5 changes, 0 failed.')
+    const s = summarizeRun(rec([{ id: 'gamma', ...ok }, { id: 'mic', ...ok, undo: 'failed' }, { id: 'boost', applied: false, note: 'x', startFailed: true, undo: 'none' }]), en)
     expect(s).toMatchObject({ changes: 2, restored: 1, failed: 2 })
-    expect(summarizeRun(rec([])).line).toMatch(/Nothing was changed/)
-    expect(summarizeRun(rec([{ id: 'gamma', ...ok, undo: 'pending' }], null)).line).toMatch(/^Running: 1 change applied/)
+    expect(summarizeRun(rec([]), en).line).toMatch(/Nothing was changed/)
+    expect(summarizeRun(rec([{ id: 'gamma', ...ok, undo: 'pending' }], null), en).line).toMatch(/^Running: 1 change applied/)
   })
 })
 
@@ -229,7 +234,7 @@ describe('the real start and exit', () => {
     await t.tick([])
     expect(t.gamma.getStatus().active).toBe('off')
     const last = t.conductor.last('g1')
-    expect(last && summarizeRun(last).line).toBe('Restored 3 of 3 changes, 0 failed.')
+    expect(last && summarizeRun(last, en).line).toBe('Restored 3 of 3 changes, 0 failed.')
   })
 
   it('a switched-off step does not run and the reason says so; the setting is kept', async () => {
@@ -241,7 +246,7 @@ describe('the real start and exit', () => {
     expect(t.calls).toEqual(['advanced:start'])
     expect(t.ctl.runSheet('g1').before.find((s) => s.id === 'gamma')?.outcome).toBe('switched-off')
     await t.tick([])
-    expect(summarizeRun(t.conductor.last('g1') as RunRecord).line).toBe('Restored 1 of 1 change, 0 failed.')
+    expect(summarizeRun(t.conductor.last('g1') as RunRecord, en).line).toBe('Restored 1 of 1 change, 0 failed.')
   })
 
   it('the movable steps run in the saved order', async () => {
@@ -257,7 +262,7 @@ describe('the real start and exit', () => {
     await t.tick([t.proc])
     await t.tick([])
     const last = t.conductor.last('g1') as RunRecord
-    expect(summarizeRun(last).line).toBe('Restored 2 of 3 changes, 1 failed.')
+    expect(summarizeRun(last, en).line).toBe('Restored 2 of 3 changes, 1 failed.')
     expect(last.problems).toEqual(['microphone: device gone'])
   })
 })

@@ -11,7 +11,8 @@
  */
 // conductor: begin
 import { z } from 'zod'
-import { FEATURE_LABELS, type GateFeature } from './acgate'
+import { featureLabel, type GateFeature } from './acgate'
+import type { Translate } from './i18n'
 
 export const CONDUCTOR_FILE = 'conductor.json'
 export const CONDUCTOR_FILE_VERSION = 1
@@ -33,31 +34,13 @@ export type SwitchableStep = (typeof SWITCHABLE_STEPS)[number]
 /** The order the game's exit puts things back in (the controller's order, not the start order). */
 export const END_ORDER = ['advanced', 'mic', 'boost', 'bypass', 'gamma', 'overlay', 'crosshair', 'refresh-rate'] as const satisfies readonly StepId[]
 
-export const STEP_TITLES: Record<StepId, string> = {
-  gate: 'Look at the anti-cheat gate',
-  'stop-bypass': 'Stop the bypass first',
-  bypass: 'Start the bypass',
-  gamma: 'Set the screen gamma',
-  'refresh-rate': 'Switch the refresh rate',
-  overlay: 'Show the stats overlay',
-  crosshair: 'Show the crosshair',
-  boost: 'Boost the PC',
-  advanced: 'Apply the advanced boost',
-  mic: 'Set the microphone preset'
+/** A step's title (`games.step.<id>`) and where its own setting lives, in the words of the pages (`games.setting.<id>`). */
+export function stepTitle(id: StepId, t: Translate): string {
+  return t(`games.step.${id}`)
 }
 
-/** Where each step's own setting lives, in the words of the pages. */
-export const STEP_SETTINGS: Record<StepId, string> = {
-  gate: 'Games page, Anti-cheat',
-  'stop-bypass': 'Games page, Anti-cheat: stop the bypass before this game',
-  bypass: 'Games page, Bypass profile',
-  gamma: 'Games page, Gamma preset',
-  'refresh-rate': 'Games page, Display refresh rate',
-  overlay: 'Games page, Stats overlay',
-  crosshair: 'Games page, Crosshair',
-  boost: 'Boost page, Game boost (apply by itself)',
-  advanced: 'Advanced boost page, apply when the game starts',
-  mic: 'Audio page, Microphone preset for this game'
+export function stepSetting(id: StepId, t: Translate): string {
+  return t(`games.setting.${id}`)
 }
 
 /** The gate features each step stands for (a step is left out when all of its features are skipped). */
@@ -198,170 +181,176 @@ interface Verdict {
 
 const gateSkips = (f: ConductorFacts, id: StepId): GateFeature[] => (STEP_FEATURES[id] ?? []).filter((x) => f.gate.skip.includes(x))
 
-function gateReason(f: ConductorFacts, features: readonly GateFeature[]): string {
-  const who = f.gate.product ?? 'its anti-cheat'
-  return `Left out because ${who} documents ${features.map((x) => FEATURE_LABELS[x]).join(' and ')} as risky and this game's gate is set to block them.`
+function andList(features: readonly GateFeature[], t: Translate): string {
+  return features.map((x) => featureLabel(x, t)).join(t('games.cond.and'))
+}
+
+function gateReason(f: ConductorFacts, features: readonly GateFeature[], t: Translate): string {
+  return t('games.cond.gateReason', { who: f.gate.product ?? t('games.ac.its'), features: andList(features, t) })
+}
+
+/** A bypass state ("running") in words. */
+function bypassStateWord(state: string, t: Translate): string {
+  return state === 'running' || state === 'starting' || state === 'stopping' || state === 'external' ? t(`games.bypassState.${state}`) : t('games.bypassState.other', { state })
+}
+
+/** A gamma preset id ("light") in words; a name the app does not know is shown as it is. */
+function gammaWord(preset: string, t: Translate): string {
+  return preset === 'off' || preset === 'light' || preset === 'strong' || preset === 'custom' ? t(`games.gammaPreset.${preset}`) : preset
 }
 
 /** The decision for one start step, from the same inputs the controller reads. */
-export function stepVerdict(f: ConductorFacts, id: StepId): Verdict {
+export function stepVerdict(f: ConductorFacts, id: StepId, t: Translate): Verdict {
   const off = (f.choice.off as readonly string[]).includes(id)
   const base = (detail: string, configured: boolean, notSet: string): Verdict | null => {
     if (!configured) return { outcome: 'not-set', reason: notSet, detail }
-    if (off) return { outcome: 'switched-off', reason: 'You switched this step off for this game in the run sheet. The setting itself is kept.', detail }
+    if (off) return { outcome: 'switched-off', reason: t('games.cond.switchedOff'), detail }
     if (f.weakReason) {
-      return { outcome: 'skipped', reason: `Nothing is applied by itself because ${f.game.exe} is a shared or generic program name (${f.weakReason}).`, detail }
+      return { outcome: 'skipped', reason: t('games.cond.weak', { exe: f.game.exe, reason: f.weakReason }), detail }
     }
     return null
   }
   switch (id) {
     case 'gate': {
-      const detail = 'Before anything is switched on, what the game\'s anti-cheat documents as risky is looked at. Nothing holds the game back.'
-      if (f.weakReason) return { outcome: 'skipped', reason: 'Not looked at: the program name is shared or generic, so nothing is applied.', detail }
-      if (f.gate.mode === 'off') return { outcome: 'not-set', reason: 'The gate is off for this game.', detail }
-      if (!f.gate.active) return { outcome: 'not-set', reason: 'No kernel-level anti-cheat is known for this game, so there is nothing to look at.', detail }
+      const detail = t('games.cond.gate.detail')
+      if (f.weakReason) return { outcome: 'skipped', reason: t('games.cond.gate.weak'), detail }
+      if (f.gate.mode === 'off') return { outcome: 'not-set', reason: t('games.cond.gate.off'), detail }
+      if (!f.gate.active) return { outcome: 'not-set', reason: t('games.cond.gate.inactive'), detail }
       const n = f.gate.risky.length
-      const what = n === 0 ? 'nothing documented as risky is switched on' : `${n} switched-on action${n === 1 ? ' is' : 's are'} documented as risky`
+      const what = n === 0 ? t('games.cond.gate.nothingRisky') : t('games.cond.gate.risky', { count: n })
       return {
         outcome: 'runs',
-        reason: `${f.gate.product ?? 'Its anti-cheat'}: ${what}. ${f.gate.mode === 'block' ? 'Risky ones are left out without asking.' : 'You get a notice and can skip them with one click.'}`,
+        reason: t('games.cond.gate.reason', {
+          who: f.gate.product ?? t('games.cond.gate.its'),
+          what,
+          mode: f.gate.mode === 'block' ? t('games.cond.gate.block') : t('games.cond.gate.warn')
+        }),
         detail
       }
     }
     case 'stop-bypass': {
-      const detail = 'Stops the bypass (through its own stop path) before the game starts, so the game never sees it.'
-      const b = base(detail, f.bypass.stopFirst, 'Not set for this game.')
+      const detail = t('games.cond.stop.detail')
+      const b = base(detail, f.bypass.stopFirst, t('games.cond.stop.notSet'))
       if (b) return b
-      if (f.bypass.state !== 'running' && f.bypass.state !== 'starting') return { outcome: 'skipped', reason: 'The bypass is not running, so there is nothing to stop.', detail }
-      return { outcome: 'runs', reason: 'The bypass is running, so it is stopped first.', detail }
+      if (f.bypass.state !== 'running' && f.bypass.state !== 'starting') return { outcome: 'skipped', reason: t('games.cond.stop.notRunning'), detail }
+      return { outcome: 'runs', reason: t('games.cond.stop.runs'), detail }
     }
     case 'bypass': {
       const name = f.bypass.profileName
-      const detail = name ? `Starts the bypass profile "${name}" for this game and stops it again when the game ends.` : 'Starts the chosen bypass profile for this game and stops it again when the game ends.'
-      const b = base(detail, name !== null, 'No bypass profile is chosen for this game.')
+      const detail = name ? t('games.cond.bypass.detailNamed', { name }) : t('games.cond.bypass.detail')
+      const b = base(detail, name !== null, t('games.cond.bypass.notSet'))
       if (b) return b
       if (f.bypass.stopFirst && !(f.choice.off as readonly string[]).includes('stop-bypass')) {
-        return { outcome: 'skipped', reason: '"Stop the bypass first" is on for this game, so the bypass is not started.', detail }
+        return { outcome: 'skipped', reason: t('games.cond.bypass.stopFirst'), detail }
       }
       const g = gateSkips(f, 'bypass')
-      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g), detail }
+      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g, t), detail }
       if (f.bypass.state !== 'stopped' && f.bypass.state !== 'error') {
-        return { outcome: 'skipped', reason: `The bypass is already ${f.bypass.state}, so it is left as it is.`, detail }
+        return { outcome: 'skipped', reason: t('games.cond.bypass.busy', { state: bypassStateWord(f.bypass.state, t) }), detail }
       }
-      return { outcome: 'runs', reason: 'A bypass profile is chosen and the bypass is stopped.', detail }
+      return { outcome: 'runs', reason: t('games.cond.bypass.runs'), detail }
     }
     case 'gamma': {
-      const detail = `Sets the screen gamma to the "${f.gamma.preset}" preset and puts it back to normal when the game ends.`
-      const b = base(detail, f.gamma.preset !== 'off', 'The gamma preset is off for this game.')
+      const detail = t('games.cond.gamma.detail', { preset: gammaWord(f.gamma.preset, t) })
+      const b = base(detail, f.gamma.preset !== 'off', t('games.cond.gamma.notSet'))
       if (b) return b
       const g = gateSkips(f, 'gamma')
-      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g), detail }
-      if (f.gamma.activeNow !== 'off') return { outcome: 'skipped', reason: `Gamma is already set to "${f.gamma.activeNow}", so it is left as it is.`, detail }
-      return { outcome: 'runs', reason: 'A gamma preset is chosen and gamma is at normal.', detail }
+      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g, t), detail }
+      if (f.gamma.activeNow !== 'off') return { outcome: 'skipped', reason: t('games.cond.gamma.busy', { preset: gammaWord(f.gamma.activeNow, t) }), detail }
+      return { outcome: 'runs', reason: t('games.cond.gamma.runs'), detail }
     }
     case 'refresh-rate': {
-      const detail = `Switches the main display to ${f.refreshHz ?? 'the chosen'} Hz (only the refresh rate) and puts it back when the game ends.`
-      const b = base(detail, f.refreshHz !== null, 'No refresh rate is chosen for this game.')
+      const detail = f.refreshHz === null ? t('games.cond.refresh.detailUnset') : t('games.cond.refresh.detail', { hz: f.refreshHz })
+      const b = base(detail, f.refreshHz !== null, t('games.cond.refresh.notSet'))
       if (b) return b
       const g = gateSkips(f, 'refresh-rate')
-      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g), detail }
-      return { outcome: 'runs', reason: `A refresh rate of ${f.refreshHz} Hz is chosen. Skipped at the time only if another game already holds a change or the display no longer offers it.`, detail }
+      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g, t), detail }
+      return { outcome: 'runs', reason: t('games.cond.refresh.runs', { hz: f.refreshHz ?? '' }), detail }
     }
     case 'overlay': {
-      const detail = 'Shows the stats overlay (and starts FPS capture for the running game); hides it again when the game ends.'
-      const b = base(detail, f.overlay.wanted, 'The overlay is off for this game.')
+      const detail = t('games.cond.overlay.detail')
+      const b = base(detail, f.overlay.wanted, t('games.cond.overlay.notSet'))
       if (b) return b
       const g = gateSkips(f, 'overlay')
-      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g), detail }
-      if (f.overlay.visibleNow) return { outcome: 'skipped', reason: 'The overlay is already showing, so it is left as it is (FPS capture follows it).', detail }
-      return { outcome: 'runs', reason: 'The overlay is on for this game and not showing yet.', detail }
+      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g, t), detail }
+      if (f.overlay.visibleNow) return { outcome: 'skipped', reason: t('games.cond.overlay.busy'), detail }
+      return { outcome: 'runs', reason: t('games.cond.overlay.runs'), detail }
     }
     case 'crosshair': {
-      const detail = 'Shows the crosshair overlay window over the game; hides it when the game ends.'
-      const b = base(detail, f.crosshair, 'No crosshair is switched on for this game.')
+      const detail = t('games.cond.crosshair.detail')
+      const b = base(detail, f.crosshair, t('games.cond.crosshair.notSet'))
       if (b) return b
       const g = gateSkips(f, 'crosshair')
-      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g), detail }
-      return { outcome: 'runs', reason: 'A crosshair is switched on for this game.', detail }
+      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g, t), detail }
+      return { outcome: 'runs', reason: t('games.cond.crosshair.runs'), detail }
     }
     case 'boost': {
       const parts: string[] = []
-      if (f.boost.closeApps > 0) parts.push(`closes ${f.boost.closeApps} app${f.boost.closeApps === 1 ? '' : 's'}`)
-      if (f.boost.suspendApps > 0) parts.push(`suspends ${f.boost.suspendApps}`)
-      if (f.boost.raisePriority) parts.push('raises the game\'s priority')
-      if (f.boost.powerPlan !== 'none') parts.push('switches the power plan')
-      const detail = `${parts.length > 0 ? `Game boost ${parts.join(', ')}` : 'Game boost (nothing chosen to change)'}; everything it changed is put back when the game ends.`
-      const b = base(detail, f.boost.enabled, 'Game boost is off for this game.')
+      if (f.boost.closeApps > 0) parts.push(t('games.cond.boost.closes', { count: f.boost.closeApps }))
+      if (f.boost.suspendApps > 0) parts.push(t('games.cond.boost.suspends', { n: f.boost.suspendApps }))
+      if (f.boost.raisePriority) parts.push(t('games.cond.boost.priority'))
+      if (f.boost.powerPlan !== 'none') parts.push(t('games.cond.boost.power'))
+      const detail = parts.length > 0 ? t('games.cond.boost.detail', { parts: parts.join(', ') }) : t('games.cond.boost.detailEmpty')
+      const b = base(detail, f.boost.enabled, t('games.cond.boost.notSet'))
       if (b) return b
-      if (f.boost.activeNow) return { outcome: 'skipped', reason: 'A boost is already active, so this one is not started.', detail }
-      if (!f.boost.auto) return { outcome: 'asks', reason: 'Boost does not apply by itself for this game: you get a notice and the Boost page, and decide there.', detail }
+      if (f.boost.activeNow) return { outcome: 'skipped', reason: t('games.cond.boost.active'), detail }
+      if (!f.boost.auto) return { outcome: 'asks', reason: t('games.cond.boost.asks'), detail }
       const left = (STEP_FEATURES.boost ?? []).filter((x) => f.gate.skip.includes(x))
       if (left.length > 0) {
         const keepsPriority = f.boost.raisePriority && !left.includes('boost-priority')
         const keepsSuspend = f.boost.suspendApps > 0 && !left.includes('boost-suspend')
         const anything = f.boost.closeApps > 0 || f.boost.powerPlan !== 'none' || keepsPriority || keepsSuspend
-        if (!anything) return { outcome: 'skipped', reason: gateReason(f, left), detail }
-        return { outcome: 'runs', reason: `Applies by itself, with ${left.map((x) => FEATURE_LABELS[x]).join(' and ')} left out by the anti-cheat gate.`, detail }
+        if (!anything) return { outcome: 'skipped', reason: gateReason(f, left, t), detail }
+        return { outcome: 'runs', reason: t('games.cond.boost.partial', { features: andList(left, t) }), detail }
       }
-      return { outcome: 'runs', reason: 'Boost is on and applies by itself for this game.', detail }
+      return { outcome: 'runs', reason: t('games.cond.boost.runs'), detail }
     }
     case 'advanced': {
-      const detail = `Applies the advanced tweaks chosen for this game${f.advanced.tweaks > 0 ? ` (${f.advanced.tweaks})` : ''} and restores each one when the game ends.`
+      const detail = f.advanced.tweaks > 0 ? t('games.cond.advanced.detailCount', { n: f.advanced.tweaks }) : t('games.cond.advanced.detail')
       const configured = f.advanced.auto && f.advanced.tweaks > 0
-      const b = base(detail, configured, f.advanced.tweaks === 0 ? 'No advanced tweak is chosen for this game.' : '"Apply when the game starts" is off for this game.')
+      const b = base(detail, configured, f.advanced.tweaks === 0 ? t('games.cond.advanced.noTweaks') : t('games.cond.advanced.notAuto'))
       if (b) return b
       const g = gateSkips(f, 'advanced')
       if (g.length > 0 && f.advanced.tuned === false) {
-        return { outcome: 'runs', reason: `Applies by itself, with the tweaks that change another program's priority, cores or efficiency mode left out by the anti-cheat gate.`, detail }
+        return { outcome: 'runs', reason: t('games.cond.advanced.gated'), detail }
       }
-      if (f.advanced.tuned) return { outcome: 'runs', reason: 'Auto-tune is on for this game and decides what is applied (what it kept, plus at most one trial).', detail }
-      return { outcome: 'runs', reason: '"Apply when the game starts" is on and tweaks are chosen.', detail }
+      if (f.advanced.tuned) return { outcome: 'runs', reason: t('games.cond.advanced.tuned'), detail }
+      return { outcome: 'runs', reason: t('games.cond.advanced.runs'), detail }
     }
     case 'mic': {
-      const detail = 'Sets the microphone preset chosen for this game and puts the earlier microphone settings back when the game ends.'
-      const b = base(detail, f.mic, 'No microphone preset is chosen for this game.')
+      const detail = t('games.cond.mic.detail')
+      const b = base(detail, f.mic, t('games.cond.mic.notSet'))
       if (b) return b
       const g = gateSkips(f, 'mic')
-      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g), detail }
-      return { outcome: 'runs', reason: 'A microphone preset is chosen for this game.', detail }
+      if (g.length > 0) return { outcome: 'skipped', reason: gateReason(f, g, t), detail }
+      return { outcome: 'runs', reason: t('games.cond.mic.runs'), detail }
     }
   }
 }
 
-const UNDO_DETAIL: Record<(typeof END_ORDER)[number], string> = {
-  advanced: 'Puts every advanced tweak back to what it was before.',
-  mic: 'Puts the earlier microphone settings back.',
-  boost: 'Puts back what boost changed (priority, power plan, suspended and closed apps).',
-  bypass: 'Stops the bypass that this game started.',
-  gamma: 'Puts the screen gamma back to normal.',
-  overlay: 'Hides the stats overlay and stops FPS capture.',
-  crosshair: 'Hides the crosshair.',
-  'refresh-rate': 'Puts the refresh rate back to what it was.'
-}
-
-/** The sheet of one game, from facts. Pure: nothing is read or changed here. */
-export function buildRunSheet(f: ConductorFacts, last: RunRecord | null = null, live: RunRecord | null = null): RunSheet {
+/** The sheet of one game, from facts. Pure: nothing is read or changed here. `t` words it (the main process's language). */
+export function buildRunSheet(f: ConductorFacts, t: Translate, last: RunRecord | null = null, live: RunRecord | null = null): RunSheet {
   const order: StepId[] = ['gate', 'stop-bypass', 'bypass', ...movableOrder(f.choice.order)]
   const verdicts = new Map<StepId, Verdict>()
-  for (const id of order) verdicts.set(id, stepVerdict(f, id))
+  for (const id of order) verdicts.set(id, stepVerdict(f, id, t))
 
   const before: SheetStep[] = order.map((id, i) => {
     const v = { ...(verdicts.get(id) as Verdict) }
     const done = live?.steps.find((s) => s.id === id)
     if (done) {
       // The game is running: show what this run really did instead of what would happen now.
-      if (done.applied) Object.assign(v, { outcome: 'runs', reason: 'Done in this run.' })
-      else if (done.startFailed) Object.assign(v, { outcome: 'skipped', reason: `Failed in this run: ${done.note}` })
-      else if (v.outcome === 'runs') Object.assign(v, { outcome: 'skipped', reason: `Not applied in this run: ${done.note}` })
+      if (done.applied) Object.assign(v, { outcome: 'runs', reason: t('games.run.done') })
+      else if (done.startFailed) Object.assign(v, { outcome: 'skipped', reason: t('games.run.failed', { note: done.note }) })
+      else if (v.outcome === 'runs') Object.assign(v, { outcome: 'skipped', reason: t('games.run.notApplied', { note: done.note }) })
     }
     return {
       key: `before:${id}`,
       id,
       phase: 'before',
       position: i + 1,
-      title: STEP_TITLES[id],
+      title: stepTitle(id, t),
       detail: v.detail,
-      setting: STEP_SETTINGS[id],
+      setting: stepSetting(id, t),
       outcome: v.outcome,
       reason: v.reason,
       canSwitch: (SWITCHABLE_STEPS as readonly string[]).includes(id),
@@ -373,12 +362,12 @@ export function buildRunSheet(f: ConductorFacts, last: RunRecord | null = null, 
   const add = (key: string, title: string, detail: string, setting: string, outcome: StepOutcome, reason: string): void => {
     during.push({ key: `during:${key}`, id: null, phase: 'during', position: during.length + 1, title, detail, setting, outcome, reason, canSwitch: false, canMove: false })
   }
-  add('session', 'Keep the session history', 'The clock of the run, what was switched on, and what was put back, in the Sessions page.', 'Sessions page', f.weakReason ? 'skipped' : 'runs', f.weakReason ? 'Counted as played; nothing is applied for a shared program name.' : 'Always on for a game in the list.')
-  add('frames', 'Record the frame summary', 'The frame times seen during the run become the session\'s summary when FPS capture has data.', 'Overlay page', 'runs', 'Follows FPS capture; no data means no summary.')
+  add('session', t('games.during.session'), t('games.during.sessionDetail'), t('games.setting.sessions'), f.weakReason ? 'skipped' : 'runs', f.weakReason ? t('games.during.sessionWeak') : t('games.during.sessionRuns'))
+  add('frames', t('games.during.frames'), t('games.during.framesDetail'), t('games.setting.overlayPage'), 'runs', t('games.during.framesReason'))
   const ov = verdicts.get('overlay') as Verdict
   const fpsOn = f.overlay.visibleNow || ov.outcome === 'runs'
-  add('fps', 'Capture FPS', 'Reads the running game\'s frame times while the stats overlay is showing.', 'Games page, Stats overlay', fpsOn ? 'runs' : 'skipped', fpsOn ? 'The stats overlay is showing (or will be), so frame times are read.' : 'The stats overlay is off, so there is no FPS reading.')
-  if (f.advanced.tuned) add('tune', 'Auto-tune measures the session', 'Auto-tune compares frame times with and without a trial tweak.', 'Auto-tune page', f.overlay.visibleNow || ov.outcome === 'runs' ? 'runs' : 'skipped', f.overlay.visibleNow || ov.outcome === 'runs' ? 'The stats overlay gives it an FPS reading.' : 'No FPS reading without the stats overlay, so no trial this session.')
+  add('fps', t('games.during.fps'), t('games.during.fpsDetail'), t('games.setting.overlay'), fpsOn ? 'runs' : 'skipped', fpsOn ? t('games.during.fpsOn') : t('games.during.fpsOff'))
+  if (f.advanced.tuned) add('tune', t('games.during.tune'), t('games.during.tuneDetail'), t('games.setting.autotune'), fpsOn ? 'runs' : 'skipped', fpsOn ? t('games.during.tuneOn') : t('games.during.tuneOff'))
 
   const ranIds = new Set(before.filter((s) => s.id !== null && s.outcome === 'runs').map((s) => s.id))
   const after: SheetStep[] = []
@@ -391,11 +380,11 @@ export function buildRunSheet(f: ConductorFacts, last: RunRecord | null = null, 
       id,
       phase: 'after',
       position: after.length + 1,
-      title: `Undo: ${STEP_TITLES[id].toLowerCase()}`,
-      detail: UNDO_DETAIL[id as (typeof END_ORDER)[number]],
-      setting: STEP_SETTINGS[id],
+      title: t(`games.undoTitle.${id}`),
+      detail: t(`games.undo.${id}`),
+      setting: stepSetting(id, t),
       outcome: runs ? 'runs' : asks ? 'asks' : 'skipped',
-      reason: runs ? 'The start step runs, so this puts it back.' : asks ? 'Runs only if you applied the boost yourself during the game.' : 'Nothing was changed by the start step, so there is nothing to put back.',
+      reason: runs ? t('games.after.runs') : asks ? t('games.after.asks') : t('games.after.nothing'),
       canSwitch: false,
       canMove: false
     })
@@ -405,20 +394,20 @@ export function buildRunSheet(f: ConductorFacts, last: RunRecord | null = null, 
     id: null,
     phase: 'after',
     position: after.length + 1,
-    title: 'Write the summary',
-    detail: 'Closes the restore points and the session, and says how many changes were put back and how many failed.',
-    setting: 'Sessions page',
+    title: t('games.after.record'),
+    detail: t('games.after.recordDetail'),
+    setting: t('games.setting.sessions'),
     outcome: 'runs',
-    reason: 'Always runs when the game ends.',
+    reason: t('games.after.recordReason'),
     canSwitch: false,
     canMove: false
   })
 
   let note = ''
-  if (f.weakReason) note = `${f.game.exe} is a shared or generic program name (${f.weakReason}), so nothing below is applied by itself.`
-  else if (f.gate.active && f.gate.mode === 'block' && f.gate.risky.length > 0) note = `The anti-cheat gate blocks ${f.gate.risky.length} documented-risky action${f.gate.risky.length === 1 ? '' : 's'} for this game.`
+  if (f.weakReason) note = t('games.note.weak', { exe: f.game.exe, reason: f.weakReason })
+  else if (f.gate.active && f.gate.mode === 'block' && f.gate.risky.length > 0) note = t('games.note.blocks', { count: f.gate.risky.length })
 
-  return { gameId: f.game.id, gameName: f.game.name, note, before, during, after, choice: f.choice, last, lastSummary: last ? summarizeRun(last).line : null }
+  return { gameId: f.game.id, gameName: f.game.name, note, before, during, after, choice: f.choice, last, lastSummary: last ? summarizeRun(last, t).line : null }
 }
 
 // ---- the outcome of a real run ----------------------------------------------------------------------------
@@ -433,7 +422,7 @@ export interface RunSummary {
   finished: boolean
 }
 
-export function summarizeRun(r: RunRecord): RunSummary {
+export function summarizeRun(r: RunRecord, t: Translate): RunSummary {
   const changed = r.steps.filter((s) => s.applied)
   const startFailed = r.steps.filter((s) => s.startFailed).length
   const restored = changed.filter((s) => s.undo === 'restored').length
@@ -442,11 +431,11 @@ export function summarizeRun(r: RunRecord): RunSummary {
   const finished = r.endedAt !== null
   let line: string
   if (!finished) {
-    line = changed.length === 0 ? 'Running: nothing was changed for this run.' : `Running: ${changed.length} change${changed.length === 1 ? '' : 's'} applied so far, ${failed} failed.`
+    line = changed.length === 0 ? t('games.summary.runningNone') : t('games.summary.running', { count: changed.length, failed })
   } else if (changed.length === 0 && failed === 0) {
-    line = 'Nothing was changed for this run, so there was nothing to put back.'
+    line = t('games.summary.none')
   } else {
-    line = `Restored ${restored} of ${changed.length} change${changed.length === 1 ? '' : 's'}, ${failed} failed.`
+    line = t('games.summary.done', { count: changed.length, restored, failed })
   }
   return { changes: changed.length, restored, failed, line, finished }
 }

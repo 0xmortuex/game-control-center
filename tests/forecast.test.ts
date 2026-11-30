@@ -9,6 +9,7 @@ import type { WifiSnapshot } from '../src/shared/wifi'
 import type { GateGameRow, DriverRow } from '../src/shared/acgate'
 import type { ChangeFact } from '../src/shared/regression'
 import { ForecastService } from '../src/main/forecast/service'
+import { i18nFor } from '../src/shared/i18n'
 
 const MIN = 60_000
 const DAY = 24 * 60 * MIN
@@ -99,6 +100,7 @@ function many(n: number, o: Omit<SOpts, 'daysAgo'> = {}): SessionRecord[] {
 
 function base(over: Partial<ForecastInput> = {}): ForecastInput {
   return {
+    i18n: i18nFor('en'),
     gameId: 'cs2',
     gameName: 'Counter-Strike 2',
     now: NOW,

@@ -4,17 +4,11 @@ import { summarizeRun, type RunSheet, type SheetStep, type StepOutcome, type Swi
 import type { GameProfile } from '../../../shared/schemas'
 import { invoke } from '../api'
 import { errorMessage } from '../errors'
+import { useT } from '../i18n'
 import { useApp } from '../state'
 import { Badge, Button, Notice, Switch } from './ui'
 
 // conductor: begin
-const OUTCOME_LABEL: Record<StepOutcome, string> = {
-  runs: 'Will run',
-  asks: 'Asks you',
-  skipped: 'Skipped',
-  'switched-off': 'Switched off',
-  'not-set': 'Not set up'
-}
 const OUTCOME_TONE: Record<StepOutcome, 'ok' | 'warn' | 'default' | 'accent'> = {
   runs: 'ok',
   asks: 'accent',
@@ -24,6 +18,7 @@ const OUTCOME_TONE: Record<StepOutcome, 'ok' | 'warn' | 'default' | 'accent'> = 
 }
 
 function StepRow({ step, first, last, off, onToggle, onMove }: { step: SheetStep; first: boolean; last: boolean; off: boolean; onToggle: (v: boolean) => void; onMove: (d: -1 | 1) => void }): ReactNode {
+  const t = useT()
   return (
     <li className="row" style={{ alignItems: 'flex-start', gap: 10 }} data-testid={`rs-${step.key}`}>
       <span className="small faint" style={{ width: 20, textAlign: 'right' }}>
@@ -32,17 +27,17 @@ function StepRow({ step, first, last, off, onToggle, onMove }: { step: SheetStep
       <div className="stack tight" style={{ flex: 1, minWidth: 0 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <strong>{step.title}</strong>
-          <Badge tone={OUTCOME_TONE[step.outcome]}>{OUTCOME_LABEL[step.outcome]}</Badge>
+          <Badge tone={OUTCOME_TONE[step.outcome]}>{t(`games.outcome.${step.outcome}`)}</Badge>
         </div>
         <span className="small">{step.reason}</span>
         <span className="small faint">
-          {step.detail} Setting: {step.setting}.
+          {step.detail} {t('games.sheet.setting', { setting: step.setting })}
         </span>
       </div>
       {step.canMove && (
         <div className="row" style={{ gap: 2 }}>
-          <Button aria-label={`Move up: ${step.title}`} disabled={first} onClick={() => onMove(-1)} icon={ArrowUp} iconOnly />
-          <Button aria-label={`Move down: ${step.title}`} disabled={last} onClick={() => onMove(1)} icon={ArrowDown} iconOnly />
+          <Button aria-label={t('games.sheet.moveUp', { step: step.title })} disabled={first} onClick={() => onMove(-1)} icon={ArrowUp} iconOnly />
+          <Button aria-label={t('games.sheet.moveDown', { step: step.title })} disabled={last} onClick={() => onMove(1)} icon={ArrowDown} iconOnly />
         </div>
       )}
       {step.canSwitch && <Switch label={`${step.title}: ${step.id ?? ''}`} checked={!off} onChange={onToggle} />}
@@ -52,6 +47,7 @@ function StepRow({ step, first, last, off, onToggle, onMove }: { step: SheetStep
 
 export function GameRunSheet({ game }: { game: GameProfile }): ReactNode {
   const { status, data } = useApp()
+  const t = useT()
   const [sheet, setSheet] = useState<RunSheet | null>(null)
   const [error, setError] = useState<string | null>(null)
   const running = status.runningGames.some((r) => r.gameId === game.id)
@@ -88,8 +84,8 @@ export function GameRunSheet({ game }: { game: GameProfile }): ReactNode {
     []
   )
 
-  if (error) return <Notice tone="warn">The run sheet could not be read: {error}</Notice>
-  if (!sheet) return <p className="muted small">Reading the run sheet.</p>
+  if (error) return <Notice tone="warn">{t('games.sheet.readFailed', { error })}</Notice>
+  if (!sheet) return <p className="muted small">{t('games.sheet.reading')}</p>
 
   const off = new Set<string>(sheet.choice.off)
   const movableNow = sheet.before.filter((s) => s.canMove).map((s) => s.id as string)
@@ -106,10 +102,10 @@ export function GameRunSheet({ game }: { game: GameProfile }): ReactNode {
     change(() => invoke('conductor:set', game.id, { order }))
   }
   const customised = sheet.choice.off.length > 0 || sheet.choice.order.length > 0
-  const last = sheet.last ? summarizeRun(sheet.last) : null
+  const last = sheet.last ? summarizeRun(sheet.last, t) : null
 
-  const Section = ({ title, hint, steps }: { title: string; hint: string; steps: SheetStep[] }): ReactNode => (
-    <div className="stack tight" data-testid={`rs-${title.toLowerCase()}`}>
+  const Section = ({ id, title, hint, steps }: { id: 'before' | 'during' | 'after'; title: string; hint: string; steps: SheetStep[] }): ReactNode => (
+    <div className="stack tight" data-testid={`rs-${id}`}>
       <h4 style={{ margin: 0 }}>{title}</h4>
       <p className="small faint" style={{ margin: 0 }}>
         {hint}
@@ -127,22 +123,22 @@ export function GameRunSheet({ game }: { game: GameProfile }): ReactNode {
   return (
     <div className="stack" data-testid="runsheet">
       <p className="small muted" style={{ margin: 0 }}>
-        {running ? 'This game is running: the first list shows what this run did.' : 'Dry run: this is what would happen if the game started now. Looking at it changes nothing.'} The steps are the ones the app always ran; the switches here only skip a step for this game and keep its setting.
+        {running ? t('games.sheet.running') : t('games.sheet.dryRun')} {t('games.sheet.explain')}
       </p>
       {sheet.note && <Notice tone="info">{sheet.note}</Notice>}
-      <Section title="Before" hint="When the game starts, in this order." steps={sheet.before} />
-      <Section title="During" hint="While the game runs. These follow the game by themselves." steps={sheet.during} />
-      <Section title="After" hint="When the game ends, each change is put back." steps={sheet.after} />
+      <Section id="before" title={t('games.sheet.before')} hint={t('games.sheet.beforeHint')} steps={sheet.before} />
+      <Section id="during" title={t('games.sheet.during')} hint={t('games.sheet.duringHint')} steps={sheet.during} />
+      <Section id="after" title={t('games.sheet.after')} hint={t('games.sheet.afterHint')} steps={sheet.after} />
       {last && (
-        <Notice tone={last.failed > 0 ? 'warn' : 'ok'} title={`${sheet.last?.endedAt === null ? 'This run' : 'Last run'} of ${sheet.gameName}`}>
+        <Notice tone={last.failed > 0 ? 'warn' : 'ok'} title={sheet.last?.endedAt === null ? t('games.sheet.thisRun', { game: sheet.gameName }) : t('games.sheet.lastRun', { game: sheet.gameName })}>
           {last.line}
-          {sheet.last && sheet.last.problems.length > 0 ? ` Not put back: ${sheet.last.problems.join('; ')}.` : ''}
+          {sheet.last && sheet.last.problems.length > 0 ? ` ${t('games.sheet.notPutBack', { problems: sheet.last.problems.join('; ') })}` : ''}
         </Notice>
       )}
       {customised && (
         <div className="row">
           <Button icon={RotateCcw} onClick={() => change(() => invoke('conductor:reset', game.id))}>
-            Reset this sheet
+            {t('games.sheet.reset')}
           </Button>
         </div>
       )}

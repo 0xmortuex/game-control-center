@@ -11,6 +11,7 @@
 import { z } from 'zod'
 import { parseTestSigning, type DriverFacts, type TriState } from '../../shared/acgate'
 import { describeExecFailure, ExecError, runFile, runPowerShell } from '../exec'
+import { t } from '../i18n'
 
 // A fixed script; nothing from outside is put into it.
 const SCRIPT = `
@@ -60,7 +61,7 @@ export async function readDriverFacts(deps: { script?: () => Promise<string>; bc
     testSigning = 'unknown'
     testSigningWhy =
       err instanceof ExecError
-        ? `Windows' boot settings can only be read from an admin session, and this app does not elevate for it (${describeExecFailure(err)}).`
+        ? t('games.scan.bcdeditAdmin', { detail: describeExecFailure(err) })
         : (err as Error).message
   }
   return {
@@ -69,9 +70,9 @@ export async function readDriverFacts(deps: { script?: () => Promise<string>; bc
     testSigning,
     testSigningWhy,
     secureBoot: tri(raw.secureBoot),
-    secureBootWhy: raw.secureBoot === null ? 'Windows does not report a Secure Boot state here (a PC that starts in legacy BIOS mode has none).' : null,
+    secureBootWhy: raw.secureBoot === null ? t('games.scan.noSecureBoot') : null,
     blocklist: tri(raw.blocklist),
-    blocklistWhy: raw.blocklist === null ? 'The setting is not present in the registry, which is how a default Windows install looks.' : null
+    blocklistWhy: raw.blocklist === null ? t('games.scan.noBlocklist') : null
   }
 }
 // acgate: end

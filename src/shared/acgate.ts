@@ -11,6 +11,7 @@
  */
 // acgate: begin
 import { z } from 'zod'
+import type { Translate } from './i18n'
 import type { GamePreset } from './preset-schema'
 
 // ---- features --------------------------------------------------------------------------------------------
@@ -19,34 +20,24 @@ import type { GamePreset } from './preset-schema'
 export const GATE_FEATURES = ['overlay', 'crosshair', 'boost-priority', 'boost-suspend', 'bypass', 'gamma', 'mic-engine', 'refresh-rate'] as const
 export type GateFeature = (typeof GATE_FEATURES)[number]
 
-export const FEATURE_LABELS: Record<GateFeature, string> = {
-  overlay: 'the stats overlay window',
-  crosshair: 'the crosshair overlay window',
-  'boost-priority': 'boost: priority, CPU cores and efficiency mode',
-  'boost-suspend': 'boost: suspending other apps',
-  bypass: 'the bypass (WinDivert)',
-  gamma: 'screen gamma',
-  'mic-engine': 'the microphone engine preset',
-  'refresh-rate': 'the display refresh rate'
+/** A feature in words ("the stats overlay window"): `games.feature.<id>`. */
+export function featureLabel(f: GateFeature, t: Translate): string {
+  return t(`games.feature.${f}`)
 }
 
 export type ClaimStatus = 'ok' | 'risky' | 'unknown'
 
-/** The only three words the pages use for a claim. */
-export const CLAIM_LABELS: Record<ClaimStatus, string> = {
-  ok: 'documented as OK',
-  risky: 'documented as risky',
-  unknown: 'not documented'
+/** The only three words the pages use for a claim: `games.claim.<status>`. */
+export function claimLabel(s: ClaimStatus, t: Translate): string {
+  return t(`games.claim.${s}`)
 }
 
 export const GATE_MODES = ['warn', 'block', 'off'] as const
 export type GateMode = (typeof GATE_MODES)[number]
 export const DEFAULT_GATE_MODE: GateMode = 'warn'
 
-export const GATE_MODE_LABELS: Record<GateMode, string> = {
-  warn: 'Warn me',
-  block: 'Block risky actions for this game',
-  off: 'Off'
+export function gateModeLabel(m: GateMode, t: Translate): string {
+  return t(`games.gateMode.${m}`)
 }
 
 /** The games' preset research uses four words; each stands for these features. */
@@ -111,18 +102,18 @@ export const acTableSchema = z.object({
 export type AcTable = z.infer<typeof acTableSchema>
 
 /** Parse the bundled table; a bad file raises with the first problem (never a silent empty table). */
-export function parseAcTable(raw: unknown): AcTable {
+export function parseAcTable(raw: unknown, t: Translate): AcTable {
   const r = acTableSchema.safeParse(raw)
   if (!r.success) {
     const i = r.error.issues[0]
-    throw new Error(`The anti-cheat table is not valid: ${i ? `${i.path.map(String).join('.')}: ${i.message}` : 'schema mismatch'}`)
+    throw new Error(t('games.acTable.invalid', { problem: i ? `${i.path.map(String).join('.')}: ${i.message}` : 'schema mismatch' }))
   }
   for (const p of r.data.products) {
     for (const m of p.match) {
       try {
         new RegExp(m, 'i')
       } catch {
-        throw new Error(`The anti-cheat table is not valid: product ${p.id} has a match pattern that is not a regular expression ("${m}").`)
+        throw new Error(t('games.acTable.badProductPattern', { id: p.id, pattern: m }))
       }
     }
   }
@@ -131,7 +122,7 @@ export function parseAcTable(raw: unknown): AcTable {
       try {
         new RegExp(m, 'i')
       } catch {
-        throw new Error(`The anti-cheat table is not valid: driver row ${d.id} has a pattern that is not a regular expression ("${m}").`)
+        throw new Error(t('games.acTable.badDriverPattern', { id: d.id, pattern: m }))
       }
     }
   }
@@ -191,19 +182,19 @@ export function matchProduct(table: AcTable, name: string | null): AcProduct | n
   return null
 }
 
-const unknownClaim = (feature: GateFeature): AcClaim => ({
+const unknownClaim = (feature: GateFeature, t: Translate): AcClaim => ({
   feature,
   status: 'unknown',
-  label: CLAIM_LABELS.unknown,
-  text: `Nothing is documented about ${FEATURE_LABELS[feature]} with this anti-cheat.`,
+  label: claimLabel('unknown', t),
+  text: t('games.claim.nothing', { feature: featureLabel(feature, t) }),
   source: '',
   reviewed: ''
 })
 
-const fromTable = (feature: GateFeature, c: TableClaim): AcClaim => ({
+const fromTable = (feature: GateFeature, c: TableClaim, t: Translate): AcClaim => ({
   feature,
   status: c.status,
-  label: CLAIM_LABELS[c.status],
+  label: claimLabel(c.status, t),
   text: c.text,
   source: c.source,
   reviewed: c.reviewed
@@ -216,17 +207,17 @@ const fromTable = (feature: GateFeature, c: TableClaim): AcClaim => ({
  * product's lines in the table, then the lines every kernel anti-cheat gets. A "risky" line from any
  * of them wins over an "OK" line; no line at all is "not documented".
  */
-export function buildAcProfile(preset: PresetAc | null, table: AcTable): AcProfile {
+export function buildAcProfile(preset: PresetAc | null, table: AcTable, t: Translate): AcProfile {
   const ac = preset?.antiCheat ?? null
   const name = ac?.name && !UNNAMED.test(ac.name.trim()) ? ac.name : null
   const product = matchProduct(table, ac?.name ?? null)
   let kernel: boolean | null = ac?.kernel ?? null
-  let kernelBasis = 'not stated'
-  if (ac?.kernel === true) kernelBasis = "kernel-level (the game's research data)"
-  else if (ac?.kernel === false) kernelBasis = "not kernel-level (the game's research data)"
+  let kernelBasis = t('games.kernel.notStated')
+  if (ac?.kernel === true) kernelBasis = t('games.kernel.yesResearch')
+  else if (ac?.kernel === false) kernelBasis = t('games.kernel.noResearch')
   else if (product !== null) {
     kernel = product.kernel
-    kernelBasis = `${product.kernel ? 'kernel-level' : 'not kernel-level'} (general knowledge about ${product.name}, not stated by the game's research data)`
+    kernelBasis = product.kernel ? t('games.kernel.yesGeneral', { product: product.name }) : t('games.kernel.noGeneral', { product: product.name })
   }
   const concerns = new Set<GateFeature>()
   for (const c of ac?.gccConcerns ?? []) for (const f of CONCERN_FEATURES[c]) concerns.add(f)
@@ -239,22 +230,23 @@ export function buildAcProfile(preset: PresetAc | null, table: AcTable): AcProfi
       candidates.push({
         feature,
         status: 'risky',
-        label: CLAIM_LABELS.risky,
-        text: `The research data for this game flags ${FEATURE_LABELS[feature]} as a concern for its anti-cheat${note !== null && /precaution/i.test(note) ? ' as a precaution (no ban is documented)' : ''}.`,
-        source: "This game's research data (gccConcerns)",
+        label: claimLabel('risky', t),
+        // The research note is English data: "precaution" in it is a word of the data, not of the interface.
+        text: t(note !== null && /precaution/i.test(note) ? 'games.claim.concernPrecaution' : 'games.claim.concern', { feature: featureLabel(feature, t) }),
+        source: t('games.claim.concernSource'),
         reviewed
       })
     }
     const own = product?.claims[feature]
-    if (own) candidates.push(fromTable(feature, own))
+    if (own) candidates.push(fromTable(feature, own, t))
     if (kernel === true) {
       const d = table.kernelDefaults.claims[feature]
-      if (d) candidates.push(fromTable(feature, d))
+      if (d) candidates.push(fromTable(feature, d, t))
     }
     const risky = candidates.find((c) => c.status === 'risky')
     if (risky) return risky
     const ok = candidates.find((c) => c.status === 'ok')
-    return ok ?? unknownClaim(feature)
+    return ok ?? unknownClaim(feature, t)
   })
 
   return {
@@ -269,11 +261,17 @@ export function buildAcProfile(preset: PresetAc | null, table: AcTable): AcProfi
   }
 }
 
+/** "Easy Anti-Cheat, kernel-level" / "none documented": the anti-cheat line without its "Anti-cheat:" lead. */
+export function antiCheatName(p: AcProfile, t: Translate): string {
+  if (!p.named || p.name === null) return t('games.ac.none')
+  if (p.kernel === true) return t('games.ac.kernel', { name: p.name })
+  if (p.kernel === false) return t('games.ac.notKernel', { name: p.name })
+  return p.name
+}
+
 /** "Anti-cheat: Easy Anti-Cheat, kernel-level" / "Anti-cheat: none documented". Never says "safe". */
-export function antiCheatLine(p: AcProfile): string {
-  if (!p.named || p.name === null) return 'Anti-cheat: none documented'
-  const k = p.kernel === true ? ', kernel-level' : p.kernel === false ? ', not kernel-level' : ''
-  return `Anti-cheat: ${p.name}${k}`
+export function antiCheatLine(p: AcProfile, t: Translate): string {
+  return t('games.ac.line', { what: antiCheatName(p, t) })
 }
 
 // ---- the gate ---------------------------------------------------------------------------------------------
@@ -310,47 +308,50 @@ export function planGate(profile: AcProfile, mode: GateMode, actions: readonly G
   return { active: true, mode, risky, skip: mode === 'block' ? risky : [], unknown }
 }
 
-const list = (fs: readonly GateFeature[]): string => fs.map((f) => FEATURE_LABELS[f]).join(', ')
+/** The features in words, comma separated. */
+export function featureList(fs: readonly GateFeature[], t: Translate): string {
+  return fs.map((f) => featureLabel(f, t)).join(', ')
+}
 
-/** The words of the notice and of the session record. Kept here so one test can read them all. */
-export const GATE_TEXTS = {
-  warnTitle: (game: string): string => `${game}: its anti-cheat documents some of what is switched on for it`,
-  warnBody: (name: string, risky: readonly GateFeature[]): string =>
-    `${name} is a kernel-level anti-cheat. It is documented as risky for: ${list(risky)}. Click here to skip these for this session. Documentation is not proof, so this is a choice for you to make.`,
-  blockTitle: (game: string): string => `${game}: risky actions were skipped`,
-  blockBody: (name: string, skipped: readonly GateFeature[]): string =>
-    `Skipped because ${name} documents them as risky: ${list(skipped)}. The game itself was not stopped or delayed. Change this on the game's card on the Games page.`,
-  skippedByYou: (skipped: readonly GateFeature[]): string => `You chose to skip for this session: ${list(skipped)}.`,
-  recordWarned: (name: string, risky: readonly GateFeature[]): string => `Anti-cheat gate: ${name}; warned about ${list(risky)}.`,
-  recordSkipped: (name: string, skipped: readonly GateFeature[]): string => `Anti-cheat gate: ${name}; skipped ${list(skipped)}.`,
-  bypassStopped: (game: string): string => `The bypass was stopped because ${game} starts and you chose "Stop the bypass before this game".`,
-  bypassStopFailed: (game: string, why: string): string => `The bypass could not be stopped for ${game}: ${why}`,
-  driversTitle: (game: string): string => `${game}: drivers and settings worth a look`,
-  driversFound: (name: string, labels: readonly string[]): string =>
-    `Found on this PC, and listed as a concern for kernel anti-cheats such as ${name}: ${labels.join('; ')}. Open the Doctor, group "Game readiness", for what each one is and what this app does about it. This only reads; nothing was changed.`,
-  recordDrivers: (labels: readonly string[]): string => `Driver scan before the game: ${labels.join('; ')}.`,
-  notDocumented: 'Not documented means no source says either way. It is not a statement that the feature is fine.',
-  header: 'Anti-cheat and the Control Center',
-  intro:
-    'This is documentation about the anti-cheat this game uses and which Control Center features it documents as a problem. It comes from the game\'s research data and a small bundled table, each line with its source and review date. It is not proof and it is not a promise either way.',
-  modeWarn: 'Show a notice when something documented as risky is about to run, with one click to skip it for this session.',
-  modeBlock: 'Skip the actions documented as risky for this game by themselves, and say which were skipped.',
-  modeOff: 'Do not look at this game before it starts.',
-  neverBlocks: 'The game itself is never stopped or delayed by this.',
-  stopBypass: 'Stop the bypass before this game',
-  stopBypassHint: 'When this game starts and the bypass is running, stop it through the usual stop button path. Needed only if you run a bypass for other things.',
-  skipButton: 'Skip risky actions this session'
-} as const
+/** The words of the notice and of the session record, in the language of `t`. Kept here so one test can read them all. */
+export function gateTexts(t: Translate) {
+  const list = (fs: readonly GateFeature[]): string => featureList(fs, t)
+  return {
+    warnTitle: (game: string): string => t('games.gate.warnTitle', { game }),
+    warnBody: (name: string, risky: readonly GateFeature[]): string => t('games.gate.warnBody', { name, features: list(risky) }),
+    blockTitle: (game: string): string => t('games.gate.blockTitle', { game }),
+    blockBody: (name: string, skipped: readonly GateFeature[]): string => t('games.gate.blockBody', { name, features: list(skipped) }),
+    skippedByYou: (skipped: readonly GateFeature[]): string => t('games.gate.skippedByYou', { features: list(skipped) }),
+    recordWarned: (name: string, risky: readonly GateFeature[]): string => t('games.gate.recordWarned', { name, features: list(risky) }),
+    recordSkipped: (name: string, skipped: readonly GateFeature[]): string => t('games.gate.recordSkipped', { name, features: list(skipped) }),
+    bypassStopped: (game: string): string => t('games.gate.bypassStopped', { game }),
+    bypassStopFailed: (game: string, why: string): string => t('games.gate.bypassStopFailed', { game, why }),
+    driversTitle: (game: string): string => t('games.gate.driversTitle', { game }),
+    driversFound: (name: string, labels: readonly string[]): string => t('games.gate.driversFound', { name, labels: labels.join('; ') }),
+    recordDrivers: (labels: readonly string[]): string => t('games.gate.recordDrivers', { labels: labels.join('; ') }),
+    notDocumented: t('games.gate.notDocumented'),
+    header: t('games.gate.header'),
+    intro: t('games.gate.intro'),
+    modeWarn: t('games.gate.modeWarn'),
+    modeBlock: t('games.gate.modeBlock'),
+    modeOff: t('games.gate.modeOff'),
+    neverBlocks: t('games.gate.neverBlocks'),
+    stopBypass: t('games.gate.stopBypass'),
+    stopBypassHint: t('games.gate.stopBypassHint'),
+    skipButton: t('games.gate.skipButton')
+  } as const
+}
 
 /** The skip actions as the session record words them, plus the notice. */
-export function gateNotice(profile: AcProfile, decision: GateDecision, gameName: string): { title: string; body: string; record: string } | null {
-  const name = profile.name ?? 'its anti-cheat'
+export function gateNotice(profile: AcProfile, decision: GateDecision, gameName: string, t: Translate): { title: string; body: string; record: string } | null {
+  const name = profile.name ?? t('games.ac.its')
   if (!decision.active) return null
+  const g = gateTexts(t)
   if (decision.mode === 'block' && decision.skip.length > 0) {
-    return { title: GATE_TEXTS.blockTitle(gameName), body: GATE_TEXTS.blockBody(name, decision.skip), record: GATE_TEXTS.recordSkipped(name, decision.skip) }
+    return { title: g.blockTitle(gameName), body: g.blockBody(name, decision.skip), record: g.recordSkipped(name, decision.skip) }
   }
   if (decision.mode === 'warn' && decision.risky.length > 0) {
-    return { title: GATE_TEXTS.warnTitle(gameName), body: GATE_TEXTS.warnBody(name, decision.risky), record: GATE_TEXTS.recordWarned(name, decision.risky) }
+    return { title: g.warnTitle(gameName), body: g.warnBody(name, decision.risky), record: g.recordWarned(name, decision.risky) }
   }
   return null
 }
@@ -399,7 +400,7 @@ export interface DriverScanResult {
   rows: DriverRow[]
 }
 
-export function scanDrivers(table: AcTable, facts: DriverFacts, now: Date): DriverScanResult {
+export function scanDrivers(table: AcTable, facts: DriverFacts, now: Date, t: Translate): DriverScanResult {
   const rows: DriverRow[] = []
   for (const e of table.drivers) {
     const dre = e.match.drivers.map((m) => new RegExp(m, 'i'))
@@ -407,14 +408,15 @@ export function scanDrivers(table: AcTable, facts: DriverFacts, now: Date): Driv
     const drv = facts.drivers.filter((d) => dre.some((r) => r.test(d.name)))
     const prc = [...new Set(facts.processes.filter((p) => pre.some((r) => r.test(p))))]
     const parts: string[] = []
-    for (const d of drv) parts.push(`driver ${d.name}${d.state ? ` (${d.state.toLowerCase()})` : ''}`)
-    for (const p of prc) parts.push(`program ${p} is running`)
+    // The driver state is Windows' own word ("Running"), shown as it is.
+    for (const d of drv) parts.push(d.state ? t('games.scan.driverState', { name: d.name, state: d.state.toLowerCase() }) : t('games.scan.driver', { name: d.name }))
+    for (const p of prc) parts.push(t('games.scan.program', { name: p }))
     const found = parts.length > 0
     rows.push({
       id: e.id,
       label: e.label,
       state: found ? 'found' : 'not-found',
-      detail: found ? `Found: ${parts.join('; ')}.` : 'Not found among the installed drivers or running programs.',
+      detail: found ? t('games.scan.found', { parts: parts.join('; ') }) : t('games.scan.notFound'),
       why: e.why,
       affects: e.affects,
       gccText: e.gccText,
@@ -435,7 +437,7 @@ export function scanDrivers(table: AcTable, facts: DriverFacts, now: Date): Driv
     id,
     label: s.label,
     state: v === 'unknown' ? 'unknown' : v === attentionWhen ? 'found' : 'not-found',
-    detail: v === 'unknown' ? `Not checked: ${why ?? 'it could not be read.'}` : v === 'on' ? onText : offText,
+    detail: v === 'unknown' ? t('games.scan.notChecked', { why: why ?? t('games.scan.unreadable') }) : v === 'on' ? onText : offText,
     why: s.why,
     affects: s.affects,
     gccText: s.gccText,
@@ -443,9 +445,9 @@ export function scanDrivers(table: AcTable, facts: DriverFacts, now: Date): Driv
     reviewed: s.reviewed,
     attention: v === attentionWhen
   })
-  rows.push(sys('testsigning', table.system.testsigning, facts.testSigning, facts.testSigningWhy, 'Test-signing mode is ON.', 'Test-signing mode is off.', 'on'))
-  rows.push(sys('secureboot', table.system.secureboot, facts.secureBoot, facts.secureBootWhy, 'Secure Boot is on.', 'Secure Boot is off.', 'off'))
-  rows.push(sys('blocklist', table.system.blocklist, facts.blocklist, facts.blocklistWhy, "Windows' vulnerable-driver block list is on.", "Windows' vulnerable-driver block list is off.", 'off'))
+  rows.push(sys('testsigning', table.system.testsigning, facts.testSigning, facts.testSigningWhy, t('games.scan.testSigningOn'), t('games.scan.testSigningOff'), 'on'))
+  rows.push(sys('secureboot', table.system.secureboot, facts.secureBoot, facts.secureBootWhy, t('games.scan.secureBootOn'), t('games.scan.secureBootOff'), 'off'))
+  rows.push(sys('blocklist', table.system.blocklist, facts.blocklist, facts.blocklistWhy, t('games.scan.blocklistOn'), t('games.scan.blocklistOff'), 'off'))
   return { tableVersion: table.version, tableReviewed: table.reviewed, at: now.toISOString(), rows }
 }
 
@@ -468,11 +470,11 @@ export interface GateGameRow {
 }
 
 /** Per-game summary for the games on the Games page (no feature is claimed "safe"). */
-export function gameGateRow(gameName: string, profile: AcProfile, choice: GateChoice, configured: readonly GateFeature[]): GateGameRow {
+export function gameGateRow(gameName: string, profile: AcProfile, choice: GateChoice, configured: readonly GateFeature[], t: Translate): GateGameRow {
   const risky = configured.filter((f) => profile.claims.find((c) => c.feature === f)?.status === 'risky')
   return {
     gameName,
-    anticheat: antiCheatLine(profile).replace(/^Anti-cheat: /, ''),
+    anticheat: antiCheatName(profile, t),
     kernel: profile.kernel,
     mode: resolveGateMode(choice),
     stopBypass: choice.stopBypassBeforeGame === true,

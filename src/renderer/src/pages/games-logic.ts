@@ -1,4 +1,5 @@
 /** Checks for the "Add a game" dialog, in plain words, before anything is sent to the main process. */
+import type { Translate } from '../../../shared/i18n'
 import type { GameProfile } from '../../../shared/schemas'
 import { slug } from '../format'
 
@@ -16,30 +17,30 @@ export interface NewGameCheck {
   listProblem: string | null
 }
 
-export function checkNewGame(name: string, exe: string, games: readonly Pick<GameProfile, 'id' | 'name' | 'exe'>[]): NewGameCheck {
+export function checkNewGame(name: string, exe: string, games: readonly Pick<GameProfile, 'id' | 'name' | 'exe'>[], t: Translate): NewGameCheck {
   const n = name.trim()
   const e = exe.trim()
   let nameProblem: string | null = null
   let exeProblem: string | null = null
   let listProblem: string | null = null
 
-  if (games.length >= MAX_GAMES) listProblem = `The list is full (${MAX_GAMES} games). Delete one you no longer play to add another.`
+  if (games.length >= MAX_GAMES) listProblem = t('games.check.listFull', { max: MAX_GAMES })
 
   if (n.length > MAX_GAME_NAME) {
-    nameProblem = `The name is ${n.length} characters long; the most is ${MAX_GAME_NAME}.`
+    nameProblem = t('games.check.nameLong', { length: n.length, max: MAX_GAME_NAME })
   } else if (n !== '') {
     // A new game that shares the id of an existing one would REPLACE that game, so a same-looking name is refused.
     const id = slug(n)
     const same = games.find((g) => g.name.trim().toLowerCase() === n.toLowerCase() || g.id === id)
-    if (same) nameProblem = `"${same.name}" is already in the list. Give this one a different name, or change that game instead.`
+    if (same) nameProblem = t('games.check.nameTaken', { name: same.name })
   }
 
   if (e !== '') {
-    if (e.length > MAX_GAME_EXE) exeProblem = `The file name is ${e.length} characters long; the most is ${MAX_GAME_EXE}.`
-    else if (!/^[^\\/:*?"<>|\r\n]+\.exe$/i.test(e)) exeProblem = 'Use the file name only, ending in .exe (for example Game.exe), without a folder.'
+    if (e.length > MAX_GAME_EXE) exeProblem = t('games.check.exeLong', { length: e.length, max: MAX_GAME_EXE })
+    else if (!/^[^\\/:*?"<>|\r\n]+\.exe$/i.test(e)) exeProblem = t('games.check.exeForm')
     else {
       const clash = games.find((g) => g.exe.toLowerCase() === e.toLowerCase())
-      if (clash) exeProblem = `${clash.exe} is already used by "${clash.name}".`
+      if (clash) exeProblem = t('games.check.exeTaken', { exe: clash.exe, name: clash.name })
     }
   }
 

@@ -3,8 +3,8 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   buildAcProfile,
-  CLAIM_LABELS,
-  GATE_TEXTS,
+  claimLabel,
+  gateTexts,
   gateNotice,
   matchProduct,
   parseAcTable,
@@ -18,6 +18,9 @@ import {
 import { appDataSchema } from '../src/shared/schemas'
 import { createDefaultData } from '../src/main/store'
 import { loadPresets } from '../src/main/library/presets'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en').t
 import { loadAcTable } from '../src/main/acgate/service'
 import { driverScanChecks } from '../src/main/acgate/doctor-rows'
 import { parsePowerShellFacts, readDriverFacts } from '../src/main/acgate/driver-scan'
@@ -39,13 +42,13 @@ describe('the bundled table', () => {
     expect(table.drivers.map((d) => d.id)).toEqual(expect.arrayContaining(['windivert', 'winring0', 'rtss', 'cheatengine', 'processhacker']))
   })
   it('refuses a broken table instead of emptying it', () => {
-    expect(() => parseAcTable({ version: 1 })).toThrow(/not valid/)
+    expect(() => parseAcTable({ version: 1 }, en)).toThrow(/not valid/)
   })
 })
 
 describe('preset concern mapping', () => {
   it('maps the research words to Control Center features', () => {
-    const p = buildAcProfile(byId('arc-raiders'), table)
+    const p = buildAcProfile(byId('arc-raiders'), table, en)
     const status = (f: string) => p.claims.find((c) => c.feature === f)?.status
     expect(p.kernel).toBe(true)
     expect(status('gamma')).toBe('risky')
@@ -57,13 +60,13 @@ describe('preset concern mapping', () => {
     expect(status('mic-engine')).toBe('unknown')
   })
   it('a kernel anti-cheat with no listed concern still gets the protected-process line, the rest is not documented', () => {
-    const p = buildAcProfile(byId('apex-legends'), table)
+    const p = buildAcProfile(byId('apex-legends'), table, en)
     expect(p.claims.find((c) => c.feature === 'boost-priority')?.status).toBe('risky')
     expect(p.claims.find((c) => c.feature === 'gamma')?.status).toBe('unknown')
-    expect(p.claims.find((c) => c.feature === 'gamma')?.label).toBe(CLAIM_LABELS.unknown)
+    expect(p.claims.find((c) => c.feature === 'gamma')?.label).toBe(claimLabel('unknown', en))
   })
   it('a game with no preset is unknown everywhere and not gated', () => {
-    const p = buildAcProfile(null, table)
+    const p = buildAcProfile(null, table, en)
     expect(p.named).toBe(false)
     expect(p.claims.every((c) => c.status === 'unknown')).toBe(true)
     expect(planGate(p, 'block', ['gamma']).active).toBe(false)
@@ -74,7 +77,7 @@ describe('preset concern mapping', () => {
     expect(matchProduct(table, 'None documented')).toBeNull()
   })
   it('every claim carries a source and a review date, except "not documented"', () => {
-    const p = buildAcProfile(byId('arc-raiders'), table)
+    const p = buildAcProfile(byId('arc-raiders'), table, en)
     for (const c of p.claims) {
       if (c.status === 'unknown') expect(c.source).toBe('')
       else {
@@ -91,7 +94,7 @@ describe('preset concern mapping', () => {
 })
 
 describe('gate decisions per mode', () => {
-  const profile = buildAcProfile(byId('arc-raiders'), table)
+  const profile = buildAcProfile(byId('arc-raiders'), table, en)
   const actions = ['gamma', 'bypass', 'boost-priority'] as const
   it('warn: lists the risky ones, skips nothing', () => {
     const d = planGate(profile, 'warn', actions)
@@ -99,22 +102,22 @@ describe('gate decisions per mode', () => {
     expect(d.risky).toEqual(['gamma', 'boost-priority'])
     expect(d.skip).toEqual([])
     expect(d.unknown).toEqual(['bypass'])
-    expect(gateNotice(profile, d, 'Arc')?.body).toMatch(/Click here to skip/)
+    expect(gateNotice(profile, d, 'Arc', en)?.body).toMatch(/Click here to skip/)
   })
   it('block: skips the documented-risky ones only and says which', () => {
     const d = planGate(profile, 'block', actions)
     expect(d.skip).toEqual(['gamma', 'boost-priority'])
-    const n = gateNotice(profile, d, 'Arc')
+    const n = gateNotice(profile, d, 'Arc', en)
     expect(n?.title).toMatch(/skipped/)
     expect(n?.record).toMatch(/skipped/)
   })
   it('off: inactive, no notice', () => {
     const d = planGate(profile, 'off', actions)
     expect(d.active).toBe(false)
-    expect(gateNotice(profile, d, 'Arc')).toBeNull()
+    expect(gateNotice(profile, d, 'Arc', en)).toBeNull()
   })
   it('no risky action configured: nothing to say', () => {
-    expect(gateNotice(profile, planGate(profile, 'warn', ['bypass']), 'Arc')).toBeNull()
+    expect(gateNotice(profile, planGate(profile, 'warn', ['bypass']), 'Arc', en)).toBeNull()
   })
   it('the default is warn', () => {
     expect(resolveGateMode({})).toBe('warn')
@@ -136,7 +139,8 @@ describe('wording lint: the shipped strings never claim safe', () => {
     expect(strings.filter((s) => FORBIDDEN.test(s))).toEqual([])
   })
   it('the notice texts and claim labels', () => {
-    const out: string[] = Object.values(CLAIM_LABELS)
+    const out: string[] = (['ok', 'risky', 'unknown'] as const).map((c) => claimLabel(c, en))
+    const GATE_TEXTS = gateTexts(en)
     const f = ['gamma', 'boost-priority'] as const
     out.push(
       GATE_TEXTS.warnTitle('G'),
@@ -162,7 +166,7 @@ describe('wording lint: the shipped strings never claim safe', () => {
     }
   })
   it('the three claim labels are exactly the agreed words', () => {
-    expect(CLAIM_LABELS).toEqual({ ok: 'documented as OK', risky: 'documented as risky', unknown: 'not documented' })
+    expect({ ok: claimLabel('ok', en), risky: claimLabel('risky', en), unknown: claimLabel('unknown', en) }).toEqual({ ok: 'documented as OK', risky: 'documented as risky', unknown: 'not documented' })
   })
 })
 
@@ -182,7 +186,7 @@ describe('risky-driver table matching with fakes', () => {
   const row = (r: ReturnType<typeof scanDrivers>, id: string) => r.rows.find((x) => x.id === id)
 
   it('a clean PC has no attention rows', () => {
-    const r = scanDrivers(table, facts(), now)
+    const r = scanDrivers(table, facts(), now, en)
     expect(r.rows.some((x) => x.attention)).toBe(false)
     expect(r.tableVersion).toBe(table.version)
   })
@@ -200,7 +204,8 @@ describe('risky-driver table matching with fakes', () => {
         ],
         processes: ['RTSS.exe', 'winws.exe', 'explorer.exe']
       }),
-      now
+      now,
+      en
     )
     for (const id of ['windivert', 'winring0', 'rtcore', 'cheatengine', 'processhacker', 'rtss']) {
       expect(row(r, id)?.state, id).toBe('found')
@@ -209,10 +214,10 @@ describe('risky-driver table matching with fakes', () => {
     expect(row(r, 'windivert')?.detail).toMatch(/winws\.exe/)
   })
   it('system rows: test-signing on and Secure Boot off want attention, unknown says why', () => {
-    const r = scanDrivers(table, facts({ testSigning: 'on', secureBoot: 'off' }), now)
+    const r = scanDrivers(table, facts({ testSigning: 'on', secureBoot: 'off' }), now, en)
     expect(row(r, 'testsigning')?.attention).toBe(true)
     expect(row(r, 'secureboot')?.attention).toBe(true)
-    const u = scanDrivers(table, facts({ testSigning: 'unknown', testSigningWhy: 'needs admin' }), now)
+    const u = scanDrivers(table, facts({ testSigning: 'unknown', testSigningWhy: 'needs admin' }), now, en)
     expect(row(u, 'testsigning')?.state).toBe('unknown')
     expect(row(u, 'testsigning')?.detail).toMatch(/needs admin/)
   })
@@ -221,7 +226,7 @@ describe('risky-driver table matching with fakes', () => {
     expect(parseTestSigning('identifier {current}\r\ndevice partition=C:\r\n')).toBe('off')
   })
   it('the doctor rows: found = warn, clean = pass, unknown = pass with "Not checked"', () => {
-    const rows = driverScanChecks(scanDrivers(table, facts({ drivers: [{ name: 'dbk64', path: null, state: 'Running' }], testSigning: 'unknown', testSigningWhy: 'x' }), now))
+    const rows = driverScanChecks(scanDrivers(table, facts({ drivers: [{ name: 'dbk64', path: null, state: 'Running' }], testSigning: 'unknown', testSigningWhy: 'x' }), now, en))
     expect(rows.find((x) => x.id === 'acgate-cheatengine')?.status).toBe('warn')
     expect(rows.find((x) => x.id === 'acgate-windivert')?.status).toBe('pass')
     expect(rows.find((x) => x.id === 'acgate-testsigning')?.detail).toMatch(/^Not checked/)

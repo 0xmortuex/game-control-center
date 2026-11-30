@@ -44,7 +44,8 @@ import {
   type UndoPreview,
   type UndoPreviewItem
 } from '../../shared/nlcontrol'
-import { FEATURE_LABELS, type GateDecision, type GateFeature } from '../../shared/acgate'
+import { featureList, type GateDecision, type GateFeature } from '../../shared/acgate'
+import { t } from '../i18n'
 import type { UndoBatchResult } from '../../shared/restore'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 
@@ -184,7 +185,7 @@ export class NlControlService {
     for (const id of gameIds) {
       const { decision, name } = this.d.actions.gate(id, facts.features)
       if (!decision.active || decision.risky.length === 0) continue
-      const list = decision.risky.map((f) => FEATURE_LABELS[f]).join(', ')
+      const list = featureList(decision.risky, t)
       const who = name ?? 'its anti-cheat'
       if (decision.mode === 'block') {
         return { state: 'blocked', text: `Blocked: ${who} documents ${list} as risky for this game, and this game's setting is "block risky actions". It was not run.` }

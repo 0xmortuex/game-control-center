@@ -8,13 +8,15 @@
 // forecast: begin
 import type { DriverRow } from '../../shared/acgate'
 import { composeForecast, FORECAST_TTL_MS, type Forecast, type ForecastInput } from '../../shared/forecast'
+import type { Language } from '../../shared/i18n'
+import { fmt, mainLanguage, t } from '../i18n'
 
 export interface ForecastLive {
   runningPrograms: string[] | null
   memory: { freeBytes: number; totalBytes: number } | null
 }
 
-type Stored = Omit<ForecastInput, 'gameId' | 'gameName' | 'now' | 'runningPrograms' | 'memory' | 'anticheat'> & {
+type Stored = Omit<ForecastInput, 'gameId' | 'gameName' | 'now' | 'runningPrograms' | 'memory' | 'anticheat' | 'i18n'> & {
   anticheat: { row: NonNullable<ForecastInput['anticheat']>['row'] } | null
 }
 
@@ -61,7 +63,7 @@ class Cached<T> {
 export class ForecastService {
   private readonly live: Cached<ForecastLive>
   private readonly scan: Cached<DriverRow[] | null>
-  private readonly cache = new Map<string, { at: number; value: Forecast }>()
+  private readonly cache = new Map<string, { at: number; lang: Language; value: Forecast }>()
 
   constructor(private readonly s: ForecastSources) {
     this.live = new Cached(() => s.live(), s.now)
@@ -77,10 +79,12 @@ export class ForecastService {
 
   async get(gameId: string): Promise<Forecast> {
     const game = this.s.game(gameId)
-    if (!game) throw new Error('That game is no longer on the Games page.')
+    if (!game) throw new Error(t('games.fc.gameGone'))
     const now = this.s.now()
+    const lang = mainLanguage()
     const hit = this.cache.get(gameId)
-    if (hit && now.getTime() - hit.at < FORECAST_TTL_MS) return hit.value
+    // A cached forecast is in the language it was written in; a language switch makes a new one.
+    if (hit && hit.lang === lang && now.getTime() - hit.at < FORECAST_TTL_MS) return hit.value
     const { anticheat, ...rest } = this.s.stored(gameId)
     const live = await this.live.get()
     const scan = anticheat && anticheat.row.kernel === true ? await this.scan.get() : null
@@ -91,9 +95,10 @@ export class ForecastService {
       now,
       runningPrograms: live.runningPrograms,
       memory: live.memory,
-      anticheat: anticheat ? { row: anticheat.row, scan } : null
+      anticheat: anticheat ? { row: anticheat.row, scan } : null,
+      i18n: { t, fmt: fmt() }
     })
-    this.cache.set(gameId, { at: now.getTime(), value })
+    this.cache.set(gameId, { at: now.getTime(), lang, value })
     return value
   }
 }

@@ -6,8 +6,9 @@
 // forecast: begin
 import { useEffect, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
-import { LEVEL_TITLE, type Forecast, type ForecastItem, type ForecastLevel, type ForecastLink } from '../../../shared/forecast'
+import { levelTitle, type Forecast, type ForecastItem, type ForecastLevel, type ForecastLink } from '../../../shared/forecast'
 import { invoke } from '../api'
+import { useT } from '../i18n'
 import { useApp, type PageId } from '../state'
 import { Button } from './ui'
 import './forecast.css'
@@ -59,8 +60,9 @@ function Row({ it, gameId, open }: { it: ForecastItem; gameId: string; open: (l:
 
 export function ForecastView({ gameId, state, onNavigate, showHead = true }: { gameId: string; state: ForecastState; onNavigate?: () => void; showHead?: boolean }): ReactNode {
   const { go } = useApp()
-  if (state.kind === 'loading') return <p className="fc-note" role="status">Reading what is known about this PC...</p>
-  if (state.kind === 'error') return <p className="fc-note" role="alert">The forecast could not be made: {state.message}</p>
+  const t = useT()
+  if (state.kind === 'loading') return <p className="fc-note" role="status">{t('games.forecast.reading')}</p>
+  if (state.kind === 'error') return <p className="fc-note" role="alert">{t('games.forecast.failed', { error: state.message })}</p>
   const f = state.forecast
   const open = (l: ForecastLink): void => {
     onNavigate?.()
@@ -68,7 +70,7 @@ export function ForecastView({ gameId, state, onNavigate, showHead = true }: { g
   }
   const levels: ForecastLevel[] = ['fix', 'watch', 'fine']
   return (
-    <div className="fc" data-worst={f.worst} aria-label={`Forecast for ${f.gameName}`}>
+    <div className="fc" data-worst={f.worst} aria-label={t('games.forecast.aria', { game: f.gameName })}>
       {showHead && <p className="fc-head">{f.headline}</p>}
       {f.thinNote && <p className="fc-note" data-testid="fc-thin">{f.thinNote}</p>}
       {levels.map((lv) => {
@@ -76,7 +78,7 @@ export function ForecastView({ gameId, state, onNavigate, showHead = true }: { g
         if (rows.length === 0) return null
         return (
           <section key={lv} className="fc-group" data-level={lv}>
-            <h4>{LEVEL_TITLE[lv]}</h4>
+            <h4>{levelTitle(lv, t)}</h4>
             <ul>
               {rows.map((it) => (
                 <Row key={`${it.cause}:${it.title}`} it={it} gameId={gameId} open={open} />
@@ -87,7 +89,7 @@ export function ForecastView({ gameId, state, onNavigate, showHead = true }: { g
       })}
       {f.notChecked.length > 0 && (
         <section className="fc-group" data-level="unknown">
-          <h4>Not checked</h4>
+          <h4>{t('games.forecast.notChecked')}</h4>
           <ul className="fc-evidence">
             {f.notChecked.map((n) => (
               <li key={n}>{n}</li>
@@ -107,8 +109,9 @@ export function ForecastFor({ gameId, onNavigate }: { gameId: string; onNavigate
 
 /** The one-line summary for a collapsed game card or a dashboard row. */
 export function ForecastSummary({ state }: { state: ForecastState }): ReactNode {
-  if (state.kind === 'loading') return <span className="small muted">checking</span>
-  if (state.kind === 'error') return <span className="small muted">not available</span>
+  const t = useT()
+  if (state.kind === 'loading') return <span className="small muted">{t('games.forecast.checking')}</span>
+  if (state.kind === 'error') return <span className="small muted">{t('games.forecast.unavailable')}</span>
   const f = state.forecast
   return (
     <span className="small fc-summary" data-worst={f.worst}>
