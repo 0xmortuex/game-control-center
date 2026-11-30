@@ -6,6 +6,7 @@
  * Each data file here has its OWN version (like sessions.json); none of them touches data.json.
  */
 import { z } from 'zod'
+import { i18nFor, type Translate } from './i18n'
 
 /** True when the text holds a control character (below U+0020). */
 export function hasControlChar(text: string): boolean {
@@ -18,13 +19,17 @@ export function hasControlChar(text: string): boolean {
 export const STARTUP_SOURCES = ['hkcu-run', 'hklm-run', 'hklm-run32', 'user-folder', 'common-folder'] as const
 export type StartupSource = (typeof STARTUP_SOURCES)[number]
 
-export const STARTUP_SOURCE_LABELS: Record<StartupSource, string> = {
-  'hkcu-run': 'Your account (registry Run)',
-  'hklm-run': 'All users (registry Run)',
-  'hklm-run32': 'All users, 32-bit (registry Run)',
-  'user-folder': 'Your Startup folder',
-  'common-folder': 'All users Startup folder'
+/** Where a start-up entry lives, in words ("Your Startup folder"). */
+export function startupSourceLabel(source: StartupSource, t: Translate): string {
+  return t(`assist.startup.source.${source}`)
 }
+
+/**
+ * English labels, built from the English catalog, for the Tools page until it passes its translator
+ * to startupSourceLabel (src/renderer/src/pages/ToolsStartup.tsx belongs to the "tools" area).
+ */
+export const STARTUP_SOURCE_LABELS: Record<StartupSource, string> = Object.fromEntries(STARTUP_SOURCES.map((s) => [s, startupSourceLabel(s, i18nFor('en').t)])) as Record<StartupSource, string>
+
 
 export type StartupImpact = 'high' | 'medium' | 'low' | 'unknown'
 

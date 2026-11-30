@@ -20,6 +20,7 @@
  *  - A quiet run does not prove a file is safe. Every report says so.
  */
 import { z } from 'zod'
+import type { Translate } from './i18n'
 
 // saferun: begin
 
@@ -51,7 +52,6 @@ export const RESULT_DONE = 'done.json'
 export const RESULT_ERRORS = 'recorder-errors.txt'
 export const SHOT_NAME_RE = /^shot-\d{1,4}s\.png$/
 
-export const QUIET_NOTE = 'A quiet run does not prove a file is safe. Some malware waits, or checks whether it is inside a virtual machine, and does nothing.'
 
 /** File types a run can start. Archives are refused: opening one is exactly what this feature keeps off the real PC. */
 export const SAMPLE_EXTENSIONS = ['.exe', '.msi', '.bat', '.cmd', '.ps1', '.vbs', '.js', '.jar', '.scr'] as const
@@ -81,21 +81,21 @@ export function extensionOf(name: string): string {
  * only inside a JSON file the recorder reads, but it is also a path segment on this PC, so it is
  * held to the same rules Windows applies to file names.
  */
-export function sampleNameProblem(name: string): string | null {
-  if (name === '') return 'The file has no name.'
-  if (name.length > MAX_NAME_CHARS) return `The file name is longer than ${MAX_NAME_CHARS} characters. Rename it to something shorter first.`
+export function sampleNameProblem(name: string, t: Translate): string | null {
+  if (name === '') return t('saferun.name.empty')
+  if (name.length > MAX_NAME_CHARS) return t('saferun.name.tooLong', { max: MAX_NAME_CHARS })
   // eslint-disable-next-line no-control-regex
-  if (/[<>:"/\\|?*\u0000-\u001f]/.test(name)) return 'The file name has a character Windows does not allow in a name (one of < > : " / \\ | ? * or an invisible control character).'
-  if (/^[ .]|[ .]$/.test(name)) return 'The file name starts or ends with a space or a dot.'
+  if (/[<>:"/\\|?*\u0000-\u001f]/.test(name)) return t('saferun.name.badChar')
+  if (/^[ .]|[ .]$/.test(name)) return t('saferun.name.edge')
   const stem = name.slice(0, name.length - extensionOf(name).length).toLowerCase()
-  if (RESERVED_NAMES.has(stem)) return `"${name}" is a reserved Windows device name.`
+  if (RESERVED_NAMES.has(stem)) return t('saferun.name.reserved', { name })
   const ext = extensionOf(name)
-  if (ext === '') return 'The file has no extension, so there is no way to know how to start it.'
+  if (ext === '') return t('saferun.name.noExt')
   if (!(SAMPLE_EXTENSIONS as readonly string[]).includes(ext)) {
     if (ext === '.zip' || ext === '.rar' || ext === '.7z') {
-      return `A ${ext} archive is not started directly. Unpacking an unknown archive on this PC is what Safe Run is meant to avoid, so pick the program file inside it from a place you already trust, or open the archive inside Windows Sandbox yourself.`
+      return t('saferun.name.archive', { ext })
     }
-    return `${ext} files are not started by Safe Run. It starts ${SAMPLE_EXTENSIONS.join(' ')} files.`
+    return t('saferun.name.badExt', { ext, list: SAMPLE_EXTENSIONS.join(' ') })
   }
   return null
 }
@@ -112,7 +112,6 @@ export function sampleWarnings(fullPath: string): SampleWarnings {
   return { antiCheat: ANTICHEAT_NAME_RE.test(base), gamePath: GAME_PATH_RE.test(fullPath) }
 }
 
-export const GAME_NOTE = 'Windows Sandbox cannot run real games or anti-cheat: they need the graphics card and refuse to start in a virtual machine. Use Safe Run for the add-on, not for the game.'
 
 // ---- the .wsb configuration ----
 
@@ -124,11 +123,11 @@ export function escapeXml(text: string): string {
  * A folder on this PC that may be mapped into the sandbox: an absolute drive path, no network
  * share, no ".." step, no quote or control character. Raises with a sentence.
  */
-export function assertMappableFolder(dir: string): void {
-  if (!/^[A-Za-z]:\\/.test(dir)) throw new SafeRunError(`"${dir}" is not a full drive path (like C:\\folder), so it cannot be shared with the sandbox.`)
+export function assertMappableFolder(dir: string, t: Translate): void {
+  if (!/^[A-Za-z]:\\/.test(dir)) throw new SafeRunError(t('saferun.folder.notDrive', { dir }))
   // eslint-disable-next-line no-control-regex
-  if (/[<>"|?*\u0000-\u001f]/.test(dir)) throw new SafeRunError('The folder path has a character that cannot be shared with the sandbox.')
-  if (dir.split('\\').some((seg) => seg === '..')) throw new SafeRunError('The folder path goes up a level (..), so it is not shared with the sandbox.')
+  if (/[<>"|?*\u0000-\u001f]/.test(dir)) throw new SafeRunError(t('saferun.folder.badChar'))
+  if (dir.split('\\').some((seg) => seg === '..')) throw new SafeRunError(t('saferun.folder.upLevel'))
 }
 
 export interface WsbOptions {
@@ -141,12 +140,12 @@ export interface WsbOptions {
 }
 
 /** The .wsb file text. Nothing typed by the person goes into the command; the folder paths are validated and escaped. */
-export function buildWsb(o: WsbOptions): string {
-  assertMappableFolder(o.inputDir)
-  assertMappableFolder(o.resultsDir)
-  if (o.inputDir.toLowerCase() === o.resultsDir.toLowerCase()) throw new SafeRunError('The input and results folders must be different.')
+export function buildWsb(o: WsbOptions, t: Translate): string {
+  assertMappableFolder(o.inputDir, t)
+  assertMappableFolder(o.resultsDir, t)
+  if (o.inputDir.toLowerCase() === o.resultsDir.toLowerCase()) throw new SafeRunError(t('saferun.wsb.sameFolders'))
   const memory = o.memoryMb ?? 4096
-  if (!Number.isInteger(memory) || memory < 2048 || memory > 16384) throw new SafeRunError('The sandbox memory size must be between 2048 and 16384 MB.')
+  if (!Number.isInteger(memory) || memory < 2048 || memory > 16384) throw new SafeRunError(t('saferun.wsb.memory'))
   const command = `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ${GUEST_RECORDER}`
   return [
     '<Configuration>',
@@ -188,10 +187,10 @@ export interface GuestConfig {
   shots: number[]
 }
 
-export function buildGuestConfig(o: { runId: string; fileName: string; limitSec: number; allowInternet: boolean }): GuestConfig {
-  const problem = sampleNameProblem(o.fileName)
+export function buildGuestConfig(o: { runId: string; fileName: string; limitSec: number; allowInternet: boolean }, t: Translate): GuestConfig {
+  const problem = sampleNameProblem(o.fileName, t)
   if (problem) throw new SafeRunError(problem)
-  if (!(LIMIT_CHOICES_SEC as readonly number[]).includes(o.limitSec)) throw new SafeRunError(`The time limit must be one of ${LIMIT_CHOICES_SEC.join(', ')} seconds.`)
+  if (!(LIMIT_CHOICES_SEC as readonly number[]).includes(o.limitSec)) throw new SafeRunError(t('saferun.config.limit', { list: LIMIT_CHOICES_SEC.join(', ') }))
   return {
     runId: o.runId,
     fileName: o.fileName,
@@ -212,7 +211,7 @@ export interface FeatureStatus {
   edition: string | null
   /** Full path of WindowsSandbox.exe when it exists. */
   exePath: string | null
-  /** One plain-English sentence. */
+  /** One plain sentence, in the language of the moment it was read. */
   message: string
   /** What the person does themselves when it is not ready. Empty when ready. */
   steps: string[]
@@ -231,31 +230,25 @@ export interface FeatureFacts {
   editionProblem: string | null
 }
 
-const ENABLE_STEPS = [
-  'Open the Start menu, type "Turn Windows features on or off" and open it.',
-  'Tick "Windows Sandbox" in the list. (It also needs virtualization switched on in the PC\'s BIOS/UEFI; most gaming PCs have it on already.)',
-  'Click OK, let Windows finish, then restart the PC.',
-  'Come back here and click "Check again". Game Control Center never turns a Windows feature on for you and never asks for admin rights.'
-]
 
 const EDITIONS_WITH_SANDBOX = /^(Professional|ProfessionalWorkstation|ProfessionalEducation|Enterprise|EnterpriseS|Education|ServerStandard|ServerDatacenter)/i
 
-export function interpretFeature(f: FeatureFacts): FeatureStatus {
+export function interpretFeature(f: FeatureFacts, t: Translate): FeatureStatus {
   const problems: string[] = []
   if (f.editionProblem) problems.push(f.editionProblem)
   const exePath = f.exeExists ? `${f.windir.replace(/[\\/]+$/, '')}\\System32\\WindowsSandbox.exe` : null
   if (f.platform !== 'win32') {
-    return { state: 'not-windows', edition: null, exePath: null, message: 'Windows Sandbox only exists on Windows.', steps: [], problems }
+    return { state: 'not-windows', edition: null, exePath: null, message: t('saferun.feature.notWindows'), steps: [], problems }
   }
   if (f.exeExists) {
-    return { state: 'ready', edition: f.edition, exePath, message: 'Windows Sandbox is turned on, so a file can be tried in it.', steps: [], problems }
+    return { state: 'ready', edition: f.edition, exePath, message: t('saferun.feature.ready'), steps: [], problems }
   }
   if (f.edition !== null && !EDITIONS_WITH_SANDBOX.test(f.edition)) {
     return {
       state: 'unsupported-edition',
       edition: f.edition,
       exePath: null,
-      message: `This copy of Windows (${f.edition}) does not include Windows Sandbox. It comes with Windows Pro, Enterprise and Education.`,
+      message: t('saferun.feature.edition', { edition: f.edition }),
       steps: [],
       problems
     }
@@ -264,8 +257,9 @@ export function interpretFeature(f: FeatureFacts): FeatureStatus {
     state: 'not-enabled',
     edition: f.edition,
     exePath: null,
-    message: 'Windows Sandbox is not turned on. Safe Run needs it, and Windows only lets you turn it on yourself.',
-    steps: ENABLE_STEPS,
+    message: t('saferun.feature.notEnabled'),
+    steps: [t('saferun.feature.step1'), t('saferun.feature.step2'), t('saferun.feature.step3'), t('saferun.feature.step4')],
+
     problems
   }
 }

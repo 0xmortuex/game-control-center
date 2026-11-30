@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { FlaskConical, ShieldAlert, Trash2 } from 'lucide-react'
-import { DEFAULT_LIMIT_SEC, LIMIT_CHOICES_SEC, QUIET_NOTE, type PickedFile, type RunRecord, type SafeRunSnapshot, type StartOptions } from '../../../shared/saferun'
-import type { RunReportView, Verdict, VerdictLevel } from '../../../shared/saferun-report'
+import { DEFAULT_LIMIT_SEC, LIMIT_CHOICES_SEC, MAX_RUNS, type PickedFile, type RunRecord, type SafeRunSnapshot, type StartOptions } from '../../../shared/saferun'
+import { LEVEL_KEY, type RunReportView, type Verdict, type VerdictLevel } from '../../../shared/saferun-report'
+import type { I18n, Translate } from '../../../shared/i18n'
 import { invoke } from '../api'
+import { useI18n, useT } from '../i18n'
 import { errorMessage } from '../errors'
 import { useApp } from '../state'
 import { AsyncButton, Badge, Button, Card, CheckRow, Modal, Notice, Segmented, Spinner } from '../components/ui'
@@ -10,38 +12,40 @@ import './saferun.css'
 
 // saferun: begin
 
-const STATE_LABEL: Record<RunRecord['state'], string> = {
-  running: 'Running',
-  finished: 'Finished',
-  'time-limit-closed': 'Closed at the time limit',
-  'closed-early': 'Closed early',
-  cancelled: 'Stopped by you',
-  failed: 'Did not start',
-  interrupted: 'Interrupted'
-}
+const STATE_KEY = {
+  running: 'saferun.state.running',
+  finished: 'saferun.state.finished',
+  'time-limit-closed': 'saferun.state.timeLimitClosed',
+  'closed-early': 'saferun.state.closedEarly',
+  cancelled: 'saferun.state.cancelled',
+  failed: 'saferun.state.failed',
+  interrupted: 'saferun.state.interrupted'
+} as const satisfies Record<RunRecord['state'], string>
 
 const LEVEL_TONE: Record<VerdictLevel, 'default' | 'warn' | 'accent'> = { none: 'default', seen: 'accent', notable: 'warn' }
-const LEVEL_LABEL: Record<VerdictLevel, string> = { none: 'Nothing seen', seen: 'Seen', notable: 'Worth a closer look' }
 
-function when(iso: string): string {
-  return new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+function when(iso: string, locale: string): string {
+  return new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-function sizeText(n: number): string {
-  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`
-  return `${(n / 1024 / 1024).toFixed(1)} MB`
+function sizeText(n: number, { t, fmt }: Pick<I18n, 't' | 'fmt'>): string {
+  if (n < 1024 * 1024) return t('saferun.size.kb', { n: fmt.number(Math.max(1, Math.round(n / 1024)), { useGrouping: false }) })
+  return t('saferun.size.mb', { n: fmt.number(n / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }) })
 }
 
-function signatureText(sig: PickedFile['signature']): string {
-  if (sig === null) return 'not checked'
-  if ('error' in sig) return `could not be checked (${sig.error})`
-  if (sig.status === 'Valid') return `signed${sig.subject ? ` by ${sig.subject}` : ''}`
-  if (sig.status === 'NotSigned') return 'not signed'
-  return `Windows says "${sig.status}"`
+/** The whole "Windows says it is ..." phrase: Windows' own status values (Valid, NotSigned) are codes, not text. */
+function signatureText(sig: PickedFile['signature'], t: Translate): string {
+  if (sig === null) return t('saferun.sig.notChecked')
+  if ('error' in sig) return t('saferun.sig.error', { error: sig.error })
+  if (sig.status === 'Valid') return sig.subject ? t('saferun.sig.signedBy', { subject: sig.subject }) : t('saferun.sig.signed')
+  if (sig.status === 'NotSigned') return t('saferun.sig.notSigned')
+  return t('saferun.sig.other', { status: sig.status })
 }
 
 export function SafeRunTool({ active }: { active: boolean }): ReactNode {
   const { run } = useApp()
+  const i18n = useI18n()
+  const { t, locale } = i18n
   const [snap, setSnap] = useState<SafeRunSnapshot | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [picked, setPicked] = useState<PickedFile | null>(null)
@@ -73,60 +77,60 @@ export function SafeRunTool({ active }: { active: boolean }): ReactNode {
 
   if (error) {
     return (
-      <Notice tone="danger" title="Safe Run could not be read">
+      <Notice tone="danger" title={t('saferun.page.readError')}>
         {error}
         <div className="btn-row" style={{ marginTop: 10 }}>
-          <Button onClick={() => void load()}>Try again</Button>
+          <Button onClick={() => void load()}>{t('saferun.page.tryAgain')}</Button>
         </div>
       </Notice>
     )
   }
-  if (!snap) return <Spinner label="Looking for Windows Sandbox" />
+  if (!snap) return <Spinner label={t('saferun.page.looking')} />
 
   const ready = snap.feature.state === 'ready'
 
   const pick = async (): Promise<void> => {
-    const p = await run('Choose a file', () => invoke('saferun:pick'))
+    const p = await run(t('saferun.page.chooseFileRun'), () => invoke('saferun:pick'))
     if (p) setPicked(p)
   }
   const start = async (): Promise<void> => {
-    const next = await run('Start Windows Sandbox', () => invoke('saferun:start', { allowInternet, limitSec }), 'Started: the sandbox takes about half a minute to open.')
+    const next = await run(t('saferun.page.startRun'), () => invoke('saferun:start', { allowInternet, limitSec }), t('saferun.page.startDone'))
     if (next) setSnap(next)
   }
   const open = async (r: RunRecord): Promise<void> => {
-    const v = await run('Read the report', () => invoke('saferun:report', r.id))
+    const v = await run(t('saferun.page.readReportRun'), () => invoke('saferun:report', r.id))
     if (v) setView(v)
   }
 
   return (
     <div className="stack">
-      <Notice tone="info" title="What this does">
-        Windows Sandbox is a throwaway copy of Windows that Microsoft builds in. Safe Run copies the file you choose into a folder that the sandbox can only read, starts it there, and writes down what it does: the programs it starts, the files it writes, what it adds to start with Windows, and who it tries to contact. Then the sandbox is thrown away. The file is never started on this PC.
+      <Notice tone="info" title={t('saferun.page.whatTitle')}>
+        {t('saferun.page.what')}
       </Notice>
-      <Notice tone="warn" title="Read this first">
-        {QUIET_NOTE} It is also not for games: {`Windows Sandbox cannot run real games or anti-cheat (they need the graphics card and refuse to start in a virtual machine). Use Safe Run for the add-on, mod loader or tool, not for the game.`}
+      <Notice tone="warn" title={t('saferun.page.readFirstTitle')}>
+        {t('saferun.page.readFirst')}
       </Notice>
-      {snap.safeMode && <Notice tone="warn">Safe mode: the sandbox is not started for real here; a stand-in may supply made-up results.</Notice>}
+      {snap.safeMode && <Notice tone="warn">{t('saferun.page.safeMode')}</Notice>}
       {snap.loadError && (
-        <Notice tone="danger" title="saferun.json could not be used">
+        <Notice tone="danger" title={t('saferun.page.loadErrorTitle')}>
           {snap.loadError}
           <div className="btn-row" style={{ marginTop: 10 }}>
-            <AsyncButton onRun={async () => setSnap(await invoke('saferun:resetBroken'))}>Keep a copy and start fresh</AsyncButton>
+            <AsyncButton onRun={async () => setSnap(await invoke('saferun:resetBroken'))}>{t('saferun.page.resetBroken')}</AsyncButton>
           </div>
         </Notice>
       )}
 
       <Card
-        title="Windows Sandbox on this PC"
+        title={t('saferun.page.featureTitle')}
         icon={ShieldAlert}
         actions={
           <AsyncButton size="small" onRun={async () => setSnap(await invoke('saferun:recheck'))}>
-            Check again
+            {t('saferun.page.checkAgain')}
           </AsyncButton>
         }
       >
         <p style={{ margin: 0 }}>
-          <Badge tone={ready ? 'ok' : 'warn'}>{ready ? 'Ready' : 'Not available'}</Badge> {snap.feature.message}
+          <Badge tone={ready ? 'ok' : 'warn'}>{ready ? t('saferun.page.ready') : t('saferun.page.notAvailable')}</Badge> {snap.feature.message}
         </p>
         {snap.feature.steps.length > 0 && (
           <ol className="saferun-steps">
@@ -143,28 +147,28 @@ export function SafeRunTool({ active }: { active: boolean }): ReactNode {
       </Card>
 
       {snap.active ? (
-        <Card title={`Running: ${snap.active.fileName}`} icon={FlaskConical}>
+        <Card title={t('saferun.page.runningTitle', { name: snap.active.fileName })} icon={FlaskConical}>
           <p style={{ margin: 0 }}>{snap.active.note}</p>
           <p className="muted small" style={{ margin: '6px 0 0' }}>
-            Started {when(snap.active.startedAt)}. Time limit {snap.active.limitSec} seconds. Internet {snap.active.allowInternet ? 'allowed' : 'off'}. Closing the sandbox window yourself also ends the run.
+            {t(snap.active.allowInternet ? 'saferun.page.activeAllowed' : 'saferun.page.activeOff', { when: when(snap.active.startedAt, locale), limit: i18n.fmt.number(snap.active.limitSec) })}
           </p>
           <div className="btn-row" style={{ marginTop: 10 }}>
-            <AsyncButton onRun={async () => setSnap(await invoke('saferun:cancel'))}>Stop and keep what was recorded</AsyncButton>
+            <AsyncButton onRun={async () => setSnap(await invoke('saferun:cancel'))}>{t('saferun.page.stop')}</AsyncButton>
           </div>
         </Card>
       ) : (
-        <Card title="Try a file" icon={FlaskConical}>
+        <Card title={t('saferun.page.tryTitle')} icon={FlaskConical}>
           <div className="btn-row">
-            <Button onClick={() => void pick()}>{picked ? 'Choose another file' : 'Choose a file'}</Button>
-            <span className="muted small">Programs and scripts: exe, msi, bat, cmd, ps1, vbs, js, jar, scr.</span>
+            <Button onClick={() => void pick()}>{picked ? t('saferun.page.chooseAnother') : t('saferun.page.chooseFile')}</Button>
+            <span className="muted small">{t('saferun.page.types')}</span>
           </div>
           {picked && (
             <div className="saferun-picked">
               <div className="mono">{picked.name}</div>
               <div className="small muted">
-                {sizeText(picked.sizeBytes)} · Windows says it is {signatureText(picked.signature)}
+                {sizeText(picked.sizeBytes, i18n)} · {signatureText(picked.signature, t)}
               </div>
-              <div className="small faint mono" title="SHA-256: look this up on a malware-scanning site yourself if you want a second opinion">
+              <div className="small faint mono" title={t('saferun.page.shaTip')}>
                 SHA-256 {picked.sha256}
               </div>
               {picked.warnings.map((w) => (
@@ -173,35 +177,35 @@ export function SafeRunTool({ active }: { active: boolean }): ReactNode {
                 </Notice>
               ))}
               <CheckRow
-                label="Allow internet inside the sandbox"
-                desc="Off is safer. When on, the file can download things and reach other devices on your home network. Leave it off unless the file cannot show anything useful without it."
+                label={t('saferun.page.allowInternet')}
+                desc={t('saferun.page.allowInternetDesc')}
                 checked={allowInternet}
                 onChange={setAllowInternet}
               />
               <div className="saferun-limit">
                 <Segmented
-                  label="Time limit"
+                  label={t('saferun.page.timeLimit')}
                   value={String(limitSec)}
-                  options={LIMIT_CHOICES_SEC.map((s) => ({ value: String(s), label: s < 120 ? `${s} seconds` : `${s / 60} minutes` }))}
+                  options={LIMIT_CHOICES_SEC.map((s) => ({ value: String(s), label: s < 120 ? t('saferun.page.seconds', { count: s }) : t('saferun.page.minutes', { count: s / 60 }) }))}
                   onChange={(v) => setLimitSec(Number(v) as StartOptions['limitSec'])}
                 />
-                <span className="small muted">It stops earlier when the file has finished and gone quiet.</span>
+                <span className="small muted">{t('saferun.page.stopsEarlier')}</span>
               </div>
               <div className="btn-row">
                 <AsyncButton variant="primary" disabled={!ready || snap.loadError !== null} onRun={start}>
-                  Run it in Windows Sandbox
+                  {t('saferun.page.runIt')}
                 </AsyncButton>
-                {!ready && <span className="small muted">Turn Windows Sandbox on first (see above).</span>}
+                {!ready && <span className="small muted">{t('saferun.page.turnOnFirst')}</span>}
               </div>
             </div>
           )}
         </Card>
       )}
 
-      <Card title={`Kept runs (${snap.runs.length} of 20)`} icon={FlaskConical}>
+      <Card title={t('saferun.page.keptRuns', { count: snap.runs.length, max: MAX_RUNS })} icon={FlaskConical}>
         {snap.runs.length === 0 ? (
           <p className="muted small" style={{ margin: 0 }}>
-            No run yet. The newest 20 are kept; each has a Delete button.
+            {t('saferun.page.noRuns')}
           </p>
         ) : (
           <ul className="saferun-runs">
@@ -209,19 +213,17 @@ export function SafeRunTool({ active }: { active: boolean }): ReactNode {
               <li key={r.id}>
                 <div className="saferun-run-main">
                   <div>
-                    <span className="mono">{r.fileName}</span> <Badge tone={r.notableCount ? 'warn' : 'default'}>{STATE_LABEL[r.state]}</Badge>
+                    <span className="mono">{r.fileName}</span> <Badge tone={r.notableCount ? 'warn' : 'default'}>{t(STATE_KEY[r.state])}</Badge>
                   </div>
-                  <div className="small muted">
-                    {when(r.startedAt)} · internet {r.allowInternet ? 'allowed' : 'off'}
-                  </div>
-                  <div className="small">{r.error ?? r.headline ?? (r.state === 'running' ? 'Running now.' : '')}</div>
+                  <div className="small muted">{t(r.allowInternet ? 'saferun.page.runInternetAllowed' : 'saferun.page.runInternetOff', { when: when(r.startedAt, locale) })}</div>
+                  <div className="small">{r.error ?? r.headline ?? (r.state === 'running' ? t('saferun.page.runningNow') : '')}</div>
                 </div>
                 <div className="btn-row">
                   <Button size="small" disabled={r.state === 'running' || r.state === 'failed'} onClick={() => void open(r)}>
-                    View report
+                    {t('saferun.page.viewReport')}
                   </Button>
                   <Button size="small" icon={Trash2} disabled={r.state === 'running'} onClick={() => setConfirmDelete(r)}>
-                    Delete
+                    {t('saferun.page.delete')}
                   </Button>
                 </div>
               </li>
@@ -233,26 +235,26 @@ export function SafeRunTool({ active }: { active: boolean }): ReactNode {
       {view && <ReportModal view={view} onClose={() => setView(null)} />}
       {confirmDelete && (
         <Modal
-          title="Delete this run?"
+          title={t('saferun.page.deleteTitle')}
           onClose={() => setConfirmDelete(null)}
           footer={
             <>
-              <Button onClick={() => setConfirmDelete(null)}>Keep it</Button>
+              <Button onClick={() => setConfirmDelete(null)}>{t('saferun.page.keepIt')}</Button>
               <AsyncButton
                 variant="danger"
                 onRun={async () => {
                   const r = confirmDelete
                   setConfirmDelete(null)
-                  const next = await run('Delete the run', () => invoke('saferun:remove', r.id))
+                  const next = await run(t('saferun.page.deleteRun'), () => invoke('saferun:remove', r.id))
                   if (next) setSnap(next)
                 }}
               >
-                Delete
+                {t('saferun.page.delete')}
               </AsyncButton>
             </>
           }
         >
-          The report and the recorded results of {confirmDelete.fileName} are deleted from this PC. The file you chose is not touched.
+          {t('saferun.page.deleteBody', { name: confirmDelete.fileName })}
         </Modal>
       )}
     </div>
@@ -260,10 +262,11 @@ export function SafeRunTool({ active }: { active: boolean }): ReactNode {
 }
 
 function VerdictRow({ v }: { v: Verdict }): ReactNode {
+  const t = useT()
   return (
     <li className="saferun-verdict">
       <div>
-        <strong>{v.title}</strong> <Badge tone={LEVEL_TONE[v.level]}>{LEVEL_LABEL[v.level]}</Badge>
+        <strong>{v.title}</strong> <Badge tone={LEVEL_TONE[v.level]}>{t(LEVEL_KEY[v.level])}</Badge>
       </div>
       <div>{v.summary}</div>
       {v.items.length > 0 && (
@@ -271,7 +274,7 @@ function VerdictRow({ v }: { v: Verdict }): ReactNode {
           {v.items.map((i) => (
             <li key={i}>{i}</li>
           ))}
-          {v.more > 0 && <li>... and {v.more} more</li>}
+          {v.more > 0 && <li>{t('saferun.page.more', { count: v.more })}</li>}
         </ul>
       )}
     </li>
@@ -280,22 +283,23 @@ function VerdictRow({ v }: { v: Verdict }): ReactNode {
 
 function ReportModal({ view, onClose }: { view: RunReportView; onClose: () => void }): ReactNode {
   const { run } = useApp()
+  const t = useT()
   const r = view.report
   return (
     <Modal
-      title={`Report: ${view.run.fileName}`}
+      title={t('saferun.page.reportTitle', { name: view.run.fileName })}
       onClose={onClose}
       footer={
         <>
           <AsyncButton
             onRun={async () => {
-              await run('Save the report', () => invoke('saferun:export', view.run.id), 'Report saved (names and paths from this PC are masked).')
+              await run(t('saferun.page.saveRun'), () => invoke('saferun:export', view.run.id), t('saferun.page.saveDone'))
             }}
           >
-            Save masked report
+            {t('saferun.page.saveMasked')}
           </AsyncButton>
           <Button variant="primary" onClick={onClose}>
-            Close
+            {t('saferun.page.close')}
           </Button>
         </>
       }
@@ -314,15 +318,15 @@ function ReportModal({ view, onClose }: { view: RunReportView; onClose: () => vo
           <div className="saferun-shots">
             {view.screenshots.map((s) => (
               <figure key={s.name}>
-                <img src={s.dataUrl} alt={`What the sandbox screen showed (${s.name})`} />
-                <figcaption className="small muted">{s.name.replace(/^shot-/, 'After ').replace(/s\.png$/, ' seconds')}</figcaption>
+                <img src={s.dataUrl} alt={t('saferun.page.shotAlt', { name: s.name })} />
+                <figcaption className="small muted">{shotCaption(s.name, t)}</figcaption>
               </figure>
             ))}
           </div>
         )}
         {r.notes.length > 0 && (
           <details>
-            <summary className="small">About this recording ({r.notes.length})</summary>
+            <summary className="small">{t('saferun.page.aboutRecording', { count: r.notes.length })}</summary>
             <ul className="small muted">
               {r.notes.map((n) => (
                 <li key={n}>{n}</li>
@@ -338,4 +342,11 @@ function ReportModal({ view, onClose }: { view: RunReportView; onClose: () => vo
   )
 }
 
+/** "shot-30s.png" -> "After 30 seconds" (the names are checked against SHOT_NAME_RE in the main process). */
+function shotCaption(name: string, t: Translate): string {
+  const m = /^shot-(\d+)s\.png$/.exec(name)
+  return m ? t('saferun.page.shotAfter', { seconds: m[1] ?? '' }) : name
+}
+
 // saferun: end
+

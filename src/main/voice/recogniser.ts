@@ -12,6 +12,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import type { Heard } from '../../shared/voice'
+import { t } from '../i18n'
 
 export interface ListenRequest {
   phrases: string[]
@@ -46,7 +47,7 @@ try {
   $info = $recs | Where-Object { $_.Culture.Name -like 'en*' } | Select-Object -First 1
   if (-not $info) {
     $have = ($recs | ForEach-Object { $_.Culture.Name }) -join ', '
-    Send @{ type = 'error'; code = 'language'; message = ('No English speech recogniser is installed (found: ' + $have + '). Add an English speech language pack in Windows Settings > Time and language > Speech.') }
+    Send @{ type = 'error'; code = 'language'; found = $have; message = ('No English speech recogniser is installed (found: ' + $have + '). Add an English speech language pack in Windows Settings > Time and language > Speech.') }
     exit 2
   }
   $engine = New-Object System.Speech.Recognition.SpeechRecognitionEngine($info)
@@ -90,6 +91,17 @@ interface Line {
   text?: string
   confidence?: number
   message?: string
+  /** For type 'error' from the script's own checks: 'none' (no recogniser) or 'language' (no English one). */
+  code?: string
+  /** For code 'language': the recogniser languages that are installed. */
+  found?: string
+}
+
+/** The script's own errors carry a code, so the person reads them in the app's language; anything else is passed on as the script wrote it. */
+function scriptError(l: Line, fallback: string): string {
+  if (l.code === 'none') return t('assist.voice.rec.none')
+  if (l.code === 'language') return t('assist.voice.rec.language', { found: typeof l.found === 'string' ? l.found : '' })
+  return l.message ?? fallback
 }
 
 function parseLine(raw: string): Line | null {
@@ -140,18 +152,19 @@ export class WindowsRecogniser implements VoiceRecogniser {
       }
       let child: ChildProcess | null = null
       const timer = setTimeout(() => {
-        done('The Windows speech recogniser did not answer within 30 seconds.')
+        done(t('assist.voice.rec.timeout'))
         child?.kill()
       }, 30000)
       child = run(
         { GCC_VOICE_MODE: 'check' },
         (l) => {
           if (l.type === 'ready') done(null)
-          if (l.type === 'error') done(l.message ?? 'The Windows speech recogniser could not be created.')
+          if (l.type === 'error') done(scriptError(l, t('assist.voice.rec.notCreated')))
         },
         (code, stderr) => {
           clearTimeout(timer)
-          done(`The Windows speech recogniser could not be started${code === null ? '' : ` (exit ${code})`}${stderr ? `: ${stderr}` : '.'}`)
+          const exit = code === null ? '' : ` (exit ${code})`
+          done(stderr ? t('assist.voice.rec.notStartedDetail', { exit, detail: stderr }) : t('assist.voice.rec.notStarted', { exit }))
         }
       )
     })
@@ -171,11 +184,15 @@ export class WindowsRecogniser implements VoiceRecogniser {
       (l) => {
         if (stopped) return
         if (l.type === 'heard' && typeof l.text === 'string' && typeof l.confidence === 'number') h.onHeard({ text: l.text, confidence: l.confidence })
-        if (l.type === 'error') lastError = l.message ?? 'The Windows speech recogniser failed.'
+        if (l.type === 'error') lastError = scriptError(l, t('assist.voice.rec.failed'))
       },
       (code, stderr) => {
         if (stopped || code === 0) end(null)
-        else end(lastError ?? `The Windows speech recogniser stopped (exit ${code ?? 'unknown'})${stderr ? `: ${stderr}` : '.'}`)
+        else {
+          const exit = String(code ?? 'unknown')
+          end(lastError ?? (stderr ? t('assist.voice.rec.stoppedDetail', { exit, detail: stderr }) : t('assist.voice.rec.stopped', { exit })))
+        }
+
       }
     )
     return {

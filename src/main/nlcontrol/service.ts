@@ -47,6 +47,7 @@ import {
 import { FEATURE_LABELS, type GateDecision, type GateFeature } from '../../shared/acgate'
 import type { UndoBatchResult } from '../../shared/restore'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import { t } from '../i18n'
 
 export const NL_SPEC: VersionedFileSpec<NlFile> = {
   label: 'nlcontrol.json',
@@ -142,7 +143,7 @@ export class NlControlService {
   async interpret(sentence: string): Promise<NlResult> {
     const text = nlTextSchema.parse(sentence).trim()
     const ctx = await this.context()
-    let r: NlInterpretation = interpretSentence(text, ctx, this.d.language ?? 'en')
+    let r: NlInterpretation = interpretSentence(text, ctx, t, this.d.language ?? 'en')
     if (r.kind === 'none') r = await this.tryAssist(text, ctx, r)
     switch (r.kind) {
       case 'none':
@@ -151,7 +152,7 @@ export class NlControlService {
         return { kind: 'ask', question: r.question, options: r.options }
       case 'undo': {
         const preview = await this.undoPreview()
-        return { kind: 'undo', preview, message: preview ? 'This is what "undo that" would put back.' : 'There is nothing from a sentence that can still be undone. The History tab lists everything else.' }
+        return { kind: 'undo', preview, message: preview ? t('assist.nl.svc.undoWould') : t('assist.nl.svc.undoNothing') }
       }
       case 'plan':
         return { kind: 'plan', preview: await this.preview(text, r, ctx) }
@@ -166,18 +167,18 @@ export class NlControlService {
     try {
       raw = await this.d.assist.ask(model, system, user)
     } catch (err) {
-      return { kind: 'none', message: `${rules.message} The local model "${model}" could not be asked: ${msg(err)}` }
+      return { kind: 'none', message: t('assist.nl.svc.modelFailed', { message: rules.message, model, error: msg(err) }) }
     }
     try {
-      return parseAssistAnswer(raw, ctx)
+      return parseAssistAnswer(raw, ctx, t)
     } catch (err) {
-      if (err instanceof AssistAnswerError) return { kind: 'none', message: `${rules.message} ${err.message}` }
+      if (err instanceof AssistAnswerError) return { kind: 'none', message: t('assist.nl.svc.twoMessages', { first: rules.message, second: err.message }) }
       throw err
     }
   }
 
   private async gateFor(step: PlanStep): Promise<PreviewGate> {
-    const facts = stepFacts(step, { games: this.d.actions.games(), startup: [], supportedHz: [] })
+    const facts = stepFacts(step, { games: this.d.actions.games(), startup: [], supportedHz: [] }, t)
     if (facts.features.length === 0) return { state: 'ok', text: '' }
     const gameIds = facts.gameId !== null ? [facts.gameId] : this.d.actions.runningGameIds()
     let warn: string | null = null
@@ -185,11 +186,10 @@ export class NlControlService {
       const { decision, name } = this.d.actions.gate(id, facts.features)
       if (!decision.active || decision.risky.length === 0) continue
       const list = decision.risky.map((f) => FEATURE_LABELS[f]).join(', ')
-      const who = name ?? 'its anti-cheat'
       if (decision.mode === 'block') {
-        return { state: 'blocked', text: `Blocked: ${who} documents ${list} as risky for this game, and this game's setting is "block risky actions". It was not run.` }
+        return { state: 'blocked', text: name !== null ? t('assist.nl.svc.blocked', { who: name, list }) : t('assist.nl.svc.blockedUnnamed', { list }) }
       }
-      warn = `${who} documents ${list} as risky for this game. Documentation is not proof; tick this step only if you want it anyway.`
+      warn = name !== null ? t('assist.nl.svc.warn', { who: name, list }) : t('assist.nl.svc.warnUnnamed', { list })
     }
     return warn === null ? { state: 'ok', text: '' } : { state: 'warn', text: warn }
   }
@@ -198,7 +198,7 @@ export class NlControlService {
     const steps: PreviewStep[] = []
     let i = 0
     for (const s of r.steps) {
-      const facts = stepFacts(s, ctx)
+      const facts = stepFacts(s, ctx, t)
       const gate = await this.gateFor(s)
       let unavailable = await this.d.actions.availability(s)
       if (gate.state === 'blocked') unavailable = gate.text
@@ -228,7 +228,7 @@ export class NlControlService {
       source: r.source,
       steps,
       notes: r.notes,
-      headline: `${n} ${n === 1 ? 'step' : 'steps'} planned. Nothing has been changed yet; tick what you want and press Run.`
+      headline: t('assist.nl.svc.planned', { count: n })
     }
   }
 
@@ -236,17 +236,17 @@ export class NlControlService {
 
   /** Run the ticked steps of a shown plan, in order. A plan can be run once. */
   async run(planId: string, selected: readonly number[]): Promise<NlRunResult> {
-    if (this.store.loadError) throw new Error(`${this.store.loadError}. Move the file aside first (Quick find shows the button), then try again.`)
-    if (this.busy) throw new Error('A plan is still running; wait for it to finish.')
+    if (this.store.loadError) throw new Error(t('assist.nl.svc.loadErrorRun', { error: this.store.loadError }))
+    if (this.busy) throw new Error(t('assist.nl.svc.busy'))
     const plan = this.plans.get(planId)
-    if (!plan) throw new Error('That plan is not available any more (it was already run or it expired). Type the sentence again.')
+    if (!plan) throw new Error(t('assist.nl.svc.planGone'))
     if (this.d.now().getTime() - plan.at > PLAN_LIFETIME_MS) {
       this.plans.delete(planId)
-      throw new Error('That plan is too old to run: the PC may have changed since it was shown. Type the sentence again.')
+      throw new Error(t('assist.nl.svc.planOld'))
     }
     const picked = [...new Set(selected)].sort((a, b) => a - b)
-    for (const i of picked) if (!Number.isInteger(i) || i < 0 || i >= plan.steps.length) throw new Error(`Step ${i + 1} is not part of that plan.`)
-    if (picked.length === 0) throw new Error('No step is ticked; there is nothing to run.')
+    for (const i of picked) if (!Number.isInteger(i) || i < 0 || i >= plan.steps.length) throw new Error(t('assist.nl.svc.notInPlan', { n: i + 1 }))
+    if (picked.length === 0) throw new Error(t('assist.nl.svc.noneTicked'))
     this.plans.delete(planId)
     this.busy = true
     try {
@@ -263,21 +263,21 @@ export class NlControlService {
     let stopped = false
     for (let index = 0; index < plan.steps.length; index++) {
       const raw = plan.steps[index] as PlanStep
-      const facts = stepFacts(raw, ctx)
+      const facts = stepFacts(raw, ctx, t)
       const title = facts.title
       const base = { index, title }
       if (!picked.includes(index)) {
-        outcomes.push({ ...base, result: 'skipped', detail: 'You left this one unticked.' })
+        outcomes.push({ ...base, result: 'skipped', detail: t('assist.nl.svc.unticked') })
         continue
       }
       if (stopped) {
-        outcomes.push({ ...base, result: 'not-run', detail: 'An earlier step failed, so this one was not run.' })
+        outcomes.push({ ...base, result: 'not-run', detail: t('assist.nl.svc.earlierFailed') })
         continue
       }
       // Validate again: what runs is what the closed schema accepts, whatever was stored.
       const parsed = planStepSchema.safeParse(raw)
       if (!parsed.success) {
-        outcomes.push({ ...base, result: 'refused', detail: 'This step is not one of the actions the app accepts.' })
+        outcomes.push({ ...base, result: 'refused', detail: t('assist.nl.svc.notAccepted') })
         stopped = true
         continue
       }
@@ -297,7 +297,7 @@ export class NlControlService {
         try {
           inverse = await this.d.actions.inverse(step)
         } catch (err) {
-          outcomes.push({ ...base, result: 'failed', detail: `The current value could not be read first, so this was not run: ${msg(err)}` })
+          outcomes.push({ ...base, result: 'failed', detail: t('assist.nl.svc.readFirst', { error: msg(err) }) })
           stopped = true
           continue
         }
@@ -346,10 +346,10 @@ export class NlControlService {
         items.push({
           title: s.title,
           possible: can.length > 0,
-          how: can.length > 0 ? 'Put back through the History tab (restore points).' : 'Already put back, or the History says it cannot be undone.'
+          how: can.length > 0 ? t('assist.nl.svc.howHistory') : t('assist.nl.svc.howAlready')
         })
       } else if (s.inverse !== null) {
-        const f = stepFacts(s.inverse, { games: this.d.actions.games(), startup: [], supportedHz: [] })
+        const f = stepFacts(s.inverse, { games: this.d.actions.games(), startup: [], supportedHz: [] }, t)
         items.push({ title: s.title, possible: true, how: `${f.title}.` })
       }
     }
@@ -359,10 +359,10 @@ export class NlControlService {
 
   /** Take back the steps of one run. History entries go through the restore points; settings go back through their own action. */
   async undo(runId: string): Promise<NlUndoResult> {
-    if (this.store.loadError) throw new Error(`${this.store.loadError}. Move the file aside first, then try again.`)
-    if (this.busy) throw new Error('A plan is still running; wait for it to finish.')
+    if (this.store.loadError) throw new Error(t('assist.nl.svc.loadErrorUndo', { error: this.store.loadError }))
+    if (this.busy) throw new Error(t('assist.nl.svc.busy'))
     const run = this.store.get().runs.find((r) => r.id === runId)
-    if (!run) throw new Error('That run is not remembered any more.')
+    if (!run) throw new Error(t('assist.nl.svc.runGone'))
     this.busy = true
     try {
       const lines: NlUndoResult['lines'] = []
@@ -376,11 +376,11 @@ export class NlControlService {
           const bad = batch.outcomes.filter((o) => o.result !== 'restored' && o.result !== 'already-back')
           if (bad.length === 0) {
             done.add(i)
-            lines.push({ title: s.title, result: batch.outcomes.every((o) => o.result === 'already-back') ? 'already-back' : 'restored', detail: 'Put back through the History tab.' })
+            lines.push({ title: s.title, result: batch.outcomes.every((o) => o.result === 'already-back') ? 'already-back' : 'restored', detail: t('assist.nl.svc.putBackHistory') })
           } else {
             const first = bad[0]
             const kind = first?.result === 'refused' ? 'refused' : first?.result === 'cannot' ? 'cannot' : 'failed'
-            lines.push({ title: s.title, result: kind, detail: first?.reason ?? 'It could not be put back.' })
+            lines.push({ title: s.title, result: kind, detail: first?.reason ?? t('assist.nl.svc.couldNotPutBack') })
           }
         } else if (s.inverse !== null) {
           const inv = planStepSchema.parse(s.inverse)
@@ -415,7 +415,7 @@ export class NlControlService {
 
   async assistState(): Promise<NlAssistState> {
     const model = this.store.get().model
-    if (this.d.assist === null) return { model: null, models: [], message: 'No local model helper on this build. Sentences are read by rules only.' }
+    if (this.d.assist === null) return { model: null, models: [], message: t('assist.nl.svc.noHelper') }
     let models: string[] = []
     let reachable = true
     try {
@@ -423,24 +423,25 @@ export class NlControlService {
     } catch {
       reachable = false
     }
-    if (!reachable) return { model, models: [], message: 'Ollama is not running on this PC, so sentences are read by rules only.' }
+    if (!reachable) return { model, models: [], message: t('assist.nl.svc.noOllama') }
     if (model === null) {
-      return { model: null, models, message: models.length === 0 ? 'Ollama is running but has no models. Sentences are read by rules only.' : 'Rules only. Choose one of your local models to let it help with sentences the rules do not understand.' }
+      return { model: null, models, message: models.length === 0 ? t('assist.nl.svc.noModels') : t('assist.nl.svc.rulesOnly') }
     }
-    if (!models.includes(model)) return { model, models, message: `Ollama does not have "${model}" any more; sentences are read by rules only.` }
-    return { model, models, message: `Rules first; "${model}" (on this PC) helps only with sentences the rules do not understand. Its answer is checked against the closed list of actions.` }
+    if (!models.includes(model)) return { model, models, message: t('assist.nl.svc.modelGone', { model }) }
+    return { model, models, message: t('assist.nl.svc.modelReady', { model }) }
   }
 
   async setModel(model: string | null): Promise<NlAssistState> {
     if (model !== null) {
-      if (this.d.assist === null) throw new Error('No local model helper on this build.')
+      if (this.d.assist === null) throw new Error(t('assist.nl.svc.noHelperShort'))
       let models: string[]
       try {
         models = await this.d.assist.models()
       } catch (err) {
-        throw new Error(`Ollama is not running on this PC, so a model cannot be chosen yet (${msg(err)}).`, { cause: err })
+        throw new Error(t('assist.nl.svc.noOllamaChoose', { error: msg(err) }), { cause: err })
       }
-      if (!models.includes(model)) throw new Error(`Ollama does not have a model called "${model}".`)
+      if (!models.includes(model)) throw new Error(t('assist.nl.svc.noSuchModel', { model }))
+
     }
     this.store.update((f) => ({ ...f, model }))
     return this.assistState()

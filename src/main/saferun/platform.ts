@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { interpretFeature, SafeRunError, type FeatureFacts, type FeatureStatus } from '../../shared/saferun'
 import { runFile } from '../exec'
+import { t } from '../i18n'
 import type { SandboxHandle } from './service'
 
 // saferun: begin
@@ -37,12 +38,12 @@ export async function readFeatureStatus(d: FeatureReaderDeps): Promise<FeatureSt
     try {
       const out = await d.run('reg.exe', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion', '/v', 'EditionID'])
       facts.edition = parseEditionId(out.stdout)
-      if (facts.edition === null) facts.editionProblem = 'The Windows edition could not be read from the registry (no EditionID in the answer).'
+      if (facts.edition === null) facts.editionProblem = t('saferun.feature.noEditionId')
     } catch (err) {
-      facts.editionProblem = `The Windows edition could not be read: ${(err as Error).message}`
+      facts.editionProblem = t('saferun.feature.editionError', { error: (err as Error).message })
     }
   }
-  return interpretFeature(facts)
+  return interpretFeature(facts, t)
 }
 
 export function realFeatureReader(): () => Promise<FeatureStatus> {
@@ -59,12 +60,13 @@ export function realFeatureReader(): () => Promise<FeatureStatus> {
 export function realLauncher(exePath: () => string | null): (wsbPath: string) => SandboxHandle {
   return (wsbPath) => {
     const exe = exePath()
-    if (exe === null) throw new SafeRunError('Windows Sandbox is not available, so nothing was started.')
+    if (exe === null) throw new SafeRunError(t('saferun.err.notAvailable'))
     const child = spawn(exe, [wsbPath], { stdio: 'ignore', windowsHide: false, detached: false })
     let error: string | null = null
     let exited = false
     child.on('error', (err) => {
-      error = `Windows Sandbox could not be started: ${err.message}`
+      error = t('saferun.err.couldNotStart', { error: err.message })
+
       exited = true
     })
     child.on('exit', () => {

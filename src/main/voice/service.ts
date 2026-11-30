@@ -29,6 +29,7 @@ import {
 } from '../../shared/voice'
 import type { AppHotkey } from '../../shared/sound-hotkeys'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import { t } from '../i18n'
 import type { ListenSession, VoiceRecogniser } from './recogniser'
 
 export const VOICE_MIGRATIONS: Record<number, (raw: unknown) => unknown> = {}
@@ -108,7 +109,7 @@ export class VoiceService {
   /** The keys this feature holds, for the other pages' conflict checks. */
   ownHotkeysNamed(): AppHotkey[] {
     const k = this.store.get().pushKey
-    return k === null ? [] : [{ name: 'the voice command push-to-listen key', accelerator: k }]
+    return k === null ? [] : [{ name: t('assist.voice.keyName'), accelerator: k }]
   }
 
   // ---- start up / shut down -----------------------------------------------------------------------
@@ -121,7 +122,7 @@ export class VoiceService {
       return
     }
     if (this.d.safeMode && !this.d.simulated) {
-      this.unavailable = 'Safe mode: voice commands are not listening.'
+      this.unavailable = t('assist.voice.safeModeNotListening')
       this.applyKey()
       this.emit()
       return
@@ -143,7 +144,7 @@ export class VoiceService {
     const before = this.store.get()
     const next = { ...before, ...p }
     if (p.enabled === true && !before.enabled) {
-      if (this.d.safeMode && !this.d.simulated) throw new Error('Voice commands are off in safe mode (the microphone is not opened).')
+      if (this.d.safeMode && !this.d.simulated) throw new Error(t('assist.voice.safeModeOff'))
       const why = await this.d.recogniser.check()
       this.unavailable = why
       if (why !== null) {
@@ -197,7 +198,7 @@ export class VoiceService {
     }
     const key = f.pushKey
     if (this.d.registrar.register(key, () => this.pushPressed())) this.registeredKey = key
-    else this.keyProblem = `${key} is already taken by another app; choose another key.`
+    else this.keyProblem = t('assist.voice.keyTaken', { key })
   }
 
   private unregisterKey(): void {
@@ -243,10 +244,10 @@ export class VoiceService {
           if (!isMine()) return
           this.session = null
           if (error !== null) {
-            this.add({ heard: '', confidence: null, outcome: 'failed', message: `The speech recogniser stopped: ${error}` })
+            this.add({ heard: '', confidence: null, outcome: 'failed', message: t('assist.voice.stopped', { error }) })
             if (!once) this.unavailable = error
           } else if (once && !this.heardInWindow) {
-            this.add({ heard: '', confidence: null, outcome: 'low-confidence', message: "Didn't catch that (nothing was said)." })
+            this.add({ heard: '', confidence: null, outcome: 'low-confidence', message: t('assist.voice.nothingSaid') })
           }
           this.heardInWindow = false
           this.emit()
@@ -268,7 +269,7 @@ export class VoiceService {
 
   private async handleHeard(heard: { text: string; confidence: number }): Promise<void> {
     this.heardInWindow = true
-    const decision = decide({ heard, file: this.store.get(), sounds: this.d.sounds(), listening: this.session !== null, safeMode: this.d.safeMode && !this.d.simulated })
+    const decision = decide({ heard, file: this.store.get(), sounds: this.d.sounds(), listening: this.session !== null, safeMode: this.d.safeMode && !this.d.simulated }, t)
     const base = { heard: heard.text.toLowerCase(), confidence: heard.confidence }
     if (decision.kind !== 'run') {
       this.add({ ...base, outcome: decision.kind, message: decision.message })
@@ -276,16 +277,16 @@ export class VoiceService {
       return
     }
     if (this.busy) {
-      this.add({ ...base, outcome: 'refused', message: 'Still busy with the previous command.' })
+      this.add({ ...base, outcome: 'refused', message: t('assist.voice.busy') })
       this.emit()
       return
     }
     this.busy = true
     try {
       const message = await this.d.execute(decision.action)
-      this.add({ ...base, outcome: 'done', message: `${actionLabel(decision.action)}: ${message}` })
+      this.add({ ...base, outcome: 'done', message: t('assist.voice.done', { action: actionLabel(decision.action, t), message }) })
     } catch (err) {
-      this.add({ ...base, outcome: 'failed', message: `${actionLabel(decision.action)} did not work: ${(err as Error).message}` })
+      this.add({ ...base, outcome: 'failed', message: t('assist.voice.failed', { action: actionLabel(decision.action, t), error: (err as Error).message }) })
     } finally {
       this.busy = false
       this.emit()
@@ -298,8 +299,9 @@ export class VoiceService {
   simulate(text: string, confidence: number): VoiceState {
     if (!this.d.simulated || !this.d.simulate) throw new Error('Simulated speech is only available when the test recogniser is on (GCC_VOICE_FAKE=1).')
     if (!this.d.simulate(text, confidence)) {
-      const decision = decide({ heard: { text, confidence }, file: this.store.get(), sounds: this.d.sounds(), listening: false, safeMode: this.d.safeMode && !this.d.simulated })
-      this.add({ heard: text.toLowerCase(), confidence, outcome: 'refused', message: decision.kind === 'run' ? 'Not listening.' : decision.message })
+      const decision = decide({ heard: { text, confidence }, file: this.store.get(), sounds: this.d.sounds(), listening: false, safeMode: this.d.safeMode && !this.d.simulated }, t)
+      this.add({ heard: text.toLowerCase(), confidence, outcome: 'refused', message: decision.kind === 'run' ? t('assist.voice.notListening') : decision.message })
+
       this.emit()
     }
     return this.state()

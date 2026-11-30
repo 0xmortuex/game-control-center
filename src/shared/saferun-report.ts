@@ -9,7 +9,8 @@
  * Pure: no files, no clock, no Electron.
  */
 import { z } from 'zod'
-import { QUIET_NOTE, type RunRecord } from './saferun'
+import type { I18n } from './i18n'
+import type { RunRecord } from './saferun'
 
 // saferun: begin
 
@@ -71,8 +72,8 @@ export interface ParsedResults {
   /** True when the file was longer than the line or size cap, so the report is partial. */
   truncated: boolean
   done: DoneInfo | null
-  /** Why done.json could not be used, when it was there but wrong. */
-  doneProblem: string | null
+  /** Why done.json could not be used, when it was there but wrong: a code, put in words by buildReport. */
+  doneProblem: 'format' | 'unreadable' | null
   /** Lines the recorder wrote about its own problems. */
   recorderProblems: string[]
 }
@@ -104,14 +105,14 @@ export function parseResults(input: { eventsText: string | null; doneText: strin
     }
   }
   let done: DoneInfo | null = null
-  let doneProblem: string | null = null
+  let doneProblem: ParsedResults['doneProblem'] = null
   if (input.doneText !== null) {
     try {
       const d = doneSchema.safeParse(JSON.parse(input.doneText.replace(/^\uFEFF/, '').trim()))
       if (d.success) done = d.data
-      else doneProblem = 'the recorder\'s finish note was not in the expected format'
+      else doneProblem = 'format'
     } catch {
-      doneProblem = 'the recorder\'s finish note could not be read'
+      doneProblem = 'unreadable'
     }
   }
   const recorderProblems = (input.errorsText ?? '')
@@ -148,17 +149,17 @@ export function locationOf(path: string): Location {
   return 'other'
 }
 
-const LOCATION_LABEL: Record<Location, string> = {
-  'startup-folder': 'the Windows Startup folder',
-  desktop: 'the desktop',
-  documents: 'Documents',
-  appdata: 'AppData',
-  temp: 'a Temp folder',
-  programdata: 'ProgramData',
-  'program-files': 'Program Files',
-  public: 'the shared Public folder',
-  other: 'another folder'
-}
+const LOCATION_KEY = {
+  'startup-folder': 'saferun.loc.startupFolder',
+  desktop: 'saferun.loc.desktop',
+  documents: 'saferun.loc.documents',
+  appdata: 'saferun.loc.appdata',
+  temp: 'saferun.loc.temp',
+  programdata: 'saferun.loc.programdata',
+  'program-files': 'saferun.loc.programFiles',
+  public: 'saferun.loc.public',
+  other: 'saferun.loc.other'
+} as const satisfies Record<Location, string>
 
 export function isNoisePath(path: string): boolean {
   return NOISE_PATH.test(path)
@@ -248,17 +249,19 @@ function list(items: string[]): { items: string[]; more: number } {
   return { items: unique.slice(0, MAX_LIST), more: Math.max(0, unique.length - MAX_LIST) }
 }
 
-function sizeText(n: number): string {
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-  return `${(n / 1024 / 1024).toFixed(1)} MB`
+/** The translator and number formatter a report is written with. */
+export type ReportI18n = Pick<I18n, 't' | 'fmt'>
+
+function sizeText(n: number, { t, fmt }: ReportI18n): string {
+  const one = (v: number): string => fmt.number(v, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })
+  if (n < 1024) return t('saferun.size.b', { n: fmt.number(n, { useGrouping: false }) })
+  if (n < 1024 * 1024) return t('saferun.size.kb', { n: one(n / 1024) })
+  return t('saferun.size.mb', { n: one(n / 1024 / 1024) })
 }
 
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`
-}
-
-export function buildReport(input: ReportInput): Report {
+export function buildReport(input: ReportInput, i18n: ReportI18n): Report {
+  const { t, fmt } = i18n
+  const secs = (n: number): string => fmt.number(Math.round(n))
   const { parsed } = input
   const ev = parsed.events
   const notes: string[] = []
@@ -316,39 +319,53 @@ export function buildReport(input: ReportInput): Report {
     let summary: string
     if (sampleError) {
       level = 'seen'
-      summary = `It did not start inside the sandbox: ${sampleError.message}`
+      summary = t('saferun.report.ranError', { error: sampleError.message })
     } else if (!sampleStart) {
-      summary = outcome === 'no-data' ? 'The sandbox did not report back, so it is not known whether the file started.' : 'The recorder did not report starting the file.'
+      summary = outcome === 'no-data' ? t('saferun.report.ranNoData') : t('saferun.report.ranNoStart')
     } else if (sampleExit) {
-      summary = `It started, and it ended on its own${sampleExit.exitCode !== null ? ` (exit code ${sampleExit.exitCode})` : ''} after about ${Math.round(sampleExit.t)} seconds.`
+      summary =
+        sampleExit.exitCode !== null
+          ? t('saferun.report.ranEndedCode', { code: sampleExit.exitCode, seconds: secs(sampleExit.t) })
+          : t('saferun.report.ranEnded', { seconds: secs(sampleExit.t) })
     } else {
-      summary = 'It started and was still running when the watch ended.'
+      summary = t('saferun.report.ranStill')
     }
-    verdicts.push({ id: 'ran', title: 'Did it start?', level, summary, items: [], more: 0 })
+    verdicts.push({ id: 'ran', title: t('saferun.report.ranTitle'), level, summary, items: [], more: 0 })
   }
 
   // startup
   {
     const lines = [
-      ...runKeys.map((r) => `Run entry "${r.name}" in ${r.key.replace(/^HK(CU|LM):\\/, 'HK$1\\')}: ${r.value}`),
-      ...startupFolderFiles.map((f) => `File put in the Startup folder: ${f.path}`)
+      ...runKeys.map((r) => t('saferun.report.runEntry', { name: r.name, key: r.key.replace(/^HK(CU|LM):\\/, 'HK$1\\'), value: r.value })),
+      ...startupFolderFiles.map((f) => t('saferun.report.startupFile', { path: f.path }))
     ]
     const l = list(lines)
+    const title = t('saferun.report.startupTitle')
     verdicts.push(
       lines.length === 0
-        ? { id: 'startup', title: 'Start with Windows', level: 'none', summary: 'Nothing was seen asking to start with Windows (Run keys and the Startup folder).', items: [], more: 0 }
-        : { id: 'startup', title: 'Start with Windows', level: 'notable', summary: `It set up ${plural(lines.length, 'way')} to start itself every time Windows starts.`, ...l }
+        ? { id: 'startup', title, level: 'none', summary: t('saferun.report.startupNone'), items: [], more: 0 }
+        : { id: 'startup', title, level: 'notable', summary: t('saferun.report.startupSeen', { count: lines.length }), ...l }
     )
   }
 
   // persist
   {
-    const lines = [...tasks.map((t) => `Scheduled task "${t.name}": ${t.action || 'no action shown'}`), ...services.map((s) => `Service "${s.name}": ${s.path || 'no path shown'}`)]
+    const lines = [
+      ...tasks.map((k) => t('saferun.report.task', { name: k.name, action: k.action || t('saferun.report.noAction') })),
+      ...services.map((s) => t('saferun.report.service', { name: s.name, path: s.path || t('saferun.report.noPath') }))
+    ]
     const l = list(lines)
+    const title = t('saferun.report.persistTitle')
     verdicts.push(
       lines.length === 0
-        ? { id: 'persist', title: 'Staying on the PC', level: 'none', summary: 'No new scheduled task or Windows service was seen.', items: [], more: 0 }
-        : { id: 'persist', title: 'Staying on the PC', level: 'notable', summary: `It created ${plural(tasks.length, 'scheduled task')} and ${plural(services.length, 'service')}, which keep a program running or coming back.`, ...l }
+        ? { id: 'persist', title, level: 'none', summary: t('saferun.report.persistNone'), items: [], more: 0 }
+        : {
+            id: 'persist',
+            title,
+            level: 'notable',
+            summary: t('saferun.report.persistSeen', { tasks: t('saferun.report.tasks', { count: tasks.length }), services: t('saferun.report.services', { count: services.length }) }),
+            ...l
+          }
     )
   }
 
@@ -356,41 +373,38 @@ export function buildReport(input: ReportInput): Report {
   {
     const lines = started.map((p) => `${p.name}${p.cmd ? `: ${p.cmd}` : p.path ? `: ${p.path}` : ''}`)
     const l = list(lines)
+    const title = t('saferun.report.spawnTitle')
     if (started.length === 0) {
-      verdicts.push({ id: 'spawn', title: 'Other programs it started', level: 'none', summary: 'It did not start any other program that was seen.', items: [], more: 0 })
+      verdicts.push({ id: 'spawn', title, level: 'none', summary: t('saferun.report.spawnNone'), items: [], more: 0 })
     } else if (tools.length > 0) {
       const names = [...new Set(tools.map((p) => p.name.toLowerCase()))].join(', ')
-      verdicts.push({ id: 'spawn', title: 'Other programs it started', level: 'notable', summary: `It started ${plural(started.length, 'other program')}, including Windows tools that are often used to change settings or download things (${names}).`, ...l })
+      verdicts.push({ id: 'spawn', title, level: 'notable', summary: t('saferun.report.spawnTools', { count: started.length, names }), ...l })
     } else {
-      verdicts.push({ id: 'spawn', title: 'Other programs it started', level: 'seen', summary: `It started ${plural(started.length, 'other program')}.`, ...l })
+      verdicts.push({ id: 'spawn', title, level: 'seen', summary: t('saferun.report.spawnSeen', { count: started.length }), ...l })
     }
   }
 
   // contact
   {
-    const names = dnsNames.map((n) => `Looked up the name ${n}`)
-    const targets = connections.map((c) => `${c.process || 'a program'} -> ${c.remote}:${c.port} (${c.state})`)
+    const names = dnsNames.map((n) => t('saferun.report.lookedUp', { name: n }))
+    const targets = connections.map((c) => `${c.process || t('saferun.report.aProgram')} -> ${c.remote}:${c.port} (${c.state})`)
     const lines = [...names, ...targets]
     const l = list(lines)
+    const title = t('saferun.report.contactTitle')
+    const counts = { addresses: t('saferun.report.toAddresses', { count: connections.length }), names: t('saferun.report.names', { count: dnsNames.length }) }
     if (lines.length === 0) {
       verdicts.push({
         id: 'contact',
-        title: 'Contacting the internet',
+        title,
         level: 'none',
-        summary: input.allowInternet ? 'No outgoing connection or name lookup was seen.' : 'The internet was off for this run, and no attempt to reach it was seen.',
+        summary: input.allowInternet ? t('saferun.report.contactNone') : t('saferun.report.contactNoneOff'),
         items: [],
         more: 0
       })
     } else if (input.allowInternet) {
-      verdicts.push({ id: 'contact', title: 'Contacting the internet', level: 'seen', summary: `It tried to reach ${plural(connections.length, 'address', 'addresses')} and looked up ${plural(dnsNames.length, 'name')}.`, ...l })
+      verdicts.push({ id: 'contact', title, level: 'seen', summary: t('saferun.report.contactSeen', counts), ...l })
     } else {
-      verdicts.push({
-        id: 'contact',
-        title: 'Contacting the internet',
-        level: 'notable',
-        summary: `The internet was off, but it still tried to reach ${plural(connections.length, 'address', 'addresses')} and looked up ${plural(dnsNames.length, 'name')}. Nothing got through.`,
-        ...l
-      })
+      verdicts.push({ id: 'contact', title, level: 'notable', summary: t('saferun.report.contactOff', counts), ...l })
     }
   }
 
@@ -398,19 +412,28 @@ export function buildReport(input: ReportInput): Report {
   {
     const byLocation = new Map<Location, number>()
     for (const f of created) byLocation.set(f.location, (byLocation.get(f.location) ?? 0) + 1)
-    const where = [...byLocation.entries()].map(([loc, n]) => `${plural(n, 'file')} in ${LOCATION_LABEL[loc]}`)
+    const where = [...byLocation.entries()].map(([loc, n]) => t('saferun.report.filesIn', { count: n, place: t(LOCATION_KEY[loc]) })).join(', ')
     const lines = [
-      ...droppedPrograms.map((f) => `Program file written: ${f.path} (${sizeText(f.size)})`),
-      ...created.filter((f) => !EXECUTABLE_EXT.test(f.path)).map((f) => `File written: ${f.path} (${sizeText(f.size)})`),
-      ...changed.map((f) => `File changed: ${f.path}`)
+      ...droppedPrograms.map((f) => t('saferun.report.programWritten', { path: f.path, size: sizeText(f.size, i18n) })),
+      ...created.filter((f) => !EXECUTABLE_EXT.test(f.path)).map((f) => t('saferun.report.fileWritten', { path: f.path, size: sizeText(f.size, i18n) })),
+      ...changed.map((f) => t('saferun.report.fileChanged', { path: f.path }))
     ]
     const l = list(lines)
+    const title = t('saferun.report.dropTitle')
+    const files = t('saferun.report.newFiles', { count: created.length })
     if (created.length === 0 && changed.length === 0) {
-      verdicts.push({ id: 'drop', title: 'Files it wrote', level: 'none', summary: 'No new or changed files were seen in the places that are watched (desktop, Documents, AppData, Temp, ProgramData, Program Files).', items: [], more: 0 })
+      verdicts.push({ id: 'drop', title, level: 'none', summary: t('saferun.report.dropNone'), items: [], more: 0 })
     } else if (droppedPrograms.length > 0) {
-      verdicts.push({ id: 'drop', title: 'Files it wrote', level: 'notable', summary: `It wrote ${plural(created.length, 'new file')} (${where.join(', ')}), ${plural(droppedPrograms.length, 'of them a program or script', 'of them programs or scripts')}.`, ...l })
+      verdicts.push({ id: 'drop', title, level: 'notable', summary: t('saferun.report.dropNotable', { files, where, programs: t('saferun.report.ofThemPrograms', { count: droppedPrograms.length }) }), ...l })
     } else {
-      verdicts.push({ id: 'drop', title: 'Files it wrote', level: 'seen', summary: `It wrote ${plural(created.length, 'new file')}${where.length > 0 ? ` (${where.join(', ')})` : ''} and changed ${plural(changed.length, 'file')}.`, ...l })
+      const changedText = t('saferun.report.files', { count: changed.length })
+      verdicts.push({
+        id: 'drop',
+        title,
+        level: 'seen',
+        summary: where !== '' ? t('saferun.report.dropSeenWhere', { files, where, changed: changedText }) : t('saferun.report.dropSeen', { files, changed: changedText }),
+        ...l
+      })
     }
   }
 
@@ -418,22 +441,22 @@ export function buildReport(input: ReportInput): Report {
   const notableCount = notable.length
 
   // notes about the recording itself
-  if (outcome === 'no-data') notes.push('Nothing came back from the sandbox. It may not have started, or it was closed before it could record anything.')
-  if (outcome === 'closed-early') notes.push('The sandbox was closed before the recorder finished, so the last moments may be missing.')
-  if (outcome === 'time-limit-closed') notes.push('The sandbox did not finish by itself in time, so Game Control Center closed it. Events after that point are not in this report.')
-  if (outcome === 'cancelled') notes.push('You stopped this run before it finished, so what is shown is partial.')
-  if (!input.allowInternet) notes.push('Internet was off. Anything the file would only do online (download a second stage, phone home) could not happen, so it shows only as an attempt.')
-  if (noiseFiles > 0) notes.push(`${plural(noiseFiles, 'file')} written by Windows itself (caches and Defender) ${noiseFiles === 1 ? 'was' : 'were'} left out.`)
-  if (parsed.rejectedLines > 0) notes.push(`${plural(parsed.rejectedLines, 'line')} in the recorder's log did not look like a recorded event and ${parsed.rejectedLines === 1 ? 'was' : 'were'} ignored.`)
-  if (parsed.truncated) notes.push('The log was longer than the limit this page reads, so only the first part is shown.')
-  if (parsed.doneProblem) notes.push(`The sandbox's finish note was ignored: ${parsed.doneProblem}.`)
-  for (const p of parsed.recorderProblems) notes.push(`Recorder problem: ${p}`)
-  notes.push('The recorder looks at the desktop, Documents, AppData, ProgramData, Program Files, Run keys, scheduled tasks, services, processes and network connections every few seconds. A very short action between two looks can be missed, and anything inside the sandbox that is not in that list is not seen.')
+  if (outcome === 'no-data') notes.push(t('saferun.report.noteNoData'))
+  if (outcome === 'closed-early') notes.push(t('saferun.report.noteClosedEarly'))
+  if (outcome === 'time-limit-closed') notes.push(t('saferun.report.noteTimeLimit'))
+  if (outcome === 'cancelled') notes.push(t('saferun.report.noteCancelled'))
+  if (!input.allowInternet) notes.push(t('saferun.report.noteInternetOff'))
+  if (noiseFiles > 0) notes.push(t('saferun.report.noteNoise', { count: noiseFiles }))
+  if (parsed.rejectedLines > 0) notes.push(t('saferun.report.noteRejected', { count: parsed.rejectedLines }))
+  if (parsed.truncated) notes.push(t('saferun.report.noteTruncated'))
+  if (parsed.doneProblem) notes.push(t('saferun.report.noteDone', { problem: parsed.doneProblem === 'format' ? t('saferun.done.format') : t('saferun.done.unreadable') }))
+  for (const p of parsed.recorderProblems) notes.push(t('saferun.report.noteRecorder', { problem: p }))
+  notes.push(t('saferun.report.noteCoverage'))
 
   let headline: string
-  if (outcome === 'no-data') headline = 'No result: the sandbox did not report back.'
-  else if (notableCount === 0) headline = `Nothing that needs a closer look was seen${watchedSec !== null ? ` in ${Math.round(watchedSec)} seconds` : ''}.`
-  else headline = `${plural(notableCount, 'thing')} worth a closer look. The sections marked below say what.`
+  if (outcome === 'no-data') headline = t('saferun.report.headlineNoData')
+  else if (notableCount === 0) headline = watchedSec !== null ? t('saferun.report.headlineQuietFor', { seconds: secs(watchedSec) }) : t('saferun.report.headlineQuiet')
+  else headline = t('saferun.report.headlineNotable', { count: notableCount })
 
   return {
     outcome,
@@ -447,7 +470,7 @@ export function buildReport(input: ReportInput): Report {
     dnsNames,
     screenshots: input.screenshotFiles.filter((f) => /^shot-\d{1,4}s\.png$/.test(f)).sort((a, b) => parseInt(a.slice(5), 10) - parseInt(b.slice(5), 10)),
     notes,
-    disclaimer: QUIET_NOTE
+    disclaimer: t('saferun.quietNote')
   }
 }
 
@@ -462,36 +485,39 @@ export interface ExportMeta {
   signature: string | null
 }
 
-const LEVEL_WORD: Record<VerdictLevel, string> = { none: 'Nothing seen', seen: 'Seen', notable: 'Worth a closer look' }
+export const LEVEL_KEY = { none: 'saferun.level.none', seen: 'saferun.level.seen', notable: 'saferun.level.notable' } as const satisfies Record<VerdictLevel, string>
 
 /** A plain-text report. The caller passes it through the Doctor's redactor before it is saved. */
-export function reportToText(report: Report, meta: ExportMeta): string {
+export function reportToText(report: Report, meta: ExportMeta, { t, fmt }: ReportI18n): string {
   const out: string[] = []
-  out.push('Safe Run report (Game Control Center)')
-  out.push('=====================================')
-  out.push(`File: ${meta.fileName}`)
+  const title = t('saferun.export.title')
+  out.push(title)
+  out.push('='.repeat(title.length))
+  out.push(t('saferun.export.file', { name: meta.fileName }))
   out.push(`SHA-256: ${meta.sha256}`)
-  if (meta.signature) out.push(`Signature: ${meta.signature}`)
-  out.push(`Run: ${meta.startedAt}`)
-  out.push(`Internet in the sandbox: ${meta.allowInternet ? 'allowed' : 'off'}`)
-  out.push(`Time limit: ${meta.limitSec} seconds${report.watchedSec !== null ? `, watched ${Math.round(report.watchedSec)} seconds` : ''}`)
+  if (meta.signature) out.push(t('saferun.export.signature', { signature: meta.signature }))
+  out.push(t('saferun.export.run', { at: meta.startedAt }))
+  out.push(meta.allowInternet ? t('saferun.export.internetAllowed') : t('saferun.export.internetOff'))
+  const limit = fmt.number(meta.limitSec)
+  out.push(report.watchedSec !== null ? t('saferun.export.limitWatched', { limit, watched: fmt.number(Math.round(report.watchedSec)) }) : t('saferun.export.limit', { limit }))
   out.push('')
   out.push(report.headline)
   out.push(report.disclaimer)
   out.push('')
   for (const v of report.verdicts) {
-    out.push(`${v.title}: ${LEVEL_WORD[v.level]}`)
+    out.push(`${v.title}: ${t(LEVEL_KEY[v.level])}`)
     out.push(`  ${v.summary}`)
     for (const i of v.items) out.push(`  - ${i}`)
-    if (v.more > 0) out.push(`  ... and ${v.more} more`)
+    if (v.more > 0) out.push(`  ${t('saferun.page.more', { count: v.more })}`)
     out.push('')
   }
   if (report.notes.length > 0) {
-    out.push('About this recording')
+    out.push(t('saferun.export.about'))
     for (const n of report.notes) out.push(`  - ${n}`)
     out.push('')
   }
-  out.push('Names and paths from this PC are masked. Read it once before you share it.')
+  out.push(t('saferun.export.masked'))
+
   return out.join('\r\n')
 }
 

@@ -12,6 +12,7 @@ import { z } from 'zod'
 import type { CheckStatus, DoctorCheck } from '../../shared/doctor'
 import type { DisplayModeInfo } from '../../shared/extras'
 import { runPowerShell } from '../exec'
+import { t } from '../i18n'
 
 export interface GpuDriverFact {
   name: string
@@ -70,82 +71,67 @@ function baseName(p: string): string {
   return p.slice(Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')) + 1)
 }
 
-const PREF_TEXT: Record<number, string> = { 0: 'Windows decides', 1: 'power saving', 2: 'high performance' }
+/** Windows' per-app graphics preference values: 0 Windows decides, 1 power saving, 2 high performance. */
+function prefText(preference: number): string {
+  if (preference === 0) return t('assist.ready.pref0')
+  if (preference === 1) return t('assist.ready.pref1')
+  if (preference === 2) return t('assist.ready.pref2')
+  return t('assist.ready.prefValue', { value: preference })
+}
 
 export function gameReadyChecks(s: GameReadySnapshot): DoctorCheck[] {
   if (!s.facts.ok) {
-    return [row('game-ready', 'Game readiness', 'warn', `Could not be read: ${s.facts.error}`, 'Open Doctor again; if it keeps failing, create the diagnostics report from this page.')]
+    return [row('game-ready', t('assist.ready.title'), 'warn', t('assist.ready.unreadable', { error: s.facts.error }), t('assist.ready.unreadableTodo'))]
   }
   const f = s.facts.value
   const out: DoctorCheck[] = []
 
   // Background apps
   if (f.backgroundAppsDisabled === 1) {
-    out.push(row('background-apps', 'Windows background apps', 'pass', 'Apps are not allowed to run in the background for your user.'))
+    out.push(row('background-apps', t('assist.ready.bgTitle'), 'pass', t('assist.ready.bgOff')))
   } else {
-    out.push(
-      row(
-        'background-apps',
-        'Windows background apps',
-        'pass',
-        'Apps are allowed to run in the background (the Windows default). That is fine; turn it off in Settings > Apps > Installed apps > the app > Advanced options if you want fewer things running while you play.'
-      )
-    )
+    out.push(row('background-apps', t('assist.ready.bgTitle'), 'pass', t('assist.ready.bgOn')))
   }
 
   // Graphics driver
   if (f.gpus.length === 0) {
-    out.push(row('gpu-driver', 'Graphics driver', 'warn', 'Windows did not list a graphics adapter.', 'Open Device Manager > Display adapters to see what Windows knows.'))
+    out.push(row('gpu-driver', t('assist.ready.driverTitle'), 'warn', t('assist.ready.noAdapter'), t('assist.ready.noAdapterTodo')))
   } else {
     for (const [gi, g] of f.gpus.entries()) {
       const date = g.date ? new Date(g.date) : null
       const shown = /nvidia/i.test(g.vendor + g.name) ? (nvidiaVersion(g.version) ?? g.version) : g.version
+      const title = t('assist.ready.driverFor', { name: g.name })
       if (date === null || Number.isNaN(date.getTime())) {
-        out.push(row(`gpu-driver-${gi}`, `Graphics driver: ${g.name}`, 'pass', `Version ${shown}. Windows does not give a date for it, so its age is not known.`))
+        out.push(row(`gpu-driver-${gi}`, title, 'pass', t('assist.ready.driverNoDate', { version: shown })))
         continue
       }
       const months = monthsBetween(date, s.now)
       const day = date.toISOString().slice(0, 10)
       if (months > DRIVER_OLD_MONTHS) {
-        out.push(
-          row(
-            `gpu-driver-${gi}`,
-            `Graphics driver: ${g.name}`,
-            'warn',
-            `Version ${shown}, dated ${day} (about ${months} months old).`,
-            'Consider updating it from the graphics maker\'s own site or app. This app does not download drivers.'
-          )
-        )
+        out.push(row(`gpu-driver-${gi}`, title, 'warn', t('assist.ready.driverOld', { version: shown, day, months }), t('assist.ready.driverOldTodo')))
       } else {
-        out.push(row(`gpu-driver-${gi}`, `Graphics driver: ${g.name}`, 'pass', `Version ${shown}, dated ${day}.`))
+        out.push(row(`gpu-driver-${gi}`, title, 'pass', t('assist.ready.driverDated', { version: shown, day })))
       }
     }
   }
 
   // Refresh rate against what the display offers
   if (f.display === null) {
-    out.push(row('refresh-rate', 'Display refresh rate', 'warn', `The display modes could not be read: ${f.displayError ?? 'no reason given'}`, null))
+    out.push(row('refresh-rate', t('assist.ready.hzTitle'), 'warn', t('assist.ready.hzUnreadable', { error: f.displayError ?? t('assist.ready.noReason') }), null))
   } else {
     const cur = f.display.current
     const max = f.display.supportedHz.length > 0 ? Math.max(...f.display.supportedHz) : cur.refreshHz
+    const size = `${cur.width}x${cur.height}`
     if (cur.refreshHz < max) {
-      out.push(
-        row(
-          'refresh-rate',
-          'Display refresh rate',
-          'warn',
-          `Windows runs the main display at ${cur.refreshHz} Hz at ${cur.width}x${cur.height}, but it offers up to ${max} Hz.`,
-          'Settings > System > Display > Advanced display > Choose a refresh rate. You can also set a rate per game on the Games page.'
-        )
-      )
+      out.push(row('refresh-rate', t('assist.ready.hzTitle'), 'warn', t('assist.ready.hzLow', { hz: cur.refreshHz, size, max }), t('assist.ready.hzLowTodo')))
     } else {
-      out.push(row('refresh-rate', 'Display refresh rate', 'pass', `The main display runs at ${cur.refreshHz} Hz at ${cur.width}x${cur.height}, the highest it offers at that size.`))
+      out.push(row('refresh-rate', t('assist.ready.hzTitle'), 'pass', t('assist.ready.hzMax', { hz: cur.refreshHz, size })))
     }
   }
 
   // Settings > Graphics per game
   if (s.gameExes.length === 0) {
-    out.push(row('gpu-preference', 'Graphics preference per game', 'pass', 'No games on the Games page yet.'))
+    out.push(row('gpu-preference', t('assist.ready.prefTitle'), 'pass', t('assist.ready.noGames')))
   } else {
     const hybrid = f.gpus.length > 1 && f.gpus.some((g) => DISCRETE.test(g.name)) && f.gpus.some((g) => !DISCRETE.test(g.name))
     const lines: string[] = []
@@ -153,24 +139,16 @@ export function gameReadyChecks(s: GameReadySnapshot): DoctorCheck[] {
     for (const exe of s.gameExes) {
       const hit = f.gpuPreferences.find((p) => baseName(p.path).toLowerCase() === exe.toLowerCase())
       if (!hit) {
-        lines.push(`${exe}: not set (Windows decides)`)
+        lines.push(t('assist.ready.prefNotSet', { exe }))
       } else {
-        lines.push(`${exe}: ${PREF_TEXT[hit.preference] ?? `value ${hit.preference}`}`)
+        lines.push(t('assist.ready.prefLine', { exe, pref: prefText(hit.preference) }))
         if (hit.preference === 1) weak.push(exe)
       }
     }
     if (hybrid && weak.length > 0) {
-      out.push(
-        row(
-          'gpu-preference',
-          'Graphics preference per game',
-          'warn',
-          `This PC has two graphics adapters and ${weak.join(', ')} ${weak.length === 1 ? 'is' : 'are'} set to power saving. ${lines.join('; ')}.`,
-          'Settings > System > Display > Graphics > the game > Options > High performance.'
-        )
-      )
+      out.push(row('gpu-preference', t('assist.ready.prefTitle'), 'warn', t('assist.ready.prefWeak', { count: weak.length, games: weak.join(', '), lines: lines.join('; ') }), t('assist.ready.prefWeakTodo')))
     } else {
-      out.push(row('gpu-preference', 'Graphics preference per game', 'pass', `${lines.join('; ')}.`))
+      out.push(row('gpu-preference', t('assist.ready.prefTitle'), 'pass', t('assist.ready.prefList', { lines: lines.join('; ') })))
     }
   }
   return out

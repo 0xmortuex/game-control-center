@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyApplied, sessionSchema, type SessionContext, type SessionRecord } from '../src/shared/sessions'
 import {
   analyseGame,
-  CONFIDENCE_LABEL,
+  confidenceLabel,
   factsFromApplied,
   factsFromSessions,
   median,
@@ -18,6 +18,9 @@ import { buildRegression } from '../src/main/sessions/regression'
 import { readSessionContext } from '../src/main/sessions/context'
 import { defaultTuneGame, emptyUnit, type AutotuneFile } from '../src/shared/autotune'
 import type { PcbbEvent } from '../src/shared/pcbb/types'
+import { i18nFor } from '../src/shared/i18n'
+
+const en = i18nFor('en')
 
 const MIN = 60_000
 const DAY = 24 * 60 * MIN
@@ -172,7 +175,7 @@ describe('change points from sessions', () => {
       sess({ day: 1, context: { gpuDriver: '1.0' } }),
       sess({ day: 2, context: { gpuDriver: '2.0' } })
     ]
-    const facts = factsFromSessions(list)
+    const facts = factsFromSessions(list, en.t)
     expect(facts).toHaveLength(1)
     expect(facts[0]).toMatchObject({ kind: 'driver', source: 'sessions' })
     expect(facts[0]!.text).toContain('1.0')
@@ -182,13 +185,13 @@ describe('change points from sessions', () => {
 
   it('does not call a missing value a change', () => {
     const list = [sess({ day: 0, context: { gpuDriver: '1.0' } }), sess({ day: 1, context: { osBuild: '10.0.1' } }), sess({ day: 2, context: { gpuDriver: '1.0' } })]
-    expect(factsFromSessions(list)).toHaveLength(0)
+    expect(factsFromSessions(list, en.t)).toHaveLength(0)
   })
 
   it('sees Windows build, power plan, refresh rate and the game file', () => {
     const a: SessionContext = { osBuild: '10.0.26100', powerPlan: 'Balanced', refreshHz: 60, exeSize: 100, exeModified: '2026-01-01T00:00:00.000Z' }
     const b: SessionContext = { osBuild: '10.0.26200', powerPlan: 'High performance', refreshHz: 144, exeSize: 120, exeModified: '2026-02-01T00:00:00.000Z' }
-    const kinds = factsFromSessions([sess({ day: 0, context: a }), sess({ day: 1, context: b })]).map((f) => f.kind)
+    const kinds = factsFromSessions([sess({ day: 0, context: a }), sess({ day: 1, context: b })], en.t).map((f) => f.kind)
     expect(kinds.sort()).toEqual(['game-file', 'power-plan', 'refresh', 'windows'])
   })
 
@@ -197,12 +200,12 @@ describe('change points from sessions', () => {
       ...[0, 1, 2].map((d) => sess({ day: d, boost: false })),
       ...[3, 4, 5].map((d) => sess({ day: d, boost: true }))
     ]
-    const f = factsFromApplied(steady)
+    const f = factsFromApplied(steady, en.t)
     expect(f).toHaveLength(1)
     expect(f[0]).toMatchObject({ kind: 'boost' })
     expect(f[0]!.text).toContain('on')
     const flapping = [0, 1, 2, 3, 4, 5].map((d) => sess({ day: d, boost: d % 2 === 0 }))
-    expect(factsFromApplied(flapping)).toHaveLength(0)
+    expect(factsFromApplied(flapping, en.t)).toHaveLength(0)
   })
 })
 
@@ -222,7 +225,7 @@ describe('the analysis', () => {
     expect(r.points).toHaveLength(1)
     const p = r.points[0]!
     expect(p.overall).toBe('not-enough')
-    expect(p.label).toBe(CONFIDENCE_LABEL['not-enough'])
+    expect(p.label).toBe(confidenceLabel('not-enough', en.t))
     expect(p.sentence).toContain('Not enough sessions yet')
     expect(p.metrics.every((m) => m.delta === null && m.p === null)).toBe(true)
     expect(p.after.sessions).toBe(2)

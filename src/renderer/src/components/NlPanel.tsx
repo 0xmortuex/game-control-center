@@ -7,6 +7,7 @@
 import { useState, type ReactNode } from 'react'
 import type { NlResult, NlRunResult, NlUndoResult, PlanPreview } from '../../../shared/nlcontrol'
 import { invoke } from '../api'
+import { useT } from '../i18n'
 
 export type NlView =
   | { kind: 'result'; result: NlResult }
@@ -14,9 +15,8 @@ export type NlView =
   | { kind: 'undone'; undo: NlUndoResult }
   | { kind: 'error'; message: string }
 
-const RESULT_LABEL: Record<string, string> = { done: 'Done', refused: 'Refused', failed: 'Failed', skipped: 'Skipped', 'not-run': 'Not run' }
-
 function PlanList({ preview, onView }: { preview: PlanPreview; onView: (v: NlView) => void }): ReactNode {
+  const t = useT()
   const [on, setOn] = useState<Set<number>>(() => new Set(preview.steps.filter((s) => s.defaultOn).map((s) => s.index)))
   const [busy, setBusy] = useState(false)
   const run = async (): Promise<void> => {
@@ -30,9 +30,9 @@ function PlanList({ preview, onView }: { preview: PlanPreview; onView: (v: NlVie
     }
   }
   return (
-    <div className="nl-panel" aria-label="Plan to confirm">
+    <div className="nl-panel" aria-label={t('assist.nlp.planAria')}>
       <p className="nl-head">{preview.headline}</p>
-      {preview.source === 'ai' ? <p className="nl-note">Written by a model on this PC; it may be wrong.</p> : null}
+      {preview.source === 'ai' ? <p className="nl-note">{t('assist.nlp.aiNote')}</p> : null}
       {preview.notes.map((n) => (
         <p key={n} className="nl-note">
           {n}
@@ -55,19 +55,19 @@ function PlanList({ preview, onView }: { preview: PlanPreview; onView: (v: NlVie
               />
               <strong>{s.title}</strong>
               <span className="nl-risk" data-risk={s.risk}>
-                {s.risk === 'low' ? 'Low risk' : 'Changes more'}
+                {s.risk === 'low' ? t('assist.nlp.lowRisk') : t('assist.nlp.changesMore')}
               </span>
             </label>
             <div className="nl-detail">{s.effect}</div>
-            <div className="nl-detail">Undo: {s.undoText}</div>
-            {s.unavailable ? <div className="nl-problem">Not available: {s.unavailable}</div> : null}
+            <div className="nl-detail">{t('assist.nlp.undo', { text: s.undoText })}</div>
+            {s.unavailable ? <div className="nl-problem">{t('assist.nlp.notAvailable', { reason: s.unavailable })}</div> : null}
             {s.gate.state === 'warn' ? <div className="nl-problem">{s.gate.text}</div> : null}
           </li>
         ))}
       </ul>
       <div className="nl-actions">
         <button type="button" className="btn primary" disabled={busy || on.size === 0} onClick={() => void run()}>
-          Run {on.size} {on.size === 1 ? 'step' : 'steps'}
+          {t('assist.nlp.run', { count: on.size })}
         </button>
       </div>
     </div>
@@ -75,6 +75,7 @@ function PlanList({ preview, onView }: { preview: PlanPreview; onView: (v: NlVie
 }
 
 export function NlPanel({ view, onView, onAsk }: { view: NlView; onView: (v: NlView) => void; onAsk: (text: string) => void }): ReactNode {
+  const t = useT()
   const [busy, setBusy] = useState(false)
   if (view.kind === 'error') {
     return (
@@ -87,12 +88,12 @@ export function NlPanel({ view, onView, onAsk }: { view: NlView; onView: (v: NlV
     return (
       <div className="nl-panel" role="status">
         <p className="nl-head">
-          {view.run.done} done{view.run.problems > 0 ? `, ${view.run.problems} with a problem` : ''}. Type "undo that" in Quick find to put it back.
+          {view.run.problems > 0 ? t('assist.nlp.ranProblems', { done: view.run.done, problems: view.run.problems }) : t('assist.nlp.ran', { done: view.run.done })}
         </p>
         <ul className="nl-steps">
           {view.run.outcomes.map((o) => (
             <li key={o.index} data-result={o.result}>
-              <strong>{RESULT_LABEL[o.result]}</strong>: {o.title}
+              <strong>{t(`assist.nlp.result.${o.result}`)}</strong>: {o.title}
               <div className="nl-detail">{o.detail}</div>
             </li>
           ))}
@@ -104,7 +105,7 @@ export function NlPanel({ view, onView, onAsk }: { view: NlView; onView: (v: NlV
     return (
       <div className="nl-panel" role="status">
         <p className="nl-head">
-          {view.undo.restored} put back{view.undo.problems > 0 ? `, ${view.undo.problems} could not be` : ''}.
+          {view.undo.problems > 0 ? t('assist.nlp.undoneProblems', { restored: view.undo.restored, problems: view.undo.problems }) : t('assist.nlp.undone', { restored: view.undo.restored })}
         </p>
         <ul className="nl-steps">
           {view.undo.lines.map((l, i) => (
@@ -121,7 +122,7 @@ export function NlPanel({ view, onView, onAsk }: { view: NlView; onView: (v: NlV
   if (r.kind === 'plan') return <PlanList preview={r.preview} onView={onView} />
   if (r.kind === 'ask') {
     return (
-      <div className="nl-panel" role="group" aria-label="A question">
+      <div className="nl-panel" role="group" aria-label={t('assist.nlp.questionAria')}>
         <p className="nl-head">{r.question}</p>
         <div className="nl-actions">
           {r.options.map((o) => (
@@ -143,8 +144,8 @@ export function NlPanel({ view, onView, onAsk }: { view: NlView; onView: (v: NlV
       )
     }
     return (
-      <div className="nl-panel" aria-label="Undo preview">
-        <p className="nl-head">Undo "{p.text}"? This is what would be put back.</p>
+      <div className="nl-panel" aria-label={t('assist.nlp.undoAria')}>
+        <p className="nl-head">{t('assist.nlp.undoQuestion', { text: p.text })}</p>
         <ul className="nl-steps">
           {p.items.map((it, i) => (
             <li key={i}>
@@ -166,7 +167,8 @@ export function NlPanel({ view, onView, onAsk }: { view: NlView; onView: (v: NlV
                 .finally(() => setBusy(false))
             }}
           >
-            Put it back
+            {t('assist.nlp.putBack')}
+
           </button>
         </div>
       </div>

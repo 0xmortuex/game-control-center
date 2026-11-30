@@ -7,6 +7,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { CURRENT_TOUR_VERSION, TOUR_STEPS } from '../../../shared/guide'
 import { invoke } from '../api'
+import { useT } from '../i18n'
 import { useApp } from '../state'
 import { Button, Modal } from './ui'
 
@@ -19,6 +20,7 @@ export function showTour(): void {
 
 export function TourHost(): ReactNode {
   const { run } = useApp()
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [index, setIndex] = useState(0)
 
@@ -65,8 +67,8 @@ export function TourHost(): ReactNode {
   // The Modal puts focus on its first button (Skip); the safe, expected default is Next.
   useEffect(() => {
     if (!open) return
-    const t = setTimeout(() => document.querySelector<HTMLElement>('.modal .btn.primary')?.focus(), 0)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => document.querySelector<HTMLElement>('.modal .btn.primary')?.focus(), 0)
+    return () => clearTimeout(timer)
   }, [open])
 
   if (!open || !step) return null
@@ -75,33 +77,34 @@ export function TourHost(): ReactNode {
   const finish = (): void => {
     setOpen(false)
     // Skipping counts as seen: the same tour is not forced a second time.
-    void run('Remember the tour', () => invoke('guide:update', { tourSeenVersion: CURRENT_TOUR_VERSION }))
+    void run(t('assist.tour.rememberRun'), () => invoke('guide:update', { tourSeenVersion: CURRENT_TOUR_VERSION }))
   }
 
   return (
     <Modal
-      title={step.title}
+      title={t(`assist.tour.${step.id}.title`)}
       onClose={finish}
       footer={
         <>
           {!last && (
             <Button variant="ghost" onClick={finish} style={{ marginRight: 'auto' }}>
-              Skip the tour
+              {t('assist.tour.skip')}
             </Button>
           )}
           <Button disabled={index === 0} onClick={() => setIndex((i) => Math.max(0, i - 1))}>
-            Back
+            {t('assist.tour.back')}
           </Button>
           <Button variant="primary" onClick={() => (last ? finish() : setIndex((i) => i + 1))}>
-            {last ? 'Done' : 'Next'}
+            {last ? t('assist.tour.done') : t('assist.tour.next')}
           </Button>
         </>
       }
     >
       <p className="faint small" style={{ margin: '0 0 8px' }}>
-        Step {index + 1} of {TOUR_STEPS.length}
+        {t('assist.tour.stepOf', { n: index + 1, total: TOUR_STEPS.length })}
       </p>
-      <p style={{ margin: 0 }}>{step.text}</p>
+      <p style={{ margin: 0 }}>{t(`assist.tour.${step.id}.text`)}</p>
+
     </Modal>
   )
 }

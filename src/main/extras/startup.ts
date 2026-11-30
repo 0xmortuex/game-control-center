@@ -13,6 +13,7 @@
 import { MAX_STARTUP_CHANGES, STARTUP_FILE_VERSION, startupFileSchema, type StartupChange, type StartupEntry, type StartupFile, type StartupList, type StartupSource } from '../../shared/extras'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import { impactFor } from './startup-table'
+import { t } from '../i18n'
 import type { ChangeRecorder } from '../restore/types' // restore
 
 // ---- the bytes --------------------------------------------------------------------------
@@ -131,7 +132,7 @@ export interface StartupDeps {
 
 const AREA_OF: Partial<Record<StartupSource, ApprovedArea>> = { 'hkcu-run': 'hkcu-run', 'user-folder': 'user-folder' }
 
-const HKLM_REASON = 'This entry is for all users, so changing it needs administrator rights. Use Task Manager (Startup apps) to change it.'
+const hklmReason = (): string => t('assist.startup.hklm')
 
 export class StartupService {
   private readonly store: VersionedStore<StartupFile>
@@ -163,7 +164,7 @@ export class StartupService {
       try {
         publishers = await this.d.registry.publishers(paths)
       } catch (err) {
-        problems.push(`Publisher names could not be read: ${(err as Error).message}`)
+        problems.push(t('assist.startup.publishers', { error: (err as Error).message }))
       }
     }
     const entries: StartupEntry[] = raws.map((r) => {
@@ -185,7 +186,7 @@ export class StartupService {
         publisher: r.path ? (publishers[r.path] ?? null) : null,
         enabled,
         canChange: area !== undefined && !this.store.loadError,
-        readOnlyReason: area === undefined ? HKLM_REASON : this.store.loadError ? this.store.loadError : null,
+        readOnlyReason: area === undefined ? hklmReason() : this.store.loadError ? this.store.loadError : null,
         impact: impact.impact,
         impactNote: impact.note,
         isSelf: this.isSelf(r.name, r.path)
@@ -200,7 +201,7 @@ export class StartupService {
     // Looked up again in the live list: the page only ever names an entry, never a registry path or a name to write.
     const list = await this.list()
     const entry = list.entries.find((e) => e.id === entryId)
-    if (!entry) throw new Error('That start-up entry is not there any more. The list was refreshed; look again.')
+    if (!entry) throw new Error(t('assist.startup.gone'))
     return { entry, previous: scan.approved[entry.source][entry.name] ?? null }
   }
 
@@ -208,7 +209,7 @@ export class StartupService {
   async setEnabled(entryId: string, enabled: boolean): Promise<StartupList> {
     const { entry, previous } = await this.find(entryId)
     const area = AREA_OF[entry.source]
-    if (area === undefined) throw new Error(entry.readOnlyReason ?? HKLM_REASON)
+    if (area === undefined) throw new Error(entry.readOnlyReason ?? hklmReason())
     if (entry.enabled === enabled) return this.list()
     const next = enabled ? encodeEnabled() : encodeDisabled(this.d.now())
     const change: StartupChange = {
@@ -229,7 +230,7 @@ export class StartupService {
       jid =
         this.d.recorder?.begin({
           source: 'startup',
-          what: `Turned ${enabled ? 'on' : 'off'} "${entry.name}" at start-up`,
+          what: enabled ? t('assist.startup.journalOn', { name: entry.name }) : t('assist.startup.journalOff', { name: entry.name }),
           target: `startup ${entry.id}`,
           before: entry.enabled ? 'on' : 'off',
           after: enabled ? 'on' : 'off',
@@ -266,10 +267,11 @@ export class StartupService {
   /** Put the bytes back that were there before a change. A value that did not exist is put back as "enabled". */
   async undo(changeId: string): Promise<StartupList> {
     const change = this.store.get().changes.find((c) => c.id === changeId)
-    if (!change) throw new Error('That change is not in the list any more.')
-    if (change.undone) throw new Error('That change was already undone.')
+    if (!change) throw new Error(t('assist.startup.changeGone'))
+    if (change.undone) throw new Error(t('assist.startup.alreadyUndone'))
     const area = AREA_OF[change.source]
-    if (area === undefined) throw new Error(HKLM_REASON)
+    if (area === undefined) throw new Error(hklmReason())
+
     const bytes = change.previousHex === null ? encodeEnabled() : fromHex(change.previousHex)
     try {
       await this.d.registry.writeApproved(area, change.name, bytes)

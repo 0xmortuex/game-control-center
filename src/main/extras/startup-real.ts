@@ -13,6 +13,7 @@ import { runFile, runPowerShell } from '../exec'
 import { hasControlChar, type StartupSource } from '../../shared/extras'
 import type { ApprovedArea, FolderFile, RegistryRunValue, StartupRegistry, StartupScan } from './startup'
 import { fromHex } from './startup'
+import { t } from '../i18n'
 
 const RUN = 'Software\\Microsoft\\Windows\\CurrentVersion\\Run'
 const RUN32 = 'SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run'
@@ -81,7 +82,7 @@ export interface RealStartupOptions {
 
 function listFolder(dir: string | undefined, readShortcut: RealStartupOptions['readShortcut'], problems: string[], label: string): FolderFile[] {
   if (!dir) {
-    problems.push(`${label}: the folder location is not known on this PC.`)
+    problems.push(t('assist.startup.folderUnknown', { label }))
     return []
   }
   let names: string[]
@@ -106,7 +107,7 @@ function listFolder(dir: string | undefined, readShortcut: RealStartupOptions['r
 
 /** A value name that can be handed to reg.exe: no control characters, not empty, not absurdly long. */
 export function assertWritableName(name: string): void {
-  if (name === '' || name.length > 260 || hasControlChar(name)) throw new Error('That start-up entry has a name Windows would not accept for a change.')
+  if (name === '' || name.length > 260 || hasControlChar(name)) throw new Error(t('assist.startup.badName'))
 }
 
 export function createRealStartupRegistry(o: RealStartupOptions): StartupRegistry {
@@ -120,8 +121,9 @@ export function createRealStartupRegistry(o: RealStartupOptions): StartupRegistr
       return {
         run: { 'hkcu-run': runValues(parsed.hkcuRun), 'hklm-run': runValues(parsed.hklmRun), 'hklm-run32': runValues(parsed.hklmRun32) },
         folders: {
-          'user-folder': listFolder(user, o.readShortcut, problems, 'Your Startup folder'),
-          'common-folder': listFolder(common, o.readShortcut, problems, 'All users Startup folder')
+          'user-folder': listFolder(user, o.readShortcut, problems, t('assist.startup.source.user-folder')),
+          'common-folder': listFolder(common, o.readShortcut, problems, t('assist.startup.source.common-folder'))
+
         },
         approved: {
           'hkcu-run': approvedMap(parsed.aHkcuRun),

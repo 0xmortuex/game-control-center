@@ -3,6 +3,7 @@ import { Mic } from 'lucide-react'
 import { MAX_THRESHOLD, MIN_THRESHOLD, PUSH_LISTEN_SECONDS, WAKE_PHRASES, type VoicePatch, type VoiceState } from '../../../shared/voice'
 import { invoke } from '../api'
 import { useVoiceState } from '../hooks'
+import { useI18n, useT } from '../i18n'
 import { useApp } from '../state'
 import { Badge, Button, Card, Field, HotkeyInput, Notice, Segmented, SwitchRow } from './ui'
 import { DependencyCard } from './DependencyCard' // deps
@@ -10,101 +11,107 @@ import { DependencyCard } from './DependencyCard' // deps
 /** The shown-everywhere "microphone is open" mark (title bar). */
 export function VoiceListeningBadge(): ReactNode {
   const { state } = useVoiceState()
+  const t = useT()
   if (!state?.listening) return null
   return (
     <span className="badge danger" role="status" aria-live="polite">
-      <Mic size={12} aria-hidden="true" /> Listening for a voice command
+      <Mic size={12} aria-hidden="true" /> {t('assist.vp.listeningBadge')}
     </span>
   )
 }
 
-const OUTCOME: Record<VoiceState['log'][number]['outcome'], string> = {
-  done: 'Done',
-  failed: 'Failed',
-  'low-confidence': 'Not sure',
-  unknown: 'Not a command',
-  refused: 'Ignored'
-}
+const OUTCOME_KEY = {
+  done: 'assist.vp.outcome.done',
+  failed: 'assist.vp.outcome.failed',
+  'low-confidence': 'assist.vp.outcome.lowConfidence',
+  unknown: 'assist.vp.outcome.unknown',
+  refused: 'assist.vp.outcome.refused'
+} as const satisfies Record<VoiceState['log'][number]['outcome'], string>
 
 export function VoicePanel(): ReactNode {
   const { run } = useApp()
+  const { t, fmt } = useI18n()
   const { state, error } = useVoiceState()
-  if (error) return <Notice tone="danger">Voice commands could not load: {error}</Notice>
+  if (error) return <Notice tone="danger">{t('assist.vp.loadError', { error })}</Notice>
   if (!state) return null
   const f = state.file
-  const set = (patch: VoicePatch): void => void run('Voice commands', () => invoke('voice:set', patch))
+  const set = (patch: VoicePatch): void => void run(t('assist.vp.title'), () => invoke('voice:set', patch))
   return (
-    <Card title="Voice commands" icon={Mic} className="span-all" actions={state.listening ? <Badge tone="danger" live>Microphone open</Badge> : <Badge>{f.enabled ? 'On, not listening' : 'Off'}</Badge>}>
+    <Card
+      title={t('assist.vp.title')}
+      icon={Mic}
+      className="span-all"
+      actions={state.listening ? <Badge tone="danger" live>{t('assist.vp.micOpen')}</Badge> : <Badge>{f.enabled ? t('assist.vp.onNotListening') : t('assist.vp.off')}</Badge>}
+    >
       <div className="stack">
         {state.loadError && (
           <Notice tone="danger">
             {state.loadError}{' '}
-            <Button size="small" onClick={() => void run('Reset voice settings', () => invoke('voice:resetBroken'))}>
-              Start over
+            <Button size="small" onClick={() => void run(t('assist.vp.resetRun'), () => invoke('voice:resetBroken'))}>
+              {t('assist.vp.startOver')}
             </Button>
           </Notice>
         )}
         <p className="muted small" style={{ margin: 0 }}>
-          Say one of a few fixed phrases instead of clicking. Uses the speech recogniser that ships with Windows, on this PC only: nothing is sent anywhere and no audio is saved.
-          The microphone is open only while the red &quot;Listening&quot; mark is shown. It never presses keys in a game.
+          {t('assist.vp.intro')}
         </p>
-        {state.simulated && <Notice tone="warn">Test mode: a pretend recogniser is in use and the microphone is never opened.</Notice>}
+        {state.simulated && <Notice tone="warn">{t('assist.vp.simulated')}</Notice>}
         {state.unavailable && <Notice tone="danger">{state.unavailable}</Notice>}
         {state.unavailable && !state.safeMode && !state.simulated && <DependencyCard id="speech" /> /* deps */}
-        {state.safeMode && !state.simulated && <Notice tone="info">Safe mode: voice commands cannot be turned on.</Notice>}
+        {state.safeMode && !state.simulated && <Notice tone="info">{t('assist.vp.safeMode')}</Notice>}
         <SwitchRow
-          title="Voice commands"
-          desc="Off by default. Turning this on checks that Windows has a speech recogniser."
+          title={t('assist.vp.title')}
+          desc={t('assist.vp.switchDesc')}
           checked={f.enabled}
           disabled={state.safeMode && !state.simulated}
           onChange={(enabled) => set({ enabled })}
         />
         {f.enabled && (
           <>
-            <Field label="How to start listening">
+            <Field label={t('assist.vp.howStart')}>
               <Segmented
-                label="Listening mode"
+                label={t('assist.vp.mode')}
                 value={f.mode}
                 options={[
-                  { value: 'push', label: 'Press a key' },
-                  { value: 'wake', label: 'Wake phrase' }
+                  { value: 'push', label: t('assist.vp.modePush') },
+                  { value: 'wake', label: t('assist.vp.modeWake') }
                 ]}
                 onChange={(mode) => set({ mode })}
               />
             </Field>
             {f.mode === 'push' ? (
               <>
-                <Field label="Push-to-listen key" hint={`One press opens the microphone for ${PUSH_LISTEN_SECONDS} seconds, or until you press it again. (A global key cannot tell when it is let go, so it is a press, not a hold.)`}>
+                <Field label={t('assist.vp.pushKey')} hint={t('assist.vp.pushHint', { seconds: PUSH_LISTEN_SECONDS })}>
                   <div className="row">
                     <div style={{ flex: 1 }}>
-                      <HotkeyInput label="Push-to-listen key" value={f.pushKey ?? ''} emptyText="No key (click to set)" onChange={(a) => void run('Save key', () => invoke('voice:setKey', a))} />
+                      <HotkeyInput label={t('assist.vp.pushKey')} value={f.pushKey ?? ''} emptyText={t('assist.vp.noKey')} onChange={(a) => void run(t('assist.vp.saveKey'), () => invoke('voice:setKey', a))} />
                     </div>
                     {f.pushKey !== null && (
-                      <Button variant="ghost" size="small" onClick={() => void run('Clear key', () => invoke('voice:setKey', null))}>
-                        Clear
+                      <Button variant="ghost" size="small" onClick={() => void run(t('assist.vp.clearKey'), () => invoke('voice:setKey', null))}>
+                        {t('assist.vp.clear')}
                       </Button>
                     )}
-                    <Button size="small" icon={Mic} disabled={state.listening ? false : state.unavailable !== null} onClick={() => void run('Listen', () => invoke('voice:listen'))}>
-                      {state.listening ? 'Stop listening' : 'Listen now'}
+                    <Button size="small" icon={Mic} disabled={state.listening ? false : state.unavailable !== null} onClick={() => void run(t('assist.vp.listenRun'), () => invoke('voice:listen'))}>
+                      {state.listening ? t('assist.vp.stopListening') : t('assist.vp.listenNow')}
                     </Button>
                   </div>
                 </Field>
                 {state.keyProblem && f.pushKey !== null && <Notice tone="warn">{state.keyProblem}</Notice>}
               </>
             ) : (
-              <Field label="Wake phrase" hint="The microphone stays open while this mode is on; each command starts with the wake phrase, for example “hey control mute mic”.">
+              <Field label={t('assist.vp.modeWake')} hint={t('assist.vp.wakeHint')}>
                 <Segmented
-                  label="Wake phrase"
+                  label={t('assist.vp.modeWake')}
                   value={f.wakePhrase}
                   options={WAKE_PHRASES.map((p) => ({ value: p, label: p }))}
                   onChange={(wakePhrase) => set({ wakePhrase })}
                 />
               </Field>
             )}
-            <Field label={`Sureness needed: ${Math.round(f.threshold * 100)}%`} hint="Anything the recogniser is less sure about is refused with “Didn't catch that”.">
+            <Field label={t('assist.vp.sureness', { pct: fmt.percent(f.threshold * 100) })} hint={t('assist.vp.surenessHint')}>
               <input
                 type="range"
-                aria-label="Sureness needed"
+                aria-label={t('assist.vp.surenessAria')}
                 min={MIN_THRESHOLD}
                 max={MAX_THRESHOLD}
                 step={0.05}
@@ -114,23 +121,24 @@ export function VoicePanel(): ReactNode {
             </Field>
           </>
         )}
-        <Field label="What you can say" hint="Mute / unmute mic stop and start GCC's own microphone engine (Windows' own microphone mute is not touched). Boost on needs exactly one configured game running.">
+        <Field label={t('assist.vp.canSay')} hint={t('assist.vp.canSayHint')}>
           <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
             {state.commands.map((c) => (
               <li key={c}>{c}</li>
             ))}
           </ul>
         </Field>
-        <Field label="Heard">
+        <Field label={t('assist.vp.heard')}>
           {state.log.length === 0 ? (
-            <span className="faint small">Nothing heard yet. This list is kept in memory only and is gone when the app closes.</span>
+            <span className="faint small">{t('assist.vp.nothingHeard')}</span>
           ) : (
-            <ul className="small" aria-label="Heard" style={{ margin: 0, paddingLeft: 18 }}>
+            <ul className="small" aria-label={t('assist.vp.heard')} style={{ margin: 0, paddingLeft: 18 }}>
               {state.log.map((l, i) => (
                 <li key={`${l.at}-${i}`}>
-                  <strong>{OUTCOME[l.outcome]}</strong>
-                  {l.heard ? ` heard: “${l.heard}”` : ''}
-                  {l.confidence !== null ? ` (${Math.round(l.confidence * 100)}%)` : ''} {l.message}
+                  <strong>{t(OUTCOME_KEY[l.outcome])}</strong>
+                  {l.heard ? ` ${t('assist.vp.heardText', { text: l.heard })}` : ''}
+                  {l.confidence !== null ? ` (${fmt.percent(l.confidence * 100)})` : ''} {l.message}
+
                 </li>
               ))}
             </ul>

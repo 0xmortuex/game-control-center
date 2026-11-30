@@ -79,79 +79,25 @@ export function applyGuidePatch(file: GuideFile, patch: GuidePatch): GuideFile {
 
 export type TourPage = 'dashboard' | 'games' | 'library' | 'bypass' | 'boost' | 'network' | 'overlay' | 'doctor' | 'audio' | 'tools' | 'settings'
 
+export type TourStepId = 'welcome' | 'dashboard' | 'games' | 'library' | 'bypass' | 'boost' | 'overlay' | 'network' | 'doctor' | 'extras' | 'done'
+
+/** One tour step. Its title and text are in the "assist" catalog: assist.tour.<id>.title / .text. */
 export interface TourStep {
-  id: string
-  title: string
-  text: string
+  id: TourStepId
   /** Sidebar items to highlight (none for the welcome and the last step). */
   pages: readonly TourPage[]
 }
 
 export const TOUR_STEPS: readonly TourStep[] = [
-  {
-    id: 'welcome',
-    title: 'Welcome to Game Control Center',
-    text: 'This short tour shows where things are. It takes about a minute. You can leave at any time with Esc, and open it again from the ? button at the top or from Settings.',
-    pages: []
-  },
-  {
-    id: 'dashboard',
-    title: 'Dashboard',
-    text: 'The home page. It shows what is running right now and has one-click buttons for the things you use most.',
-    pages: ['dashboard']
-  },
-  {
-    id: 'games',
-    title: 'Games',
-    text: 'Your games live here. Each game remembers its own boost, overlay and bypass choices, and the app notices when it starts.',
-    pages: ['games']
-  },
-  {
-    id: 'library',
-    title: 'Library',
-    text: 'Ready-made suggestions for each game: what the app can do for it. Tick what you like and add the game in one step.',
-    pages: ['library']
-  },
-  {
-    id: 'bypass',
-    title: 'Bypass',
-    text: 'Starts and stops the Zapret connection bypass for games and sites that your network blocks.',
-    pages: ['bypass']
-  },
-  {
-    id: 'boost',
-    title: 'Game boost',
-    text: 'Frees up your PC while a game runs and puts everything back when it exits. The page has its own short checklist at the top: pick the game, choose a preset, preview, apply, compare.',
-    pages: ['boost']
-  },
-  {
-    id: 'overlay',
-    title: 'Overlay',
-    text: 'Shows FPS, ping and load on top of your game. Turn it on before you compare a boost, because the comparison reads its numbers.',
-    pages: ['overlay']
-  },
-  {
-    id: 'network',
-    title: 'Network',
-    text: 'Shows your connection quality live, so you can tell a bad connection from a slow game.',
-    pages: ['network']
-  },
-  {
-    id: 'doctor',
-    title: 'Doctor',
-    text: 'Checks that this PC and the app are set up the way each feature expects. It only reads and fixes nothing by itself. It can also save a backup of your settings.',
-    pages: ['doctor']
-  },
-  {
-    id: 'extras',
-    title: 'Audio and Tools',
-    text: 'Audio cleans up and lifts your voice, and plays sound clips on a hotkey, into the same call. Tools cleans junk files and shows what fills a drive.',
-    pages: ['audio', 'tools']
-  },
-  {
-    id: 'done',
-    title: 'You are set',
-    text: 'Start with the Games page, or open Game boost and follow its checklist. Settings has the admin helper, which some tweaks need.',
-    pages: ['settings']
-  }
+  { id: 'welcome', pages: [] },
+  { id: 'dashboard', pages: ['dashboard'] },
+  { id: 'games', pages: ['games'] },
+  { id: 'library', pages: ['library'] },
+  { id: 'bypass', pages: ['bypass'] },
+  { id: 'boost', pages: ['boost'] },
+  { id: 'overlay', pages: ['overlay'] },
+  { id: 'network', pages: ['network'] },
+  { id: 'doctor', pages: ['doctor'] },
+  { id: 'extras', pages: ['audio', 'tools'] },
+  { id: 'done', pages: ['settings'] }
 ]
