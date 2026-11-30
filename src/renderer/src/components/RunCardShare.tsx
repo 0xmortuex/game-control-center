@@ -1,6 +1,8 @@
 // runcard: begin
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { applyInclude, defaultInclude, hardwareText, RUNCARD_TOGGLES, TOGGLE_LABEL, verdictText, type CardInclude, type CardPrepared, type CardToggle, type RunCard } from '../../../shared/runcard'
+import { applyInclude, defaultInclude, gameShown, hardwareText, lagText, oneDecimal, RUNCARD_TOGGLES, tweakShown, verdictText, type CardInclude, type CardPrepared, type CardToggle, type RunCard } from '../../../shared/runcard'
+import type { I18n } from '../../../shared/i18n'
+import { useI18n } from '../i18n'
 import type { SessionRecord } from '../../../shared/sessions'
 import { invoke } from '../api'
 import { errorMessage } from '../errors'
@@ -8,38 +10,41 @@ import { AsyncButton, Button, CheckRow, Field, Modal, Notice } from './ui'
 import './runcard.css'
 
 /** What a switch controls, as the value that would be written (or why there is none). */
-function valueFor(card: RunCard, t: CardToggle): string {
-  switch (t) {
+function valueFor({ t, fmt }: Pick<I18n, 't' | 'fmt'>, card: RunCard, toggle: CardToggle): string {
+  switch (toggle) {
     case 'histogram':
-      return card.histogram ? 'Frame-time shares in 24 bins' : 'No frame data for this run'
+      return card.histogram ? t('runcard.val.histogram') : t('runcard.val.noFrames')
     case 'bottleneck':
-      return card.bottleneck ? verdictText(card) : 'No verdict for this run'
+      return card.bottleneck ? verdictText(t, card) : t('runcard.val.noVerdict')
     case 'lag':
-      return card.lag ? `${card.lag.frametime} frame-time, ${card.lag['fps-drop']} FPS drop, ${card.lag.ping} ping` : 'No frame data for this run'
+      return card.lag ? lagText(t, card) : t('runcard.val.noFrames')
     case 'throttle':
-      return card.throttleShare === null ? 'No lag events to judge' : `${Math.round(card.throttleShare * 100)}% of lag events`
+      return card.throttleShare === null ? t('runcard.val.noLag') : t('runcard.throttleShare', { pct: fmt.percent(Math.round(card.throttleShare * 100)) })
     case 'resolution':
-      return card.settings.resolution ?? 'Nothing typed'
+      return card.settings.resolution ?? t('runcard.val.nothingTyped')
     case 'preset':
-      return card.settings.preset ?? 'Nothing typed'
+      return card.settings.preset ?? t('runcard.val.nothingTyped')
     case 'boost':
-      return card.settings.boostPreset ?? 'No boost preset for this game'
+      return card.settings.boostPreset ?? t('runcard.val.noBoost')
     case 'tweaks':
-      return card.settings.tweaks.length > 0 ? card.settings.tweaks.join(', ') : 'None'
+      return card.settings.tweaks.length > 0 ? card.settings.tweaks.map((x) => tweakShown(t, x)).join(', ') : t('runcard.val.none')
     case 'gpu':
-      return card.hardware.gpu ?? 'Not read'
+      return card.hardware.gpu ?? t('runcard.val.notRead')
     case 'cpu':
-      return card.hardware.cpu ?? 'Not read'
+      return card.hardware.cpu ?? t('runcard.val.notRead')
     case 'ram':
-      return card.hardware.ramGb === null ? 'Not read' : `${card.hardware.ramGb} GB`
+      return card.hardware.ramGb === null ? t('runcard.val.notRead') : t('runcard.val.gb', { n: card.hardware.ramGb })
     case 'os':
-      return card.hardware.osBuild ?? 'Not read'
+      return card.hardware.osBuild ?? t('runcard.val.notRead')
     case 'note':
-      return card.note ?? 'Nothing typed'
+      return card.note ?? t('runcard.val.nothingTyped')
   }
 }
 
 export function RunCardShare({ session, onClose }: { session: SessionRecord; onClose: () => void }): ReactNode {
+  const i18n = useI18n()
+  const { t } = i18n
+  const dec = (v: number | null): string => (v === null ? t('runcard.share.notRecorded') : oneDecimal(i18n, v))
   const [user, setUser] = useState({ resolution: '', preset: '', note: '' })
   const [include, setInclude] = useState<CardInclude>(defaultInclude())
   const [prepared, setPrepared] = useState<CardPrepared | null>(null)
@@ -72,48 +77,48 @@ export function RunCardShare({ session, onClose }: { session: SessionRecord; onC
   const save = async (): Promise<void> => {
     try {
       const path = await invoke('runcard:saveFile', session.id, user, include)
-      if (path) setResult({ tone: 'ok', title: 'Saved', text: `The card was written to ${path}. Send that file to a friend; nothing was uploaded.` })
+      if (path) setResult({ tone: 'ok', title: t('runcard.share.saved'), text: t('runcard.share.savedText', { path }) })
     } catch (err) {
-      setResult({ tone: 'warn', title: 'Not saved', text: errorMessage(err) })
+      setResult({ tone: 'warn', title: t('runcard.share.notSaved'), text: errorMessage(err) })
     }
   }
   const copy = async (): Promise<void> => {
     try {
       const code = await invoke('runcard:copyCode', session.id, user, include)
-      setResult({ tone: 'ok', title: 'Code copied', text: `The code (${code.length} characters) is on your clipboard. Paste it into a message; nothing was uploaded.` })
+      setResult({ tone: 'ok', title: t('runcard.share.copied'), text: t('runcard.share.copiedText', { n: code.length }) })
     } catch (err) {
-      setResult({ tone: 'warn', title: 'No code made', text: errorMessage(err) })
+      setResult({ tone: 'warn', title: t('runcard.share.noCode'), text: errorMessage(err) })
     }
   }
 
   return (
     <Modal
-      title="Share this run"
+      title={t('runcard.share.title')}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={onClose}>{t('runcard.close')}</Button>
           <AsyncButton disabled={!prepared || error !== null} onRun={save}>
-            Save as file
+            {t('runcard.share.saveFile')}
           </AsyncButton>
           <AsyncButton variant="primary" disabled={!prepared || error !== null} onRun={copy}>
-            Copy as code
+            {t('runcard.share.copyCode')}
           </AsyncButton>
         </>
       }
     >
       <div className="runcard-share">
         <p className="muted small" style={{ margin: 0 }}>
-          A Run Card is a small report of this one run. It has only the fields listed below, nothing about your files, your name, your programs or your network, and nothing is uploaded: you send the file or code yourself.
+          {t('runcard.share.intro')}
         </p>
 
         {error && (
-          <Notice tone="danger" title="The card could not be prepared">
+          <Notice tone="danger" title={t('runcard.share.prepError')}>
             {error}
           </Notice>
         )}
         {prepared && prepared.notes.length > 0 && (
-          <Notice tone="warn" title="Thin card">
+          <Notice tone="warn" title={t('runcard.share.thin')}>
             <ul className="sessions-list">
               {prepared.notes.map((n, i) => (
                 <li key={i}>{n}</li>
@@ -124,42 +129,42 @@ export function RunCardShare({ session, onClose }: { session: SessionRecord; onC
 
         {shown && (
           <>
-            <dl className="kv runcard-always" aria-label="Always on the card">
-              <dt>Game</dt>
-              <dd>{shown.game}</dd>
-              <dt>Date</dt>
+            <dl className="kv runcard-always" aria-label={t('runcard.share.alwaysAria')}>
+              <dt>{t('runcard.share.game')}</dt>
+              <dd>{gameShown(t, shown.game)}</dd>
+              <dt>{t('runcard.share.date')}</dt>
               <dd>{shown.date}</dd>
-              <dt>Length</dt>
-              <dd>{Math.round(shown.durationSec / 60)} min</dd>
-              <dt>Average FPS</dt>
-              <dd>{shown.avgFps === null ? 'not recorded' : shown.avgFps.toFixed(1)}</dd>
-              <dt>1% / 0.1% lows</dt>
+              <dt>{t('runcard.share.length')}</dt>
+              <dd>{t('runcard.min', { n: Math.round(shown.durationSec / 60) })}</dd>
+              <dt>{t('runcard.share.avgFps')}</dt>
+              <dd>{dec(shown.avgFps)}</dd>
+              <dt>{t('runcard.share.lows')}</dt>
               <dd>
-                {shown.low1Fps === null ? 'not recorded' : shown.low1Fps.toFixed(1)} / {shown.low01Fps === null ? 'not recorded' : shown.low01Fps.toFixed(1)}
+                {dec(shown.low1Fps)} / {dec(shown.low01Fps)}
               </dd>
             </dl>
 
             <div className="runcard-fields">
-              <Field label="Resolution (type it)" htmlFor="rc-res">
+              <Field label={t('runcard.share.resolution')} htmlFor="rc-res">
                 <input id="rc-res" className="input" maxLength={80} value={user.resolution} onChange={(e) => setUser({ ...user, resolution: e.target.value })} placeholder="1920x1080" />
               </Field>
-              <Field label="In-game preset (type it)" htmlFor="rc-preset">
-                <input id="rc-preset" className="input" maxLength={80} value={user.preset} onChange={(e) => setUser({ ...user, preset: e.target.value })} placeholder="Low, DLSS quality" />
+              <Field label={t('runcard.share.preset')} htmlFor="rc-preset">
+                <input id="rc-preset" className="input" maxLength={80} value={user.preset} onChange={(e) => setUser({ ...user, preset: e.target.value })} placeholder={t('runcard.share.presetPh')} />
               </Field>
             </div>
-            <Field label="Note (shown to whoever opens the card)" htmlFor="rc-note">
+            <Field label={t('runcard.share.note')} htmlFor="rc-note">
               <textarea id="rc-note" className="input" rows={2} maxLength={280} value={user.note} onChange={(e) => setUser({ ...user, note: e.target.value })} />
             </Field>
 
             <fieldset className="runcard-toggles">
-              <legend>What goes on the card (untick to leave a field out)</legend>
-              {RUNCARD_TOGGLES.map((t) => (
-                <CheckRow key={t} label={TOGGLE_LABEL[t]} desc={valueFor(prepared?.card ?? shown, t)} checked={include[t]} onChange={(v) => setInclude({ ...include, [t]: v })} />
+              <legend>{t('runcard.share.legend')}</legend>
+              {RUNCARD_TOGGLES.map((tg) => (
+                <CheckRow key={tg} label={t(`runcard.toggle.${tg}`)} desc={valueFor(i18n, prepared?.card ?? shown, tg)} checked={include[tg]} onChange={(v) => setInclude({ ...include, [tg]: v })} />
               ))}
             </fieldset>
 
             <p className="muted small" style={{ margin: 0 }} aria-live="polite">
-              Hardware that will be shared: {hardwareText(shown)}.
+              {t('runcard.share.hardware', { hw: hardwareText(t, shown) })}
             </p>
           </>
         )}

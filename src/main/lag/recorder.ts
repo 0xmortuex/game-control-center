@@ -10,6 +10,8 @@
  */
 import type { LagIncident, LagLive, LagLiveGame, LagSettings } from '../../shared/lag'
 import { LagTracker, type LagSample } from '../../shared/lag-engine'
+import { i18nFor } from '../../shared/i18n'
+import { fmt, mainLanguage, t } from '../i18n'
 
 export interface RunningRef {
   gameId: string
@@ -108,7 +110,7 @@ export class LagRecorder {
     try {
       this.step()
     } catch (err) {
-      this.d.report(`Lag detective: ${(err as Error).message}`)
+      this.d.report(t('blackbox.main.lagProblem', { detail: (err as Error).message }))
     }
     this.meter.add(this.d.perf() - t0)
     this.guard()
@@ -129,7 +131,7 @@ export class LagRecorder {
     for (const g of running) {
       let run = this.runs.get(g.gameId)
       if (!run) {
-        run = { ref: g, tracker: new LagTracker({ sensitivity: settings.sensitivity, newId: this.d.newId }), lastEvents: 0, missingSince: null }
+        run = { ref: g, tracker: new LagTracker({ sensitivity: settings.sensitivity, newId: this.d.newId, i18n: i18nFor(mainLanguage()) }), lastEvents: 0, missingSince: null }
         this.runs.set(g.gameId, run)
       }
       run.ref = g
@@ -167,7 +169,8 @@ export class LagRecorder {
     if (!s || s.avg <= budget) return
     this.reduced = true
     const what = this.d.inputs.reduce?.() ?? null
-    this.d.report(`Lag detective was using ${s.avg.toFixed(1)} ms per second, over its ${budget} ms budget${what ? `, so it turned off ${what}` : ''}.`)
+    const avg = fmt().number(s.avg, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })
+    this.d.report(what ? t('blackbox.main.overBudgetOff', { avg, budget, what }) : t('blackbox.main.overBudget', { avg, budget }))
     this.lastKey = ''
     this.emitIfChanged()
   }
@@ -201,7 +204,7 @@ export class LagRecorder {
         lastAt: last.at === null ? null : new Date(last.at).toISOString()
       })
     }
-    const problem = this.reduced ? 'Per-program reading was turned off because it cost too much.' : (this.d.inputs.problem?.() ?? null)
+    const problem = this.reduced ? t('blackbox.main.reduced') : (this.d.inputs.problem?.() ?? null)
     return { enabled: s.enabled, sensitivity: s.sensitivity, games, overheadMs: this.meter.stats(), problem }
   }
 

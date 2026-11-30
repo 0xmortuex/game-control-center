@@ -12,6 +12,7 @@
 import path from 'node:path'
 import type { MemoryProcess, MemorySnapshot, TrimItemResult, TrimRequestItem, TrimResult } from '../../shared/tools'
 import { foldAscii } from './allowlist'
+import { t } from '../i18n'
 import type { RawMemoryInfo, RawProcess } from './win32-tools'
 
 const win = path.win32
@@ -78,16 +79,16 @@ export interface ProtectionContext {
 /** Why this process must not be trimmed from here, or null when it may be. */
 export function protectionReason(p: Pick<RawProcess, 'pid' | 'name' | 'path'>, ctx: ProtectionContext): string | null {
   const base = baseName(p.name)
-  if (p.pid <= 4) return 'Windows itself'
-  if (ctx.ownPids.has(p.pid)) return 'this app'
-  if (ctx.ownExePath !== null && p.path !== null && foldAscii(win.normalize(p.path)) === foldAscii(win.normalize(ctx.ownExePath))) return 'this app'
-  if (ctx.gamePids.has(p.pid)) return 'a game that is running'
-  if (ctx.gameExes.has(foldAscii(p.name)) || ctx.gameExes.has(`${base}.exe`)) return 'a game from your profiles'
-  if (DENY_NAMES.has(base)) return 'a Windows, security or driver component'
-  for (const prefix of DENY_PREFIXES) if (base.startsWith(prefix)) return 'an anti-cheat service'
-  if (p.path === null) return 'Windows does not let a normal user inspect it (protected or elevated)'
+  if (p.pid <= 4) return t('tools.protect.windows')
+  if (ctx.ownPids.has(p.pid)) return t('tools.protect.self')
+  if (ctx.ownExePath !== null && p.path !== null && foldAscii(win.normalize(p.path)) === foldAscii(win.normalize(ctx.ownExePath))) return t('tools.protect.self')
+  if (ctx.gamePids.has(p.pid)) return t('tools.protect.gameRunning')
+  if (ctx.gameExes.has(foldAscii(p.name)) || ctx.gameExes.has(`${base}.exe`)) return t('tools.protect.gameProfile')
+  if (DENY_NAMES.has(base)) return t('tools.protect.component')
+  for (const prefix of DENY_PREFIXES) if (base.startsWith(prefix)) return t('tools.protect.antiCheat')
+  if (p.path === null) return t('tools.protect.noInspect')
   const root = foldAscii(win.normalize(ctx.systemRoot)).replace(/\\+$/, '')
-  if (foldAscii(win.normalize(p.path)).startsWith(root + '\\')) return 'a Windows component'
+  if (foldAscii(win.normalize(p.path)).startsWith(root + '\\')) return t('tools.protect.windowsComponent')
   return null
 }
 
@@ -124,7 +125,7 @@ export function memorySnapshot(deps: MemoryDeps): MemorySnapshot {
  */
 export function trimProcesses(items: readonly TrimRequestItem[], deps: MemoryDeps): TrimResult {
   if (items.length === 0) throw new Error('no process was chosen')
-  if (items.length > MAX_TRIM_ITEMS) throw new Error(`at most ${MAX_TRIM_ITEMS} processes can be trimmed at once`)
+  if (items.length > MAX_TRIM_ITEMS) throw new Error(t('tools.mem.tooMany', { max: MAX_TRIM_ITEMS }))
   const ctx = deps.context()
   const live = new Map(deps.readProcesses().map((p) => [p.pid, p]))
   const results: TrimItemResult[] = []

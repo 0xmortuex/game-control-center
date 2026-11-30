@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronRight, FolderOpen, HardDrive, ScanSearch, Trash2, ExternalLink } from 'lucide-react'
-import { FILE_TYPE_IDS, FILE_TYPE_LABELS, type FileTypeId, type LargestFile, type SpaceDrive, type SpaceNode, type SpaceSummary, type SpaceView, type ToolsProgress } from '../../../shared/tools'
+import { FILE_TYPE_IDS, type FileTypeId, type LargestFile, type SpaceDrive, type SpaceNode, type SpaceSummary, type SpaceView, type ToolsProgress } from '../../../shared/tools'
 import { squarify } from '../../../shared/treemap'
 import { errorMessage, invoke, on } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Button, Card, Modal, Notice, Spinner } from '../components/ui'
-import { bytes, count, percent, plural } from './tools-format'
+import { useI18n } from '../i18n'
+import { bytes, count, emphasize, percent } from './tools-format'
 import { StorageChat } from './ToolsSpaceChat' // storagechat
 
 type SortKey = 'name' | 'size' | 'percent' | 'files'
@@ -15,15 +16,16 @@ function typeClass(t: FileTypeId): string {
 }
 
 function Legend({ typeBytes }: { typeBytes: Record<FileTypeId, number> }): ReactNode {
+  const { t: tr, fmt } = useI18n()
   const total = FILE_TYPE_IDS.reduce((s, t) => s + typeBytes[t], 0)
   return (
-    <ul className="tools-legend" aria-label="File types">
+    <ul className="tools-legend" aria-label={tr('space.legendAria')}>
       {FILE_TYPE_IDS.filter((t) => typeBytes[t] > 0).map((t) => (
         <li key={t}>
           <span className={`tools-swatch ${typeClass(t)}`} aria-hidden="true" />
-          <span>{FILE_TYPE_LABELS[t]}</span>
+          <span>{tr(`tools.fileType.${t}`)}</span>
           <span className="small muted">
-            {bytes(typeBytes[t])} · {total > 0 ? percent((typeBytes[t] / total) * 100) : '0%'}
+            {bytes(fmt, typeBytes[t])} · {total > 0 ? percent(fmt, (typeBytes[t] / total) * 100) : fmt.percent(0)}
           </span>
         </li>
       ))}
@@ -32,6 +34,7 @@ function Legend({ typeBytes }: { typeBytes: Record<FileTypeId, number> }): React
 }
 
 function Treemap({ nodes, selectedId, onPick, onOpen }: { nodes: SpaceNode[]; selectedId: number | null; onPick: (n: SpaceNode) => void; onOpen: (n: SpaceNode) => void }): ReactNode {
+  const { t, fmt } = useI18n()
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 340 })
   useLayoutEffect(() => {
@@ -49,7 +52,7 @@ function Treemap({ nodes, selectedId, onPick, onOpen }: { nodes: SpaceNode[]; se
   }, [nodes, size])
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes])
   return (
-    <div className="tools-treemap" ref={ref} style={{ height: size.h }} role="group" aria-label="Treemap of the folder: bigger tiles use more space">
+    <div className="tools-treemap" ref={ref} style={{ height: size.h }} role="group" aria-label={t('space.treemapAria')}>
       {rects.map((r) => {
         const n = byId.get(r.id)
         if (!n) return null
@@ -61,15 +64,15 @@ function Treemap({ nodes, selectedId, onPick, onOpen }: { nodes: SpaceNode[]; se
             type="button"
             className={cls}
             style={{ left: r.x, top: r.y, width: Math.max(0, r.w - 1), height: Math.max(0, r.h - 1) }}
-            title={`${n.name}\n${bytes(n.size)} · ${percent(n.percent)} of this folder`}
-            aria-label={`${n.name}, ${bytes(n.size)}, ${percent(n.percent)} of this folder`}
+            title={t('space.tileTitle', { name: n.name, size: bytes(fmt, n.size), pct: percent(fmt, n.percent) })}
+            aria-label={t('space.tileAria', { name: n.name, size: bytes(fmt, n.size), pct: percent(fmt, n.percent) })}
             onClick={() => onPick(n)}
             onDoubleClick={() => onOpen(n)}
           >
             {showLabel && (
               <>
                 <span className="tools-tile-name">{n.name}</span>
-                <span className="tools-tile-size">{bytes(n.size)}</span>
+                <span className="tools-tile-size">{bytes(fmt, n.size)}</span>
               </>
             )}
           </button>
@@ -80,6 +83,7 @@ function Treemap({ nodes, selectedId, onPick, onOpen }: { nodes: SpaceNode[]; se
 }
 
 export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): ReactNode {
+  const { t, fmt } = useI18n()
   const { run, info } = useApp()
   const [scanKey, setScanKey] = useState(0) // storagechat: bumped when a scan finishes or an item was moved, so the chat re-reads the facts
   const [drives, setDrives] = useState<SpaceDrive[]>([])
@@ -99,7 +103,7 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
     invoke('tools:spaceDrives').then(
       (d) => {
         setDrives(d)
-        setTarget((t) => (t === '' ? (d[0]?.path ?? '') : t))
+        setTarget((cur) => (cur === '' ? (d[0]?.path ?? '') : cur))
       },
       (e: unknown) => setError(errorMessage(e))
     )
@@ -157,26 +161,27 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
 
   const canAct = (n: SpaceNode | null): n is SpaceNode => n !== null && (n.kind === 'file' || n.kind === 'dir' || n.kind === 'unreadable') && n.id > 0
   const pickFolder = async (): Promise<void> => {
-    const p = await run('Choose folder', () => invoke('tools:spacePick'))
+    const p = await run(t('space.chooseFolderRun'), () => invoke('tools:spacePick'))
     if (p) setTarget(p)
   }
   const driveInfo = drives.find((d) => d.path === target)
+  const files = (n: number): string => t('tools.files', { count: n, n: count(fmt, n) })
+  const folders = (n: number): string => t('tools.folders', { count: n, n: count(fmt, n) })
 
   return (
     <div className="stack">
       <Notice tone="info">
-        This viewer reads folders the normal way, so it is slower than WizTree, which reads the NTFS master file table directly (that needs administrator rights, so it is not done here).
-        Junctions and links are not followed. Nothing is deleted without a confirmation.
+        {t('space.intro')}
       </Notice>
       {error && <Notice tone="danger">{error}</Notice>}
-      <Card title="Choose what to scan" icon={HardDrive}>
+      <Card title={t('space.chooseTitle')} icon={HardDrive}>
         <div className="stack">
-          <div className="tools-drives" role="group" aria-label="Drives">
+          <div className="tools-drives" role="group" aria-label={t('space.drivesAria')}>
             {drives.map((d) => (
               <button key={d.path} type="button" className="tools-drive" aria-pressed={d.path === target} onClick={() => setTarget(d.path)}>
                 <strong>{d.path}</strong>
                 <span className="small muted">
-                  {bytes(d.totalBytes - d.freeBytes)} used of {bytes(d.totalBytes)}
+                  {t('space.driveUsed', { used: bytes(fmt, d.totalBytes - d.freeBytes), total: bytes(fmt, d.totalBytes) })}
                 </span>
                 <span className="tools-drive-bar" aria-hidden="true">
                   <span style={{ width: `${d.totalBytes > 0 ? ((d.totalBytes - d.freeBytes) / d.totalBytes) * 100 : 0}%` }} />
@@ -185,23 +190,23 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
             ))}
           </div>
           <div className="row">
-            <input className="input mono" style={{ flex: 1 }} aria-label="Folder or drive to scan" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="C:\" />
+            <input className="input mono" style={{ flex: 1 }} aria-label={t('space.targetAria')} value={target} onChange={(e) => setTarget(e.target.value)} placeholder="C:\" />
             {!info.safeMode && (
               <Button icon={FolderOpen} onClick={() => void pickFolder()}>
-                Choose folder...
+                {t('space.chooseFolder')}
               </Button>
             )}
             <Button variant="primary" icon={ScanSearch} busy={scanning} disabled={target.trim() === ''} onClick={() => void startScan()}>
-              Scan
+              {t('space.scan')}
             </Button>
-            {scanning && <Button onClick={() => void invoke('tools:cleanCancel')}>Cancel</Button>}
+            {scanning && <Button onClick={() => void invoke('tools:cleanCancel')}>{t('tools.cancel')}</Button>}
           </div>
-          {driveInfo && <div className="small muted">Free: {bytes(driveInfo.freeBytes)}</div>}
+          {driveInfo && <div className="small muted">{t('space.free', { size: bytes(fmt, driveInfo.freeBytes) })}</div>}
           {scanning && (
             <div className="row" role="status">
               <Spinner />
               <span className="muted">
-                {progress ? `${count(progress.done)} files, ${bytes(progress.bytes)}` : 'Starting'}
+                {progress ? t('space.progress', { files: count(fmt, progress.done), size: bytes(fmt, progress.bytes) }) : t('space.starting')}
               </span>
               {progress && <span className="small muted tools-path mono">{progress.label}</span>}
             </div>
@@ -221,38 +226,43 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
 
       {summary && view && (
         <>
-          <Card title="Folders">
+          <Card title={t('space.foldersTitle')}>
             <div className="stack">
               <div className="small muted" role="status">
-                {plural(summary.scannedFiles, 'file')} in {plural(summary.scannedDirs, 'folder')}, {bytes(summary.root.size)}, scanned in {(summary.elapsedMs / 1000).toFixed(1)} s{summary.method === 'disk-index' ? ', read from the disk index' : ''}.
-                {summary.skippedLinks > 0 && ` ${plural(summary.skippedLinks, 'link')} not followed.`}
-                {summary.diskIndexNote && ` The faster disk index was not used: ${summary.diskIndexNote}`}
-                {summary.unreadableDirs > 0 && ` ${plural(summary.unreadableDirs, 'folder')} could not be read (access denied); their size is missing from the totals.`}
+                {t(summary.method === 'disk-index' ? 'space.summaryIndex' : 'space.summary', {
+                  files: files(summary.scannedFiles),
+                  folders: folders(summary.scannedDirs),
+                  size: bytes(fmt, summary.root.size),
+                  secs: fmt.number(summary.elapsedMs / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })
+                })}
+                {summary.skippedLinks > 0 && ` ${t('space.linksSkipped', { links: t('space.links', { count: summary.skippedLinks, n: count(fmt, summary.skippedLinks) }) })}`}
+                {summary.diskIndexNote && ` ${t('space.diskIndexNote', { note: summary.diskIndexNote })}`}
+                {summary.unreadableDirs > 0 && ` ${t('space.unreadableDirs', { folders: folders(summary.unreadableDirs) })}`}
               </div>
-              <nav className="tools-crumbs" aria-label="Folder path">
+              <nav className="tools-crumbs" aria-label={t('space.crumbsAria')}>
                 <Button
                   size="small"
                   icon={ArrowLeft}
-                  aria-label="Back"
+                  aria-label={t('space.back')}
                   disabled={history.current.length === 0}
                   onClick={() => {
                     const prev = history.current.pop()
                     if (prev !== undefined) void open(prev, false)
                   }}
                 >
-                  Back
+                  {t('space.back')}
                 </Button>
-                {view.trail.map((t, i) => (
-                  <span key={t.id} className="tools-crumb">
+                {view.trail.map((c, i) => (
+                  <span key={c.id} className="tools-crumb">
                     {i > 0 && <ChevronRight size={14} aria-hidden="true" />}
-                    <button type="button" className="link-btn" aria-current={i === view.trail.length - 1 ? 'location' : undefined} onClick={() => void open(t.id)}>
-                      {t.name}
+                    <button type="button" className="link-btn" aria-current={i === view.trail.length - 1 ? 'location' : undefined} onClick={() => void open(c.id)}>
+                      {c.name}
                     </button>
                   </span>
                 ))}
               </nav>
               {view.children.length === 0 ? (
-                <div className="empty">This folder has nothing in it.</div>
+                <div className="empty">{t('space.emptyFolder')}</div>
               ) : (
                 <Treemap
                   nodes={view.children}
@@ -270,17 +280,17 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
                     <strong>{selected.name}</strong>
                     <div className="small muted mono tools-path">{selected.path}</div>
                     <div className="small">
-                      {bytes(selected.size)} · {percent(selected.percent)} of this folder · {plural(selected.files, 'file')}
+                      {t('space.selectedLine', { size: bytes(fmt, selected.size), pct: percent(fmt, selected.percent), files: files(selected.files) })}
                     </div>
                   </div>
                   <div className="btn-row">
                     {selected.kind === 'dir' && (
                       <Button size="small" onClick={() => void open(selected.id)}>
-                        Open folder
+                        {t('space.openFolder')}
                       </Button>
                     )}
-                    <Button size="small" icon={ExternalLink} disabled={!canAct(selected) || info.safeMode} onClick={() => void run('Open in Explorer', () => invoke('tools:spaceReveal', selected.id))}>
-                      Open in Explorer
+                    <Button size="small" icon={ExternalLink} disabled={!canAct(selected) || info.safeMode} onClick={() => void run(t('space.openExplorer'), () => invoke('tools:spaceReveal', selected.id))}>
+                      {t('space.openExplorer')}
                     </Button>
                     <Button
                       size="small"
@@ -289,7 +299,7 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
                       disabled={!canAct(selected)}
                       onClick={() => setConfirm({ path: selected.path, id: selected.id, name: selected.name, size: selected.size, files: selected.files, isDir: selected.kind !== 'file' })}
                     >
-                      Move to Recycle Bin...
+                      {t('space.moveToBin')}
                     </Button>
                   </div>
                 </div>
@@ -297,14 +307,14 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
             </div>
           </Card>
 
-          <Card title="Contents of this folder">
+          <Card title={t('space.contentsTitle')}>
             <table className="table tools-table">
               <thead>
                 <tr>
-                  {th('name', 'Name')}
-                  {th('size', 'Size', true)}
-                  {th('percent', '% of folder', true)}
-                  {th('files', 'Files', true)}
+                  {th('name', t('space.colName'))}
+                  {th('size', t('tools.clean.colSize'), true)}
+                  {th('percent', t('space.colPct'), true)}
+                  {th('files', t('space.colFiles'), true)}
                 </tr>
               </thead>
               <tbody>
@@ -322,34 +332,34 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
                             {n.name}
                           </button>
                         )}
-                        {n.kind === 'unreadable' && <span className="small tools-problem">not readable</span>}
+                        {n.kind === 'unreadable' && <span className="small tools-problem">{t('space.notReadable')}</span>}
                       </span>
                     </td>
-                    <td className="num">{bytes(n.size)}</td>
+                    <td className="num">{bytes(fmt, n.size)}</td>
                     <td className="num">
                       <span className="tools-pct">
                         <span className="tools-pct-bar" aria-hidden="true">
                           <span style={{ width: `${Math.min(100, n.percent)}%` }} />
                         </span>
-                        {percent(n.percent)}
+                        {percent(fmt, n.percent)}
                       </span>
                     </td>
-                    <td className="num">{count(n.files)}</td>
+                    <td className="num">{count(fmt, n.files)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </Card>
 
-          <Card title="Largest files in the scan">
+          <Card title={t('space.largestTitle')}>
             {largest.length === 0 ? (
-              <div className="small muted">No file of 1 MB or more was found.</div>
+              <div className="small muted">{t('space.noLarge')}</div>
             ) : (
               <table className="table tools-table">
                 <thead>
                   <tr>
-                    <th>File</th>
-                    <th className="num">Size</th>
+                    <th>{t('tools.clean.colFile')}</th>
+                    <th className="num">{t('tools.clean.colSize')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -367,19 +377,19 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
                           </span>
                         </span>
                       </td>
-                      <td className="num">{bytes(f.size)}</td>
+                      <td className="num">{bytes(fmt, f.size)}</td>
                       <td className="num">
-                        <Button size="small" variant="ghost" icon={ExternalLink} disabled={info.safeMode} aria-label={`Open ${f.name} in Explorer`} onClick={() => void run('Open in Explorer', () => invoke('tools:spaceReveal', f.id))}>
-                          Explorer
+                        <Button size="small" variant="ghost" icon={ExternalLink} disabled={info.safeMode} aria-label={t('space.openNameExplorer', { name: f.name })} onClick={() => void run(t('space.openExplorer'), () => invoke('tools:spaceReveal', f.id))}>
+                          {t('space.explorer')}
                         </Button>
                         <Button
                           size="small"
                           variant="ghost"
                           icon={Trash2}
-                          aria-label={`Move ${f.name} to the Recycle Bin`}
+                          aria-label={t('space.moveNameAria', { name: f.name })}
                           onClick={() => setConfirm({ path: f.path, id: f.id, name: f.name, size: f.size, files: 1, isDir: false })}
                         >
-                          Recycle
+                          {t('space.recycle')}
                         </Button>
                       </td>
                     </tr>
@@ -393,17 +403,17 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
 
       {confirm && (
         <Modal
-          title="Move to the Recycle Bin?"
+          title={t('space.confirmTitle')}
           onClose={() => setConfirm(null)}
           footer={
             <>
-              <Button onClick={() => setConfirm(null)}>Cancel</Button>
+              <Button onClick={() => setConfirm(null)}>{t('tools.cancel')}</Button>
               <AsyncButton
                 variant="danger"
                 onRun={async () => {
                   const c = confirm
                   setConfirm(null)
-                  const v = await run('Move to Recycle Bin', () => invoke('tools:spaceTrash', c.id), `${c.name} moved to the Recycle Bin`)
+                  const v = await run(t('space.moveRun'), () => invoke('tools:spaceTrash', c.id), t('space.movedDone', { name: c.name }))
                   if (v) {
                     // The scanned totals were corrected in the main process; show the parent folder again.
                     setView(v)
@@ -415,18 +425,22 @@ export function SpaceTool({ onOpenCleaner }: { onOpenCleaner?: () => void }): Re
                   }
                 }}
               >
-                Move to Recycle Bin
+                {t('space.moveButton')}
               </AsyncButton>
             </>
           }
         >
           <div className="stack">
             <p>
-              <strong>{confirm.name}</strong> ({bytes(confirm.size)}
-              {confirm.isDir ? `, ${plural(confirm.files, 'file')}` : ''}) will be moved to the Recycle Bin.
+              {emphasize(
+                confirm.isDir
+                  ? t('space.confirmDir', { name: confirm.name, size: bytes(fmt, confirm.size), files: files(confirm.files) })
+                  : t('space.confirmFile', { name: confirm.name, size: bytes(fmt, confirm.size) }),
+                confirm.name
+              )}
             </p>
             <p className="small mono tools-path">{confirm.path}</p>
-            <p className="small muted">You can put it back from the Recycle Bin. Windows frees the space once the Recycle Bin is emptied.</p>
+            <p className="small muted">{t('space.confirmNote')}</p>
           </div>
         </Modal>
       )}

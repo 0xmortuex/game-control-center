@@ -10,6 +10,7 @@
  *  - When nothing readable moved the verdict is "nothing obvious", never a guess.
  *  - Only what the readings show is claimed. Correlation is worded as correlation.
  */
+import type { I18n, Translate } from './i18n'
 import {
   LAG_AFTER_SECONDS,
   LAG_BEFORE_SECONDS,
@@ -354,8 +355,12 @@ export interface Analysis {
 const WINDOW_BEFORE_MS = 2000
 const WINDOW_AFTER_MS = 2000
 
-function pct(v: number): string {
-  return `${Math.round(v)}%`
+/** The translator and the number formatter the analysis writes its sentences with. */
+export type LagI18n = Pick<I18n, 't' | 'fmt'>
+
+/** A number with a fixed count of decimals, without thousands grouping ("1.5", "1,5" in Turkish). */
+function fixedNum(i: LagI18n, v: number, digits: number): string {
+  return i.fmt.number(v, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })
 }
 
 /** "chrome" -> "chrome.exe"; Windows' own pseudo-processes keep their name. */
@@ -395,40 +400,41 @@ export function culpritKindOf(name: string): CulpritProgramKind | null {
 // leaderboard: end
 
 /** One safe sentence of advice for the program that was busiest, or null. Never an automatic change. */
-export function suggestionFor(name: string): string | null {
+export function suggestionFor(t: Translate, name: string): string | null {
   const k = baseKey(name)
-  if (UPDATE_PROCS.has(k)) return 'Windows Update ran during the game: pause updates while gaming (Settings > Windows Update > Pause updates).'
-  if (DEFENDER_PROCS.has(k)) return 'Microsoft Defender was scanning during the game: schedule scans for a time you are not playing.'
-  if (INDEX_PROCS.has(k)) return 'Windows Search was indexing files during the game: it usually finishes by itself; avoid starting a game right after copying lots of files.'
-  if (SYNC_PROCS.has(k)) return `${displayName(name)} was syncing files during the game: pause syncing while you play.`
-  if (LAUNCHER_PROCS.has(k)) return `${displayName(name)} was busy (probably a download or update): pause downloads while you play.`
-  if (BROWSER_PROCS.has(k)) return `${displayName(name)} was busy in the background: close the browser, or the tabs that play video, while gaming.`
-  if (RECORDER_PROCS.has(k)) return `${displayName(name)} was busy: a lower recording quality or encoder load may help.`
-  if (BACKUP_PROCS.has(k)) return `${displayName(name)} was busy: schedule backups for a time you are not playing.`
+  const n = { name: displayName(name) }
+  if (UPDATE_PROCS.has(k)) return t('blackbox.sugg.update')
+  if (DEFENDER_PROCS.has(k)) return t('blackbox.sugg.defender')
+  if (INDEX_PROCS.has(k)) return t('blackbox.sugg.index')
+  if (SYNC_PROCS.has(k)) return t('blackbox.sugg.sync', n)
+  if (LAUNCHER_PROCS.has(k)) return t('blackbox.sugg.launcher', n)
+  if (BROWSER_PROCS.has(k)) return t('blackbox.sugg.browser', n)
+  if (RECORDER_PROCS.has(k)) return t('blackbox.sugg.recorder', n)
+  if (BACKUP_PROCS.has(k)) return t('blackbox.sugg.backup', n)
   return null
 }
 
-function suggestionForCause(kind: LagCauseKind, suspects: readonly Suspect[]): string | null {
+function suggestionForCause(t: Translate, kind: LagCauseKind, suspects: readonly Suspect[]): string | null {
   for (const s of suspects) {
-    const hit = suggestionFor(s.name)
+    const hit = suggestionFor(t, s.name)
     if (hit) return hit
   }
   const top = suspects[0]
   switch (kind) {
     case 'disk':
-      return 'Pause downloads and big file copies while you play. If the game is installed on a hard disk, an SSD removes most disk stalls.'
+      return t('blackbox.sugg.disk')
     case 'cpu-process':
-      return top ? `${displayName(top.name)} was using a lot of the CPU: close it while gaming if you do not need it.` : null
+      return top ? t('blackbox.sugg.cpuProcess', { name: displayName(top.name) }) : null
     case 'cpu-bound':
-      return 'The CPU was the limit: lower CPU-heavy settings (view distance, crowd or physics detail) or close other programs.'
+      return t('blackbox.sugg.cpuBound')
     case 'gpu-bound':
-      return 'The graphics card was the limit: lower the resolution or graphics quality, or cap the frame rate a little under what it can hold.'
+      return t('blackbox.sugg.gpuBound')
     case 'memory':
-      return 'Memory was nearly full: close other programs (browsers especially) before playing.'
+      return t('blackbox.sugg.memory')
     case 'network':
-      return 'The connection was nearly full: pause downloads, streams and cloud backups on this PC and other devices, or use a cable instead of Wi-Fi.'
+      return t('blackbox.sugg.network')
     case 'throttle':
-      return 'Windows held the CPU back (heat or a power limit): check cooling and that the power plan is not on a saver mode.'
+      return t('blackbox.sugg.throttle')
   }
 }
 
@@ -462,14 +468,14 @@ function procMeans(window: readonly LagSample[]): Map<string, { cpu: number; io:
 }
 
 /** Which kinds of reading were available at all in the window, for the "nothing obvious" explanation. */
-function availability(w: readonly LagSample[]): { have: string[]; lack: string[] } {
+function availability(t: Translate, w: readonly LagSample[]): { have: string[]; lack: string[] } {
   const probe: [string, (s: LagSample) => number | null][] = [
-    ['CPU', (s) => s.cpu],
-    ['GPU', (s) => s.gpu],
-    ['memory', (s) => s.memAvailMb ?? s.memCommitPct],
-    ['disk', (s) => s.diskBusy],
-    ['network', (s) => s.netBytes],
-    ['programs', (s) => (s.procs.length > 0 ? 1 : null)]
+    [t('blackbox.avail.cpu'), (s) => s.cpu],
+    [t('blackbox.avail.gpu'), (s) => s.gpu],
+    [t('blackbox.avail.memory'), (s) => s.memAvailMb ?? s.memCommitPct],
+    [t('blackbox.avail.disk'), (s) => s.diskBusy],
+    [t('blackbox.avail.network'), (s) => s.netBytes],
+    [t('blackbox.avail.programs'), (s) => (s.procs.length > 0 ? 1 : null)]
   ]
   const have: string[] = []
   const lack: string[] = []
@@ -477,7 +483,11 @@ function availability(w: readonly LagSample[]): { have: string[]; lack: string[]
   return { have, lack }
 }
 
-export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Analysis {
+export function analyzeSpike(i18n: LagI18n, samples: readonly LagSample[], ev: SpikeEvent): Analysis {
+  const { t } = i18n
+  const pct = (v: number): string => i18n.fmt.percent(v)
+  const fx = (v: number, digits: number): string => fixedNum(i18n, v, digits)
+  const before = (v: number | null): string => (v === null ? '' : t('blackbox.lag.justBefore', { pct: pct(v) }))
   const { w, b } = splitWindows(samples, ev)
   const causes: Draft[] = [] // flight: Draft (a Cause plus how many readings back it)
   const suspects: Suspect[] = []
@@ -499,13 +509,13 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
     const wholeCpu = maxOf(nums(w, (s) => s.cpu))
     const wholeBefore = meanOf(nums(b, (s) => s.cpu))
     const cpuRose = wholeCpu !== null && wholeBefore !== null && wholeCpu - wholeBefore >= 15
-    const evidence = [`CPU '${topCpu.name}' ${pct(topCpu.w)} for ${Math.max(1, secondsAbove(w, topCpu.name, 12))} s`]
-    if (cpuRose) evidence.push(`whole CPU ${pct(wholeBefore)} before, ${pct(wholeCpu)} during`)
+    const evidence = [t('blackbox.ev.cpuProc', { name: topCpu.name, pct: pct(topCpu.w), s: Math.max(1, secondsAbove(w, topCpu.name, 12)) })]
+    if (cpuRose) evidence.push(t('blackbox.ev.wholeCpu', { before: pct(wholeBefore), during: pct(wholeCpu) }))
     // flight: end
     causes.push({
       kind: 'cpu-process',
       score,
-      text: `${displayName(topCpu.name)} was using about ${pct(topCpu.w)} of the CPU (${topCpu.b < 1 ? 'almost nothing' : `about ${pct(topCpu.b)}`} just before)`,
+      text: topCpu.b < 1 ? t('blackbox.lag.cpuProc', { name: displayName(topCpu.name), pct: pct(topCpu.w) }) : t('blackbox.lag.cpuProcBefore', { name: displayName(topCpu.name), pct: pct(topCpu.w), before: pct(topCpu.b) }),
       evidence, // flight
       signals: cpuRose ? 2 : 1 // flight
     })
@@ -521,17 +531,17 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
     const ioList = [...wMeans.entries()].map(([name, m]) => ({ name, io: m.io })).filter((p) => p.io >= 512 * 1024)
     ioList.sort((x, y) => y.io - x.io)
     const ioTotal = ioList.reduce((a, p) => a + p.io, 0)
-    const named = ioList[0] && ioTotal > 0 ? `, mostly ${displayName(ioList[0].name)}` : ''
+    const named = ioList[0] && ioTotal > 0 ? t('blackbox.lag.diskMostly', { name: displayName(ioList[0].name) }) : ''
     // flight: begin
-    const evidence = [`disk ${pct(wBusy)} busy`]
-    if (queue >= 1) evidence.push(`disk queue ${queue.toFixed(1)}`)
+    const evidence = [t('blackbox.ev.diskBusy', { pct: pct(wBusy) })]
+    if (queue >= 1) evidence.push(t('blackbox.ev.diskQueue', { n: fx(queue, 1) }))
     const ioTop = ioList[0]
-    if (ioTop && ioTotal > 0) evidence.push(`'${ioTop.name}' ${(ioTop.io / 1_000_000).toFixed(1)} MB/s of disk traffic`)
+    if (ioTop && ioTotal > 0) evidence.push(t('blackbox.ev.diskTraffic', { name: ioTop.name, n: fx(ioTop.io / 1_000_000, 1) }))
     // flight: end
     causes.push({
       kind: 'disk',
       score,
-      text: `The disk was ${pct(wBusy)} busy${queue >= 2 ? ` with ${queue.toFixed(queue >= 10 ? 0 : 1)} requests waiting` : ''}${bBusy < 30 ? ` (about ${pct(bBusy)} just before)` : ''}${named}`,
+      text: t('blackbox.lag.disk', { pct: pct(wBusy), queue: queue >= 2 ? t('blackbox.lag.diskQueue', { n: fx(queue, queue >= 10 ? 0 : 1) }) : '', before: bBusy < 30 ? before(bBusy) : '', mostly: named }),
       evidence, // flight
       signals: 1 + (queue >= 2 ? 1 : 0) + (ioTop && ioTotal > 0 ? 1 : 0) // flight: busy time, queue length and traffic are three readings
     })
@@ -554,8 +564,8 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
     cpuBound = {
       kind: 'cpu-bound',
       score,
-      text: `The whole CPU was at ${pct(sysMax)}${bCpu !== null ? ` (about ${pct(bCpu)} just before)` : ''}`,
-      evidence: [`CPU ${pct(sysMax)}${bCpu !== null ? ` (${pct(bCpu)} before)` : ''}`, ...(coreMax !== null ? [`busiest core ${pct(coreMax)}`] : [])], // flight
+      text: t('blackbox.lag.wholeCpu', { pct: pct(sysMax), before: before(bCpu) }),
+      evidence: [t('blackbox.ev.cpu', { pct: pct(sysMax), before: bCpu !== null ? t('blackbox.ev.before', { pct: pct(bCpu) }) : '' }), ...(coreMax !== null ? [t('blackbox.ev.busiestCore', { pct: pct(coreMax) })] : [])], // flight
       signals: coreMax !== null && coreMax >= 90 ? 2 : 1 // flight
     }
   } else if (coreMax !== null && coreMax >= 97 && (gpuMean === null || gpuMean < 90)) {
@@ -563,8 +573,8 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
     cpuBound = {
       kind: 'cpu-bound',
       score: changed ? 0.55 : 0.25,
-      text: `One CPU core was at ${pct(coreMax)} while the graphics card was not full${changed ? '' : ' (it was already like that before, so this is background, not the trigger)'}: the game was waiting on one thread`,
-      evidence: [`one core ${pct(coreMax)}`, ...(gpuMean !== null ? [`GPU ${pct(gpuMean)}`] : [])], // flight
+      text: changed ? t('blackbox.lag.oneCore', { pct: pct(coreMax) }) : t('blackbox.lag.oneCoreBackground', { pct: pct(coreMax) }),
+      evidence: [t('blackbox.ev.oneCore', { pct: pct(coreMax) }), ...(gpuMean !== null ? [t('blackbox.ev.gpu', { pct: pct(gpuMean), before: '' })] : [])], // flight
       signals: gpuMean !== null ? 2 : 1 // flight: a pegged core AND a card that was not full
     }
   }
@@ -580,13 +590,13 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
     const wasFull = bGpu !== null && bGpu >= 92
     // flight: begin
     const clockNow = minOf(nums(w, (s) => s.gpuClockPct ?? null))
-    const evidence = [`GPU ${pct(wGpu)}${bGpu !== null ? ` (${pct(bGpu)} before)` : ''}`]
-    if (clockNow !== null) evidence.push(`GPU clock ${pct(clockNow)} of max`)
+    const evidence = [t('blackbox.ev.gpu', { pct: pct(wGpu), before: bGpu !== null ? t('blackbox.ev.before', { pct: pct(bGpu) }) : '' })]
+    if (clockNow !== null) evidence.push(t('blackbox.ev.gpuClock', { pct: pct(clockNow) }))
     // flight: end
     causes.push({
       kind: 'gpu-bound',
       score: wasFull ? 0.2 : bGpu !== null && bGpu <= 85 ? 0.7 : 0.45,
-      text: `The graphics card was at ${pct(wGpu)}${bGpu !== null ? ` (about ${pct(bGpu)} just before)` : ''}${wasFull ? '; it was full before as well, so the game is simply GPU-limited here' : ''}`,
+      text: t('blackbox.lag.gpu', { pct: pct(wGpu), before: before(bGpu), full: wasFull ? t('blackbox.lag.gpuFull') : '' }),
       evidence, // flight
       signals: bGpu !== null && bGpu <= 85 ? 2 : 1 // flight: it ROSE; a card that was always full is one reading
     })
@@ -599,19 +609,19 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
   const memBits: string[] = []
   if (minAvail !== null && minAvail < 1000) {
     memScore = Math.max(memScore, minAvail < 500 ? 0.8 : 0.6)
-    memBits.push(`only ${Math.round(minAvail)} MB of memory was free`)
+    memBits.push(t('blackbox.lag.memFree', { n: Math.round(minAvail) }))
   }
   if (maxCommit !== null && maxCommit >= 90) {
     memScore = Math.max(memScore, maxCommit >= 95 ? 0.7 : 0.5)
-    memBits.push(`${pct(maxCommit)} of the commit limit was in use`)
+    memBits.push(t('blackbox.lag.memCommit', { pct: pct(maxCommit) }))
   }
   if (memScore > 0) {
     // flight: begin
     const evidence: string[] = []
-    if (minAvail !== null && minAvail < 1000) evidence.push(`${Math.round(minAvail)} MB free`)
-    if (maxCommit !== null && maxCommit >= 90) evidence.push(`commit ${pct(maxCommit)}`)
+    if (minAvail !== null && minAvail < 1000) evidence.push(t('blackbox.ev.memFree', { n: Math.round(minAvail) }))
+    if (maxCommit !== null && maxCommit >= 90) evidence.push(t('blackbox.ev.commit', { pct: pct(maxCommit) }))
     // flight: end
-    causes.push({ kind: 'memory', score: memScore, text: `Memory was tight: ${memBits.join(', ')}`, evidence, signals: evidence.length }) // flight
+    causes.push({ kind: 'memory', score: memScore, text: t('blackbox.lag.memTight', { list: memBits.join(', ') }), evidence, signals: evidence.length }) // flight
   }
 
   // --- network
@@ -624,17 +634,17 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
   if (wSat !== null && wSat >= 70) {
     const bSat = meanOf(nums(b, (s) => s.netSat)) ?? 0
     netScore = 0.5 + (wSat - bSat >= 30 ? 0.2 : 0)
-    netText = `The network connection was ${pct(wSat)} full`
-    netEvidence.push(`network link ${pct(wSat)} full`) // flight
-    if (wBytes !== null && wBytes >= 8_000_000) netEvidence.push(`${(wBytes / 1_000_000).toFixed(0)} MB/s of traffic`) // flight
+    netText = t('blackbox.lag.netFull', { pct: pct(wSat) })
+    netEvidence.push(t('blackbox.ev.netLink', { pct: pct(wSat) })) // flight
+    if (wBytes !== null && wBytes >= 8_000_000) netEvidence.push(t('blackbox.ev.netTraffic', { n: fx(wBytes / 1_000_000, 0) })) // flight
   } else if (wBytes !== null && wBytes >= 8_000_000 && wBytes >= 3 * Math.max(bBytes, 1_000_000)) {
     netScore = 0.4
-    netText = `Network traffic jumped to ${(wBytes / 1_000_000).toFixed(0)} MB/s (${(bBytes / 1_000_000).toFixed(1)} MB/s just before)`
-    netEvidence.push(`${(wBytes / 1_000_000).toFixed(0)} MB/s of traffic (${(bBytes / 1_000_000).toFixed(1)} before)`) // flight
+    netText = t('blackbox.lag.netJump', { n: fx(wBytes / 1_000_000, 0), b: fx(bBytes / 1_000_000, 1) })
+    netEvidence.push(t('blackbox.ev.netJump', { n: fx(wBytes / 1_000_000, 0), b: fx(bBytes / 1_000_000, 1) })) // flight
   }
   if (netScore > 0) {
     // flight: begin (a ping spike that coincides with a full link is two readings agreeing)
-    if (ev.kind === 'ping') netEvidence.push(`ping ${Math.round(ev.value)} ms${ev.normal !== null ? ` (${Math.round(ev.normal)} usual)` : ''}`)
+    if (ev.kind === 'ping') netEvidence.push(t('blackbox.ev.ping', { n: Math.round(ev.value), usual: ev.normal !== null ? t('blackbox.ev.usual', { n: Math.round(ev.normal) }) : '' }))
     // flight: end
     causes.push({ kind: 'network', score: ev.kind === 'ping' ? netScore : netScore * 0.6, text: netText, evidence: netEvidence, signals: ev.kind === 'ping' ? 2 : 1 }) // flight
   }
@@ -654,13 +664,13 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
     const evidence: string[] = []
     let score = 0
     if (cpuHeld) {
-      parts.push(`Windows held the CPU at ${pct(minLimit as number)} of its speed (a heat or power limit)`)
-      evidence.push(`CPU performance limit ${pct(minLimit as number)}`)
+      parts.push(t('blackbox.lag.cpuHeld', { pct: pct(minLimit as number) }))
+      evidence.push(t('blackbox.ev.cpuLimit', { pct: pct(minLimit as number) }))
       score = Math.max(score, (minLimit as number) < 60 ? 0.65 : 0.45)
     }
     if (gpuHeld) {
-      parts.push(`${cpuHeld ? 'the' : 'The'} graphics card's clock fell to ${pct(clockMin as number)} of its maximum while it was at ${pct(gpuBusy as number)} load (a heat or power limit)`)
-      evidence.push(`GPU clock ${pct(clockMin as number)} of max at GPU ${pct(gpuBusy as number)}`)
+      parts.push(t(cpuHeld ? 'blackbox.lag.gpuHeldAfter' : 'blackbox.lag.gpuHeld', { pct: pct(clockMin as number), load: pct(gpuBusy as number) }))
+      evidence.push(t('blackbox.ev.gpuHeld', { pct: pct(clockMin as number), load: pct(gpuBusy as number) }))
       score = Math.max(score, (clockMin as number) < 70 ? 0.65 : 0.45)
     }
     causes.push({ kind: 'throttle', score, text: parts.join('; '), evidence, signals: cpuHeld && gpuHeld ? 2 : 1 })
@@ -676,27 +686,27 @@ export function analyzeSpike(samples: readonly LagSample[], ev: SpikeEvent): Ana
   let verdict: LagVerdict = 'nothing-obvious'
   if (top) verdict = top.score >= 0.6 && (!second || top.score - second.score >= 0.2) ? 'dominant' : 'probable'
 
-  const what = describeEvent(ev)
-  const avail = availability(w)
+  const what = describeEvent(i18n, ev)
+  const avail = availability(t, w)
   const details: string[] = []
   let headline: string
   if (verdict === 'nothing-obvious' || !top) {
-    headline = `${what}. Nothing obvious: no reading we can see moved at that moment.`
-    details.push(`Looked at: ${avail.have.length > 0 ? avail.have.join(', ') : 'nothing was readable in this window'}.`)
-    if (avail.lack.length > 0) details.push(`Not readable here: ${avail.lack.join(', ')}.`)
-    details.push('It may come from the game itself (loading or a server hiccup), from the network beyond your router, or from something this app cannot see.')
+    headline = t('blackbox.lag.nothing', { what })
+    details.push(avail.have.length > 0 ? t('blackbox.lag.lookedAt', { list: avail.have.join(', ') }) : t('blackbox.lag.lookedNothing'))
+    if (avail.lack.length > 0) details.push(t('blackbox.lag.notReadable', { list: avail.lack.join(', ') }))
+    details.push(t('blackbox.lag.mayCome'))
   } else if (verdict === 'dominant') {
-    headline = `${what}. ${top.text}; that is the most likely reason.`
-    for (const c of strong.slice(1)) details.push(`Also: ${lowerFirst(c.text)}.`)
+    headline = t('blackbox.lag.dominant', { what, text: top.text })
+    for (const c of strong.slice(1)) details.push(t('blackbox.lag.also', { text: lowerFirst(c.text) }))
   } else {
     const rest = strong.slice(1)
-    headline = `${what}. Probably ${lowerFirst(top.text)}${rest.length > 0 ? '; it coincided with other changes too' : ''}.`
-    for (const c of rest) details.push(`Coincided with: ${lowerFirst(c.text)}.`)
+    headline = t(rest.length > 0 ? 'blackbox.lag.probableMore' : 'blackbox.lag.probable', { what, text: lowerFirst(top.text) })
+    for (const c of rest) details.push(t('blackbox.lag.coincided', { text: lowerFirst(c.text) }))
   }
   const topSuspects = verdict === 'nothing-obvious' || !top ? [] : suspectsFor(top.kind, suspects)
-  const suggestion = verdict === 'nothing-obvious' || !top ? null : suggestionForCause(top.kind, topSuspects)
-  if (verdict !== 'nothing-obvious' && top && top.kind === 'network') details.push('Windows does not say which program used the network, so no program is named.')
-  if (verdict !== 'nothing-obvious' && top && top.kind === 'memory') details.push('Which program used the memory is not recorded.')
+  const suggestion = verdict === 'nothing-obvious' || !top ? null : suggestionForCause(t, top.kind, topSuspects)
+  if (verdict !== 'nothing-obvious' && top && top.kind === 'network') details.push(t('blackbox.lag.netNoProgram'))
+  if (verdict !== 'nothing-obvious' && top && top.kind === 'memory') details.push(t('blackbox.lag.memNoProgram'))
 
   return {
     verdict,
@@ -728,15 +738,16 @@ function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 3)}...`
 }
 
-export function describeEvent(ev: SpikeEvent): string {
+export function describeEvent(i18n: LagI18n, ev: SpikeEvent): string {
+  const { t } = i18n
   const normal = ev.normal
   switch (ev.kind) {
     case 'frametime':
-      return `A frame took ${Math.round(ev.value)} ms${normal !== null ? ` (usually about ${normal < 10 ? normal.toFixed(1) : Math.round(normal)} ms)` : ''}`
+      return t('blackbox.lag.frame', { ms: Math.round(ev.value), usual: normal !== null ? t('blackbox.lag.usualMs', { n: normal < 10 ? fixedNum(i18n, normal, 1) : Math.round(normal) }) : '' })
     case 'fps-drop':
-      return `FPS fell to ${Math.round(ev.value)}${normal !== null ? ` (usually about ${Math.round(normal)})` : ''} for ${ev.seconds} s`
+      return t('blackbox.lag.fpsDrop', { n: Math.round(ev.value), usual: normal !== null ? t('blackbox.lag.usual', { n: Math.round(normal) }) : '', s: ev.seconds })
     case 'ping':
-      return `Ping jumped to ${Math.round(ev.value)} ms${normal !== null ? ` (usually about ${Math.round(normal)} ms)` : ''}`
+      return t('blackbox.lag.ping', { n: Math.round(ev.value), usual: normal !== null ? t('blackbox.lag.usualMs', { n: Math.round(normal) }) : '' })
   }
 }
 
@@ -826,6 +837,8 @@ export function buildContext(samples: readonly LagSample[], at: number): LagInci
 export interface TrackerOptions {
   sensitivity: LagSensitivity
   newId: () => string
+  /** The language the incident texts are written in (they are stored with the session as written). */
+  i18n: LagI18n
   /** Ring capacity in seconds. */
   windowSeconds?: number
   maxIncidents?: number
@@ -891,7 +904,7 @@ export class LagTracker {
     if (fed.event) {
       this.detected++
       this.lastAt = fed.event.at
-      this.lastHeadline = describeEvent(fed.event)
+      this.lastHeadline = describeEvent(this.opts.i18n, fed.event)
       this.pending.push({ ev: fed.event, dueAt: sample.t + LAG_AFTER_SECONDS * 1000 })
     }
     const due = this.pending.filter((p) => p.dueAt <= sample.t)
@@ -912,7 +925,7 @@ export class LagTracker {
 
   private finish(ev: SpikeEvent): LagIncident[] {
     const samples = this.ring.toArray()
-    const a = analyzeSpike(samples, ev)
+    const a = analyzeSpike(this.opts.i18n, samples, ev)
     const seconds = ev.kind === 'fps-drop' && ev.fpsLimit !== null ? lowRunLength(samples, ev) : ev.seconds
     this.lastHeadline = a.headline
     if (this.done.length >= this.maxIncidents) return []
@@ -975,6 +988,7 @@ export const TAB_CULPRIT_MIN_PCT = 8
  *  - The wording says "using about N% of a core", not "caused".
  */
 export function tabCulpritFor(
+  i18n: LagI18n,
   events: readonly { t: string; kind: string; data: Record<string, unknown> }[],
   incident: { at: string; causes: readonly { kind: string }[] }
 ): LagTabCause | null {
@@ -1002,16 +1016,18 @@ export function tabCulpritFor(
   const cpuPointed = incident.causes.some((c) => c.kind === 'cpu-process' || c.kind === 'cpu-bound')
   const score = Math.min(0.7, 0.35 + clamp01((best.pct - TAB_CULPRIT_MIN_PCT) / 60) * 0.35)
   const [ranked] = rankWithConfidence([{ kind: 'cpu-process', score, text: '', signals: cpuPointed ? 2 : 1 }], cpuPointed)
-  const minutes = best.spanMs >= 90_000 ? `${Math.round(best.spanMs / 60_000)} minutes` : `${Math.max(1, Math.round(best.spanMs / 1000))} seconds`
+  const { t } = i18n
+  const minutes = best.spanMs >= 90_000 ? t('blackbox.tab.minutes', { n: Math.round(best.spanMs / 60_000) }) : t('blackbox.tab.seconds', { n: Math.max(1, Math.round(best.spanMs / 1000)) })
+  const pctText = i18n.fmt.percent(Math.round(best.pct))
   return {
     host: best.host,
     cpuPct: Math.round(best.pct),
-    text: `A browser tab on ${best.host} was using about ${Math.round(best.pct)}% of a core`,
+    text: t('blackbox.tab.text', { host: best.host, pct: pctText }),
     confidence: ranked?.confidence ?? 0,
     evidence: [
-      `Vex measured ${best.host} at about ${Math.round(best.pct)}% of one core, averaged over ${minutes}`,
-      `reading written ${new Date(best.at).toISOString().slice(11, 19)} UTC`,
-      ...(cpuPointed ? ['the incident\'s own readings also show the CPU busy'] : ['an average, so it cannot show the load changed at that moment'])
+      t('blackbox.tab.measured', { host: best.host, pct: pctText, span: minutes }),
+      t('blackbox.tab.written', { time: new Date(best.at).toISOString().slice(11, 19) }),
+      cpuPointed ? t('blackbox.tab.cpuToo') : t('blackbox.tab.average')
     ]
   }
 }

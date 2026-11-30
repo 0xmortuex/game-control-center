@@ -11,7 +11,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  CLEAN_ALREADY_RUNNING,
   type CleanCategoryId,
   type CleanMode,
   type CleanState,
@@ -38,6 +37,7 @@ import type { DiskIndexOptions, DiskIndexResult } from './mft/client'
 import { ScanCancelledError } from './walk'
 import { ToolsStore } from './store'
 import { emptyRecycleBin, queryRecycleBin } from './win32-tools'
+import { t } from '../i18n'
 
 export interface ToolsServiceDeps {
   safeMode: boolean
@@ -64,7 +64,6 @@ export interface ToolsServiceDeps {
   log: (line: string) => void
 }
 
-const SAFE = 'Safe mode: nothing is changed on this PC.'
 
 function realRealpathSync(p: string): string {
   return fs.realpathSync.native(p)
@@ -152,7 +151,7 @@ export class ToolsService {
   }
 
   async launch(id: string): Promise<void> {
-    if (this.deps.safeMode) throw new Error(`Safe mode: ${id} is not launched.`)
+    if (this.deps.safeMode) throw new Error(t('tools.svc.safeLaunch', { id }))
     const exe = await launchTool(id, this.detectDeps(), this.deps.spawn)
     this.deps.log(`tools: started ${exe}`)
   }
@@ -172,14 +171,14 @@ export class ToolsService {
     const e = this.deps.env
     const need = (name: string): string => {
       const v = e[name]
-      if (!v) throw new Error(`The environment variable ${name} is not set, so the junk locations cannot be found.`)
+      if (!v) throw new Error(t('tools.svc.noEnv', { name }))
       return v
     }
     return { tempDir: this.deps.tempDir, localAppData: need('LOCALAPPDATA'), appData: need('APPDATA'), programData: need('ProgramData'), systemRoot: need('SystemRoot') }
   }
 
   async cleanScan(): Promise<CleanScanResult> {
-    if (this.cleaning) throw new Error(CLEAN_ALREADY_RUNNING)
+    if (this.cleaning) throw new Error(t('tools.clean.alreadyRunning'))
     this.cleanAbort?.abort()
     const ac = new AbortController()
     this.cleanAbort = ac
@@ -193,7 +192,7 @@ export class ToolsService {
     if (this.cleanAbort === ac) this.cleanAbort = null
     let recycleBin: CleanScanResult['recycleBin']
     if (this.fixture) {
-      recycleBin = { ok: false, error: 'Not read in a safe-mode fixture run.' }
+      recycleBin = { ok: false, error: t('tools.svc.binFixture') }
     } else {
       try {
         recycleBin = { ok: true, ...queryRecycleBin() }
@@ -215,7 +214,7 @@ export class ToolsService {
   }
 
   private currentScan(scanId: string): { id: string; data: CleanScan; result: CleanScanResult } {
-    if (!this.scan || this.scan.id !== scanId) throw new Error('This list is out of date. Scan again.')
+    if (!this.scan || this.scan.id !== scanId) throw new Error(t('tools.svc.outOfDate'))
     return this.scan
   }
 
@@ -241,13 +240,13 @@ export class ToolsService {
   }
 
   async cleanRun(scanId: string, ids: CleanCategoryId[], expectedCount: number, expectedBytes: number, mode: CleanMode): Promise<CleanResult> {
-    if (this.deps.safeMode && !this.fixture) throw new Error(`${SAFE} (Scanning works; deleting does not.)`)
-    if (this.cleaning) throw new Error(CLEAN_ALREADY_RUNNING)
+    if (this.deps.safeMode && !this.fixture) throw new Error(t('tools.svc.safeClean'))
+    if (this.cleaning) throw new Error(t('tools.clean.alreadyRunning'))
     const cur = this.currentScan(scanId)
-    if (ids.length === 0) throw new Error('No category is ticked.')
+    if (ids.length === 0) throw new Error(t('tools.svc.noneTicked'))
     const totals = selectionTotals(cur.data, ids)
     if (totals.count !== expectedCount || totals.bytes !== expectedBytes) {
-      throw new Error(`The list changed since you confirmed it (now ${totals.count} files, ${totals.bytes} bytes). Scan again.`)
+      throw new Error(t('tools.svc.listChanged', { count: totals.count, bytes: totals.bytes }))
     }
     this.cleaning = true
     const ac = new AbortController()
@@ -314,7 +313,7 @@ export class ToolsService {
   }
 
   async emptyRecycleBin(): Promise<{ bytes: number; items: number }> {
-    if (this.deps.safeMode) throw new Error(`${SAFE} The Recycle Bin is not emptied.`)
+    if (this.deps.safeMode) throw new Error(t('tools.svc.safeBin'))
     const before = queryRecycleBin()
     if (before.items === 0) return { bytes: 0, items: 0 }
     emptyRecycleBin()
@@ -346,7 +345,7 @@ export class ToolsService {
   }
 
   async spacePick(): Promise<string | null> {
-    if (this.fixture) throw new Error('Safe mode fixture run: pick from the list instead.')
+    if (this.fixture) throw new Error(t('tools.svc.fixturePick'))
     return this.deps.pickFolder()
   }
 
@@ -355,7 +354,7 @@ export class ToolsService {
     const fx = this.fixture
     if (fx) {
       const inside = foldAscii(norm) === foldAscii(strictNormalize(fx)) || foldAscii(norm).startsWith(foldAscii(strictNormalize(fx)) + '\\')
-      if (!inside) throw new PathRefusedError('Safe mode fixture run: only the fixture folder can be scanned.')
+      if (!inside) throw new PathRefusedError(t('tools.svc.fixtureOnly'))
     }
     return norm
   }
@@ -392,7 +391,7 @@ export class ToolsService {
         const read = await this.deps.diskIndex(root.slice(0, 1), {
           signal: ac.signal,
           log: this.deps.log,
-          onProgress: (p) => this.progress({ job: 'space-scan', done: p.files, bytes: 0, label: `Reading the disk index (${p.total > 0 ? Math.min(100, Math.round((p.records / p.total) * 100)) : 0} %)` })
+          onProgress: (p) => this.progress({ job: 'space-scan', done: p.files, bytes: 0, label: t('tools.svc.diskIndex', { pct: p.total > 0 ? Math.min(100, Math.round((p.records / p.total) * 100)) : 0 }) })
         })
         const tree = SpaceTree.fromMft(root, read.data, Date.now() - started)
         this.deps.log(`tools: ${root} read from the disk index in ${tree.elapsedMs} ms (${read.records} records, ${tree.scannedFiles} files)`)
@@ -412,7 +411,7 @@ export class ToolsService {
   }
 
   private tree(): SpaceTree {
-    if (!this.spaceTree) throw new Error('Nothing is scanned yet. Choose a drive or folder and scan it.')
+    if (!this.spaceTree) throw new Error(t('tools.svc.nothingScanned'))
     return this.spaceTree
   }
 
@@ -425,7 +424,7 @@ export class ToolsService {
   }
 
   async spaceTrash(id: number): Promise<SpaceView> {
-    if (this.deps.safeMode && !this.fixture) throw new Error(`${SAFE} Nothing is moved to the Recycle Bin.`)
+    if (this.deps.safeMode && !this.fixture) throw new Error(t('tools.svc.safeRecycle'))
     const tree = this.tree()
     const target = tree.actionPath(id)
     assertInsideScan(tree.rootPath, target, realRealpathSync)
@@ -438,7 +437,7 @@ export class ToolsService {
   }
 
   spaceReveal(id: number): void {
-    if (this.deps.safeMode) throw new Error(`${SAFE} Explorer is not opened.`)
+    if (this.deps.safeMode) throw new Error(t('tools.svc.safeExplorer'))
     const tree = this.tree()
     const target = tree.actionPath(id)
     assertInsideScan(tree.rootPath, target, realRealpathSync)
@@ -465,7 +464,7 @@ export class ToolsService {
   }
 
   trim(items: TrimRequestItem[]): TrimResult {
-    if (this.deps.safeMode) throw new Error(`${SAFE} No process is trimmed.`)
+    if (this.deps.safeMode) throw new Error(t('tools.svc.safeTrim'))
     const r = trimProcesses(items, this.memoryDeps())
     this.deps.log(`tools: trimmed ${r.items.filter((i) => i.ok).length} processes, ${r.freedBytes} bytes out of working sets`)
     return r

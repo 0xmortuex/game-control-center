@@ -1,6 +1,7 @@
 // runcard: begin
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { compareCards, hardwareText, HIST_EDGES_MS, type CardPrepared, type StoredCard } from '../../../shared/runcard'
+import { compareCards, gameShown, hardwareText, HIST_EDGES_MS, oneDecimal, type CardPrepared, type StoredCard } from '../../../shared/runcard'
+import { useI18n } from '../i18n'
 import type { SessionRecord } from '../../../shared/sessions'
 import { invoke } from '../api'
 import { errorMessage } from '../errors'
@@ -8,6 +9,7 @@ import { AsyncButton, Badge, Button, Card, EmptyState, Field, Modal, Notice } fr
 import './runcard.css'
 
 function Histogram({ mine, theirs }: { mine: number[]; theirs: number[] }): ReactNode {
+  const { t } = useI18n()
   const W = 480
   const H = 150
   const pad = 22
@@ -17,7 +19,7 @@ function Histogram({ mine, theirs }: { mine: number[]; theirs: number[] }): Reac
   const y = (v: number): number => H - pad - (v / max) * (H - pad - 8)
   const label = (i: number): string => (i === 0 ? `<${HIST_EDGES_MS[0]}` : i === n - 1 ? `${HIST_EDGES_MS[n - 2]}+` : String(HIST_EDGES_MS[i - 1]))
   return (
-    <svg className="runcard-hist" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Frame-time histogram: your run as filled bars, the other card as outlined bars. Left is fast frames, right is slow frames.">
+    <svg className="runcard-hist" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('runcard.cmp.histAria')}>
       {mine.map((v, i) => (
         <rect key={`m${i}`} className="runcard-bar-mine" x={i * bw + 2} y={y(v)} width={bw - 4} height={H - pad - y(v)} />
       ))}
@@ -36,6 +38,8 @@ function Histogram({ mine, theirs }: { mine: number[]; theirs: number[] }): Reac
 }
 
 function Compare({ theirs, sessions, onClose }: { theirs: StoredCard; sessions: readonly SessionRecord[]; onClose: () => void }): ReactNode {
+  const i18n = useI18n()
+  const { t, locale } = i18n
   const game = theirs.envelope.card.game.toLowerCase()
   const withData = sessions.filter((s) => s.summary !== null)
   const sameGame = withData.filter((s) => s.gameName.toLowerCase() === game)
@@ -67,59 +71,57 @@ function Compare({ theirs, sessions, onClose }: { theirs: StoredCard; sessions: 
     }
   }, [sessionId, typed])
 
-  const cmp = useMemo(() => (mine ? compareCards(mine.card, theirs.envelope.card) : null), [mine, theirs])
+  const cmp = useMemo(() => (mine ? compareCards(i18n, mine.card, theirs.envelope.card) : null), [i18n, mine, theirs])
 
   return (
-    <Modal title="Compare with one of your runs" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+    <Modal title={t('runcard.cmp.title')} onClose={onClose} footer={<Button onClick={onClose}>{t('runcard.close')}</Button>}>
       <div className="runcard-share">
-        <dl className="kv" aria-label="The other card">
-          <dt>Their card</dt>
-          <dd>
-            {theirs.envelope.card.game}, {theirs.envelope.card.date}, {Math.round(theirs.envelope.card.durationSec / 60)} min
-          </dd>
-          <dt>Their hardware</dt>
-          <dd>{hardwareText(theirs.envelope.card)}</dd>
-          <dt>Made with</dt>
-          <dd>Game Control Center {theirs.envelope.appVersion}, {new Date(theirs.envelope.createdAt).toLocaleDateString()}</dd>
+        <dl className="kv" aria-label={t('runcard.cmp.otherAria')}>
+          <dt>{t('runcard.cmp.theirCard')}</dt>
+          <dd>{t('runcard.cmp.theirCardValue', { game: gameShown(t, theirs.envelope.card.game), date: theirs.envelope.card.date, min: t('runcard.min', { n: Math.round(theirs.envelope.card.durationSec / 60) }) })}</dd>
+          <dt>{t('runcard.cmp.theirHardware')}</dt>
+          <dd>{hardwareText(t, theirs.envelope.card)}</dd>
+          <dt>{t('runcard.cmp.madeWith')}</dt>
+          <dd>{t('runcard.cmp.madeWithValue', { version: theirs.envelope.appVersion, date: new Date(theirs.envelope.createdAt).toLocaleDateString(locale) })}</dd>
         </dl>
         {options.length === 0 ? (
-          <Notice tone="warn" title="You have no run with frame data to compare">
-            Play a game with the overlay or FPS capture set up, then come back.
+          <Notice tone="warn" title={t('runcard.cmp.noRuns')}>
+            {t('runcard.cmp.noRunsBody')}
           </Notice>
         ) : (
           <>
             {sameGame.length === 0 && (
-              <Notice tone="warn" title="No run of the same game">
-                You have no recorded run of {theirs.envelope.card.game}. You can still pick another run, but the numbers will not say much about each other.
+              <Notice tone="warn" title={t('runcard.cmp.noSameGame')}>
+                {t('runcard.cmp.noSameGameBody', { game: gameShown(t, theirs.envelope.card.game) })}
               </Notice>
             )}
-            <Field label="Your run" htmlFor="rc-cmp-session">
+            <Field label={t('runcard.cmp.yourRun')} htmlFor="rc-cmp-session">
               <select id="rc-cmp-session" className="input" value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
                 {options.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.gameName}, {new Date(s.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, {Math.round(s.durationMs / 60000)} min
+                    {t('runcard.cmp.runOption', { game: s.gameName, when: new Date(s.startedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }), min: t('runcard.min', { n: Math.round(s.durationMs / 60000) }) })}
                   </option>
                 ))}
               </select>
             </Field>
             <div className="runcard-fields">
-              <Field label="Your resolution (optional, to compare settings)" htmlFor="rc-cmp-res">
+              <Field label={t('runcard.cmp.yourRes')} htmlFor="rc-cmp-res">
                 <input id="rc-cmp-res" className="input" maxLength={80} value={typed.resolution} onChange={(e) => setTyped({ ...typed, resolution: e.target.value })} />
               </Field>
-              <Field label="Your in-game preset (optional)" htmlFor="rc-cmp-preset">
+              <Field label={t('runcard.cmp.yourPreset')} htmlFor="rc-cmp-preset">
                 <input id="rc-cmp-preset" className="input" maxLength={80} value={typed.preset} onChange={(e) => setTyped({ ...typed, preset: e.target.value })} />
               </Field>
             </div>
           </>
         )}
         {error && (
-          <Notice tone="danger" title="Could not read your run">
+          <Notice tone="danger" title={t('runcard.cmp.readError')}>
             {error}
           </Notice>
         )}
         {cmp && (
           <>
-            <Notice tone={cmp.fair ? 'info' : 'warn'} title={cmp.fair ? 'Reasonably comparable, with a caveat' : 'Not a fair comparison'}>
+            <Notice tone={cmp.fair ? 'info' : 'warn'} title={cmp.fair ? t('runcard.cmp.fair') : t('runcard.cmp.unfair')}>
               <ul className="sessions-list">
                 {cmp.cautions.map((c, i) => (
                   <li key={i}>{c}</li>
@@ -129,10 +131,10 @@ function Compare({ theirs, sessions, onClose }: { theirs: StoredCard; sessions: 
             <table className="table runcard-table">
               <thead>
                 <tr>
-                  <th scope="col">What</th>
-                  <th scope="col">Yours</th>
-                  <th scope="col">The other card</th>
-                  <th scope="col">Difference</th>
+                  <th scope="col">{t('runcard.cmp.colWhat')}</th>
+                  <th scope="col">{t('runcard.cmp.colYours')}</th>
+                  <th scope="col">{t('runcard.cmp.colOther')}</th>
+                  <th scope="col">{t('runcard.cmp.colDiff')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -148,16 +150,16 @@ function Compare({ theirs, sessions, onClose }: { theirs: StoredCard; sessions: 
             </table>
             {cmp.histogram && (
               <div>
-                <h3 className="runcard-h">Frame times</h3>
+                <h3 className="runcard-h">{t('runcard.cmp.frameTimes')}</h3>
                 <Histogram mine={cmp.histogram.mine} theirs={cmp.histogram.theirs} />
                 <p className="faint small" style={{ margin: 0 }}>
-                  Filled bars are your run, outlined bars are the other card. Milliseconds per frame run from fast (left) to slow (right); a tall bar further left means a smoother run.
+                  {t('runcard.cmp.histNote')}
                 </p>
               </div>
             )}
             {cmp.settingDifferences.length > 0 && (
               <div>
-                <h3 className="runcard-h">What differs in settings</h3>
+                <h3 className="runcard-h">{t('runcard.cmp.settingsDiff')}</h3>
                 <ul className="sessions-list">
                   {cmp.settingDifferences.map((d, i) => (
                     <li key={i}>{d}</li>
@@ -167,7 +169,7 @@ function Compare({ theirs, sessions, onClose }: { theirs: StoredCard; sessions: 
             )}
             {theirs.envelope.card.note && (
               <p className="small" style={{ margin: 0 }}>
-                <strong>Their note:</strong> {theirs.envelope.card.note}
+                <strong>{t('runcard.cmp.theirNote')}</strong> {theirs.envelope.card.note}
               </p>
             )}
           </>
@@ -178,6 +180,8 @@ function Compare({ theirs, sessions, onClose }: { theirs: StoredCard; sessions: 
 }
 
 export function RunCardsPanel({ sessions }: { sessions: readonly SessionRecord[] }): ReactNode {
+  const i18n = useI18n()
+  const { t } = i18n
   const [cards, setCards] = useState<StoredCard[] | null>(null)
   const [text, setText] = useState('')
   const [message, setMessage] = useState<{ tone: 'ok' | 'warn' | 'danger'; title: string; text: string } | null>(null)
@@ -185,14 +189,14 @@ export function RunCardsPanel({ sessions }: { sessions: readonly SessionRecord[]
   const [deleting, setDeleting] = useState<StoredCard | null>(null)
 
   useEffect(() => {
-    invoke('runcard:list').then(setCards, (err: unknown) => setMessage({ tone: 'danger', title: 'Could not load imported cards', text: errorMessage(err) }))
-  }, [])
+    invoke('runcard:list').then(setCards, (err: unknown) => setMessage({ tone: 'danger', title: t('runcard.list.loadError'), text: errorMessage(err) }))
+  }, [t])
 
   const afterImport = (r: { card: StoredCard; duplicate: boolean }): Promise<void> =>
     invoke('runcard:list').then((list) => {
       setCards(list)
       setComparing(r.card)
-      setMessage(r.duplicate ? { tone: 'ok', title: 'Already imported', text: 'You already have this exact card.' } : { tone: 'ok', title: 'Card imported', text: 'It is kept on this PC only and does not change any of your settings.' })
+      setMessage(r.duplicate ? { tone: 'ok', title: t('runcard.list.already'), text: t('runcard.list.alreadyText') } : { tone: 'ok', title: t('runcard.list.imported'), text: t('runcard.list.importedText') })
     })
 
   const importText = async (): Promise<void> => {
@@ -200,7 +204,7 @@ export function RunCardsPanel({ sessions }: { sessions: readonly SessionRecord[]
       await afterImport(await invoke('runcard:importText', text))
       setText('')
     } catch (err) {
-      setMessage({ tone: 'danger', title: 'This card was not accepted', text: errorMessage(err) })
+      setMessage({ tone: 'danger', title: t('runcard.list.refused'), text: errorMessage(err) })
     }
   }
   const importFile = async (): Promise<void> => {
@@ -208,23 +212,23 @@ export function RunCardsPanel({ sessions }: { sessions: readonly SessionRecord[]
       const r = await invoke('runcard:importFile')
       if (r) await afterImport(r)
     } catch (err) {
-      setMessage({ tone: 'danger', title: 'This card was not accepted', text: errorMessage(err) })
+      setMessage({ tone: 'danger', title: t('runcard.list.refused'), text: errorMessage(err) })
     }
   }
 
   const card = (
-    <Card title="Friend exchange: Run Cards">
+    <Card title={t('runcard.list.title')}>
       <p className="muted small" style={{ margin: '0 0 10px' }}>
-        Paste a Run Card code (it starts with GCC-RC1-) or open a card file a friend sent, and compare it with one of your own runs. No account and no upload: cards only travel as the file or text you copy yourself.
+        {t('runcard.list.intro')}
       </p>
-      <Field label="Paste a code or the text of a card file" htmlFor="rc-paste">
+      <Field label={t('runcard.list.paste')} htmlFor="rc-paste">
         <textarea id="rc-paste" className="input mono" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="GCC-RC1-..." spellCheck={false} />
       </Field>
       <div className="btn-row" style={{ marginTop: 8 }}>
         <AsyncButton variant="primary" disabled={text.trim() === ''} onRun={importText}>
-          Read this card
+          {t('runcard.list.read')}
         </AsyncButton>
-        <AsyncButton onRun={importFile}>Open a card file</AsyncButton>
+        <AsyncButton onRun={importFile}>{t('runcard.list.openFile')}</AsyncButton>
       </div>
       {message && (
         <div style={{ marginTop: 10 }}>
@@ -234,9 +238,9 @@ export function RunCardsPanel({ sessions }: { sessions: readonly SessionRecord[]
         </div>
       )}
 
-      <h3 className="runcard-h">Imported cards</h3>
+      <h3 className="runcard-h">{t('runcard.list.importedTitle')}</h3>
       {cards === null ? null : cards.length === 0 ? (
-        <EmptyState title="No imported cards.">A card you read above is kept here (up to 50) until you delete it.</EmptyState>
+        <EmptyState title={t('runcard.list.emptyTitle')}>{t('runcard.list.emptyBody')}</EmptyState>
       ) : (
         <ul className="runcard-list">
           {cards.map((c) => {
@@ -244,19 +248,19 @@ export function RunCardsPanel({ sessions }: { sessions: readonly SessionRecord[]
             return (
               <li key={c.id} className="runcard-item">
                 <div className="runcard-item-main">
-                  <strong>{k.game}</strong> <span className="muted small">{k.date}</span> <Badge>{c.via === 'code' ? 'from a code' : 'from a file'}</Badge>
+                  <strong>{gameShown(t, k.game)}</strong> <span className="muted small">{k.date}</span> <Badge>{c.via === 'code' ? t('runcard.list.fromCode') : t('runcard.list.fromFile')}</Badge>
                   <div className="muted small">
-                    {k.avgFps === null ? 'no FPS recorded' : `${k.avgFps.toFixed(1)} FPS average`}
-                    {k.low1Fps !== null && `, 1% low ${k.low1Fps.toFixed(1)}`}
-                    {k.hardware.gpu ? `, ${k.hardware.gpu}` : ', hardware left out'}
+                    {k.avgFps === null ? t('runcard.list.noFps') : t('runcard.list.fpsAvg', { n: oneDecimal(i18n, k.avgFps) })}
+                    {k.low1Fps !== null && t('runcard.list.low1', { n: oneDecimal(i18n, k.low1Fps) })}
+                    {k.hardware.gpu ? `, ${k.hardware.gpu}` : t('runcard.list.hwOut')}
                   </div>
                 </div>
                 <div className="btn-row">
                   <Button size="small" onClick={() => setComparing(c)}>
-                    Compare
+                    {t('runcard.list.compare')}
                   </Button>
                   <Button size="small" variant="danger" onClick={() => setDeleting(c)}>
-                    Delete
+                    {t('runcard.list.delete')}
                   </Button>
                 </div>
               </li>
@@ -273,11 +277,11 @@ export function RunCardsPanel({ sessions }: { sessions: readonly SessionRecord[]
       {comparing && <Compare theirs={comparing} sessions={sessions} onClose={() => setComparing(null)} />}
       {deleting && (
         <Modal
-          title="Delete this card?"
+          title={t('runcard.list.deleteTitle')}
           onClose={() => setDeleting(null)}
           footer={
             <>
-              <Button onClick={() => setDeleting(null)}>Keep it</Button>
+              <Button onClick={() => setDeleting(null)}>{t('runcard.list.keepIt')}</Button>
               <AsyncButton
                 variant="danger"
                 onRun={async () => {
@@ -285,13 +289,13 @@ export function RunCardsPanel({ sessions }: { sessions: readonly SessionRecord[]
                   setDeleting(null)
                 }}
               >
-                Delete
+                {t('runcard.list.delete')}
               </AsyncButton>
             </>
           }
         >
           <p style={{ margin: 0 }}>
-            This removes the card of {deleting.envelope.card.game} ({deleting.envelope.card.date}) from this PC. Your own runs and settings are not touched.
+            {t('runcard.list.deleteBody', { game: gameShown(t, deleting.envelope.card.game), date: deleting.envelope.card.date })}
           </p>
         </Modal>
       )}

@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { createRedactor } from '../src/main/doctor/redact'
 import type { LagIncident } from '../src/shared/lag'
 import { exportFileName, incidentMarkdown, safeProcessName, safeText, sessionIncidentsMarkdown } from '../src/shared/lag-export'
+import { i18nFor } from '../src/shared/i18n'
+
+const I18N_EN = i18nFor('en')
 
 function incident(over: Record<string, unknown> = {}): LagIncident {
   return {
@@ -33,7 +36,7 @@ const header = { gameName: 'Arc Raiders', startedAt: '2026-10-14T18:00:00.000Z',
 
 describe('export', () => {
   it('one incident reads as a plain report with the ranked causes, confidence and evidence', () => {
-    const md = incidentMarkdown(incident(), header)
+    const md = incidentMarkdown(I18N_EN, incident(), header)
     expect(md).toContain('# Lag incident')
     expect(md).toContain('Long frame at 2026-10-14 18:10:00 UTC')
     expect(md).toContain('1. Disk, 82% sure: The disk was 100% busy, mostly TiWorker.exe')
@@ -44,21 +47,21 @@ describe('export', () => {
   })
 
   it('a whole session lists every incident; none says so plainly', () => {
-    const two = sessionIncidentsMarkdown([incident(), incident({ id: 'l-2', kind: 'ping', value: 260, normal: 20 })], header)
+    const two = sessionIncidentsMarkdown(I18N_EN, [incident(), incident({ id: 'l-2', kind: 'ping', value: 260, normal: 20 })], header)
     expect(two).toContain('# Lag incidents (2)')
     expect(two).toContain('### Ping spike')
-    expect(sessionIncidentsMarkdown([], header)).toContain('No lag events were explained for this session.')
+    expect(sessionIncidentsMarkdown(I18N_EN, [], header)).toContain('No lag events were explained for this session.')
   })
 
   it('reads only the named fields: an extra field on the object is never exported', () => {
-    const md = incidentMarkdown(incident({ secretNote: 'C:\\Users\\Fadi\\Documents\\passwords.txt', rawCommandLine: 'game.exe --token=abc' }), header)
+    const md = incidentMarkdown(I18N_EN, incident({ secretNote: 'C:\\Users\\Fadi\\Documents\\passwords.txt', rawCommandLine: 'game.exe --token=abc' }), header)
     expect(md).not.toContain('secretNote')
     expect(md).not.toContain('passwords')
     expect(md).not.toContain('--token')
   })
 
   it('paths, web addresses and odd program names are masked', () => {
-    const md = incidentMarkdown(
+    const md = incidentMarkdown(I18N_EN, 
       incident({
         headline: 'See https://example.com/a?token=1 and C:\\Users\\Fadi\\AppData\\Local\\Temp\\evil.exe was busy',
         suspects: [{ name: 'C:\\Users\\Fadi\\bad dir\\runner.exe', what: 'cpu', share: 40 }, { name: 'weird;name|x', what: 'cpu', share: 10 }],
@@ -76,7 +79,7 @@ describe('export', () => {
 
   it("the Doctor's redactor removes the user name, computer name and e-mail from the finished text", () => {
     const redact = createRedactor({ userName: 'Fadi', homeDir: 'C:\\Users\\Fadi', computerName: 'FADI-DESKTOP' })
-    const md = incidentMarkdown(incident({ headline: 'fadi@example.org on FADI-DESKTOP: A frame took 168 ms. Fadi was here' }), { ...header, gameName: 'Arc Raiders of Fadi' })
+    const md = incidentMarkdown(I18N_EN, incident({ headline: 'fadi@example.org on FADI-DESKTOP: A frame took 168 ms. Fadi was here' }), { ...header, gameName: 'Arc Raiders of Fadi' })
     const out = redact(md)
     expect(out).not.toMatch(/Fadi/i)
     expect(out).not.toContain('@example.org')

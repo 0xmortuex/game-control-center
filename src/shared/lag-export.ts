@@ -7,22 +7,12 @@
  * pass a character allow-list; every free-text line goes through maskText (URLs and paths); the main
  * process runs the Doctor's redactor over the finished text (user name, computer name, e-mail ...).
  */
-import type { LagCauseKind, LagIncident, LagKind } from './lag'
+import type { LagIncident } from './lag'
+import type { I18n } from './i18n'
 import { maskText } from './pcbb/registry'
 
-const KIND_LABEL: Record<LagKind, string> = { frametime: 'Long frame', 'fps-drop': 'FPS drop', ping: 'Ping spike' }
-
-const CAUSE_LABEL: Record<LagCauseKind, string> = {
-  disk: 'Disk',
-  'cpu-process': 'A program used the CPU',
-  'cpu-bound': 'CPU limit',
-  'gpu-bound': 'Graphics card limit',
-  memory: 'Memory',
-  network: 'Network',
-  throttle: 'Heat or power limit'
-}
-
-const VERDICT_LABEL = { dominant: 'clear cause', probable: 'probable cause', 'nothing-obvious': 'nothing obvious' } as const
+/** The translator and number formatter the export is written with (its reading series stay in plain dot-decimal numbers). */
+export type ExportI18n = Pick<I18n, 't' | 'fmt'>
 
 /** A process name is a file-name-like word: letters, digits, space, dot, dash, underscore, plus, brackets. Anything else is hidden. */
 const PROCESS_NAME_RE = /^[A-Za-z0-9 ._()+-]{1,64}$/
@@ -51,47 +41,50 @@ function clock(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC')
 }
 
-function valueLine(inc: LagIncident): string {
+function valueLine(i: ExportI18n, inc: LagIncident): string {
   const unit = inc.kind === 'fps-drop' ? 'FPS' : 'ms'
-  const normal = inc.normal === null ? '' : ` (usually about ${num(inc.normal)} ${unit})`
-  return `${num(inc.value)} ${unit}${normal}, lasted ${inc.seconds} s`
+  return inc.normal === null
+    ? i.t('blackbox.md.value', { value: num(inc.value), unit, s: inc.seconds })
+    : i.t('blackbox.md.valueUsual', { value: num(inc.value), unit, normal: num(inc.normal), s: inc.seconds })
 }
 
 /** One incident as Markdown lines (a level-3 section). */
-export function incidentLines(inc: LagIncident): string[] {
+export function incidentLines(i18n: ExportI18n, inc: LagIncident): string[] {
+  const { t, fmt } = i18n
   const out: string[] = []
-  out.push(`### ${KIND_LABEL[inc.kind]} at ${clock(inc.at)}`)
+  out.push(`### ${t('blackbox.md.at', { kind: t(`blackbox.kindOf.${inc.kind}`), time: clock(inc.at) })}`)
   out.push('')
-  out.push(`- What: ${valueLine(inc)}`)
-  out.push(`- Verdict: ${VERDICT_LABEL[inc.verdict]}. ${safeText(inc.headline)}`)
+  out.push(`- ${t('blackbox.md.what', { text: valueLine(i18n, inc) })}`)
+  out.push(`- ${t('blackbox.md.verdict', { verdict: t(`blackbox.md.verdict.${inc.verdict}`), headline: safeText(inc.headline) })}`)
   if (inc.causes.length === 0) {
-    out.push('- Ranked causes: none. No reading we can see moved at that moment.')
+    out.push(`- ${t('blackbox.md.noCauses')}`)
   } else {
-    out.push('- Ranked causes (most likely first):')
+    out.push(`- ${t('blackbox.md.causes')}`)
     inc.causes.slice(0, 3).forEach((c, i) => {
-      const conf = c.confidence === undefined ? '' : `, ${Math.round(c.confidence * 100)}% sure`
-      out.push(`  ${i + 1}. ${CAUSE_LABEL[c.kind]}${conf}: ${safeText(c.text)}`)
+      const conf = c.confidence === undefined ? '' : t('blackbox.md.sure', { pct: fmt.percent(Math.round(c.confidence * 100)) })
+      out.push(`  ${i + 1}. ${t(`blackbox.cause.${c.kind}`)}${conf}: ${safeText(c.text)}`)
       for (const e of c.evidence ?? []) out.push(`     - ${safeText(e)}`)
     })
   }
   if (inc.suspects.length > 0) {
-    out.push(`- Busiest programs: ${inc.suspects.map((s) => `${safeProcessName(s.name)} (${s.share}% ${s.what === 'cpu' ? 'of the CPU' : 'of the disk traffic'})`).join(', ')}`)
+    const list = inc.suspects.map((s) => (s.what === 'cpu' ? t('blackbox.md.cpuShare', { name: safeProcessName(s.name), pct: fmt.percent(s.share) }) : t('blackbox.md.diskShare', { name: safeProcessName(s.name), pct: fmt.percent(s.share) })))
+    out.push(`- ${t('blackbox.md.busiest', { list: list.join(', ') })}`)
   }
-  for (const d of inc.details) out.push(`- Note: ${safeText(d)}`)
-  if (inc.suggestion) out.push(`- Suggestion: ${safeText(inc.suggestion)}`)
-  const t = inc.timeline
-  out.push(`- Readings, once a second from ${-t.startOffset} s before to ${t.frametimeMs.length - 1 + t.startOffset} s after:`)
-  out.push(`  - longest frame (ms): ${series(t.frametimeMs)}`)
-  out.push(`  - FPS: ${series(t.fps)}`)
-  out.push(`  - ping (ms): ${series(t.pingMs)}`)
-  out.push(`  - CPU %: ${series(t.cpu)}`)
-  out.push(`  - GPU %: ${series(t.gpu)}`)
-  out.push(`  - disk busy %: ${series(t.disk)}`)
+  for (const d of inc.details) out.push(`- ${t('blackbox.md.note', { text: safeText(d) })}`)
+  if (inc.suggestion) out.push(`- ${t('blackbox.md.suggestion', { text: safeText(inc.suggestion) })}`)
+  const tl = inc.timeline
+  out.push(`- ${t('blackbox.md.readings', { before: -tl.startOffset, after: tl.frametimeMs.length - 1 + tl.startOffset })}`)
+  out.push(`  - ${t('blackbox.md.longestFrame', { list: series(tl.frametimeMs) })}`)
+  out.push(`  - ${t('blackbox.md.fps', { list: series(tl.fps) })}`)
+  out.push(`  - ${t('blackbox.md.ping', { list: series(tl.pingMs) })}`)
+  out.push(`  - ${t('blackbox.md.cpu', { list: series(tl.cpu) })}`)
+  out.push(`  - ${t('blackbox.md.gpu', { list: series(tl.gpu) })}`)
+  out.push(`  - ${t('blackbox.md.disk', { list: series(tl.disk) })}`)
   const c = inc.context
   if (c) {
-    out.push(`  - GPU clock % of max: ${series(c.gpuClockPct)}`)
-    out.push(`  - CPU performance limit %: ${series(c.perfLimit)}`)
-    out.push(`  - longest frame per 3 s, starting ${-c.longStartOffset} s before (ms): ${series(c.frametimeLongMs)}`)
+    out.push(`  - ${t('blackbox.md.gpuClock', { list: series(c.gpuClockPct) })}`)
+    out.push(`  - ${t('blackbox.md.cpuLimit', { list: series(c.perfLimit) })}`)
+    out.push(`  - ${t('blackbox.md.longPer3', { before: -c.longStartOffset, list: series(c.frametimeLongMs) })}`)
   }
   return out
 }
@@ -102,30 +95,27 @@ export interface ExportHeader {
   appVersion: string | null
 }
 
-const FOOT =
-  'Made by Game Control Center from once-a-second readings. It shows what coincided with each event, not proof. ' +
-  'Only program names are included: no paths, no command lines, no web addresses. Read it before you send it.'
-
-function header(h: ExportHeader, title: string): string[] {
+function header(i18n: ExportI18n, h: ExportHeader, title: string): string[] {
+  const { t } = i18n
   return [
     `# ${title}`,
     '',
-    `Game: ${safeText(h.gameName)}`,
-    `Session started: ${clock(h.startedAt)}`,
+    t('blackbox.md.game', { name: safeText(h.gameName) }),
+    t('blackbox.md.started', { time: clock(h.startedAt) }),
     ...(h.appVersion ? [`Game Control Center: ${safeText(h.appVersion)}`] : []),
     ''
   ]
 }
 
-export function incidentMarkdown(inc: LagIncident, h: ExportHeader): string {
-  return [...header(h, 'Lag incident'), ...incidentLines(inc), '', FOOT, ''].join('\n')
+export function incidentMarkdown(i18n: ExportI18n, inc: LagIncident, h: ExportHeader): string {
+  return [...header(i18n, h, i18n.t('blackbox.md.incident')), ...incidentLines(i18n, inc), '', i18n.t('blackbox.md.foot'), ''].join('\n')
 }
 
-export function sessionIncidentsMarkdown(incidents: readonly LagIncident[], h: ExportHeader): string {
-  const lines = [...header(h, `Lag incidents (${incidents.length})`)]
-  if (incidents.length === 0) lines.push('No lag events were explained for this session.', '')
-  for (const inc of incidents) lines.push(...incidentLines(inc), '')
-  lines.push(FOOT, '')
+export function sessionIncidentsMarkdown(i18n: ExportI18n, incidents: readonly LagIncident[], h: ExportHeader): string {
+  const lines = [...header(i18n, h, i18n.t('blackbox.md.incidents', { n: incidents.length }))]
+  if (incidents.length === 0) lines.push(i18n.t('blackbox.md.none'), '')
+  for (const inc of incidents) lines.push(...incidentLines(i18n, inc), '')
+  lines.push(i18n.t('blackbox.md.foot'), '')
   return lines.join('\n')
 }
 

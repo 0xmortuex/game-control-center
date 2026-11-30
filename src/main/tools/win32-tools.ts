@@ -10,6 +10,7 @@
  *  - SHQueryRecycleBin (read-only) and SHEmptyRecycleBin (explicit click only)
  */
 import koffi from 'koffi'
+import { t } from '../i18n'
 
 const PROCESS_QUERY_INFORMATION = 0x0400
 const PROCESS_SET_QUOTA = 0x0100
@@ -123,7 +124,7 @@ export interface RawProcess {
 export function readProcesses(): RawProcess[] {
   const w = load()
   const snap = w.snapshot(TH32CS_SNAPPROCESS, 0)
-  if (!snap) throw new Error(`CreateToolhelp32Snapshot failed (Win32 error ${w.lastError()})`)
+  if (!snap) throw new Error(t('tools.win32.failed', { api: 'CreateToolhelp32Snapshot', code: w.lastError() }))
   const out: RawProcess[] = []
   try {
     const entry: Record<string, unknown> = { dwSize: koffi.sizeof(w.entryType) }
@@ -171,7 +172,7 @@ export interface RawMemoryInfo {
 export function readMemoryInfo(): RawMemoryInfo {
   const w = load()
   const info: Record<string, unknown> = { cb: koffi.sizeof(w.perfType) }
-  if (!w.perfInfo(info, koffi.sizeof(w.perfType))) throw new Error(`GetPerformanceInfo failed (Win32 error ${w.lastError()})`)
+  if (!w.perfInfo(info, koffi.sizeof(w.perfType))) throw new Error(t('tools.win32.failed', { api: 'GetPerformanceInfo', code: w.lastError() }))
   const page = Number(info['PageSize'])
   const pages = (key: string): number => Number(info[key]) * page
   return {
@@ -185,10 +186,10 @@ export function readMemoryInfo(): RawMemoryInfo {
 
 /** Ask Windows to move a process's pages out of its working set. Explicit click only; refuses system PIDs. */
 export function emptyWorkingSet(pid: number): void {
-  if (!Number.isInteger(pid) || pid <= 4) throw new Error(`refusing to touch PID ${pid}`)
+  if (!Number.isInteger(pid) || pid <= 4) throw new Error(t('tools.win32.refusePid', { pid }))
   const w = load()
   const h = w.openProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, 0, pid)
-  if (!h) throw new Error(`Windows would not open process ${pid} for trimming (Win32 error ${w.lastError()}); it may be elevated or protected`)
+  if (!h) throw new Error(t('tools.win32.openProcess', { pid, code: w.lastError() }))
   try {
     if (!w.emptyWs(h)) throw new Error(`EmptyWorkingSet(${pid}) failed (Win32 error ${w.lastError()})`)
   } finally {
@@ -200,7 +201,7 @@ export function queryRecycleBin(): { bytes: number; items: number } {
   const w = load()
   const info: Record<string, unknown> = { cbSize: koffi.sizeof(w.binType), i64Size: 0n, i64NumItems: 0n }
   const hr = w.queryBin(null, info)
-  if (hr !== 0) throw new Error(`SHQueryRecycleBin failed (HRESULT 0x${(hr >>> 0).toString(16)})`)
+  if (hr !== 0) throw new Error(t('tools.win32.hresult', { api: 'SHQueryRecycleBin', code: `0x${(hr >>> 0).toString(16)}` }))
   return { bytes: Number(info['i64Size']), items: Number(info['i64NumItems']) }
 }
 
@@ -209,5 +210,5 @@ export function emptyRecycleBin(): void {
   const w = load()
   const hr = w.emptyBin(null, null, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND)
   // S_OK, or S_FALSE (0x1) when it was already empty; a negative value is a failure.
-  if (hr < 0) throw new Error(`SHEmptyRecycleBin failed (HRESULT 0x${(hr >>> 0).toString(16)})`)
+  if (hr < 0) throw new Error(t('tools.win32.hresult', { api: 'SHEmptyRecycleBin', code: `0x${(hr >>> 0).toString(16)}` }))
 }

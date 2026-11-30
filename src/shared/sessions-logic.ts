@@ -6,6 +6,7 @@
  * month from the 1st 00:00 local time. A session that crosses a boundary counts only the part
  * that lies inside the range.
  */
+import type { Translate } from './i18n'
 import type { Applied, SessionRecord } from './sessions'
 
 export function startOfWeek(now: number): number {
@@ -107,7 +108,18 @@ export function longestSession(sessions: readonly SessionRecord[]): SessionRecor
   return best
 }
 
-/** "2 h 05 min", "7 min", "45 s". */
+/** "2 h 05 min", "7 min", "45 s" ("2 sa 05 dk" in Turkish). */
+export function durationText(t: Translate, ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  if (h > 0) return t('sessions.dur.hMin', { h, mm: String(m).padStart(2, '0') })
+  if (m > 0) return t('sessions.dur.min', { m })
+  return t('sessions.dur.s', { s })
+}
+
+/** English only: "2 h 05 min", "7 min", "45 s". Kept for callers outside the sessions area until they are translated; use durationText. */
 export function formatDuration(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000))
   const h = Math.floor(total / 3600)
@@ -119,24 +131,24 @@ export function formatDuration(ms: number): string {
 }
 
 /** One sentence per applied item, for the "what was on" detail and the CSV. */
-export function appliedParts(a: Applied): string[] {
+export function appliedParts(t: Translate, a: Applied): string[] {
   const out: string[] = []
-  if (a.bypass) out.push(`Bypass: ${a.bypass.profileName}${a.bypass.byGame ? ' (started for this game)' : ''}`)
-  if (a.boost) out.push('Game boost')
-  if (a.gamma) out.push(`Gamma light: ${a.gamma}`)
-  if (a.crosshair) out.push('Crosshair')
-  if (a.overlay) out.push('Overlay')
+  if (a.bypass) out.push(a.bypass.byGame ? t('sessions.applied.bypassByGame', { profile: a.bypass.profileName }) : t('sessions.applied.bypass', { profile: a.bypass.profileName }))
+  if (a.boost) out.push(t('sessions.applied.boost'))
+  if (a.gamma) out.push(t('sessions.applied.gamma', { level: a.gamma }))
+  if (a.crosshair) out.push(t('sessions.applied.crosshair'))
+  if (a.overlay) out.push(t('sessions.applied.overlay'))
   return out
 }
 
 /** Short names for a list row: "Bypass, Boost". */
-export function appliedShort(a: Applied): string[] {
+export function appliedShort(t: Translate, a: Applied): string[] {
   const out: string[] = []
-  if (a.bypass) out.push('Bypass')
-  if (a.boost) out.push('Boost')
-  if (a.gamma) out.push('Gamma')
-  if (a.crosshair) out.push('Crosshair')
-  if (a.overlay) out.push('Overlay')
+  if (a.bypass) out.push(t('sessions.short.bypass'))
+  if (a.boost) out.push(t('sessions.short.boost'))
+  if (a.gamma) out.push(t('sessions.short.gamma'))
+  if (a.crosshair) out.push(t('sessions.short.crosshair'))
+  if (a.overlay) out.push(t('sessions.short.overlay'))
   return out
 }
 

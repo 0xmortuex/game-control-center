@@ -7,6 +7,7 @@
  * writes where the user chose.
  */
 import fs from 'node:fs'
+import { t } from '../i18n'
 import path from 'node:path'
 import {
   createDefaultSessionsFile,
@@ -164,7 +165,7 @@ export class SessionsService {
           const still = this.tracker.list().find((s) => s.gameId === game.id)
           if (still && still.id === startedId && !isEmptyContext(ctx)) this.contexts.set(game.id, ctx)
         })
-        .catch((err: unknown) => this.d.reportProblem?.('What changed: ' + (err instanceof Error ? err.message : String(err))))
+        .catch((err: unknown) => this.d.reportProblem?.(t('sessions.ctx.failed', { detail: err instanceof Error ? err.message : String(err) })))
     }
     // regress: end
   }

@@ -17,7 +17,8 @@ import {
   type StorageFacts,
   type StorageItem
 } from '../../shared/storage-chat'
-import { FILE_TYPE_IDS, FILE_TYPE_LABELS } from '../../shared/tools'
+import { FILE_TYPE_IDS } from '../../shared/tools'
+import { fmt, t } from '../i18n'
 import { PathRefusedError, foldAscii, strictNormalize } from '../tools/allowlist'
 import type { FactsEnv, FactsTree } from './facts'
 
@@ -95,32 +96,49 @@ const TOKENS: { re: RegExp; get: (e: FactsEnv, root: string) => string | null }[
  */
 export function resolveFolder(raw: string, ctx: QueryContext): { id: number; path: string } {
   let p = raw.trim()
-  for (const t of TOKENS) {
-    if (!t.re.test(p)) continue
-    const base = t.get(ctx.env, ctx.tree.rootPath)
-    if (!base) throw new QueryError(`${raw.split('%')[1] ?? 'that variable'} is not known on this PC.`)
-    p = base + p.replace(t.re, '')
+  for (const tok of TOKENS) {
+    if (!tok.re.test(p)) continue
+    const base = tok.get(ctx.env, ctx.tree.rootPath)
+    const name = raw.split('%')[1]
+    if (!base) throw new QueryError(name === undefined ? t('space.q.unknownVarAny') : t('space.q.unknownVar', { name }))
+    p = base + p.replace(tok.re, '')
     break
   }
   let norm: string
   try {
     norm = strictNormalize(p)
   } catch (err) {
-    if (err instanceof PathRefusedError) throw new QueryError(`That path is not allowed: ${err.message}.`)
+    if (err instanceof PathRefusedError) throw new QueryError(t('space.q.notAllowed', { detail: err.message }))
     throw err
   }
   const root = foldAscii(strictNormalize(ctx.tree.rootPath))
   const prefix = root.endsWith('\\') ? root : root + '\\'
   const folded = foldAscii(norm)
-  if (folded !== root && !folded.startsWith(prefix)) throw new QueryError('That path is outside the scanned folder, so it is not available.')
+  if (folded !== root && !folded.startsWith(prefix)) throw new QueryError(t('space.q.outside'))
   const id = ctx.tree.findByPath(norm)
-  if (id === null) throw new QueryError('That folder is not in the scan (it may not exist, or it holds no folders the scan could read).')
+  if (id === null) throw new QueryError(t('space.q.notInScan'))
   return { id, path: norm }
 }
 
 // ---- execution -------------------------------------------------------------------------------------
 
+/** Sizes in what the model reads: always English number format (grounding.ts parses them). */
 const size = (n: number): string => formatBytes(n)
+
+/** Sizes in what the person reads (the "Based on" lines and the rule answers): the app's language. */
+export function shownBytes(n: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'] as const
+  let v = Math.max(0, n)
+  let u = 0
+  while (v >= 1024 && u < units.length - 1) {
+    v /= 1024
+    u++
+  }
+  const digits = u === 0 || v >= 100 ? 0 : 1
+  return `${fmt().number(v, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })} ${units[u]}`
+}
+const shown = shownBytes
+const signed = (d: number): string => `${d < 0 ? '-' : '+'}${shown(Math.abs(d))}`
 
 function row(it: StorageItem, ctx: QueryContext): { name: string; path: string; bytes: number; size: string } {
   return { name: ctx.mask(it.name), path: ctx.mask(it.path), bytes: it.bytes, size: size(it.bytes) }
@@ -173,29 +191,31 @@ export function runQuery(rawCall: QueryCall, ctx: QueryContext): QueryResult {
           }),
           cats.map((c) => ({ id: c.id, label: c.label, kind: c.kind, bytes: c.bytes, size: size(c.bytes), note: c.note }))
         )
-        const lines = [`Scanned: ${size(f.totalBytes)}${f.drive ? `, drive ${size(f.drive.totalBytes)} with ${size(f.drive.freeBytes)} free` : ''}`, ...cats.map((c) => `${c.label}: ${size(c.bytes)}`)]
+        const lines = [f.drive ? t('space.q.scannedDrive', { size: shown(f.totalBytes), total: shown(f.drive.totalBytes), free: shown(f.drive.freeBytes) }) : t('space.q.scanned', { size: shown(f.totalBytes) }), ...cats.map((c) => `${c.label}: ${shown(c.bytes)}`)]
         return ok(json, lines)
       }
       case 'fileTypeTotals': {
         let typeBytes = f.types
-        let where = 'the whole scan'
+        let where = 'the whole scan' // for the model (English, like the rest of its protocol)
+        let shownWhere: string | null = null
         if (call.path) {
           const r = resolveFolder(call.path, ctx)
           typeBytes = ctx.tree.view(r.id).typeBytes
           where = ctx.mask(r.path)
+          shownWhere = where
         }
-        const rows = FILE_TYPE_IDS.filter((t) => typeBytes[t] > 0)
+        const rows = FILE_TYPE_IDS.filter((ft) => typeBytes[ft] > 0)
           .sort((a, b) => typeBytes[b] - typeBytes[a])
-          .map((t) => ({ type: FILE_TYPE_LABELS[t], bytes: typeBytes[t], size: size(typeBytes[t]) }))
-        const { json } = fit((r) => ({ where, types: r }), rows)
-        return ok(json, [`File types in ${where}`, ...rows.map((r) => `${r.type}: ${r.size}`)])
+          .map((ft) => ({ type: t(`tools.fileType.${ft}`), bytes: typeBytes[ft], size: size(typeBytes[ft]), shown: shown(typeBytes[ft]) }))
+        const { json } = fit((r) => ({ where, types: r }), rows.map(({ shown: _shown, ...r }) => r))
+        return ok(json, [shownWhere === null ? t('space.q.typesWhole') : t('space.q.typesIn', { where: shownWhere }), ...rows.map((r) => `${r.type}: ${r.shown}`)])
       }
       case 'folderSize': {
         const r = resolveFolder(call.path, ctx)
         const n = ctx.tree.view(r.id).node
         const pct = f.totalBytes > 0 ? Math.round((n.size / f.totalBytes) * 1000) / 10 : 0
         const json = JSON.stringify({ path: ctx.mask(r.path), bytes: n.size, size: size(n.size), files: n.files, percentOfScan: pct })
-        return ok(json, [`${ctx.mask(n.name)}: ${size(n.size)}, ${n.files.toLocaleString('en-US')} files, ${pct}% of the scan`], r.id > 0 ? [{ name: ctx.mask(n.name), nodeId: r.id }] : [])
+        return ok(json, [t('space.q.folderSize', { name: ctx.mask(n.name), size: shown(n.size), files: fmt().number(n.files), pct: fmt().number(pct) })], r.id > 0 ? [{ name: ctx.mask(n.name), nodeId: r.id }] : [])
       }
       case 'largestFolders': {
         const r = resolveFolder(call.path, ctx)
@@ -212,7 +232,7 @@ export function runQuery(rawCall: QueryCall, ctx: QueryContext): QueryResult {
         const { json, kept } = fit((x) => ({ folder: ctx.mask(r.path), folderBytes: v.node.size, folderSize: size(v.node.size), folders: x }), rows)
         return ok(
           json,
-          [`Inside ${ctx.mask(v.node.name)} (${size(v.node.size)})`, ...rows.slice(0, kept).map((x) => `${x.name}: ${x.size}`)],
+          [t('space.q.inside', { name: ctx.mask(v.node.name), size: shown(v.node.size) }), ...rows.slice(0, kept).map((x) => `${x.name}: ${shown(x.bytes)}`)],
           kids.slice(0, kept).map((c) => ({ name: ctx.mask(c.name), nodeId: c.id }))
         )
       }
@@ -223,7 +243,7 @@ export function runQuery(rawCall: QueryCall, ctx: QueryContext): QueryResult {
           (rows) => ({ gameCount: f.games.length, totalBytes: total, total: size(total), games: rows }),
           games.map((g) => row(g, ctx))
         )
-        const lines = f.games.length === 0 ? ['No known game folder is inside this scan.'] : [`${f.games.length} games, ${size(total)} together`, ...games.slice(0, kept).map((g) => `${ctx.mask(g.name)}: ${size(g.bytes)}`)]
+        const lines = f.games.length === 0 ? [t('space.r.noGameShort')] : [t('space.q.games', { n: fmt().number(f.games.length), size: shown(total) }), ...games.slice(0, kept).map((g) => `${ctx.mask(g.name)}: ${shown(g.bytes)}`)]
         return ok(
           json,
           lines,
@@ -234,7 +254,7 @@ export function runQuery(rawCall: QueryCall, ctx: QueryContext): QueryResult {
         const c = f.changes
         if (!c) {
           const json = JSON.stringify({ available: false, reason: 'There is no earlier scan of this same folder or drive recorded yet.' })
-          return ok(json, ['No earlier scan of this folder or drive is recorded yet.'])
+          return ok(json, [t('space.q.noEarlier')])
         }
         const { json } = fit(
           (rows) => ({
@@ -247,13 +267,13 @@ export function runQuery(rawCall: QueryCall, ctx: QueryContext): QueryResult {
           }),
           c.items.map((i) => ({ what: i.label, before: i.before, after: i.after, delta: i.delta, change: `${i.delta < 0 ? '-' : '+'}${size(Math.abs(i.delta))}` }))
         )
-        const lines = [`Since ${new Date(c.previousAt).toISOString().slice(0, 16).replace('T', ' ')}: scanned total ${c.totalDelta < 0 ? '-' : '+'}${size(Math.abs(c.totalDelta))}`, ...c.items.map((i) => `${i.label}: ${i.delta < 0 ? '-' : '+'}${size(Math.abs(i.delta))}`)]
+        const lines = [t('space.q.since', { when: new Date(c.previousAt).toISOString().slice(0, 16).replace('T', ' '), delta: signed(c.totalDelta) }), ...c.items.map((i) => `${i.label}: ${signed(i.delta)}`)]
         return ok(json, lines)
       }
       case 'cleanerCandidates': {
         if (!f.cleaner.scanned) {
           const json = JSON.stringify({ scanned: false, note: 'The Disk cleaner has not been scanned in this session. Nothing can be recommended until it is.' })
-          return ok(json, ['The Disk cleaner has not been scanned yet.'], [], true)
+          return ok(json, [t('space.q.cleanerNotScanned')], [], true)
         }
         const cands = f.cleaner.candidates.slice(0, MAX_ROWS)
         const { json, kept } = fit(
@@ -265,7 +285,7 @@ export function runQuery(rawCall: QueryCall, ctx: QueryContext): QueryResult {
           }),
           cands.map((c) => ({ id: c.id, label: c.label, bytes: c.bytes, size: size(c.bytes), files: c.files, canClearHere: c.access === 'user', note: c.note }))
         )
-        const lines = cands.length === 0 ? ['The Disk cleaner found nothing to clear.'] : cands.slice(0, kept).map((c) => `${c.label}: ${size(c.bytes)}${c.access === 'user' ? '' : ' (needs administrator rights)'}`)
+        const lines = cands.length === 0 ? [t('space.q.cleanerNothing')] : cands.slice(0, kept).map((c) => (c.access === 'user' ? `${c.label}: ${shown(c.bytes)}` : t('space.q.needsAdmin', { label: c.label, size: shown(c.bytes) })))
         return ok(json, lines, [], true)
       }
     }

@@ -7,6 +7,8 @@
  * (the person is told to look under "Based on"), because a model is exactly where arithmetic goes wrong.
  */
 
+import { t } from '../i18n'
+
 const UNIT_MUL: Record<string, number> = {
   b: 1,
   kb: 1024,
@@ -19,7 +21,6 @@ const UNIT_MUL: Record<string, number> = {
   tib: 1024 ** 4
 }
 
-export const UNVERIFIED_TAG = 'could not verify this number'
 
 // 1,234 | 12 | 12.5 ; optional unit. A digit run glued to letters (a name like "v2") is not a claim.
 const NUMBER = /(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s?(TB|TiB|GB|GiB|MB|MiB|KB|KiB|B|%|percent)(?![A-Za-z]))?(?![\w])/g
@@ -104,11 +105,12 @@ export interface GroundedText {
 /** Appends "(could not verify this number)" after every number the evidence does not support. */
 export function checkNumbers(answer: string, ev: Evidence): GroundedText {
   const unverified: string[] = []
+  const tag = t('space.unverified')
   let out = ''
   let at = 0
   for (const t of extractNumbers(answer)) {
     if (supported(t, ev)) continue
-    out += answer.slice(at, t.end) + ` (${UNVERIFIED_TAG})`
+    out += answer.slice(at, t.end) + ` (${tag})`
     at = t.end
     if (!unverified.includes(t.text)) unverified.push(t.text)
   }

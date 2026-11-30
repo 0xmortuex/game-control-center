@@ -6,6 +6,7 @@
  * that one field is left out: an unknown value is absent, never guessed.
  */
 import type { SessionContext } from '../../shared/sessions'
+import { t } from '../i18n'
 
 export interface ContextReaders {
   /** os.release(), cheap and always available. */
@@ -24,25 +25,25 @@ export interface ContextReaders {
 
 export async function readSessionContext(r: ContextReaders, report: (message: string) => void): Promise<SessionContext> {
   const out: { -readonly [K in keyof SessionContext]: SessionContext[K] } = {}
-  const guarded = async <T>(what: string, fn: () => T | Promise<T>): Promise<T | null> => {
+  const guarded = async <T>(what: 'osBuild' | 'gpuDriver' | 'refreshHz' | 'powerPlan' | 'exePath' | 'file', fn: () => T | Promise<T>): Promise<T | null> => {
     try {
       return await fn()
     } catch (err) {
-      report(`What changed: could not read ${what}: ${err instanceof Error ? err.message : String(err)}`)
+      report(t('sessions.ctx.problem', { what: t(`sessions.ctx.${what}`), detail: err instanceof Error ? err.message : String(err) }))
       return null
     }
   }
-  const build = await guarded('the Windows build', r.osBuild)
+  const build = await guarded('osBuild', r.osBuild)
   if (build) out.osBuild = build.slice(0, 40)
-  const driver = await guarded('the graphics driver version', r.gpuDriver)
+  const driver = await guarded('gpuDriver', r.gpuDriver)
   if (driver) out.gpuDriver = driver.slice(0, 40)
-  const hz = await guarded('the refresh rate', r.refreshHz)
+  const hz = await guarded('refreshHz', r.refreshHz)
   if (hz !== null && Number.isInteger(hz) && hz > 0 && hz <= 1000) out.refreshHz = hz
-  const plan = await guarded('the power plan', r.powerPlan)
+  const plan = await guarded('powerPlan', r.powerPlan)
   if (plan) out.powerPlan = plan.slice(0, 60)
-  const path = await guarded('where the game runs from', r.exePath)
+  const path = await guarded('exePath', r.exePath)
   if (path) {
-    const st = await guarded('the game file', () => r.statFile(path))
+    const st = await guarded('file', () => r.statFile(path))
     if (st !== null && Number.isFinite(st.mtimeMs)) {
       out.exeSize = st.size
       out.exeModified = new Date(st.mtimeMs).toISOString()

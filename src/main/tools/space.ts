@@ -9,6 +9,7 @@
  * entry that keeps its count and size.
  */
 import path from 'node:path'
+import { fmt, t } from '../i18n'
 import { FILE_TYPE_IDS, type FileTypeId, type LargestFile, type SpaceNode, type SpaceSummary, type SpaceView } from '../../shared/tools'
 import type { MftData, MftDir } from '../../shared/space-mft'
 import { PathRefusedError, foldAscii, strictNormalize, type RealPathFn } from './allowlist'
@@ -93,7 +94,7 @@ export class SpaceTree {
     const tree = new SpaceTree(root)
     const started = Date.now()
     await tree.run(opts)
-    if ((tree.recs[0] as Rec).unreadable) throw new Error(`${root} could not be opened (access denied or not found).`)
+    if ((tree.recs[0] as Rec).unreadable) throw new Error(t('space.cannotOpen', { root }))
     tree.finish()
     tree.elapsedMs = Date.now() - started
     return tree
@@ -122,10 +123,10 @@ export class SpaceTree {
     let startRef = 5
     for (const seg of root.slice(3).split('\\').filter((s) => s !== '')) {
       const next = (children.get(startRef) ?? []).find((d) => d.name.toLowerCase() === seg.toLowerCase() && !d.link)
-      if (!next) throw new Error(`${root} is not in the disk index.`)
+      if (!next) throw new Error(t('space.notInIndex', { root }))
       startRef = next.ref
     }
-    if (!byRef.has(startRef)) throw new Error(`${root} is not in the disk index.`)
+    if (!byRef.has(startRef)) throw new Error(t('space.notInIndex', { root }))
 
     const idOfRef = new Map<number, number>()
     const apply = (d: MftDir, id: number): void => {
@@ -425,7 +426,7 @@ export class SpaceTree {
   }
 
   view(id: number): SpaceView {
-    if (!this.has(id)) throw new Error(`this folder is not in the scan (it may have been removed)`)
+    if (!this.has(id)) throw new Error(t('space.notInScan'))
     const rec = this.recs[id] as Rec
     if (rec.kind !== 'dir') throw new Error('only folders can be opened')
     const trail: { id: number; name: string }[] = []
@@ -447,7 +448,7 @@ export class SpaceTree {
       restFiles += r.files
     }
     if (restItems > 0 || rec.smallFiles > 0) {
-      const what = restItems > 0 ? `${(restItems + (rec.smallFiles > 0 ? 1 : 0)).toLocaleString('en-US')} smaller items` : `${rec.smallFiles.toLocaleString('en-US')} smaller files`
+      const what = restItems > 0 ? t('space.smallerItems', { n: fmt().number(restItems + (rec.smallFiles > 0 ? 1 : 0)) }) : t('space.smallerFiles', { n: fmt().number(rec.smallFiles) })
       children.push({
         id: -(id + 1),
         name: what,
@@ -547,9 +548,9 @@ export function assertInsideScan(rootPath: string, candidate: string, realpath: 
   }
   const root = foldAscii(strictNormalize(rootPath))
   const rootPrefix = root.endsWith('\\') ? root : root + '\\'
-  if (!foldAscii(given).startsWith(rootPrefix)) throw new PathRefusedError(`${candidate} is not inside the scanned folder`)
+  if (!foldAscii(given).startsWith(rootPrefix)) throw new PathRefusedError(t('space.notInsideScan', { path: candidate }))
   const real = realpath(given)
   if (foldAscii(strictNormalize(real)) !== foldAscii(given)) {
-    throw new PathRefusedError(`${candidate} really lives at ${real} (a short name, junction or link), so it is left alone`)
+    throw new PathRefusedError(t('tools.refuse.realElsewhere', { path: candidate, real }))
   }
 }

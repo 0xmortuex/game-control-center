@@ -4,6 +4,7 @@
  * whole of it. Nothing here reads a disk; the helper does that (helper/handlers.ts).
  */
 import type { HelperCommand, HelperEvent, HelperResults } from '../../helper/protocol'
+import { t } from '../../i18n'
 import type { MftBigFile, MftData, MftDir } from '../../../shared/space-mft'
 import { ScanCancelledError } from '../walk'
 
@@ -56,7 +57,7 @@ export async function readDiskIndex(helper: DiskIndexHelper, drive: string, opts
   try {
     const result = (await client.request({ type: 'space.mft', job, drive }, REPLY_TIMEOUT_MS)) as HelperResults['space.mft']
     if (opts.signal?.aborted) throw new ScanCancelledError()
-    if (dirs.length !== result.dirs) throw new Error(`The disk index arrived incomplete (${dirs.length} of ${result.dirs} folders).`)
+    if (dirs.length !== result.dirs) throw new Error(t('space.indexIncomplete', { got: dirs.length, total: result.dirs }))
     return { data: { dirs, bigFiles }, records: result.records, helperMs: result.elapsedMs }
   } catch (err) {
     if (opts.signal?.aborted) throw new ScanCancelledError()

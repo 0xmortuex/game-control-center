@@ -4,7 +4,10 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DELETE_CONCURRENCY, RECYCLE_CONCURRENCY, runClean, scanCategories, selectionTotals, type CleanerEnv, type CleanScan, type RunDeps } from '../src/main/tools/cleaner'
 import { ToolsService, type ToolsServiceDeps } from '../src/main/tools/service'
-import { CLEAN_ALREADY_RUNNING, type ToolsProgress } from '../src/shared/tools'
+import type { ToolsProgress } from '../src/shared/tools'
+import { i18nFor } from '../src/shared/i18n'
+
+const CLEAN_ALREADY_RUNNING = i18nFor('en').t('tools.clean.alreadyRunning')
 import { estimateRemaining } from '../src/renderer/src/pages/tools-format'
 
 const NOW = Date.UTC(2026, 9, 12)

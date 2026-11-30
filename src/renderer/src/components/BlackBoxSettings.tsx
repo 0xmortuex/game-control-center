@@ -4,16 +4,29 @@ import type { BlackBoxSnapshot } from '../../../shared/blackbox'
 import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
 import { AsyncButton, Button, Card, Field, Modal, Notice, SwitchRow } from './ui'
+import { useI18n } from '../i18n'
 
 const DAYS = [30, 90, 180, 365]
 const MEGABYTES = [100, 200, 500, 1000]
 
-function mb(bytes: number): string {
-  return `${(bytes / 1048576).toFixed(1)} MB`
+
+/** A translated sentence with one value (a folder path) in the monospace font. */
+function monoPart(text: string, part: string): ReactNode {
+  const i = part === '' ? -1 : text.indexOf(part)
+  if (i < 0) return text
+  return (
+    <>
+      {text.slice(0, i)}
+      <span className="mono">{part}</span>
+      {text.slice(i + part.length)}
+    </>
+  )
 }
 
 /** Settings card for the PC Black Box: on/off, how long to keep, the folder, and clearing it. */
 export function BlackBoxSettingsCard(): ReactNode {
+  const { t, fmt } = useI18n()
+  const mb = (bytes: number): string => t('blackbox.mb', { n: fmt.number(bytes / 1048576, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }) })
   const { run } = useApp()
   const [snap, setSnap] = useState<BlackBoxSnapshot | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -30,68 +43,68 @@ export function BlackBoxSettingsCard(): ReactNode {
     }
   }, [])
 
-  const set = (patch: Parameters<typeof invoke<'blackbox:set'>>[1]): Promise<void> => run('Save', async () => setSnap(await invoke('blackbox:set', patch)))
+  const set = (patch: Parameters<typeof invoke<'blackbox:set'>>[1]): Promise<void> => run(t('blackbox.set.saveRun'), async () => setSnap(await invoke('blackbox:set', patch)))
   const s = snap?.settings
 
   return (
-    <Card title="PC Black Box" icon={Archive}>
+    <Card title={t('blackbox.set.title')} icon={Archive}>
       <div className="stack">
         <p className="muted small" style={{ margin: 0 }}>
-          A private timeline of what happened on this PC while you played: games starting and ending, changes the app made and put back, network checks, Windows updates. It is a plain folder of text files, kept only on this PC. No network, no screen or keyboard capture, no web page content. You can delete the folder at any time.
+          {t('blackbox.set.intro')}
         </p>
         {error && <Notice tone="danger">{error}</Notice>}
         {snap?.loadError && (
-          <Notice tone="danger" title="The settings file could not be used">
+          <Notice tone="danger" title={t('blackbox.set.brokenTitle')}>
             {snap.loadError}
             <div className="btn-row" style={{ marginTop: 10 }}>
-              <AsyncButton onRun={() => run('Black Box', async () => setSnap(await invoke('blackbox:resetBroken')), 'Started with the defaults; the old file was kept as a copy.')}>
-                Keep a copy and start fresh
+              <AsyncButton onRun={() => run(t('blackbox.set.run'), async () => setSnap(await invoke('blackbox:resetBroken')), t('blackbox.set.freshDone'))}>
+                {t('blackbox.set.keepCopy')}
               </AsyncButton>
             </div>
           </Notice>
         )}
         {snap?.writeProblem && (
-          <Notice tone="warn" title="An event could not be written">
+          <Notice tone="warn" title={t('blackbox.tl.writeProblem')}>
             {snap.writeProblem}
           </Notice>
         )}
         {s && snap && (
           <>
-            <SwitchRow title="Record the timeline" desc="Off stops new events; what is already recorded stays until you clear it." checked={s.enabled} onChange={(enabled) => void set({ enabled })} />
+            <SwitchRow title={t('blackbox.set.record')} desc={t('blackbox.set.recordDesc')} checked={s.enabled} onChange={(enabled) => void set({ enabled })} />
             <div className="grid cols-2">
-              <Field label="Keep events for" htmlFor="bb-days">
+              <Field label={t('blackbox.set.keepFor')} htmlFor="bb-days">
                 <select id="bb-days" className="input" value={s.retentionDays} onChange={(e) => void set({ retentionDays: Number(e.target.value) })}>
                   {[...new Set([...DAYS, s.retentionDays])]
                     .sort((a, b) => a - b)
                     .map((d) => (
                       <option key={d} value={d}>
-                        {d} days
+                        {t('blackbox.set.days', { n: d })}
                       </option>
                     ))}
                 </select>
               </Field>
-              <Field label="At most" htmlFor="bb-mb" hint="The oldest days are deleted first when either limit is reached.">
+              <Field label={t('blackbox.set.atMost')} htmlFor="bb-mb" hint={t('blackbox.set.atMostHint')}>
                 <select id="bb-mb" className="input" value={s.maxMegabytes} onChange={(e) => void set({ maxMegabytes: Number(e.target.value) })}>
                   {[...new Set([...MEGABYTES, s.maxMegabytes])]
                     .sort((a, b) => a - b)
                     .map((m) => (
                       <option key={m} value={m}>
-                        {m} MB
+                        {t('blackbox.mb', { n: m })}
                       </option>
                     ))}
                 </select>
               </Field>
             </div>
             <p className="faint small" style={{ margin: 0 }}>
-              {snap.files} day file(s), {mb(snap.bytes)}
-              {snap.oldestDay ? `, from ${snap.oldestDay}` : ''}. Folder: <span className="mono">{snap.dir}</span>
+              {snap.oldestDay ? t('blackbox.set.filesFrom', { n: snap.files, size: mb(snap.bytes), day: snap.oldestDay }) : t('blackbox.set.files', { n: snap.files, size: mb(snap.bytes) })}.{' '}
+              {monoPart(t('blackbox.set.folder', { dir: snap.dir }), snap.dir)}
             </p>
             <div className="btn-row">
-              <AsyncButton icon={FolderOpen} disabled={snap.safeMode} onRun={() => run('Open folder', () => invoke('blackbox:openFolder'))}>
-                Open the folder
+              <AsyncButton icon={FolderOpen} disabled={snap.safeMode} onRun={() => run(t('blackbox.set.openRun'), () => invoke('blackbox:openFolder'))}>
+                {t('blackbox.set.open')}
               </AsyncButton>
               <Button variant="danger" icon={Trash2} disabled={snap.files === 0} onClick={() => setConfirmClear(true)}>
-                Clear the Black Box
+                {t('blackbox.set.clear')}
               </Button>
             </div>
           </>
@@ -99,27 +112,27 @@ export function BlackBoxSettingsCard(): ReactNode {
       </div>
       {confirmClear && snap && (
         <Modal
-          title="Clear the Black Box?"
+          title={t('blackbox.set.clearTitle')}
           onClose={() => setConfirmClear(false)}
           footer={
             <>
-              <Button onClick={() => setConfirmClear(false)}>Keep it</Button>
+              <Button onClick={() => setConfirmClear(false)}>{t('blackbox.set.keepIt')}</Button>
               <AsyncButton
                 variant="danger"
                 onRun={() =>
-                  run('Clear the Black Box', async () => {
+                  run(t('blackbox.set.clear'), async () => {
                     setSnap(await invoke('blackbox:clear'))
                     setConfirmClear(false)
                   })
                 }
               >
-                Delete {snap.files} day file(s)
+                {t('blackbox.set.deleteFiles', { n: snap.files })}
               </AsyncButton>
             </>
           }
         >
           <p style={{ margin: 0 }}>
-            This deletes the recorded timeline ({mb(snap.bytes)}) from this PC. It cannot be undone. Your play history and the change history are separate and are not touched.
+            {t('blackbox.set.clearBody', { size: mb(snap.bytes) })}
           </p>
         </Modal>
       )}

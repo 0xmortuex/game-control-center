@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { compareCards, HIST_BINS, histBin, sharesFromCounts, type RunCard } from '../src/shared/runcard'
+import { i18nFor } from '../src/shared/i18n'
+
+const I18N_EN = i18nFor('en')
 import { card } from './runcard-fixtures'
 
 function withHw(c: RunCard, hw: Partial<RunCard['hardware']>): RunCard {
@@ -10,7 +13,7 @@ describe('run card comparison wording', () => {
   it('says different hardware is not a fair comparison and never calls a winner', () => {
     const mine = card({ avgFps: 100 })
     const theirs = withHw(card({ avgFps: 200 }), { gpu: 'NVIDIA GeForce RTX 4090' })
-    const c = compareCards(mine, theirs)
+    const c = compareCards(I18N_EN, mine, theirs)
     expect(c.fair).toBe(false)
     expect(c.hardware).toBe('different')
     expect(c.cautions.join(' ')).toMatch(/Different hardware: not a fair comparison/)
@@ -19,36 +22,36 @@ describe('run card comparison wording', () => {
   })
 
   it('always warns that one run each is noisy', () => {
-    const c = compareCards(card(), card())
+    const c = compareCards(I18N_EN, card(), card())
     expect(c.cautions.join(' ')).toMatch(/One run each is noisy/)
   })
 
   it('same game, same hardware, long runs is fair, and a small gap is called noise', () => {
-    const c = compareCards(card({ avgFps: 100 }), card({ avgFps: 102 }))
+    const c = compareCards(I18N_EN, card({ avgFps: 100 }), card({ avgFps: 102 }))
     expect(c.fair).toBe(true)
     expect(c.rows.find((r) => r.label === 'Average FPS')?.note).toMatch(/inside normal run-to-run noise/)
   })
 
   it('a big gap on fair terms is stated as a percentage', () => {
-    const c = compareCards(card({ avgFps: 100 }), card({ avgFps: 130 }))
+    const c = compareCards(I18N_EN, card({ avgFps: 100 }), card({ avgFps: 130 }))
     expect(c.rows.find((r) => r.label === 'Average FPS')?.note).toBe('30% higher on the other card')
   })
 
   it('a short run is never fair', () => {
-    const c = compareCards(card({ durationSec: 120 }), card())
+    const c = compareCards(I18N_EN, card({ durationSec: 120 }), card())
     expect(c.fair).toBe(false)
     expect(c.cautions.join(' ')).toMatch(/shorter than 5 min/)
   })
 
   it('hardware left out of a card is "not a fair comparison", not "same"', () => {
-    const c = compareCards(card(), withHw(card(), { gpu: null, cpu: null }))
+    const c = compareCards(I18N_EN, card(), withHw(card(), { gpu: null, cpu: null }))
     expect(c.fair).toBe(false)
     expect(c.hardware).toBe('unknown')
     expect(c.cautions.join(' ')).toMatch(/left out/)
   })
 
   it('different games are flagged', () => {
-    const c = compareCards(card(), card({ game: 'Fortnite' }))
+    const c = compareCards(I18N_EN, card(), card({ game: 'Fortnite' }))
     expect(c.sameGame).toBe(false)
     expect(c.fair).toBe(false)
     expect(c.cautions[0]).toMatch(/Different games/)
@@ -57,7 +60,7 @@ describe('run card comparison wording', () => {
   it('lists what differs in settings, with tweaks on each side', () => {
     const mine = card()
     const theirs = card({ settings: { resolution: '2560x1440', preset: 'Low', boostPreset: 'Safe', tweaks: ['USB selective suspend'] } })
-    const c = compareCards(mine, theirs)
+    const c = compareCards(I18N_EN, mine, theirs)
     const text = c.settingDifferences.join(' ')
     expect(text).toMatch(/Resolution: you have 1920x1080, the other card has 2560x1440/)
     expect(text).toMatch(/Boost preset/)
@@ -66,12 +69,12 @@ describe('run card comparison wording', () => {
   })
 
   it('offers the histogram overlay only when both cards have one', () => {
-    expect(compareCards(card(), card()).histogram).not.toBeNull()
-    expect(compareCards(card(), card({ histogram: null })).histogram).toBeNull()
+    expect(compareCards(I18N_EN, card(), card()).histogram).not.toBeNull()
+    expect(compareCards(I18N_EN, card(), card({ histogram: null })).histogram).toBeNull()
   })
 
   it('handles missing FPS without inventing a difference', () => {
-    const c = compareCards(card({ avgFps: null }), card())
+    const c = compareCards(I18N_EN, card({ avgFps: null }), card())
     expect(c.rows.find((r) => r.label === 'Average FPS')?.note).toBeNull()
   })
 })

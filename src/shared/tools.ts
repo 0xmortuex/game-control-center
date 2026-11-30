@@ -33,9 +33,6 @@ export type CleanCategoryId = (typeof CLEAN_CATEGORY_IDS)[number]
 export const CLEAN_MODES = ['delete', 'recycle'] as const
 export type CleanMode = (typeof CLEAN_MODES)[number]
 
-/** The message of the refusal when a clean-up is started (or a scan is asked for) while one is running. The page recognises it and shows the running state instead of an error. */
-export const CLEAN_ALREADY_RUNNING = 'A clean-up is already running.'
-
 export interface CleanCategory {
   id: CleanCategoryId
   label: string
@@ -126,17 +123,7 @@ export interface CleanLogEntry {
 
 export type FileTypeId = 'video' | 'audio' | 'image' | 'archive' | 'document' | 'code' | 'program' | 'disc' | 'other'
 export const FILE_TYPE_IDS: readonly FileTypeId[] = ['video', 'audio', 'image', 'archive', 'document', 'code', 'program', 'disc', 'other']
-export const FILE_TYPE_LABELS: Record<FileTypeId, string> = {
-  video: 'Video',
-  audio: 'Audio',
-  image: 'Images',
-  archive: 'Archives',
-  document: 'Documents',
-  code: 'Code and data',
-  program: 'Programs and libraries',
-  disc: 'Disc images and virtual disks',
-  other: 'Other'
-}
+/* The names of the file types are the catalog keys `tools.fileType.<id>`. */
 
 export interface SpaceDrive {
   path: string

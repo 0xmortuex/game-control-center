@@ -13,6 +13,7 @@
  * A counter Windows does not have is left out and the reading is null: nothing is invented.
  */
 import { CounterStream, GpuEngineSampler, STALE_MS, type SamplerDeps, type SpawnFn } from '../overlay/counters'
+import { t } from '../i18n'
 import type { ProcLoad } from '../../shared/lag-engine'
 
 // ---- the counters ----------------------------------------------------------------------------
@@ -271,7 +272,7 @@ export class LagCounterSource {
         this.sysPaths.push(local)
       } catch (err) {
         // A counter this Windows does not have: that reading stays empty, the others still work.
-        this.tell(`Lag detective: ${(err as Error).message}`)
+        this.tell(t('blackbox.main.lagProblem', { detail: (err as Error).message }))
       }
     }
     for (const c of PROCESS_COUNTERS) {
@@ -280,7 +281,7 @@ export class LagCounterSource {
         this.procLocal.set(c.key, local)
         this.procPaths.push(local)
       } catch (err) {
-        this.tell(`Lag detective: ${(err as Error).message}`)
+        this.tell(t('blackbox.main.lagProblem', { detail: (err as Error).message }))
       }
     }
   }
@@ -302,7 +303,7 @@ export class LagCounterSource {
             this.lastSys = { at: this.d.now(), value: foldSystemRow(values, this.sysCols) }
             this.d.onCost?.(this.perf() - t0)
           },
-          onProblem: (m) => this.tell(`Lag detective (machine counters): ${m}`)
+          onProblem: (m) => this.tell(t('blackbox.main.lagMachine', { detail: m }))
         },
         this.d.spawnFn,
         this.d.exe
@@ -326,7 +327,7 @@ export class LagCounterSource {
             this.lastProcs = { at: this.d.now(), value: foldProcessRow(values, this.procCols, this.d.cores, this.d.exclude()) }
             this.d.onCost?.(this.perf() - t0)
           },
-          onProblem: (m) => this.tell(`Lag detective (program counters): ${m}`)
+          onProblem: (m) => this.tell(t('blackbox.main.lagPrograms', { detail: m }))
         },
         this.d.spawnFn,
         this.d.exe

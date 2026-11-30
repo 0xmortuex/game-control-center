@@ -7,10 +7,13 @@ import { describe, expect, it } from 'vitest'
 import { LagTracker, emptySample } from '../src/shared/lag-engine'
 import { LagRecorder, OverheadMeter, type InputReading, type LagInputs } from '../src/main/lag/recorder'
 import { run } from './lag-fixtures'
+import { i18nFor } from '../src/shared/i18n'
+
+const I18N_EN = i18nFor('en')
 
 describe('per-tick cost', () => {
   it('feeding a quiet second stays far below a millisecond, with the clock reading present', () => {
-    const tr = new LagTracker({ sensitivity: 'normal', newId: () => 'x' })
+    const tr = new LagTracker({ i18n: I18N_EN,  sensitivity: 'normal', newId: () => 'x' })
     const samples = run(0, 3000, () => ({ gpuClockPct: 99 }))
     const t0 = performance.now()
     for (const s of samples) tr.push(s)
@@ -19,7 +22,7 @@ describe('per-tick cost', () => {
   })
 
   it('the one-off cost of explaining an incident (ranking, evidence, context) is small', () => {
-    const tr = new LagTracker({ sensitivity: 'normal', newId: () => `i${Math.random()}` })
+    const tr = new LagTracker({ i18n: I18N_EN,  sensitivity: 'normal', newId: () => `i${Math.random()}` })
     const samples = run(0, 400, (i) => (i % 40 === 20 ? { frametimeMs: 180, fps: 50, diskBusy: 100, diskQueue: 5, procs: [{ name: 'TiWorker', cpu: 30, ioBps: 70_000_000 }] } : { gpuClockPct: 97 }))
     const t0 = performance.now()
     let found = 0

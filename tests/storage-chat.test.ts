@@ -9,7 +9,7 @@ import { buildStorageFacts, rootKeyFor, toHistoryRecord, type FactsEnv } from '.
 import { checkNumbers, collectEvidence, extractNumbers } from '../src/main/storage/grounding'
 import { StorageHistory } from '../src/main/storage/history'
 import { parseModelTurn, resolveFolder, runQuery, type QueryContext } from '../src/main/storage/queries'
-import { DELETE_REFUSAL, StorageChatError, StorageChatService, stripUnsafeAdvice, type CoachLike } from '../src/main/storage/service'
+import { deleteRefusal, StorageChatError, StorageChatService, stripUnsafeAdvice, type CoachLike } from '../src/main/storage/service'
 import { SpaceTree } from '../src/main/tools/space'
 import type { DirEntry, StatInfo, WalkIo } from '../src/main/tools/walk'
 import type { CleanScanResult } from '../src/shared/tools'
@@ -494,7 +494,7 @@ describe('StorageChatService', () => {
     if (r.kind !== 'answer') throw new Error('expected an answer')
     expect(r.text).toContain('shader cache')
     expect(r.text).not.toMatch(/save games/i)
-    expect(r.notes).toContain(DELETE_REFUSAL)
+    expect(r.notes).toContain(deleteRefusal())
     expect(r.actions.some((a) => a.kind === 'cleaner')).toBe(true)
   })
 
@@ -707,8 +707,9 @@ describe('the chat cannot change anything', () => {
   })
 
   it('imports nothing that can delete, move, spawn or touch the file system', () => {
-    // Allowed: the scan tree's pure helpers, the shared types, node:crypto, the versioned store (history file only).
-    const allowed = [/^\.\.\/\.\.\/shared\//, /^\.\.\/tools\/allowlist$/, /^\.\/(facts|grounding|history|queries|service)$/, /^\.\.\/versioned-store$/, /^node:crypto$/, /^zod$/]
+    // Allowed: the scan tree's pure helpers, the shared types, node:crypto, the versioned store (history file only),
+    // the main process's translator (src/main/i18n.ts: pure, it only imports shared/i18n).
+    const allowed = [/^\.\.\/\.\.\/shared\//, /^\.\.\/tools\/allowlist$/, /^\.\.\/i18n$/, /^\.\/(facts|grounding|history|queries|service)$/, /^\.\.\/versioned-store$/, /^node:crypto$/, /^zod$/]
     for (const f of files) {
       const src = fs.readFileSync(path.join(dirPath, f), 'utf8')
       for (const m of src.matchAll(/(?:import|export)[^'"]*from\s+['"]([^'"]+)['"]/g)) {

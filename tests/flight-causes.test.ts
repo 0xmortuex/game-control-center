@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { CONFIDENCE_CAP_CORROBORATED, CONFIDENCE_CAP_NO_BASELINE, CONFIDENCE_CAP_ONE_SIGNAL, LagTracker, analyzeSpike, buildContext, rankWithConfidence, type LagSample, type SpikeEvent } from '../src/shared/lag-engine'
 import { MAX_LONG_POINTS, lagIncidentSchema } from '../src/shared/lag'
 import { run, T0 } from './lag-fixtures'
+import { i18nFor } from '../src/shared/i18n'
+
+const I18N_EN = i18nFor('en')
 
 const SPIKE_AT = 40
 const frameEvent: SpikeEvent = { kind: 'frametime', at: T0 + SPIKE_AT * 1000, value: 160, normal: 7, seconds: 1, fpsLimit: null }
@@ -20,7 +23,7 @@ function series(during: Partial<LagSample>, before: Partial<LagSample> = {}): La
 
 describe('ranked causes carry a confidence and evidence', () => {
   it('a saturated disk with a queue and a named writer is corroborated and lists its evidence', () => {
-    const a = analyzeSpike(
+    const a = analyzeSpike(I18N_EN, 
       series({ diskBusy: 100, diskQueue: 4.2, procs: [{ name: 'TiWorker', cpu: 6, ioBps: 90_000_000 }, { name: 'chrome', cpu: 3, ioBps: 20_000 }] }),
       frameEvent
     )
@@ -32,7 +35,7 @@ describe('ranked causes carry a confidence and evidence', () => {
   })
 
   it('a program using the CPU names the program and for how many seconds', () => {
-    const a = analyzeSpike(series({ cpu: 78, cpuMaxCore: 80, procs: [{ name: 'TiWorker', cpu: 38, ioBps: 1000 }, { name: 'discord', cpu: 2, ioBps: 1000 }] }), frameEvent)
+    const a = analyzeSpike(I18N_EN, series({ cpu: 78, cpuMaxCore: 80, procs: [{ name: 'TiWorker', cpu: 38, ioBps: 1000 }, { name: 'discord', cpu: 2, ioBps: 1000 }] }), frameEvent)
     const top = a.causes[0]
     expect(top?.kind).toBe('cpu-process')
     expect(top?.evidence?.[0]).toBe("CPU 'TiWorker' 38% for 5 s")
@@ -43,7 +46,7 @@ describe('ranked causes carry a confidence and evidence', () => {
 
   it('one reading alone is capped: a card that was already near full is never more than 60% sure', () => {
     // GPU 98% during, 90% before: score 0.45, only the GPU reading moved
-    const a = analyzeSpike(series({ gpu: 98 }, { gpu: 90 }), frameEvent)
+    const a = analyzeSpike(I18N_EN, series({ gpu: 98 }, { gpu: 90 }), frameEvent)
     const top = a.causes.find((c) => c.kind === 'gpu-bound')
     expect(top).toBeDefined()
     expect(top?.confidence).toBeLessThanOrEqual(CONFIDENCE_CAP_ONE_SIGNAL)
@@ -53,7 +56,7 @@ describe('ranked causes carry a confidence and evidence', () => {
   it('with no earlier readings to compare against nothing is more than 50% sure', () => {
     const early: SpikeEvent = { ...frameEvent, at: T0 + 2000 }
     const s = run(0, 12, (i) => (i >= 1 && i <= 4 ? { diskBusy: 100, diskQueue: 8, procs: [{ name: 'TiWorker', cpu: 6, ioBps: 90_000_000 }] } : null))
-    const a = analyzeSpike(s, early)
+    const a = analyzeSpike(I18N_EN, s, early)
     expect(a.causes[0]?.kind).toBe('disk')
     expect(a.causes[0]?.confidence).toBeLessThanOrEqual(CONFIDENCE_CAP_NO_BASELINE)
   })
@@ -66,7 +69,7 @@ describe('ranked causes carry a confidence and evidence', () => {
       cpuMaxCore: 92,
       procs: [{ name: 'MsMpEng', cpu: 30, ioBps: 60_000_000 }, { name: 'chrome', cpu: 3, ioBps: 20_000 }]
     }
-    const mixed = analyzeSpike(series(during), frameEvent)
+    const mixed = analyzeSpike(I18N_EN, series(during), frameEvent)
     expect(mixed.causes.length).toBeGreaterThanOrEqual(2)
     const scores = mixed.causes.map((c) => c.score)
     expect([...scores].sort((x, y) => y - x)).toEqual(scores)
@@ -74,7 +77,7 @@ describe('ranked causes carry a confidence and evidence', () => {
     expect(Math.min(...confs)).toBeGreaterThan(0)
     for (const c of mixed.causes) expect(c.evidence?.length).toBeGreaterThan(0)
     // the same top cause alone is surer than it is among company
-    const alone = analyzeSpike(series({ diskBusy: 96, diskQueue: 3, procs: during.procs as LagSample['procs'] }), frameEvent)
+    const alone = analyzeSpike(I18N_EN, series({ diskBusy: 96, diskQueue: 3, procs: during.procs as LagSample['procs'] }), frameEvent)
     const aloneDisk = alone.causes.find((c) => c.kind === 'disk')
     const mixedDisk = mixed.causes.find((c) => c.kind === 'disk')
     expect(aloneDisk?.confidence).toBeGreaterThanOrEqual(mixedDisk?.confidence ?? 1)
@@ -82,14 +85,14 @@ describe('ranked causes carry a confidence and evidence', () => {
   })
 
   it('nothing obvious stays valid: no causes, no invented confidence', () => {
-    const a = analyzeSpike(series({}), frameEvent)
+    const a = analyzeSpike(I18N_EN, series({}), frameEvent)
     expect(a.verdict).toBe('nothing-obvious')
     expect(a.causes).toEqual([])
     expect(a.headline).toMatch(/Nothing obvious/)
   })
 
   it('a falling graphics card clock under load is a heat or power limit with the clock as evidence', () => {
-    const a = analyzeSpike(series({ gpu: 99, gpuClockPct: 70 }, { gpu: 75, gpuClockPct: 100 }), frameEvent)
+    const a = analyzeSpike(I18N_EN, series({ gpu: 99, gpuClockPct: 70 }, { gpu: 75, gpuClockPct: 100 }), frameEvent)
     const thr = a.causes.find((c) => c.kind === 'throttle')
     expect(thr).toBeDefined()
     expect(thr?.text).toMatch(/clock fell to 70% of its maximum/)
@@ -97,7 +100,7 @@ describe('ranked causes carry a confidence and evidence', () => {
   })
 
   it('the clock and the CPU limit together are one throttle cause with two readings behind it', () => {
-    const a = analyzeSpike(series({ gpu: 99, gpuClockPct: 70, perfLimit: 50 }, { gpu: 75, gpuClockPct: 100 }), frameEvent)
+    const a = analyzeSpike(I18N_EN, series({ gpu: 99, gpuClockPct: 70, perfLimit: 50 }, { gpu: 75, gpuClockPct: 100 }), frameEvent)
     const thr = a.causes.find((c) => c.kind === 'throttle')
     expect(a.causes.filter((c) => c.kind === 'throttle')).toHaveLength(1)
     expect(thr?.evidence).toHaveLength(2)
@@ -134,7 +137,7 @@ describe('pre-spike context is bounded and optional', () => {
   })
 
   it('a tracker incident carries it, validates, and stays small', () => {
-    const tr = new LagTracker({ sensitivity: 'normal', newId: () => 'inc-1', windowSeconds: 90 })
+    const tr = new LagTracker({ i18n: I18N_EN,  sensitivity: 'normal', newId: () => 'inc-1', windowSeconds: 90 })
     const samples = run(0, 120, (i) => (i === 100 ? { frametimeMs: 200, fps: 40, diskBusy: 100, diskQueue: 6, procs: [{ name: 'TiWorker', cpu: 5, ioBps: 80_000_000 }] } : { gpuClockPct: 99 }))
     const out = samples.flatMap((s) => tr.push(s))
     const inc = out[0]
