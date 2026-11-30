@@ -4,6 +4,7 @@
  * already set up (so the new winws.exe is pinned); never automatically otherwise.
  */
 import fs from 'node:fs'
+import { t } from '../i18n'
 import { winwsExePath } from '../bypass/winws-args'
 import {
   buildHelperTaskXml,
@@ -43,13 +44,13 @@ export function helperLaunchSpec(ctx: InstallContext): HelperLaunchSpec {
     const actual = sha256File(winws)
     if (ctx.importedWinwsSha256 !== null && actual !== ctx.importedWinwsSha256) {
       throw new Error(
-        `${winws} differs from the winws.exe you confirmed at the last Zapret import (imported ${ctx.importedWinwsSha256.slice(0, 12)}..., now ${actual.slice(0, 12)}...). Nothing was set up. Use "Verify files now" on the Bypass page, then import Zapret again.`
+        t('main.helper.winwsChanged', { winws, imported: ctx.importedWinwsSha256.slice(0, 12), actual: actual.slice(0, 12) })
       )
     }
     zapretDir = ctx.zapretDir
     winwsSha256 = actual
   } else if (ctx.importedWinwsSha256 !== null) {
-    throw new Error(`winws.exe is missing from the app's Zapret copy (${winws}) although an import was recorded. Nothing was set up. Import Zapret again on the Bypass page.`)
+    throw new Error(t('main.helper.winwsMissing', { winws }))
   }
   return {
     exePath: ctx.execPath,
@@ -65,11 +66,11 @@ export async function installHelper(ctx: InstallContext): Promise<{ winwsPinned:
   const spec = helperLaunchSpec(ctx)
   const xml = buildHelperTaskXml(spec, await currentUserSid())
   await runElevated(buildInstallScript(xml, randomNonce()))
-  if (!(await isHelperTaskInstalled())) throw new Error('The admin prompt finished but the helper task does not exist. Nothing was set up.')
+  if (!(await isHelperTaskInstalled())) throw new Error(t('main.helper.taskMissing'))
   return { winwsPinned: spec.winwsSha256 !== null }
 }
 
 export async function uninstallHelper(): Promise<void> {
   await runElevated(buildUninstallScript())
-  if (await isHelperTaskInstalled()) throw new Error('The helper task still exists after removal.')
+  if (await isHelperTaskInstalled()) throw new Error(t('main.helper.taskStillThere'))
 }

@@ -1,6 +1,7 @@
 /** Global hotkeys (overlay toggle, gamma toggle, crosshair toggle). */
 import { globalShortcut } from 'electron'
 import type { HotkeyStatus } from '../shared/types'
+import { t } from './i18n'
 
 export function pretty(accel: string): string {
   return accel.replace('CommandOrControl', 'Ctrl').replace(/\+/g, ' + ')
@@ -45,15 +46,18 @@ export function registerHotkeys(
   }
   for (const group of byKey.values()) {
     if (group.length < 2) continue
-    const last = group[group.length - 1]
-    const list = group.length === 2 ? group.join(' and ') : `${group.slice(0, -1).join(', ')} and ${last ?? ''}`
-    const message = `${capitalise(list)} use the same hotkey; pick two different ones.`
+    const name = (f: Feature | undefined): string => (f ? t(`main.hotkeys.feature.${f}`) : '')
+    // Three features is the most there are: the list is never longer.
+    const message =
+      group.length === 2
+        ? t('main.hotkeys.clash2', { first: capitalise(name(group[0])), second: name(group[1]) })
+        : t('main.hotkeys.clash3', { first: capitalise(name(group[0])), second: name(group[1]), third: name(group[2]) })
     for (const f of group) result[f] = message
   }
   for (const f of ORDER) {
     if (result[f] !== null) continue // in a clash: not registered at all
     const accel = keys[f]
-    if (!registrar.register(accel, handlers[f])) result[f] = `${pretty(accel)} is already taken by another app; choose another in Settings.`
+    if (!registrar.register(accel, handlers[f])) result[f] = t('main.hotkeys.taken', { keys: pretty(accel) })
   }
   return result
 }

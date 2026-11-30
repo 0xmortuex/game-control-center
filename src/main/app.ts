@@ -271,9 +271,9 @@ function openStore(dataDir: string, language: Language, onMigrated: (from: numbe
     const choice = dialog.showMessageBoxSync({
       type: 'error',
       title: APP_NAME,
-      message: 'The settings file could not be read.',
-      detail: `${err.message}\n\nYou can quit and fix the file, or keep a copy of it and start with default settings.`,
-      buttons: ['Quit', 'Keep a copy and start fresh'],
+      message: t('main.settingsUnreadable.message'),
+      detail: t('main.settingsUnreadable.detail', { error: err.message }),
+      buttons: [t('main.settingsUnreadable.quit'), t('main.settingsUnreadable.keepCopy')],
       defaultId: 0,
       cancelId: 0
     })
@@ -314,7 +314,7 @@ export async function startApp(): Promise<void> {
     // Nothing was restored. The staged folder is kept under another name so the next start is normal and the files can be looked at.
     const kept = path.join(dataDir, `${STAGED_DIR}.failed-${Date.now()}`)
     fs.renameSync(path.join(dataDir, STAGED_DIR), kept)
-    dialog.showErrorBox(`${APP_NAME}: the restore was not applied`, `${(err as Error).message}\n\nYour current files were not changed. The staged files are kept in ${kept}.`)
+    dialog.showErrorBox(t('main.restoreFailed.title', { app: APP_NAME }), t('main.restoreFailed.body', { error: (err as Error).message, kept }))
   }
   // doctor: end
 
@@ -380,9 +380,9 @@ export async function startApp(): Promise<void> {
     try {
       gamma.restore()
     } catch (restoreErr) {
-      problems.push(`Restoring gamma also failed: ${(restoreErr as Error).message}`)
+      problems.push(t('main.crashed.gammaFailed', { error: (restoreErr as Error).message }))
     }
-    dialog.showErrorBox(`${APP_NAME} crashed`, [err.stack ?? String(err), ...problems].join('\n\n'))
+    dialog.showErrorBox(t('main.crashed.title', { app: APP_NAME }), [err.stack ?? String(err), ...problems].join('\n\n'))
     app.exit(1)
   })
 
@@ -490,7 +490,7 @@ export async function startApp(): Promise<void> {
 
   // ---- overlay -------------------------------------------------------------
   const sensors = new SensorReader(
-    realSensorDeps(localCounterPath, (message) => controller.reportError(`Overlay: ${message}`), () => powerMonitor.isOnBatteryPower()) // throttle: AC/battery
+    realSensorDeps(localCounterPath, (message) => controller.reportError(t('main.err.overlay', { error: message })), () => powerMonitor.isOnBatteryPower()) // throttle: AC/battery
   )
   let metricsTimer: NodeJS.Timeout | null = null
   let reading = false
@@ -558,7 +558,7 @@ export async function startApp(): Promise<void> {
       advanced.onMetrics(metrics) // boost2: the A/B measurement reads the same readings the overlay shows
       tune.onMetrics(metrics) // tune: Auto-tune's steady-state blocks read the same readings
     } catch (err) {
-      controller.reportError(`Overlay sensors: ${(err as Error).message}`)
+      controller.reportError(t('main.err.overlaySensors', { error: (err as Error).message }))
     } finally {
       reading = false
     }
@@ -656,7 +656,7 @@ export async function startApp(): Promise<void> {
       const primary = screen.getPrimaryDisplay().id
       return screen.getAllDisplays().map((d, i) => ({
         id: d.id,
-        label: `Display ${i + 1}${d.id === primary ? ' (main)' : ''}, ${Math.round(d.size.width * d.scaleFactor)}x${Math.round(d.size.height * d.scaleFactor)} at ${Math.round(d.scaleFactor * 100)}%`,
+        label: t(d.id === primary ? 'main.display.labelMain' : 'main.display.label', { n: i + 1, width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor), scale: fmt().percent(Math.round(d.scaleFactor * 100)) }),
         primary: d.id === primary,
         bounds: d.bounds,
         scaleFactor: d.scaleFactor
@@ -673,7 +673,7 @@ export async function startApp(): Promise<void> {
         return screen.screenToDipRect(null, { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top })
       } catch (err) {
         // Reading the window in front is optional (the main display is used without it), but the reason is not hidden.
-        const text = `Could not read which window is in front, so the crosshair uses the main display: ${(err as Error).message}`
+        const text = t('main.err.foreground', { error: (err as Error).message })
         if (lastForegroundProblem !== text) {
           lastForegroundProblem = text
           controller.reportError(text)
@@ -730,9 +730,9 @@ export async function startApp(): Promise<void> {
       if (safeMode) {
         const forced = process.env['GCC_SESSIONS_EXPORT_FILE']
         if (forced) return forced
-        throw new Error('Safe mode: file dialogs are disabled.')
+        throw new Error(t('main.safe.fileDialogs'))
       }
-      const options = { title: 'Export play sessions', defaultPath: defaultName, filters: [{ name: 'CSV file', extensions: ['csv'] }] }
+      const options = { title: t('main.pick.exportSessions'), defaultPath: defaultName, filters: [{ name: t('main.pick.csvFile'), extensions: ['csv'] }] }
       const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
       return r.canceled || !r.filePath ? null : r.filePath
     }
@@ -877,9 +877,9 @@ export async function startApp(): Promise<void> {
       if (safeMode) {
         const forced = process.env['GCC_DIARY_EXPORT_FILE']
         if (forced) return forced
-        throw new Error('Safe mode: file dialogs are disabled.')
+        throw new Error(t('main.safe.fileDialogs'))
       }
-      const options = { title: 'Save play diary', defaultPath: defaultName, filters: [{ name: 'Markdown file', extensions: ['md'] }] }
+      const options = { title: t('main.pick.saveDiary'), defaultPath: defaultName, filters: [{ name: t('main.pick.markdownFile'), extensions: ['md'] }] }
       const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
       return r.canceled || !r.filePath ? null : r.filePath
     }
@@ -935,12 +935,12 @@ export async function startApp(): Promise<void> {
   // Read only: which window is in front, parent PIDs and which PIDs own a visible window. A failed read is
   // reported once per distinct message and the choice falls back to the list order; it is never silent.
   let lastTargetProblem: string | null = null
-  const targetRead = <T,>(what: string, read: () => T): T | undefined => {
+  const targetRead = <T,>(what: 'foreground' | 'tree' | 'windows', read: () => T): T | undefined => {
     try {
       lastTargetProblem = null
       return read()
     } catch (err) {
-      const text = `Could not read ${what}, so the overlay's game is chosen by list order and a launcher's child programs are not followed: ${(err as Error).message}`
+      const text = t(`main.err.target.${what}`, { error: (err as Error).message })
       if (lastTargetProblem !== text) {
         lastTargetProblem = text
         controller.reportError(text)
@@ -949,10 +949,10 @@ export async function startApp(): Promise<void> {
     }
   }
   const fpsTargetProbe: TargetProbe = {
-    foregroundPid: () => targetRead('which window is in front', () => readForegroundWindow()?.pid ?? null) ?? null,
-    parentMap: () => targetRead('the process tree', () => new Map(snapshotProcesses().map((p) => [p.pid, p.ppid] as const))),
-    visibleWindowPids: () => targetRead('which programs have a window', () => pidsWithVisibleWindow()),
-    processes: () => targetRead('the process tree', () => snapshotProcesses()),
+    foregroundPid: () => targetRead('foreground', () => readForegroundWindow()?.pid ?? null) ?? null,
+    parentMap: () => targetRead('tree', () => new Map(snapshotProcesses().map((p) => [p.pid, p.ppid] as const))),
+    visibleWindowPids: () => targetRead('windows', () => pidsWithVisibleWindow()),
+    processes: () => targetRead('tree', () => snapshotProcesses()),
     createdAt: (pid) => processCreationTime(pid)
   }
   const controller: AppController = new AppController({
@@ -994,29 +994,31 @@ export async function startApp(): Promise<void> {
         const engine = sceneEngine
         const b = engine?.bindingFor(game.id)
         if (!engine || !b) return null
-        if (!b.auto) return { title: `${game.name} started`, body: `Your scene "${b.scene.name}" is ready for this game. Click to review it and apply it.` }
+        if (!b.auto) return { title: t('main.scene.ready.title', { game: game.name }), body: t('main.scene.ready.body', { scene: b.scene.name }) }
         const on = engine.state().active
-        if (on) return { title: `${game.name} started`, body: `The scene "${b.scene.name}" was not applied because "${on.sceneName}" is already on.` }
+        if (on) return { title: t('main.scene.ready.title', { game: game.name }), body: t('main.scene.busy.body', { scene: b.scene.name, other: on.sceneName }) }
         const r = await engine.apply(b.scene.id, { forGameId: game.id })
         if (!r.ok) {
-          const why = r.failedStep ? `"${r.failedStep.label}" failed: ${r.failedStep.error}. ` : ''
-          return { title: `The scene "${b.scene.name}" did not apply`, body: `${why}Everything it had changed was put back${r.stuck.length > 0 ? `, except ${r.stuck.join(', ')}` : ''}.` }
+          const why = r.failedStep ? t('main.scene.failed.step', { step: r.failedStep.label, error: r.failedStep.error }) : ''
+          const body = r.stuck.length > 0 ? t('main.scene.failed.bodyStuck', { why, stuck: r.stuck.join(', ') }) : t('main.scene.failed.body', { why })
+          return { title: t('main.scene.failed.title', { scene: b.scene.name }), body }
         }
         const done = r.outcomes.filter((o) => o.result === 'applied').length
         const left = r.outcomes.filter((o) => o.result === 'skipped').length
-        return { title: `Scene "${b.scene.name}" is on`, body: `${done} setting${done === 1 ? '' : 's'} changed${left > 0 ? `, ${left} left alone` : ''}. It is put back when ${game.name} closes.` }
+        const body = left > 0 ? t('main.scene.on.bodyLeft', { count: done, left, game: game.name }) : t('main.scene.on.body', { count: done, game: game.name })
+        return { title: t('main.scene.on.title', { scene: b.scene.name }), body }
       },
       gameExited: async (game) => {
         const engine = sceneEngine
         if (!engine || !engine.activeFor(game.id)) return []
         const r = await engine.leave()
-        return r.ok ? [] : r.outcomes.filter((o) => o.result === 'rollback-failed').map((o) => `scene "${r.sceneName}": ${o.label} could not be put back (${o.reason ?? 'unknown'})`)
+        return r.ok ? [] : r.outcomes.filter((o) => o.result === 'rollback-failed').map((o) => t('main.scene.rollbackFailed', { scene: r.sceneName, label: o.label, reason: o.reason ?? t('main.scene.unknownReason') }))
       },
       shutdown: async () => {
         const engine = sceneEngine
         if (!engine || !engine.state().active) return []
         const r = await engine.leave()
-        return r.ok ? [] : r.outcomes.filter((o) => o.result === 'rollback-failed').map((o) => `scene "${r.sceneName}": ${o.label} could not be put back (${o.reason ?? 'unknown'})`)
+        return r.ok ? [] : r.outcomes.filter((o) => o.result === 'rollback-failed').map((o) => t('main.scene.rollbackFailed', { scene: r.sceneName, label: o.label, reason: o.reason ?? t('main.scene.unknownReason') }))
       }
     },
     // scenes: end
@@ -1056,8 +1058,9 @@ export async function startApp(): Promise<void> {
   })
   bypass.on('log', (line) => send(mainWindow, 'bypass:log', line))
 
-  const showError = (title: string, err: unknown): void => {
-    controller.reportError(`${title}: ${(err as Error).message}`)
+  /** A failed tray or hotkey action: the key's text is "<what>: {error}". */
+  const showError = (key: 'main.err.startBypass' | 'main.err.stopBypass' | 'main.err.gamma' | 'main.err.restoreBoost' | 'main.err.soundHotkeys' | 'main.err.stopSounds' | 'main.err.crosshair', err: unknown): void => {
+    controller.reportError(t(key, { error: (err as Error).message }))
   }
   // A promise nobody awaited that rejects is shown as the dashboard's last problem (and kept in the log), not lost.
   installUnhandledRejectionReporter(process, (message) => {
@@ -1087,18 +1090,18 @@ export async function startApp(): Promise<void> {
       showMain()
       send(mainWindow, 'navigate', { page })
     },
-    startBypass: (id: string) => void bypass.start(id).catch((e: unknown) => showError('Start bypass', e)),
-    stopBypass: () => void bypass.stop().catch((e: unknown) => showError('Stop bypass', e)),
+    startBypass: (id: string) => void bypass.start(id).catch((e: unknown) => showError('main.err.startBypass', e)),
+    stopBypass: () => void bypass.stop().catch((e: unknown) => showError('main.err.stopBypass', e)),
     toggleOverlay: () => controller.toggleOverlay(),
     toggleCrosshair: () => toggleCrosshair(),
     toggleGamma: () => {
       try {
         controller.toggleGamma()
       } catch (e) {
-        showError('Gamma', e)
+        showError('main.err.gamma', e)
       }
     },
-    restoreBoost: () => void controller.restoreBoostNow().catch((e: unknown) => showError('Restore boost', e)),
+    restoreBoost: () => void controller.restoreBoostNow().catch((e: unknown) => showError('main.err.restoreBoost', e)),
     // sounds: begin
     get sounds() {
       const s = sounds
@@ -1109,10 +1112,10 @@ export async function startApp(): Promise<void> {
           try {
             s.service.updateSettings({ hotkeysEnabled: !s.service.snapshot().file.settings.hotkeysEnabled })
           } catch (e) {
-            showError('Sound hotkeys', e)
+            showError('main.err.soundHotkeys', e)
           }
         },
-        stopAll: () => void s.service.stop(null).catch((e: unknown) => showError('Stop all sounds', e))
+        stopAll: () => void s.service.stop(null).catch((e: unknown) => showError('main.err.stopSounds', e))
       }
     },
     // sounds: end
@@ -1136,8 +1139,8 @@ export async function startApp(): Promise<void> {
     try {
       crosshairService.toggle()
     } catch (e) {
-      showError('Crosshair', e)
-      if (!safeMode) new Notification({ title: 'The crosshair did not show', body: (e as Error).message, icon: iconPath }).show()
+      showError('main.err.crosshair', e)
+      if (!safeMode) new Notification({ title: t('main.crosshairNotShown'), body: (e as Error).message, icon: iconPath }).show()
     }
   }
   tray = createTray(trayIconPath, showMain)
@@ -1147,7 +1150,7 @@ export async function startApp(): Promise<void> {
     controller.hotkeyProblems = registerHotkeys(
       { overlay: s.overlay.hotkey, gamma: s.gamma.hotkey, crosshair: s.crosshair.hotkey },
       { overlay: () => controller.toggleOverlay(), gamma: trayActions.toggleGamma, crosshair: toggleCrosshair },
-      safeMode ? 'Hotkeys are off in safe mode.' : null
+      safeMode ? t('main.safe.hotkeys') : null
     )
     // sounds: begin
     sounds?.service.applyHotkeys() // registerHotkeys clears every global shortcut; put the sound hotkeys back
@@ -1208,11 +1211,11 @@ export async function startApp(): Promise<void> {
         if (tray) updateTray(tray, controller.getStatus(), store.get(), trayActions, mic.trayItems())
       },
       browse: async (kind) => {
-        if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window. Type the path instead.')
+        if (safeMode) throw new Error(t('main.safe.typePath'))
         const opts: Electron.OpenDialogOptions = {
-          title: kind === 'import' ? 'Choose the micboost settings.json' : 'Choose micboost-engine.exe',
+          title: kind === 'import' ? t('main.pick.micSettings') : t('main.pick.micEngine'),
           properties: ['openFile'],
-          filters: kind === 'import' ? [{ name: 'JSON', extensions: ['json'] }] : [{ name: 'Program', extensions: ['exe'] }]
+          filters: kind === 'import' ? [{ name: 'JSON', extensions: ['json'] }] : [{ name: t('main.pick.program'), extensions: ['exe'] }]
         }
         const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, opts) : await dialog.showOpenDialog(opts)
         return r.canceled ? null : (r.filePaths[0] ?? null)
@@ -1263,7 +1266,7 @@ export async function startApp(): Promise<void> {
     clipboard: { readText: () => clipboard.readText(), writeText: (t) => clipboard.writeText(t) },
     browse: async () => {
       const win = mainWindow
-      const options = { title: 'Choose the Zapret folder', properties: ['openDirectory' as const] }
+      const options = { title: t('main.pick.zapretFolder'), properties: ['openDirectory' as const] }
       const r = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
       return r.canceled || r.filePaths.length === 0 ? null : (r.filePaths[0] as string)
     },
@@ -1325,7 +1328,7 @@ export async function startApp(): Promise<void> {
     showInFolder: (p) => shell.showItemInFolder(p),
     pickFolder: async () => {
       const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
-      const opts = { title: 'Choose a folder to scan', properties: ['openDirectory' as const] }
+      const opts = { title: t('main.pick.scanFolder'), properties: ['openDirectory' as const] }
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
       return r.canceled || r.filePaths.length === 0 ? null : (r.filePaths[0] ?? null)
     },
@@ -1362,10 +1365,10 @@ export async function startApp(): Promise<void> {
     sendError: (message) => send(mainWindow, 'sounds:error', { message }),
     reportError: (message) => controller.reportError(message),
     appHotkeys: () => [
-      { name: 'the overlay hotkey', accelerator: store.get().settings.overlay.hotkey },
-      { name: 'the gamma hotkey', accelerator: store.get().settings.gamma.hotkey },
+      { name: t('main.hotkeyName.overlay'), accelerator: store.get().settings.overlay.hotkey },
+      { name: t('main.hotkeyName.gamma'), accelerator: store.get().settings.gamma.hotkey },
       // sessions: begin (a sound must not take a key the crosshair or a quick action holds)
-      { name: 'the crosshair hotkey', accelerator: store.get().settings.crosshair.hotkey },
+      { name: t('main.hotkeyName.crosshair'), accelerator: store.get().settings.crosshair.hotkey },
       ...(quick?.ownHotkeysNamed() ?? []),
       ...(voice?.ownHotkeysNamed() ?? []) // voice
       // sessions: end
@@ -1391,7 +1394,7 @@ export async function startApp(): Promise<void> {
           return {
             check: () => real.check(),
             list: () => real.list(),
-            set: () => Promise.reject(new Error('Safe mode: app volumes are listed but not changed.'))
+            set: () => Promise.reject(new Error(t('main.safe.mixer')))
           }
         })()
       : new PowerShellMixerBackend()
@@ -1471,7 +1474,7 @@ export async function startApp(): Promise<void> {
   const doctorDir = safeMode ? (process.env['GCC_DOCTOR_DIR'] ?? null) : null
   const saveDialog = async (o: { title: string; defaultName: string; filterName: string; extensions: string[] }): Promise<string | null> => {
     if (safeMode) {
-      if (!doctorDir) throw new Error('Safe mode: file dialogs are disabled.')
+      if (!doctorDir) throw new Error(t('main.safe.fileDialogs'))
       return path.join(doctorDir, o.defaultName)
     }
     const options = { title: o.title, defaultPath: o.defaultName, filters: [{ name: o.filterName, extensions: o.extensions }] }
@@ -1480,7 +1483,7 @@ export async function startApp(): Promise<void> {
   }
   const openDialog = async (o: { title: string; filterName: string; extensions: string[] }): Promise<string | null> => {
     if (safeMode) {
-      if (!doctorDir) throw new Error('Safe mode: file dialogs are disabled.')
+      if (!doctorDir) throw new Error(t('main.safe.fileDialogs'))
       return path.join(doctorDir, 'restore.gcc-backup.json')
     }
     const options = { title: o.title, properties: ['openFile' as const], filters: [{ name: o.filterName, extensions: o.extensions }] }
@@ -1540,7 +1543,7 @@ export async function startApp(): Promise<void> {
       powerPlan: async () => {
         const { stdout } = await runFile('powercfg.exe', ['/getactivescheme'])
         const plan = parseActiveScheme(stdout)
-        if (!plan) throw new Error('powercfg /getactivescheme gave an answer that could not be read.')
+        if (!plan) throw new Error(t('main.err.powercfgUnreadable'))
         return plan
       },
       gameMode: async () => {
@@ -1569,7 +1572,7 @@ export async function startApp(): Promise<void> {
       blackbox: () => blackbox.facts(), // blackbox
       freeSpace: () => {
         const drive = process.env['SystemDrive']
-        if (!drive) throw new Error('The SystemDrive environment variable is not set.')
+        if (!drive) throw new Error(t('main.err.noSystemDrive'))
         const s = fs.statfsSync(`${drive}\\`)
         return Promise.resolve({ drive, freeBytes: Number(s.bavail) * Number(s.bsize), totalBytes: Number(s.blocks) * Number(s.bsize) })
       }
@@ -1639,9 +1642,9 @@ export async function startApp(): Promise<void> {
         })
         const names = [...new Set(facts.gpus.map((g) => g.name).filter((n) => n !== '' && !/basic render|remote display|virtual/i.test(n)))]
         gpu = names.length > 0 ? names.join(' + ').slice(0, 120) : null
-        if (gpu === null) problems.push('The graphics card model could not be read, so the card has none.')
+        if (gpu === null) problems.push(t('main.err.gpuUnknown'))
       } catch (err) {
-        problems.push(`The graphics card model could not be read (${(err as Error).message}), so the card has none.`)
+        problems.push(t('main.err.gpuUnreadable', { error: (err as Error).message }))
       }
       return {
         hardware: {
@@ -1659,9 +1662,9 @@ export async function startApp(): Promise<void> {
       if (safeMode) {
         const forced = process.env['GCC_RUNCARD_SAVE_FILE']
         if (forced) return forced
-        throw new Error('Safe mode: file dialogs are disabled.')
+        throw new Error(t('main.safe.fileDialogs'))
       }
-      const options = { title: 'Save Run Card', defaultPath: defaultName, filters: [{ name: 'Run Card', extensions: ['json'] }] }
+      const options = { title: t('main.pick.saveRunCard'), defaultPath: defaultName, filters: [{ name: t('main.pick.runCard'), extensions: ['json'] }] }
       const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
       return r.canceled || !r.filePath ? null : r.filePath
     },
@@ -1669,9 +1672,9 @@ export async function startApp(): Promise<void> {
       if (safeMode) {
         const forced = process.env['GCC_RUNCARD_OPEN_FILE']
         if (forced) return forced
-        throw new Error('Safe mode: file dialogs are disabled.')
+        throw new Error(t('main.safe.fileDialogs'))
       }
-      const options = { title: 'Open a Run Card', properties: ['openFile' as const], filters: [{ name: 'Run Card', extensions: ['json'] }] }
+      const options = { title: t('main.pick.openRunCard'), properties: ['openFile' as const], filters: [{ name: t('main.pick.runCard'), extensions: ['json'] }] }
       const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
       return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
     },
@@ -1751,7 +1754,7 @@ export async function startApp(): Promise<void> {
       const real = await saferunFeature()
       saferunExe = real.exePath
       // Safe mode may pretend the feature is on (with a stand-in launcher) or off, so the page can be shown both ways.
-      if (saferunFeatureEnv === 'ready' && saferunFakeDir) return { ...real, state: 'ready' as const, message: 'Windows Sandbox is turned on (stand-in for a probe).', steps: [] }
+      if (saferunFeatureEnv === 'ready' && saferunFakeDir) return { ...real, state: 'ready' as const, message: t('main.safe.sandboxStandIn'), steps: [] }
       if (saferunFeatureEnv === 'not-enabled') return { ...real, state: 'not-enabled' as const, exePath: null }
       return real
     },
@@ -1759,9 +1762,9 @@ export async function startApp(): Promise<void> {
       if (safeMode) {
         const forced = process.env['GCC_SAFERUN_FILE']
         if (forced) return forced
-        throw new Error('Safe mode: file dialogs are disabled.')
+        throw new Error(t('main.safe.fileDialogs'))
       }
-      const options = { title: 'Choose a file to try in Windows Sandbox', properties: ['openFile' as const], filters: [{ name: 'Programs and scripts', extensions: ['exe', 'msi', 'bat', 'cmd', 'ps1', 'vbs', 'js', 'jar', 'scr'] }] }
+      const options = { title: t('main.pick.saferunFile'), properties: ['openFile' as const], filters: [{ name: t('main.pick.programsAndScripts'), extensions: ['exe', 'msi', 'bat', 'cmd', 'ps1', 'vbs', 'js', 'jar', 'scr'] }] }
       const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
       return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
     },
@@ -1772,7 +1775,7 @@ export async function startApp(): Promise<void> {
         const mode = (process.env['GCC_SAFERUN_FAKE_MODE'] ?? 'normal') as FakeMode
         return fakeLauncher(saferunFakeDir, mode)(wsbPath)
       }
-      if (safeMode) throw new Error('Safe mode: Windows Sandbox is not started.')
+      if (safeMode) throw new Error(t('main.safe.sandbox'))
       return realLauncher(() => saferunExe)(wsbPath)
     },
     redact: saferunRedactor,
@@ -1780,9 +1783,9 @@ export async function startApp(): Promise<void> {
       if (safeMode) {
         const forced = process.env['GCC_SAFERUN_SAVE_FILE']
         if (forced) return forced
-        throw new Error('Safe mode: file dialogs are disabled.')
+        throw new Error(t('main.safe.fileDialogs'))
       }
-      const options = { title: 'Save Safe Run report', defaultPath: defaultName, filters: [{ name: 'Text', extensions: ['txt'] }] }
+      const options = { title: t('main.pick.saveSaferun'), defaultPath: defaultName, filters: [{ name: t('main.pick.text'), extensions: ['txt'] }] }
       const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
       return r.canceled || !r.filePath ? null : r.filePath
     }
@@ -1868,7 +1871,7 @@ export async function startApp(): Promise<void> {
     game: (gameId) => store.get().games.find((g) => g.id === gameId),
     stored: (gameId) => {
       const game = store.get().games.find((g) => g.id === gameId)
-      if (!game) throw new Error('That game is no longer on the Games page.')
+      if (!game) throw new Error(t('main.err.gameGone'))
       const dirs = game.presetId ? library.knownInstallDirsFor(game.presetId) : []
       const drives = [...new Set(dirs.map(driveOf).filter((d): d is string => d !== null))]
       const blackBoxOn = blackbox.snapshot().settings.enabled
@@ -1916,7 +1919,7 @@ export async function startApp(): Promise<void> {
   // Quick actions: the strip's buttons and the hotkeys call what the app already had.
   const quickService = new QuickService({
     filePath: path.join(dataDir, QUICK_FILE),
-    hotkeysOff: safeMode ? 'Hotkeys are off in safe mode.' : null,
+    hotkeysOff: safeMode ? t('main.safe.hotkeys') : null,
     registrar: {
       register: (accelerator, callback) => globalShortcut.register(accelerator, callback),
       unregister: (accelerator) => globalShortcut.unregister(accelerator)
@@ -1956,7 +1959,7 @@ export async function startApp(): Promise<void> {
   const voiceService = new VoiceService({
     filePath: path.join(dataDir, VOICE_FILE),
     safeMode,
-    hotkeysOff: safeMode ? 'Hotkeys are off in safe mode.' : null,
+    hotkeysOff: safeMode ? t('main.safe.hotkeys') : null,
     recogniser: voiceFake ?? new WindowsRecogniser(),
     simulated: voiceFake !== null,
     simulate: voiceFake ? (text, confidence) => voiceFake.say(text, confidence) : undefined,
@@ -1972,48 +1975,51 @@ export async function startApp(): Promise<void> {
     execute: async (action) => {
       switch (action.kind) {
         case 'mic-off':
-          if (!mic.status().running) return 'the microphone engine was already stopped.'
+          if (!mic.status().running) return t('main.voice.micAlreadyStopped')
           await quickService.run('mic') // the same validated path as the Dashboard button
-          return 'the microphone engine is stopped.'
+          return t('main.voice.micStopped')
         case 'mic-on':
-          if (mic.status().running) return 'the microphone engine was already running.'
+          if (mic.status().running) return t('main.voice.micAlreadyRunning')
           await quickService.run('mic')
-          return 'the microphone engine is starting.'
+          return t('main.voice.micStarting')
         case 'sound-play': {
           const r = await soundsRuntime.service.play(action.soundId)
-          return r.warnings.length > 0 ? `playing (${r.warnings.join('; ')}).` : 'playing.'
+          return r.warnings.length > 0 ? t('main.voice.playingWarnings', { warnings: r.warnings.join('; ') }) : t('main.voice.playing')
         }
         case 'sound-stop':
           await quickService.run('sounds-stop')
-          return 'all sounds stopped.'
+          return t('main.voice.soundsStopped')
         case 'boost-on': {
           // The boost itself runs the anti-cheat gate and writes the change journal, exactly like the Boost page.
           const games = controller.runningGames().filter((g) => g.weak !== true)
-          if (games.length === 0) throw new Error('no configured game is running.')
-          if (games.length > 1) throw new Error('more than one game is running; use the Game boost page to choose.')
+          if (games.length === 0) throw new Error(t('main.voice.noGame'))
+          if (games.length > 1) throw new Error(t('main.voice.severalGames'))
           const game = games[0]
-          if (!game) throw new Error('no configured game is running.')
+          if (!game) throw new Error(t('main.voice.noGame'))
           await controller.applyBoost(game.gameId)
-          return `boost applied for ${game.name}.`
+          return t('main.voice.boostApplied', { game: game.name })
         }
         case 'boost-off': {
           const r = await controller.restoreBoostNow()
-          if (r.errors.length > 0) throw new Error(`restoring had problems: ${r.errors.join('; ')}`)
-          return r.notes.length > 0 ? r.notes.join(' ') : 'boost restored.'
+          if (r.errors.length > 0) throw new Error(t('main.voice.restoreProblems', { errors: r.errors.join('; ') }))
+          return r.notes.length > 0 ? r.notes.join(' ') : t('main.voice.boostRestored')
         }
         case 'ping': {
           const targets = netq.monitor.data().filter((t) => t.stats.last !== null)
-          const t = targets.find((x) => x.source === 'game') ?? targets[0]
-          if (!t || t.stats.last === null) throw new Error('no ping measured yet: the network monitor runs while the Network page is open or while a game runs.')
-          const avg = t.stats.avg === null ? '' : `, average ${Math.round(t.stats.avg)} ms`
-          return `${t.label}: ${Math.round(t.stats.last)} ms${avg}, ${t.stats.lossPercent}% lost.`
+          const p = targets.find((x) => x.source === 'game') ?? targets[0]
+          if (!p || p.stats.last === null) throw new Error(t('main.voice.noPing'))
+          const ms = fmt().number(Math.round(p.stats.last))
+          const loss = fmt().percent(p.stats.lossPercent)
+          return p.stats.avg === null
+            ? t('main.voice.ping', { target: p.label, ms, loss })
+            : t('main.voice.pingAvg', { target: p.label, ms, avg: fmt().number(Math.round(p.stats.avg)), loss })
         }
       }
     },
     changed: (state) => send(mainWindow, 'voice:state', state)
   })
   voice = voiceService
-  voiceService.start().catch((err: unknown) => controller.reportError('Voice commands: ' + (err as Error).message))
+  voiceService.start().catch((err: unknown) => controller.reportError(t('main.err.voice', { error: (err as Error).message })))
   app.once('will-quit', () => voiceService.shutdown())
   // voice: end
   // nlcontrol: begin (plain sentences -> a plan to confirm; every step is an action the app already has)
@@ -2071,7 +2077,7 @@ export async function startApp(): Promise<void> {
     try {
       sessionsService.tick()
     } catch (err) {
-      controller.reportError(`Session history: ${(err as Error).message}`)
+      controller.reportError(t('main.err.sessionHistory', { error: (err as Error).message }))
     }
   }, HEARTBEAT_MS).unref()
   // sessions: end
@@ -2162,7 +2168,7 @@ export async function startApp(): Promise<void> {
     read: batteryFixture
       ? fixtureBatteryReader(batteryFixture)
       : () => {
-          if (!batteryCtx) throw new Error('Safe mode: no device is asked.')
+          if (!batteryCtx) throw new Error(t('main.safe.battery'))
           return readAllDevices(batteryCtx, batteryDrivers)
         },
     // A receiver or a charging cable that is plugged in or pulled out is noticed within two seconds.
@@ -2209,8 +2215,10 @@ export async function startApp(): Promise<void> {
       const r = await toolsHandlers['tools:cleanRun'](...args)
       recordNotice(
         'cleaner',
-        r.cancelled ? 'Cleaning was stopped' : 'Cleaning finished',
-        `${r.removedCount} files removed (${Math.round(r.removedBytes / 1048576)} MB)${r.skippedCount > 0 ? `, ${r.skippedCount} skipped` : ''}.`
+        r.cancelled ? t('main.clean.stopped') : t('main.clean.finished'),
+        r.skippedCount > 0
+          ? t('main.clean.bodySkipped', { files: fmt().number(r.removedCount), mb: fmt().number(Math.round(r.removedBytes / 1048576)), skipped: fmt().number(r.skippedCount) })
+          : t('main.clean.body', { files: fmt().number(r.removedCount), mb: fmt().number(Math.round(r.removedBytes / 1048576)) })
       )
       return r
     },
@@ -2270,12 +2278,12 @@ export async function startApp(): Promise<void> {
     'bypass:stop': () => bypass.stop(),
     'bypass:logs': () => bypass.logs(),
     'helper:install': async () => {
-      if (safeMode) throw new Error('Safe mode: helper setup is disabled.')
+      if (safeMode) throw new Error(t('main.safe.helperSetup'))
       await installHelper(helperInstallContext())
       await helper.refresh()
     },
     'helper:uninstall': async () => {
-      if (safeMode) throw new Error('Safe mode: helper removal is disabled.')
+      if (safeMode) throw new Error(t('main.safe.helperRemoval'))
       if (bypass.status.state === 'running') await bypass.stop()
       helper.disconnect()
       await uninstallHelper()
@@ -2290,10 +2298,10 @@ export async function startApp(): Promise<void> {
       if (mainWindow && !mainWindow.isDestroyed()) await runEditCommand(mainWindow.webContents, command)
     },
     'helper:openLog': async () => {
-      if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')
+      if (safeMode) throw new Error(t('main.safe.nothingOpened'))
       helperLog.ensureExists()
       const problem = await shell.openPath(helperLog.file) // only this one fixed path
-      if (problem !== '') throw new Error(`Could not open ${helperLog.file}: ${problem}`)
+      if (problem !== '') throw new Error(t('main.err.openFailed', { file: helperLog.file, problem }))
     },
     'processes:list': async () => groupByName((await listProcesses()).filter((p) => p.pid > 4 && p.pid !== process.pid)),
     'boost:preview': (id) => controller.previewBoost(id),
@@ -2328,11 +2336,11 @@ export async function startApp(): Promise<void> {
     'crosshair:decode': (text) => parseCrosshairText(text, t),
     'crosshair:copy': (text) => clipboard.writeText(text),
     'crosshair:exportFile': async (name, spec) => {
-      if (safeMode) throw new Error('Safe mode: file dialogs are disabled.')
+      if (safeMode) throw new Error(t('main.safe.fileDialogs'))
       const options = {
-        title: 'Save crosshair',
+        title: t('main.pick.saveCrosshair'),
         defaultPath: `${name.replace(/[\\/:*?"<>|]+/g, '-')}.gcc-crosshair.json`,
-        filters: [{ name: 'Crosshair file', extensions: ['json'] }]
+        filters: [{ name: t('main.pick.crosshairFile'), extensions: ['json'] }]
       }
       const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
       if (r.canceled || !r.filePath) return null
@@ -2340,12 +2348,12 @@ export async function startApp(): Promise<void> {
       return r.filePath
     },
     'crosshair:importFile': async () => {
-      if (safeMode) throw new Error('Safe mode: file dialogs are disabled.')
-      const options = { title: 'Open crosshair file', properties: ['openFile' as const], filters: [{ name: 'Crosshair file', extensions: ['json'] }] }
+      if (safeMode) throw new Error(t('main.safe.fileDialogs'))
+      const options = { title: t('main.pick.openCrosshair'), properties: ['openFile' as const], filters: [{ name: t('main.pick.crosshairFile'), extensions: ['json'] }] }
       const r = mainWindow && !mainWindow.isDestroyed() ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
       const file = r.filePaths[0]
       if (r.canceled || !file) return null
-      if (fs.statSync(file).size > 20000) throw new Error('That file is too big to be a crosshair file (over 20 KB).')
+      if (fs.statSync(file).size > 20000) throw new Error(t('main.err.crosshairTooBig'))
       const parsed = parseCrosshairFileText(fs.readFileSync(file, 'utf8'), t)
       return { name: parsed.name, spec: parsed.spec }
     },
@@ -2363,7 +2371,7 @@ export async function startApp(): Promise<void> {
       return r
     },
     'library:openSettingsPage': async (uri) => {
-      if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')
+      if (safeMode) throw new Error(t('main.safe.nothingOpened'))
       library.assertSettingsUri(uri)
       await shell.openExternal(uri)
     },
@@ -2396,7 +2404,7 @@ export async function startApp(): Promise<void> {
     },
     // mixer: end
     'library:openSource': async (url) => {
-      if (safeMode) throw new Error('Safe mode: nothing is opened outside the app window.')
+      if (safeMode) throw new Error(t('main.safe.nothingOpened'))
       library.assertKnownSource(url)
       await shell.openExternal(url)
     },
@@ -2539,16 +2547,16 @@ export async function startApp(): Promise<void> {
     // flight: begin (export one incident or a session's incidents; the Black Box neighbourhood of an incident)
     'lag:export': async (req) => {
       const rec = sessionsService.finished(req.sessionId)
-      if (!rec) throw new Error('That play session is no longer in the history.')
+      if (!rec) throw new Error(t('main.err.sessionGone'))
       const all: readonly LagIncident[] = rec.incidents ?? []
       const chosen = req.incidentId === undefined ? all : all.filter((i) => i.id === req.incidentId)
       const first = chosen[0]
-      if (req.incidentId !== undefined && !first) throw new Error('That lag incident is no longer stored.')
+      if (req.incidentId !== undefined && !first) throw new Error(t('main.err.lagGone'))
       const header = { gameName: rec.gameName, startedAt: rec.startedAt, appVersion: app.getVersion() }
       const plain = req.incidentId === undefined || !first ? sessionIncidentsMarkdown(chosen, header) : incidentMarkdown(first, header)
       const redact = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
       const target = await saveDialog({
-        title: req.incidentId === undefined ? 'Export this session\'s lag incidents' : 'Export this lag incident',
+        title: req.incidentId === undefined ? t('main.pick.exportSessionLag') : t('main.pick.exportLag'),
         defaultName: exportFileName(rec.gameName, first ? first.at : rec.startedAt, req.incidentId !== undefined),
         filterName: 'Markdown',
         extensions: ['md']
@@ -2562,7 +2570,7 @@ export async function startApp(): Promise<void> {
       const board = buildLeaderboard(sessionsService.snapshot().sessions)
       const plain = leaderboardMarkdown(board, app.getVersion())
       const redact = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
-      const target = await saveDialog({ title: 'Save lag culprit leaderboard', defaultName: 'lag-culprits.md', filterName: 'Markdown', extensions: ['md'] })
+      const target = await saveDialog({ title: t('main.pick.saveCulprits'), defaultName: 'lag-culprits.md', filterName: 'Markdown', extensions: ['md'] })
       if (target === null) return null
       fs.writeFileSync(target, redact(plain), 'utf8')
       return target
@@ -2571,7 +2579,7 @@ export async function startApp(): Promise<void> {
     'lag:neighbourhood': (req) => {
       const rec = sessionsService.finished(req.sessionId)
       const inc = rec?.incidents?.find((i) => i.id === req.incidentId)
-      if (!rec || !inc) throw new Error('That lag incident is no longer stored.')
+      if (!rec || !inc) throw new Error(t('main.err.lagGone'))
       const on = blackbox.snapshot().settings.enabled
       const events = on ? eventsAround(blackbox.dir, inc.at, NEIGHBOURHOOD_SECONDS * 1000, { limit: 60 }) : []
       const lines: LagNeighbourLine[] = []
@@ -2625,23 +2633,23 @@ export async function startApp(): Promise<void> {
     e.preventDefault()
     if (quitting) return
     quitting = true
-    void controller.shutdown().catch((err: unknown) => [`shutdown: ${(err as Error).message}`]).then(async (problems) => {
+    void controller.shutdown().catch((err: unknown) => [t('main.quit.shutdown', { error: (err as Error).message })]).then(async (problems) => {
       // audio: begin (give the microphone its real level and a game's earlier settings back first)
       try {
         await audioHub?.shutdown()
       } catch (err) {
-        problems.push(`Microphone settings: ${(err as Error).message}`)
+        problems.push(t('main.quit.micSettings', { error: (err as Error).message }))
       }
       // audio: end
       // mic: begin (quit the engine and wait; only the child we spawned is ever ended)
       try {
         problems.push(...(await mic.shutdown()))
       } catch (err) {
-        problems.push(`Microphone engine: ${(err as Error).message}`)
+        problems.push(t('main.quit.micEngine', { error: (err as Error).message }))
       }
       // mic: end
       if (problems.length > 0) {
-        dialog.showMessageBoxSync({ type: 'warning', title: APP_NAME, message: 'Some changes could not be undone on exit.', detail: problems.join('\n') })
+        dialog.showMessageBoxSync({ type: 'warning', title: APP_NAME, message: t('main.quit.notUndone'), detail: problems.join('\n') })
       }
       cleanedUp = true
       app.quit()
