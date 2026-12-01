@@ -199,6 +199,11 @@ import { createAcgateHandlers } from './acgate/handlers'
 import { readDriverFacts } from './acgate/driver-scan'
 import { AcGateService, loadAcTable } from './acgate/service'
 // acgate: end
+// setup: begin (imports)
+import { createSetupHandlers } from './setup/handlers'
+import { realSetupReaders } from './setup/readers'
+import { SetupChecksService } from './setup/service'
+// setup: end
 // conductor: begin (imports)
 import { createConductorHandlers } from './conductor/handlers'
 import { ConductorService } from './conductor/service'
@@ -1610,6 +1615,16 @@ export async function startApp(): Promise<void> {
   if (!process.env['GCC_HEALTH_NO_AUTO']) setTimeout(() => void health.autoIfDue(), 45_000).unref()
   // health: end
 
+  // setup: begin (Boost page setup checks: read-only, also in safe mode; the fix buttons only open a Settings page through library:openSettingsPage)
+  const setupChecks = new SetupChecksService({
+    readers: realSetupReaders(() =>
+      Promise.all(store.get().games.map(async (g) => ({ id: g.id, name: g.name, folders: g.presetId ? await library.installDirsFor(g.presetId) : [] })))
+    ),
+    now: () => new Date(),
+    log: (line) => helperLog.info(line)
+  })
+  // setup: end
+
   // runcard: begin (Run Card: own file runcards.json; a card leaves this PC only as a file or text the person copies)
   let runcardSeq = 0
   const runcardRedactor = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
@@ -2227,6 +2242,7 @@ export async function startApp(): Promise<void> {
     ...createAcgateHandlers({ gate: acgate, skipSession: (gameId) => controller.skipRiskyThisSession(gameId) }), // acgate: handlers
     ...createConductorHandlers({ service: conductorService, sheet: (id) => controller.runSheet(id) }), // conductor: handlers
     ...createDoctorHandlers(doctor, health), // doctor: handlers
+    ...createSetupHandlers(setupChecks), // setup: handlers
     ...createRestoreHandlers(restoreService, journal, doctor), // restore: handlers
     ...createNlHandlers(nlControl), // nlcontrol: handlers
     ...createBlackboxHandlers(blackbox), // blackbox: handlers

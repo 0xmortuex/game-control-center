@@ -20,6 +20,7 @@ import { BottleneckForGame } from '../components/BottleneckCard'
 // bottleneck: end
 import { GUIDE_TARGETS } from './guide-logic'
 // guide: end
+import { SetupChecksCard } from '../components/SetupChecksCard' // setup
 
 function ProcessPicker({ title, exclude, onPick, onClose }: { title: string; exclude: string[]; onPick: (name: string) => void; onClose: () => void }): ReactNode {
   const { run } = useApp()
@@ -347,6 +348,12 @@ export function BoostPage(): ReactNode {
           )}
         </Card>
       </div>
+
+      {/* setup: begin */}
+      <div style={{ marginTop: 16 }}>
+        <SetupChecksCard />
+      </div>
+      {/* setup: end */}
 
       {/* boost2: begin */}
       <div style={{ marginTop: 16 }}>

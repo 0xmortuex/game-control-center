@@ -141,6 +141,20 @@ export const ACGATE_INVOKE_CHANNELS = ['acgate:table', 'acgate:scanDrivers', 'ac
 export type AcgateChannel = (typeof ACGATE_INVOKE_CHANNELS)[number]
 // acgate: end (types)
 
+// setup: begin (types)
+import type { SetupChecksReport } from './setup-checks'
+
+export interface SetupInvokeMap {
+  /** The Boost page's setup checks: the last report, or a first read. Reads only; nothing on the PC is changed. */
+  'setup:checks': { args: []; result: SetupChecksReport }
+  /** Read the setup checks again now. Reads only. */
+  'setup:checksRefresh': { args: []; result: SetupChecksReport }
+}
+
+export const SETUP_INVOKE_CHANNELS = ['setup:checks', 'setup:checksRefresh'] as const satisfies readonly (keyof SetupInvokeMap)[]
+export type SetupChannel = (typeof SETUP_INVOKE_CHANNELS)[number]
+// setup: end (types)
+
 // conductor: begin (types)
 import type { RunSheet } from './conductor'
 
@@ -491,7 +505,7 @@ export const DEPS_INVOKE_CHANNELS = ['deps:status', 'deps:download', 'deps:cance
 export type DepsChannel = (typeof DEPS_INVOKE_CHANNELS)[number]
 // deps: end (types)
 
-export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, ConductorInvokeMap, BlackboxInvokeMap, NlInvokeMap, SaferunInvokeMap, BatteryInvokeMap, DepsInvokeMap { // blackbox (conductor, nl, battery)
+export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMap, IspInvokeMap, ExtrasInvokeMap, RestoreInvokeMap, AcgateInvokeMap, SetupInvokeMap, ConductorInvokeMap, BlackboxInvokeMap, NlInvokeMap, SaferunInvokeMap, BatteryInvokeMap, DepsInvokeMap { // blackbox (conductor, nl, battery)
   'app:info': { args: []; result: AppInfo }
   /** The language the app is shown in now (the setting, or the Windows display language when there is none). */
   'i18n:get': { args: []; result: Language }
@@ -927,6 +941,7 @@ export const INVOKE_CHANNELS = [
   ...EXTRAS_INVOKE_CHANNELS, // extras: registered here
   ...RESTORE_INVOKE_CHANNELS, // restore: registered here
   ...ACGATE_INVOKE_CHANNELS, // acgate: registered here
+  ...SETUP_INVOKE_CHANNELS, // setup: registered here
   ...CONDUCTOR_INVOKE_CHANNELS, // conductor: registered here
   ...BLACKBOX_INVOKE_CHANNELS, // blackbox: registered here
   ...SAFERUN_INVOKE_CHANNELS, // saferun: registered here
