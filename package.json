@@ -1,7 +1,7 @@
 {
   "name": "game-control-center",
   "productName": "Game Control Center",
-  "version": "2.1.94",
+  "version": "2.4.35",
   "private": true,
   "description": "Bypass, game boost, network, overlay and gamma controls for a Windows gaming PC.",
   "author": "Fadi Raad",
