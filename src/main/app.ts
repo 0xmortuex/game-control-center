@@ -603,7 +603,10 @@ export async function startApp(): Promise<void> {
         const placedOn = overlayKeeper?.workArea() ?? null
         overlayWindow = createOverlayWindow({ preload, loc, position: o.position, opacity: o.opacity, ...(placedOn ? { workArea: placedOn } : {}) })
         const w = overlayWindow
-        w.webContents.once('did-finish-load', () => send(w, 'overlay:settings', store.get().settings.overlay))
+        w.webContents.once('did-finish-load', () => {
+          send(w, 'i18n:language', mainLanguage())
+          send(w, 'overlay:settings', store.get().settings.overlay)
+        })
       }
       overlayWindow.showInactive()
       overlayKeeper?.start()
@@ -2177,7 +2180,10 @@ export async function startApp(): Promise<void> {
         native: createTaskbarNative(),
         createWindow: (onReady) => {
           const win = createTaskbarBarWindow({ preload, loc })
-          win.webContents.once('did-finish-load', onReady)
+          win.webContents.once('did-finish-load', () => {
+            send(win, 'i18n:language', mainLanguage())
+            onReady()
+          })
           return {
             isDestroyed: () => win.isDestroyed(),
             isVisible: () => win.isVisible(),

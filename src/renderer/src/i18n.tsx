@@ -23,8 +23,11 @@ export function useT(): Translate {
  * Children are mounted at once (the overlay and the taskbar bar must not miss the first event the main
  * process pushes), in the system's language: the same guess the main process makes when the setting is
  * absent. The main process's answer follows within one IPC round trip.
+ *
+ * `pushed`: a window that may not call IPC (the overlay and the taskbar bar: only the app window may) does
+ * not ask; the main process sends it 'i18n:language' when its page has loaded.
  */
-export function I18nProvider({ children }: { children: ReactNode }): ReactNode {
+export function I18nProvider({ children, pushed = false }: { children: ReactNode; pushed?: boolean }): ReactNode {
   const [value, setValue] = useState<I18n>(() => i18nFor(languageFromLocales(navigator.languages)))
   const [fatal, setFatal] = useState<string | null>(null)
 
@@ -36,19 +39,21 @@ export function I18nProvider({ children }: { children: ReactNode }): ReactNode {
       changed = true
       setValue(i18nFor(lang))
     })
-    invoke('i18n:get').then(
-      (lang) => {
-        if (live && !changed) setValue(i18nFor(lang))
-      },
-      (err: unknown) => {
-        if (live) setFatal(errorMessage(err))
-      }
-    )
+    if (!pushed) {
+      invoke('i18n:get').then(
+        (lang) => {
+          if (live && !changed) setValue(i18nFor(lang))
+        },
+        (err: unknown) => {
+          if (live) setFatal(errorMessage(err))
+        }
+      )
+    }
     return () => {
       live = false
       off()
     }
-  }, [])
+  }, [pushed])
 
   useEffect(() => {
     document.documentElement.lang = value.lang

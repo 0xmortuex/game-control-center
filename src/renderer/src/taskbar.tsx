@@ -44,7 +44,7 @@ const root = document.getElementById('root')
 if (!root) throw new Error('#root missing')
 createRoot(root).render(
   <StrictMode>
-    <I18nProvider>
+    <I18nProvider pushed>
       <TaskbarApp />
     </I18nProvider>
   </StrictMode>
