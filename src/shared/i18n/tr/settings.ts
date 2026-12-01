@@ -8,7 +8,7 @@ export const settings = {
   subDev: ' (geliştirme sürümü)',
   'helper.title': 'Yönetici yardımcısı',
   'helper.why':
-    'Uygulama sizin hesabınızla, yönetici hakları olmadan çalışır. Birkaç işlem yönetici hakkı gerektirir: bypass (winws ve ağ sürücüsü), FPS ölçümü (PresentMon), güç planı ve oyun önceliği, DNS, güç kısıtlama ve CPU kümeleri ile disk taraması. Bunlar için küçük bir yardımcı, bir kez oluşturduğunuz Windows zamanlanmış görevi üzerinden yükseltilmiş haklarla çalışır. Zapret gerektirmez.',
+    'Uygulama sizin hesabınızla, yönetici hakları olmadan çalışır. Birkaç işlem yönetici hakkı gerektirir: bypass (winws ve ağ sürücüsü), FPS yakalama (PresentMon), güç planı ve oyun önceliği, DNS, güç kısma ve CPU kümeleri ile disk taraması. Bunlar için küçük bir yardımcı, bir kez oluşturduğunuz Windows zamanlanmış görevi üzerinden yükseltilmiş haklarla çalışır. Zapret gerektirmez.',
   'helper.safety':
     'Yardımcı yalnızca uygulamanın ihtiyacı olduğunda başlar, uygulamanın oluşturduğu özel bir adlandırılmış kanala her seferinde yeni ve rastgele bir anahtarla bağlanır (yaptığı her şeyi yardımcı günlüğüne yazar) ve yalnızca sabit bir komut listesini kabul eder. Başka programları çalıştıramaz; yalnızca görevinde sabitlenmiş winws.exe\'yi çalıştırır (SHA-256 değeriyle denetlenir). Bypass sayfasından Zapret içe aktarıldığında yeni winws.exe tek bir yönetici onayıyla sabitlenir; kendi Zapret klasörünüzü kullanıyorsanız güncelledikten sonra kurulumu yeniden çalıştırın.',
   'helper.connected': 'Bağlı ve yükseltilmiş haklarla çalışıyor. PresentMon: {presentMon}.',

@@ -10,8 +10,8 @@ export const errors = {
   failedNoLabel: 'Bu işlem başarısız oldu.',
   genericTodo: 'Yeniden deneyin. Sorun devam ederse Doktor sayfasını açın.',
   'rule.micSystems.what':
-    'Mikrofonunuz ile sesinizin gönderildiği aygıt farklı Windows ses sistemlerinde olduğu için mikrofon motoru ikisini birlikte açamıyor.',
-  'rule.micSystems.todo': 'Ses sayfasında, "Sesinizi şuraya gönderin" altında adı mikrofonunuzla aynı [...] etiketiyle başlayan bir aygıt seçin.',
+    'Mikrofonunuz ile sesinizin gönderildiği cihaz farklı Windows ses sistemlerinde olduğu için mikrofon motoru ikisini birlikte açamıyor.',
+  'rule.micSystems.todo': 'Ses sayfasında, "Sesinizin gönderileceği yer" altında adı mikrofonunuzla aynı [...] etiketiyle başlayan bir cihaz seçin.',
   'rule.processList.what': 'Uygulama bir süre çalışan programların listesini okuyamadı.',
   'rule.processList.todo': "Kendiliğinden denemeye devam ediyor. Bu sık sık olursa ağır programları kapatın veya Doktor'u çalıştırın.",
   'rule.protected.what': 'Windows bu programın değiştirilmesine izin vermiyor; program büyük olasılıkla bir hile önleyici tarafından korunuyor.',

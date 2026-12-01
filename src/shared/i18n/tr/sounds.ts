@@ -355,7 +355,7 @@ export const sounds = {
   'sp.step.waitWindow': 'Penceresi açılana kadar bekleyin, ardından Yenile düğmesine basın.',
   'sp.step.waitStart': "Soundpad'i başlattıktan sonra birkaç saniye bekleyin: uzaktan kumanda arabirimi programla birlikte başlar; ardından Yenile düğmesine basın.",
   'sp.step.restart': "Soundpad'i tamamen kapatın (tepsi simgesinden de) ve Soundpad'i aç ile yeniden başlatın.",
-  'sp.step.update': "Soundpad'i güncel sürümüne güncelleyin. Soundpad'in belgelerinde uzaktan kumanda arabirimini açıp kapatan bir ayar yoktur, bu yüzden Ayarlar'ında etkinleştirilecek bir şey yoktur.",
+  'sp.step.update': "Soundpad'i güncel sürümüne güncelleyin. Soundpad'in belgelerinde uzaktan kumanda arabirimini açıp kapatan bir ayar yoktur, bu yüzden ayarlarında etkinleştirilecek bir şey yoktur.",
   'sp.step.otherAccount': 'Hâlâ başarısız olursa, başka bir program başka bir Windows hesabında bir Soundpad kopyası çalıştırıyor olabilir; kanal o oturuma aittir.',
   'sp.step.samePrivilege': 'Soundpad ve bu uygulama aynı yetki düzeyinde çalışmalıdır. Soundpad yönetici olarak çalışıyorsa normal şekilde başlatın (veya bu uygulamayı da yönetici olarak başlatın).',
   'sp.step.closeOther': "Soundpad'i denetleyen diğer programı (bir Stream Deck eklentisi, bir web arabirimi) kapatın veya biraz bekleyin, ardından Yenile düğmesine basın.",

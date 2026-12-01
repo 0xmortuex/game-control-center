@@ -41,7 +41,7 @@ export const overlay = {
   'page.aboutFps':
     '{fps} yalnızca {presentmon} (Intel, açık kaynak) üzerinden gelir; o da Windows\'un kendi kare olaylarını ({etw}) okur. Oyuna hiçbir şey enjekte edilmez, bu yüzden hile önleyicinin itiraz edeceği bir şey yoktur. PresentMon uygulamayla birlikte gelir ve yönetici hakları ister, bu yüzden {helper} bileşenini Ayarlar\'da bir kez kurun. Listenizdeki bir oyun çalışırken ve gösterge açıkken yakalama kendiliğinden başlar; oyun kapanınca veya gösterge gizlenince durur. Özel tam ekran modundaki oyunlar her türlü gösterge penceresini gizler; kenarlıksız veya pencereli tam ekran kullanın.',
   'page.whyMissing': 'Bir değer neden eksik',
-  'page.lagDetective': 'Gecikme dedektifi',
+  'page.lagDetective': 'Lag dedektifi',
 
   // overlay-view.tsx
   'row.low1': '%1 low',
@@ -169,8 +169,8 @@ export const overlay = {
   'diag.processExited': 'PresentMon işlemi: kapandı ({exit})',
   'diag.exitCode': 'çıkış kodu {code}',
   'diag.exitCodeSignal': 'çıkış kodu {code}, sinyal {signal}',
-  'diag.firstOutputNone': 'PresentMon\'ın ilk çıktısı: henüz yok',
-  'diag.firstOutputAfter': 'PresentMon\'ın ilk çıktısı: {ms} ms sonra',
+  'diag.firstOutputNone': 'PresentMon\'un ilk çıktısı: henüz yok',
+  'diag.firstOutputAfter': 'PresentMon\'un ilk çıktısı: {ms} ms sonra',
   'diag.exitedLong':
     'FPS: PresentMon, hiçbir programdan kare bildirmeden {seconds} sn sonra kapandı ({exit}). Ne yazdığını görmek için yakalama günlüğüne bakın.',
   'diag.exitedLongBytes':
@@ -182,7 +182,7 @@ export const overlay = {
   'diag.pidPart': ' (PID {pid})',
   'diag.noFramesShort': 'kare yok ({seconds} sn)',
   'diag.noRowsTodo':
-    'Oyun kare çizmeye başlayana kadar bekleyin, sonra "FPS yakalamayı test et" düğmesine basın. Ekranda bir oyun varken hâlâ her programdan 0 kare bildiriliyorsa diğer kare yakalama araçlarını (başka bir PresentMon, CapFrameX, FrameView) kapatın ve PresentMon\'ın ne yazdığını yakalama günlüğünde kontrol edin.',
+    'Oyun kare çizmeye başlayana kadar bekleyin, sonra "FPS yakalamayı test et" düğmesine basın. Ekranda bir oyun varken hâlâ her programdan 0 kare bildiriliyorsa diğer kare yakalama araçlarını (başka bir PresentMon, CapFrameX, FrameView) kapatın ve PresentMon\'un ne yazdığını yakalama günlüğünde kontrol edin.',
   'diag.otherOnlyShort': 'yalnızca diğer programlar',
   'diag.otherOnlyLong':
     'FPS: PresentMon şu programlardan kare görüyor: {list}; ama {exe} programından ya da {exe} tarafından başlatılan bir programdan hiç kare yok. Oyunun kareleri kitaplığınızdakinden farklı bir programdan geliyor ya da oyun henüz kare sunmuyor.',
@@ -204,18 +204,18 @@ export const overlay = {
   'todo.helper-missing': 'Ayarlar\'da yönetici yardımcısını kurun. PresentMon, Windows kare olaylarını okumak için yönetici hakları ister.',
   'todo.helper-waiting': 'Yardımcı başlatılıyor. Bu durum sürerse Ayarlar\'ı açıp yardımcıyı kontrol edin.',
   'todo.helper-error': 'Ayarlar\'ı açın ve yönetici yardımcısını yeniden başlatın veya yeniden kurun.',
-  'todo.launch-failed': 'Yukarıdaki nedeni okuyun, sonra Doktor\'daki "FPS capture (PresentMon)" satırını kontrol edin. Göstergeyi gizleyip yeniden göstermek tekrar dener.',
+  'todo.launch-failed': 'Yukarıdaki nedeni okuyun, sonra Doktor\'daki "FPS yakalama (PresentMon)" satırını kontrol edin. Göstergeyi gizleyip yeniden göstermek tekrar dener.',
   'todo.exited':
-    'Oyun ekrandayken "FPS yakalamayı test et" düğmesine basın ve PresentMon\'ın ne yazdığını yakalama günlüğünde okuyun. Göstergeyi gizleyip yeniden göstermek onu tekrar başlatır.',
+    'Oyun ekrandayken "FPS yakalamayı test et" düğmesine basın ve PresentMon\'un ne yazdığını yakalama günlüğünde okuyun. Göstergeyi gizleyip yeniden göstermek onu tekrar başlatır.',
   'todo.stalled': 'Kareler geldi, sonra durdu: oyun duraklatıldı, simge durumuna küçültüldü, yükleme ekranında ya da kapandı. Oyun yeniden çizmeye başlayınca kareler geri gelir.',
   'hint.elevated': 'PresentMon yönetici hakları ister. Ayarlar\'da yönetici yardımcısını yeniden kurun (yardımcı "elevated" göstermelidir).',
   'hint.session':
     'Başka bir izleme oturumu engel oluyor. Diğer kare yakalama araçlarını (başka bir PresentMon, CapFrameX, FrameView) kapatın veya yardımcıyı Ayarlar\'dan yeniden başlatın.',
-  'hint.other': 'PresentMon\'ın ne yazdığını yakalama günlüğünde okuyun, sonra diğer kare yakalama araçlarını kapatıp testi yeniden çalıştırın.',
+  'hint.other': 'PresentMon\'un ne yazdığını yakalama günlüğünde okuyun, sonra diğer kare yakalama araçlarını kapatıp testi yeniden çalıştırın.',
   'test.didNotStart': 'başlamadı',
   'test.notStarted': 'PresentMon başlamadı: {why}',
   'test.notStartedTodo':
-    'Yönetici yardımcısı PresentMon\'ı çalıştıramadı (yukarıdaki nedene bakın). Ayarlar\'da yardımcıyı yeniden kurun ve Doktor\'daki "FPS capture (PresentMon)" satırını kontrol edin.',
+    'Yönetici yardımcısı PresentMon\'u çalıştıramadı (yukarıdaki nedene bakın). Ayarlar\'da yardımcıyı yeniden kurun ve Doktor\'daki "FPS yakalama (PresentMon)" satırını kontrol edin.',
   'test.ended': 'PresentMon başladı, sonra {rows} kareden sonra kendiliğinden kapandı (çıkış kodu {code}).',
   'test.endedErr': 'PresentMon başladı, sonra {rows} kareden sonra kendiliğinden kapandı (çıkış kodu {code}): {error}',
   'test.gameExited': '{exe} test sırasında kapandı, bu yüzden sonuç FPS yakalama hakkında bir şey söylemiyor.',

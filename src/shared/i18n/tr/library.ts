@@ -324,7 +324,7 @@ export const library = {
   'detect.epicAmbiguous': 'Epic: "{name}" birden çok hazır ayarla eşleşiyor, bu yüzden hiçbiri seçilmedi.',
   'detect.epicFileUnreadable': 'Epic: {file} okunamadı: {error}',
   'detect.epicFound': { one: '{dir}; {count} yüklü öğe.', other: '{dir}; {count} yüklü öğe.' },
-  'detect.epicNotFound': '{dir} konumunda Epic Games Launcher bildirimi yok.',
+  'detect.epicNotFound': '{dir} konumunda Epic Games Launcher manifest dosyası yok.',
   'detect.folderAmbiguous': '{launcher}: "{dir}" klasörü birden çok hazır ayarla eşleşiyor, bu yüzden hiçbiri seçilmedi.',
   'detect.folderFound': {
     one: '{launcher} bulundu; klasör adına göre {count} kitaplık oyunu eşleşti.',

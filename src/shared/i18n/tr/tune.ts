@@ -31,10 +31,10 @@ export const tune = {
   'tweak.game.ecoQosOff.title': 'Oyunu verimlilik modunun dışında tut (EcoQoS)',
   'tweak.game.ecoQosOff.summary': 'Windows\'un güç tasarrufu için oyunu yavaşlatmasını önler.',
   'tweak.game.ecoQosOff.what':
-    'Oyun işlemi için Windows güç kısıtlamasını (PROCESS_POWER_THROTTLING) kapatır; böylece oyun hiçbir zaman verimlilik çekirdeklerine ya da düşük saat hızlarına alınmaz.',
+    'Oyun işlemi için Windows güç kısmasını (PROCESS_POWER_THROTTLING) kapatır; böylece oyun hiçbir zaman verimlilik çekirdeklerine ya da düşük saat hızlarına alınmaz.',
   'tweak.game.ecoQosOff.evidenceNote':
-    'Windows öndeki bir oyunu nadiren kısıtlar, ama başlatıcıdan açılan ya da küçültülmüş oyunlar kısıtlanabilir. Yalnızca kısıtlama gerçekten açıksa işe yarar.',
-  'tweak.game.ecoQosOff.undo': 'Oyunun önceki kısıtlama durumu önce okunur ve geri konur; kapanmış bir oyun için bir şey gerekmez.',
+    'Windows öndeki bir oyunu nadiren kısar, ama başlatıcıdan açılan ya da küçültülmüş oyunlar kısılabilir. Yalnızca kısma gerçekten açıksa işe yarar.',
+  'tweak.game.ecoQosOff.undo': 'Oyunun önceki kısma durumu önce okunur ve eski haline getirilir; kapanmış bir oyun için bir şey gerekmez.',
 
   'tweak.capture.gameDvrOff.title': 'Game Bar arka plan kaydı kapalı',
   'tweak.capture.gameDvrOff.summary': 'Siz oynarken Game Bar arka plan kaydını kapatır.',
@@ -53,8 +53,8 @@ export const tune = {
   'tweak.bg.ecoQos.what':
     'İşaretlediğiniz arka plan uygulamalarını (sabit bir listedeki tarayıcılar, başlatıcılar, güncelleyiciler) kapatmak yerine EcoQoS\'a ve normalin altında önceliğe alır.',
   'tweak.bg.ecoQos.evidenceNote':
-    'Bu uygulamalar siz oynarken işlemci kullanıyorsa işe yarar; boştaysalar etkisi yoktur. Sistem, güvenlik ve hile önleme işlemlerine, oyunun kendi işlem ağacına ve bu uygulamaya hiçbir zaman dokunmaz.',
-  'tweak.bg.ecoQos.undo': 'Her uygulamanın önceki önceliği ve kısıtlama durumu geri konur (bu arada kapanan uygulamalar atlanır).',
+    'Bu uygulamalar siz oynarken işlemci kullanıyorsa işe yarar; boştaysalar etkisi yoktur. Sistem, güvenlik ve hile önleyici işlemlerine, oyunun kendi işlem ağacına ve bu uygulamaya hiçbir zaman dokunmaz.',
+  'tweak.bg.ecoQos.undo': 'Her uygulamanın önceki önceliği ve kısma durumu eski haline getirilir (bu arada kapanan uygulamalar atlanır).',
 
   'tweak.power.usbSuspendOff.title': 'USB seçici askıya alma kapalı',
   'tweak.power.usbSuspendOff.summary': 'Siz oynarken USB cihazlarının uyku moduna geçmesini önler.',
@@ -82,14 +82,14 @@ export const tune = {
     'Performans ve verimlilik çekirdekleri olan bir işlemcide, oyunun varsayılan CPU kümesini (katı bir benzeşim değil, yumuşak bir tercih) her performans çekirdeğinin birer iş parçacığına ayarlar.',
   'tweak.game.cpuSetPCores.evidenceNote':
     'Windows 11 çoğu işlemcide oyunları zaten performans çekirdeklerine yönlendirir; kazanç nadirdir. Çekirdek türleri güvenilir şekilde okunamazsa atlanır.',
-  'tweak.game.cpuSetPCores.undo': 'Önceki CPU kümesi önce okunur ve geri konur (boş bir küme "herhangi bir çekirdek" demektir).',
+  'tweak.game.cpuSetPCores.undo': 'Önceki CPU kümesi önce okunur ve eski haline getirilir (boş bir küme "herhangi bir çekirdek" demektir).',
 
   'tweak.bg.trimWorkingSet.title': 'Arka plan çalışma kümelerini kırp',
   'tweak.bg.trimWorkingSet.summary': 'Arka plan uygulamalarında bellek boşaltır. İyi görünür, FPS\'yi artırmaz.',
   'tweak.bg.trimWorkingSet.what': 'Hızlandırma uygulandığında, işaretli arka plan uygulamalarının belleğini çalışma kümelerinin dışına bir kez taşımasını Windows\'tan ister.',
   'tweak.bg.trimWorkingSet.evidenceNote':
     'RAM daha boş görünür ama sayfalar yeniden belleğe yüklenir; FPS\'yi artırmaz. Başka araçlar yaptığı için sunuluyor ve hiçbir hazır ayara dahil edilmiyor.',
-  'tweak.bg.trimWorkingSet.undo': 'Geri konacak bir şey yok: Windows belleği kendiliğinden geri yükler.',
+  'tweak.bg.trimWorkingSet.undo': 'Eski haline getirilecek bir şey yok: Windows belleği kendiliğinden geri yükler.',
 
   'tweak.timer.resolution.title': 'Zamanlayıcı çözünürlüğü 0,5 ms',
   'tweak.timer.resolution.summary': 'Daha hızlı bir sistem zamanlayıcısı ister. Güncel Windows\'ta oyuna yardımı olmaz.',
@@ -114,12 +114,12 @@ export const tune = {
   // ---- Auto-tune texts ----
   'auto.fastUnit': 'Güvenli hazır ayarın tamamı, hiçbir şeye karşı',
   'auto.explanation':
-    'Otomatik ayar her seferinde bir ince ayarı dener. Bir oyun oturumunda ince ayar açık, bir sonrakinde kapalıdır; sıra bir kez karıştırılır (böylece günün saati ve harita dengelenir). Oturumun yalnızca kararlı kısmını sayar: ilk 90 saniye, menüler, bir sınırda tutulan kare hızları ve takılmalar atılır. Bir ince ayar yalnızca %1 düşük (ya da ortalama FPS) değeri açıkça daha iyiyse tutulur: en az %2 ve 1 fps farkla, %95 aralığı sıfırın üstünde ve diğer sayıda kayıp olmadan. Veriler kayda değer bir kazancı dışarıda bırakıyorsa ince ayar bırakılır. Değiştirdiği her şey gelişmiş hızlandırmadan geçer; bu yüzden önce okunur ve oyun kapandığında eski haline getirilir.',
+    'Otomatik ayar her seferinde bir ince ayarı dener. Bir oyun oturumunda ince ayar açık, bir sonrakinde kapalıdır; sıra bir kez karıştırılır (böylece günün saati ve harita dengelenir). Oturumun yalnızca istikrarlı kısmını sayar: ilk 90 saniye, menüler, bir sınırda tutulan kare hızları ve takılmalar atılır. Bir ince ayar yalnızca %1 low (ya da ortalama FPS) değeri açıkça daha iyiyse tutulur: en az %2 ve 1 fps farkla, %95 aralığı sıfırın üstünde ve diğer sayıda kayıp olmadan. Veriler kayda değer bir kazancı dışarıda bırakıyorsa ince ayar bırakılır. Değiştirdiği her şey gelişmiş hızlandırmadan geçer; bu yüzden önce okunur ve oyun kapandığında eski haline getirilir.',
   'auto.caveat':
     'Kare hızları dalgalıdır: sahne, harita, arka plan görevleri ve sıcaklık onları bir oturumdan diğerine değiştirir. Birkaç oturum küçük bir farkı kanıtlayamaz; bu yüzden bir deneme her taraf için birkaç oturum gerektirir (en az 3, en çok 10) ve "sonuçsuz: kapalı bırak" ile bitebilir. Bir yüzde yalnızca arkasındaki oturum ve 10 saniyelik blok sayısıyla birlikte gösterilir.',
   'effect.none': 'henüz ölçüm yok',
   'effect.noSizes': 'sayı gösterilmiyor: örnek boyutları eksik',
-  'effect.metric.fps1Low': '%1 düşük',
+  'effect.metric.fps1Low': '%1 low',
   'effect.metric.fpsAvg': 'ortalama FPS',
   'effect.label':
     '{name} ({diff} fps, %95 aralığı {lo} ile {hi} fps arası; açıkken {sessionsOn} oturum / {blocksOn} blok, kapalıyken {sessionsOff} oturum / {blocksOff} blok)',
@@ -134,7 +134,7 @@ export const tune = {
   'refusal.game': 'oyunun kendisi',
   'refusal.protected': 'korunan bir Windows ya da uygulama işlemi',
   'refusal.system': 'bir Windows, güvenlik ya da sürücü bileşeni',
-  'refusal.antiCheat': 'bir hile önleme hizmeti',
+  'refusal.antiCheat': 'bir hile önleyici hizmeti',
   'refusal.notListed': 'bu ince ayarın dokunabileceği uygulamalar listesinde değil',
   'plan.startedBy': '{name} ({parent} tarafından başlatıldı)',
   'plan.notRunning': '{exe} çalışmıyor.',
@@ -181,12 +181,12 @@ export const tune = {
   'exec.spec.registry': '{key} kayıt defteri değeri',
   'exec.spec.timer': 'zamanlayıcı çözünürlüğü isteği',
   'exec.spec.trim': '{name} (PID {pid}) çalışma kümesi',
-  'exec.denied.throttle': 'Windows, {name} programının güç modunun değiştirilmesine izin vermiyor; programı hile önleme yazılımı koruyor. Hiçbir şey değiştirilmedi.',
-  'exec.denied.priority': 'Windows, {name} programının önceliğinin değiştirilmesine izin vermiyor; programı hile önleme yazılımı koruyor. Hiçbir şey değiştirilmedi.',
-  'exec.denied.cpuSet': 'Windows, {name} programının çekirdek seçiminin değiştirilmesine izin vermiyor; programı hile önleme yazılımı koruyor. Hiçbir şey değiştirilmedi.',
-  'exec.denied.other': 'Windows, {name} programının ayarlarının değiştirilmesine izin vermiyor; programı hile önleme yazılımı koruyor. Hiçbir şey değiştirilmedi.',
+  'exec.denied.throttle': 'Windows, {name} programının güç modunun değiştirilmesine izin vermiyor; programı hile önleyicisi koruyor. Hiçbir şey değiştirilmedi.',
+  'exec.denied.priority': 'Windows, {name} programının önceliğinin değiştirilmesine izin vermiyor; programı hile önleyicisi koruyor. Hiçbir şey değiştirilmedi.',
+  'exec.denied.cpuSet': 'Windows, {name} programının çekirdek seçiminin değiştirilmesine izin vermiyor; programı hile önleyicisi koruyor. Hiçbir şey değiştirilmedi.',
+  'exec.denied.other': 'Windows, {name} programının ayarlarının değiştirilmesine izin vermiyor; programı hile önleyicisi koruyor. Hiçbir şey değiştirilmedi.',
   'exec.thisProgram': 'bu program',
-  'exec.gone': '{name} (PID {pid}) artık çalışmıyor; geri konacak bir şey yok.',
+  'exec.gone': '{name} (PID {pid}) artık çalışmıyor; eski haline getirilecek bir şey yok.',
   'exec.pidReused': 'PID {pid} artık {name} değil, {now} programına ait; dokunulmadı.',
   'exec.mismatch': '{step}: kayıt adımla eşleşmiyor, bir sonraki başlangıca bırakıldı',
   'exec.withError': '{step}: {error}',
@@ -199,7 +199,7 @@ export const tune = {
   'svc.notAllowed':
     '{names} burada kullanılamaz: yalnızca sabit bir listedeki tarayıcılar, başlatıcılar, sohbet/müzik istemcileri ve bulut eşitleme uygulamaları verimlilik moduna alınabilir.',
   'svc.noActivePlan': 'etkin güç planı bulunamadı',
-  'svc.gateSkip': 'Bu oturum için dışarıda bırakıldı: oyunun hile önleme yazılımı, programların önceliğinde, çekirdeklerinde ya da verimlilik modunda yapılan değişiklikleri riskli sayıyor. Hiçbir şey değiştirilmedi.',
+  'svc.gateSkip': 'Bu oturum için dışarıda bırakıldı: oyunun hile önleyicisi, programların önceliğinde, çekirdeklerinde ya da verimlilik modunda yapılan değişiklikleri riskli sayıyor. Hiçbir şey değiştirilmedi.',
   'svc.helperMissing': 'Yönetici yardımcısı bağlı değil, bu yüzden ona ihtiyaç duyan adımlar başarısız olur. Önce Ayarlar\'dan bağlayın.',
   'svc.busy': 'Başka bir gelişmiş hızlandırma adımı hâlâ çalışıyor.',
   'svc.alreadyOn': 'Gelişmiş hızlandırma {game} için zaten açık; önce eski haline getirin.',
@@ -261,7 +261,7 @@ export const tune = {
   'info.mode.better': 'Daha iyi performans (Windows 11\'in "Dengeli" katmanı)',
   'info.mode.efficiency': 'En iyi güç verimliliği',
   'info.mode.advice':
-    'Windows 11\'de Ayarlar > Sistem > Güç > Güç modu. "En iyi performans", yukarıdaki güç planı ince ayarlarının da ele aldığı kısıtlamanın çoğunu kaldırır. Bu uygulama onu hiçbir zaman değiştirmez.',
+    'Windows 11\'de Ayarlar > Sistem > Güç > Güç modu. "En iyi performans", yukarıdaki güç planı ince ayarlarının da ele aldığı kısmanın çoğunu kaldırır. Bu uygulama onu hiçbir zaman değiştirmez.',
   'info.cpu.title': 'İşlemci çekirdekleri',
   'info.cpu.advice': '"Performans çekirdeklerini tercih et" ince ayarını yalnızca hibrit bir işlemci (performans + verimlilik çekirdekleri) kullanabilir.',
   'info.build.title': 'Windows sürümü',
@@ -271,8 +271,8 @@ export const tune = {
   'cmp.caveat':
     'Kare hızları bir çalıştırmadan diğerine değişir (bulunduğunuz sahne, arka plan görevleri, sıcaklık). Hiçbir şey değişmeden iki çalıştırma arasında yüzde birkaç fark olabilir. Her tarafı aynı yerde en az iki kez tekrarlayın ve küçük farkları gürültü olarak okuyun.',
   'cmp.metric.fpsAvg': 'Ortalama FPS',
-  'cmp.metric.fps1Low': '%1 düşük FPS',
-  'cmp.metric.fps01Low': '%0,1 düşük FPS',
+  'cmp.metric.fps1Low': '%1 low FPS',
+  'cmp.metric.fps01Low': '%0,1 low FPS',
   'cmp.metric.cpuLoad': 'İşlemci yükü',
   'cmp.metric.gpuLoad': 'GPU yükü',
   'cmp.alreadyRunning': 'Zaten bir ölçüm çalışıyor; önce onu durdurun.',
@@ -322,7 +322,7 @@ export const tune = {
   'log.inPlace': 'Öğrendikleri {game} için zaten uygulanmış; oyunun gelişmiş hızlandırma seçimleri olarak kaydedildi.',
   'log.saved': 'Öğrendikleri {game} oyununun gelişmiş hızlandırma seçimleri olarak kaydedildi ({tweaks}); Uygula\'ya bastığınızda ya da oyun başladığında uygulanır.',
   'note.paused': 'Otomatik ayar duraklatıldı: yalnızca önceden tutulanlar uygulanır.',
-  'note.noFps': 'İstatistik göstergesi kapalı, bu yüzden FPS ölçümü yok: bu oturumda deneme yapılmaz, yalnızca tutulanlar uygulanır.',
+  'note.noFps': 'Oyun içi gösterge kapalı, bu yüzden FPS ölçümü yok: bu oturumda deneme yapılmaz, yalnızca tutulanlar uygulanır.',
   'note.noneTestable': 'Bu oturumda hiçbir ince ayar test edilemedi (nedenleri listede görebilirsiniz).',
   'note.nothingForIt': 'şu an onun için değiştirilecek bir şey yok',
   'note.nothingNow': '{unit} için şu an değiştirilecek bir şey yok ({why}), bu yüzden bu oturum ölçülmüyor.',
@@ -346,7 +346,7 @@ export const tune = {
   'log.thrownAway': 'Atılanlar: {parts}.',
   'log.tainted': '{label}: bu oturum sayılmadı. {reason}',
   'log.tooFew': '{label}: bu oturum sayılmadı: {blocks} kullanılabilir 10 saniyelik blok (en az {min} gerekir).',
-  'log.counted': '{label}: {blocks} kullanılabilir blok sayıldı ({minutes} dk kararlı oyun).',
+  'log.counted': '{label}: {blocks} kullanılabilir blok sayıldı ({minutes} dk istikrarlı oyun).',
   'log.kept': '{unit}: tutuldu. {effect}. {reason}',
   'log.droppedOff': '{unit}: bırakıldı, bu oyun için kapatıldı. {reason}',
   'log.inconclusive': '{unit}: sonuçsuz, kapalı bırakın. {reason}',
@@ -401,8 +401,8 @@ export const tune = {
   'ui.col.boost': 'Hızlandırma',
   'ui.col.length': 'Süre',
   'ui.col.avgFps': 'Ort. FPS',
-  'ui.col.low1': '%1 düşük',
-  'ui.col.low01': '%0,1 düşük',
+  'ui.col.low1': '%1 low',
+  'ui.col.low01': '%0,1 low',
   'ui.col.cpu': 'İşlemci',
   'ui.col.gpu': 'GPU',
   'ui.col.delete': 'Sil',
@@ -449,7 +449,7 @@ export const tune = {
   'ui.notAvailable': 'Kullanılamıyor: {reason}',
   'ui.use': 'Kullan: {tweak}',
   'ui.bgTitle':
-    'Bunun dokunabileceği arka plan uygulamaları (yalnızca bu sabit listedeki programlar; oyunun kendi işlem ağacına, güvenlik ve hile önleme işlemlerine hiçbir zaman dokunulmaz)',
+    'Bunun dokunabileceği arka plan uygulamaları (yalnızca bu sabit listedeki programlar; oyunun kendi işlem ağacına, güvenlik ve hile önleyici işlemlerine hiçbir zaman dokunulmaz)',
   'ui.runningNow': 'şu an çalışıyor',
   'ui.notRunning': 'çalışmıyor',
   'ui.saveBg': 'Arka plan uygulamalarını kaydet',

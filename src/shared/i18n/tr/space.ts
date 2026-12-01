@@ -50,7 +50,7 @@ export const space = {
   moveButton: 'Geri Dönüşüm Kutusu\'na taşı',
   confirmFile: '{name} ({size}) Geri Dönüşüm Kutusu\'na taşınacak.',
   confirmDir: '{name} ({size}, {files}) Geri Dönüşüm Kutusu\'na taşınacak.',
-  confirmNote: 'Geri Dönüşüm Kutusu\'ndan geri getirebilirsiniz. Windows alanı ancak Geri Dönüşüm Kutusu boşaltıldığında açar.',
+  confirmNote: 'Geri Dönüşüm Kutusu\'ndan geri yükleyebilirsiniz. Windows alanı ancak Geri Dönüşüm Kutusu boşaltıldığında açar.',
   smallerItems: '{n} küçük öğe daha',
   smallerFiles: '{n} küçük dosya daha',
   cannotOpen: '{root} açılamadı (erişim reddedildi ya da bulunamadı).',

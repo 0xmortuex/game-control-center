@@ -4,7 +4,7 @@ import type { saferun as en } from '../en/saferun'
 
 export const saferun = {
   quietNote: 'Sessiz geçen bir deneme, dosyanın güvenli olduğunu kanıtlamaz. Bazı zararlı yazılımlar bekler ya da sanal makinede olup olmadığını denetler ve hiçbir şey yapmaz.',
-  gameNote: 'Windows Sandbox gerçek oyunları ve hile korumasını çalıştıramaz: bunlar ekran kartına ihtiyaç duyar ve sanal makinede başlamayı reddeder. Güvenli Çalıştır\'ı oyun için değil, eklenti için kullanın.',
+  gameNote: 'Windows Sandbox gerçek oyunları ve hile önleyicileri çalıştıramaz: bunlar ekran kartına ihtiyaç duyar ve sanal makinede başlamayı reddeder. Güvenli Çalıştır\'ı oyun için değil, eklenti için kullanın.',
 
   'state.running': 'Çalışıyor',
   'state.finished': 'Bitti',
@@ -37,7 +37,7 @@ export const saferun = {
     'Windows Sandbox, Microsoft\'un Windows\'a yerleşik olarak sunduğu, kullanıp atılan bir Windows kopyasıdır. Güvenli Çalıştır, seçtiğiniz dosyayı korumalı alanın yalnızca okuyabildiği bir klasöre kopyalar, orada başlatır ve yaptıklarını kaydeder: başlattığı programlar, yazdığı dosyalar, Windows ile başlamak için eklediği şeyler ve bağlanmaya çalıştığı yerler. Ardından korumalı alan silinir. Dosya bu bilgisayarda hiçbir zaman başlatılmaz.',
   'page.readFirstTitle': 'Önce bunu okuyun',
   'page.readFirst':
-    'Sessiz geçen bir deneme, dosyanın güvenli olduğunu kanıtlamaz. Bazı zararlı yazılımlar bekler ya da sanal makinede olup olmadığını denetler ve hiçbir şey yapmaz. Bu özellik oyunlar için de değildir: Windows Sandbox gerçek oyunları ve hile korumasını çalıştıramaz (bunlar ekran kartına ihtiyaç duyar ve sanal makinede başlamayı reddeder). Güvenli Çalıştır\'ı oyun için değil; eklenti, mod yükleyici ya da araç için kullanın.',
+    'Sessiz geçen bir deneme, dosyanın güvenli olduğunu kanıtlamaz. Bazı zararlı yazılımlar bekler ya da sanal makinede olup olmadığını denetler ve hiçbir şey yapmaz. Bu özellik oyunlar için de değildir: Windows Sandbox gerçek oyunları ve hile önleyicileri çalıştıramaz (bunlar ekran kartına ihtiyaç duyar ve sanal makinede başlamayı reddeder). Güvenli Çalıştır\'ı oyun için değil; eklenti, mod yükleyici ya da araç için kullanın.',
   'page.safeMode': 'Güvenli mod: korumalı alan burada gerçekten başlatılmaz; yerine geçen bir sahte bileşen uydurma sonuçlar verebilir.',
   'page.loadErrorTitle': 'saferun.json kullanılamadı',
   'page.resetBroken': 'Bir kopyasını sakla ve sıfırdan başla',
@@ -88,7 +88,7 @@ export const saferun = {
   'name.tooLong': 'Dosya adı {max} karakterden uzun. Önce daha kısa bir adla yeniden adlandırın.',
   'name.badChar': 'Dosya adında Windows\'un adlarda izin vermediği bir karakter var (< > : " / \\ | ? * karakterlerinden biri ya da görünmez bir denetim karakteri).',
   'name.edge': 'Dosya adı bir boşluk ya da noktayla başlıyor veya bitiyor.',
-  'name.reserved': '"{name}", Windows\'ta ayrılmış bir aygıt adıdır.',
+  'name.reserved': '"{name}", Windows\'ta ayrılmış bir cihaz adıdır.',
   'name.noExt': 'Dosyanın uzantısı yok; bu yüzden nasıl başlatılacağını bilmenin yolu yok.',
   'name.archive':
     '{ext} arşivi doğrudan başlatılmaz. Bilinmeyen bir arşivi bu bilgisayarda açmak, Güvenli Çalıştır\'ın önlemek istediği şeydir. İçindeki program dosyasını zaten güvendiğiniz bir yerden alın ya da arşivi Windows Sandbox içinde kendiniz açın.',
@@ -103,7 +103,7 @@ export const saferun = {
   'feature.step2':
     'Listede "Windows Korumalı Alanı" (Windows Sandbox) seçeneğini işaretleyin. (Bilgisayarın BIOS/UEFI ayarlarında sanallaştırmanın da açık olması gerekir; çoğu oyun bilgisayarında zaten açıktır.)',
   'feature.step3': 'Tamam\'a tıklayın, Windows\'un işini bitirmesini bekleyin ve bilgisayarı yeniden başlatın.',
-  'feature.step4': 'Buraya dönüp "Yeniden denetle"ye tıklayın. Game Control Center hiçbir Windows özelliğini sizin yerinize açmaz ve hiçbir zaman yönetici hakları istemez.',
+  'feature.step4': 'Buraya dönüp "Yeniden denetle" düğmesine tıklayın. Game Control Center hiçbir Windows özelliğini sizin yerinize açmaz ve hiçbir zaman yönetici hakları istemez.',
   'feature.notWindows': 'Windows Sandbox yalnızca Windows\'ta bulunur.',
   'feature.ready': 'Windows Sandbox açık; bir dosya içinde denenebilir.',
   'feature.edition': 'Bu Windows kopyası ({edition}) Windows Sandbox içermiyor. Windows Pro, Enterprise ve Education sürümleriyle gelir.',
@@ -116,9 +116,9 @@ export const saferun = {
   'err.emptyFile': 'Dosya boş.',
   'err.tooBig': 'Dosya {size} MB; Güvenli Çalıştır en fazla {max} MB boyutundaki dosyaları kabul eder.',
   'err.antiCheat':
-    '"{name}" bir hile koruması (anti-cheat) programı. Hile koruması sanal makinede çalışmayı reddeder ve burada denenecek bir şey değildir. Windows Sandbox gerçek oyunları ve hile korumasını çalıştıramaz: bunlar ekran kartına ihtiyaç duyar ve sanal makinede başlamayı reddeder. Güvenli Çalıştır\'ı oyun için değil, eklenti için kullanın.',
+    '"{name}" bir hile önleyici (anti-cheat) programı. Hile önleyiciler sanal makinede çalışmayı reddeder ve burada denenecek bir şey değildir. Windows Sandbox gerçek oyunları ve hile önleyicileri çalıştıramaz: bunlar ekran kartına ihtiyaç duyar ve sanal makinede başlamayı reddeder. Güvenli Çalıştır\'ı oyun için değil, eklenti için kullanın.',
   'warn.gamePath':
-    'Bu dosya bir oyun ya da başlatıcı klasörünün içinde. Windows Sandbox gerçek oyunları ve hile korumasını çalıştıramaz: bunlar ekran kartına ihtiyaç duyar ve sanal makinede başlamayı reddeder. Güvenli Çalıştır\'ı oyun için değil, eklenti için kullanın.',
+    'Bu dosya bir oyun ya da başlatıcı klasörünün içinde. Windows Sandbox gerçek oyunları ve hile önleyicileri çalıştıramaz: bunlar ekran kartına ihtiyaç duyar ve sanal makinede başlamayı reddeder. Güvenli Çalıştır\'ı oyun için değil, eklenti için kullanın.',
   'err.loadError': '{error}. Önce "Bir kopyasını sakla ve sıfırdan başla"yı kullanın.',
   'err.alreadyGoing': 'Zaten süren bir deneme var. Bitmesini bekleyin ya da önce durdurun.',
   'err.chooseFirst': 'Önce bir dosya seçin.',

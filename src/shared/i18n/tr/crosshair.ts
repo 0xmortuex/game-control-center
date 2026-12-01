@@ -306,7 +306,7 @@ export const crosshair = {
   'val.field.unknown': 'bilinmeyen alan',
   'val.field.notUnderstood': 'anlaşılamadı',
   'val.field.notNumber': 'sayı değil',
-  'val.field.unknownColour': 'bilinmeyen renk ön ayarı',
+  'val.field.unknownColour': 'bilinmeyen renk hazır ayarı',
   'val.field.item': '{field}: {why}',
   'val.field.emptyPart': '(boş parça)',
   'val.field.noValue': '{key} (değer yok)',
