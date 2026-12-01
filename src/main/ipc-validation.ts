@@ -302,6 +302,11 @@ export const ipcArgSchemas: { [C in InvokeChannel]: z.ZodType<InvokeMap[C]['args
   'boost2:compareStop': z.tuple([idSchema]),
   'boost2:compareDelete': z.tuple([idSchema, idSchema]),
   'boost2:compareClear': z.tuple([idSchema]),
+  'boost2:quick': z.tuple([idSchema]), // quick
+  'boost2:quickStart': z.tuple([idSchema]),
+  'boost2:quickStop': z.tuple([idSchema]),
+  'boost2:quickTurnOff': z.tuple([idSchema]),
+  'boost2:quickUndo': z.tuple([idSchema]),
   // boost2: end
   // tune: begin
   'tune:state': z.tuple([idSchema]),

@@ -492,6 +492,12 @@ export class AutoTuneService {
     this.d.changed()
   }
 
+  /** quick: true while a trial of this game is being measured (switching the boost now would spoil it). */
+  trialRunning(gameId: string): boolean {
+    const a = this.active
+    return a !== null && a.gameId === gameId && a.arm !== null && a.tainted === null
+  }
+
   /** The app is ending: the measurement of a half session is thrown away (the boost is restored by the service). */
   discard(): void {
     this.active = null

@@ -62,6 +62,7 @@ import type { GuidePatch, GuideState } from './guide'
 // guide: end (imports)
 // boost2: begin (imports)
 import type { AdvancedPlan, Boost2Snapshot, CompareSnapshot, ConfigPatch } from './boost2'
+import type { QuickSnapshot } from './quicktest' // quick
 // boost2: end (imports)
 // tune: begin (imports)
 import type { TuneGamePatch, TuneOverride, TuneSnapshot } from './autotune'
@@ -790,6 +791,17 @@ export interface InvokeMap extends ToolsInvokeMap, DoctorInvokeMap, NetqInvokeMa
   /** game id, run id */
   'boost2:compareDelete': { args: [string, string]; result: CompareSnapshot }
   'boost2:compareClear': { args: [string]; result: CompareSnapshot }
+  // quick: begin (Quick test: the boost off and on in parts of one play session)
+  /** The Quick test for one game: can it start (and why not), its progress, the last result. Reads only. */
+  'boost2:quick': { args: [string]; result: QuickSnapshot }
+  'boost2:quickStart': { args: [string]; result: QuickSnapshot }
+  /** Ends the test; the boost is put back as it was before it. */
+  'boost2:quickStop': { args: [string]; result: QuickSnapshot }
+  /** "Turn boost off for this game", offered after "no clear difference". */
+  'boost2:quickTurnOff': { args: [string]; result: QuickSnapshot }
+  /** Undo of "turned off for this game". */
+  'boost2:quickUndo': { args: [string]; result: QuickSnapshot }
+  // quick: end
   // boost2: end
   // tune: begin
   /** Auto-tune for one game: the per-tweak table, the log, the current trial. Reads only. */
@@ -1039,6 +1051,11 @@ export const INVOKE_CHANNELS = [
   'boost2:compareStop',
   'boost2:compareDelete',
   'boost2:compareClear',
+  'boost2:quick', // quick
+  'boost2:quickStart',
+  'boost2:quickStop',
+  'boost2:quickTurnOff',
+  'boost2:quickUndo',
   // boost2: end
   // tune: begin
   'tune:state',

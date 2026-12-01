@@ -376,6 +376,34 @@ export class AdvancedBoostService {
     return this.restore(true)
   }
 
+  // quick: begin (the Quick test switches the boost off and on while the game keeps running)
+  /**
+   * Puts back what a game exit puts back (the "stays until undone" steps stay), while the game keeps
+   * running, so the same game can be boosted again with `apply`. Nothing happens when the record
+   * belongs to another game. Raises while another apply / undo step is running.
+   */
+  async restoreRunning(gameId: string): Promise<RestoreResult> {
+    if (this.busy) throw new Error(t('tune.svc.busy'))
+    if (this.session?.gameId !== gameId) return { errors: [], notes: [] }
+    this.busy = true
+    try {
+      return await this.restore(false)
+    } finally {
+      this.busy = false
+    }
+  }
+
+  /** True while this game's boost is applied (its steps that are undone at game exit). */
+  boostOn(gameId: string): boolean {
+    return this.boostOnFor(gameId)
+  }
+
+  /** True while an A/B compare run is being recorded (manual or a Quick test part). */
+  compareActive(): boolean {
+    return this.recorder.active
+  }
+  // quick: end
+
   private async restore(includePersistent: boolean): Promise<RestoreResult> {
     const session = this.session ?? readJsonFile(this.sessionFile, advancedSessionSchema)
     if (!session || session.items.length === 0) {

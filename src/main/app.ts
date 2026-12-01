@@ -28,6 +28,7 @@ import { createRealAdvancedOps, createRealReader, createSafeModeAdvancedOps } fr
 // tune: begin
 import { AutoTuneService } from './boost2/tune-service'
 // tune: end
+import { QuickTestService } from './boost2/quick-service' // quick
 import { AppController } from './controller'
 import { CrosshairService, type CrosshairDriver, type DisplayProvider } from './crosshair/service'
 import { runEditCommand } from './edit'
@@ -563,6 +564,7 @@ export async function startApp(): Promise<void> {
       send(mainWindow, 'overlay:metrics', metrics) // the Overlay page shows the same numbers and reasons
       advanced.onMetrics(metrics) // boost2: the A/B measurement reads the same readings the overlay shows
       tune.onMetrics(metrics) // tune: Auto-tune's steady-state blocks read the same readings
+      quickTest.onMetrics(metrics) // quick: the Quick test's parts read them too (after the compare recorder above)
     } catch (err) {
       controller.reportError(t('main.err.overlaySensors', { error: (err as Error).message }))
     } finally {
@@ -869,6 +871,20 @@ export async function startApp(): Promise<void> {
     reportError: (m) => controller.reportError(m)
   })
   // tune: end
+  // quick: begin (Quick test: switches the boost through the advanced boost above; no file of its own)
+  const quickTest = new QuickTestService({
+    advanced,
+    games: () => store.get().games,
+    runningPids: (gameId) => controller.runningGames().find((g) => g.gameId === gameId)?.pids ?? [],
+    trialRunning: (gameId) => tune.trialRunning(gameId),
+    changed: () => controller.notifyChanged(),
+    reportError: (m) => controller.reportError(m),
+    every: (ms, fn) => {
+      const timer = setInterval(fn, ms)
+      return () => clearInterval(timer)
+    }
+  })
+  // quick: end
 
   // diary: begin (Play Diary: own file diary.json; one cheap read per session start; nothing leaves this PC)
   const diaryRedactor = createRedactor({ userName: os.userInfo().username, homeDir: os.homedir(), computerName: os.hostname() })
@@ -976,7 +992,7 @@ export async function startApp(): Promise<void> {
     fpsTarget: fpsTargetProbe,
     crosshair: crosshairService,
     sessions: diarySessionHooks, // sessions: history (blackbox: listening; diary: start facts)
-    advanced: tune.wrapHooks(advanced, () => store.get().games), // boost2: advanced boost (tune: Auto-tune decides the start of the games it tunes)
+    advanced: quickTest.wrapHooks(tune.wrapHooks(advanced, () => store.get().games)), // boost2: advanced boost (tune: Auto-tune decides the start of the games it tunes; quick: a game exit ends a Quick test first)
     frames, // extras: frame summary
     display, // extras: display refresh rate
     restore: { recorder: journal, gameStarted: (g) => restoreService.gameStarted(g), gameExited: (g) => restoreService.gameExited(g) }, // restore: restore points
@@ -2472,6 +2488,25 @@ export async function startApp(): Promise<void> {
       advanced.clearRuns(id)
       return advanced.compareSnapshot(id)
     },
+    // quick: begin
+    'boost2:quick': (id) => quickTest.snapshot(id),
+    'boost2:quickStart': async (id) => {
+      await quickTest.start(id)
+      return quickTest.snapshot(id)
+    },
+    'boost2:quickStop': async (id) => {
+      await quickTest.stop(id)
+      return quickTest.snapshot(id)
+    },
+    'boost2:quickTurnOff': async (id) => {
+      await quickTest.turnOff(id)
+      return quickTest.snapshot(id)
+    },
+    'boost2:quickUndo': async (id) => {
+      await quickTest.undo(id)
+      return quickTest.snapshot(id)
+    },
+    // quick: end
     // boost2: end
     // tune: begin
     'tune:state': (id) => tune.snapshot(id),

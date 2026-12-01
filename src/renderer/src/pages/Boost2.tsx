@@ -4,7 +4,7 @@
  * shows them and never says a boost "worked" without them.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Eye, Gauge, Rocket, Timer, Trash2, Undo2 } from 'lucide-react'
+import { Eye, FlaskConical, Gauge, Rocket, Square, Timer, Trash2, Undo2 } from 'lucide-react'
 import { Term } from '../components/Term'
 import {
   BACKGROUND_ALLOW_LIST,
@@ -17,6 +17,7 @@ import {
   type MetricComparison,
   type TweakId
 } from '../../../shared/boost2'
+import type { QuickOutcome, QuickSnapshot } from '../../../shared/quicktest' // quick
 import { errorMessage, invoke } from '../api'
 import { useApp } from '../state'
 import { useI18n, useT } from '../i18n'
@@ -335,6 +336,83 @@ function ComparePanel({ gameId, gameRunning, handle }: { gameId: string; gameRun
   )
 }
 
+// quick: begin
+const QUICK_BADGE: Record<QuickOutcome, { tone: 'ok' | 'danger' | 'warn' | 'default'; key: 'better' | 'worse' | 'noClear' | 'notEnough' | 'ended' }> = {
+  better: { tone: 'ok', key: 'better' },
+  worse: { tone: 'danger', key: 'worse' },
+  'no-clear-difference': { tone: 'default', key: 'noClear' },
+  'not-enough': { tone: 'warn', key: 'notEnough' },
+  ended: { tone: 'warn', key: 'ended' }
+}
+
+/** The Quick test card: one button, live progress with Stop, then one sentence and what was done about it. */
+function QuickTestPanel({ gameId, onBoostChanged }: { gameId: string; onBoostChanged: () => Promise<void> }): ReactNode {
+  const { run } = useApp()
+  const t = useT()
+  const { value, error, set } = useSnapshot<QuickSnapshot>(() => invoke('boost2:quick', gameId), 1000, gameId)
+  if (error && !value) return <Notice tone="danger">{error}</Notice>
+  if (!value || value.gameId !== gameId) return null
+  const act = async (label: string, channel: 'boost2:quickStart' | 'boost2:quickStop' | 'boost2:quickTurnOff' | 'boost2:quickUndo'): Promise<void> => {
+    const r = await run(label, () => invoke(channel, gameId))
+    if (r) set(r)
+    await onBoostChanged()
+  }
+  const p = value.progress
+  const res = value.result
+  return (
+    <div className="stack">
+      <p className="muted small" style={{ margin: 0 }}>
+        {t('tune.quick.intro')}
+      </p>
+      {p ? (
+        <Notice tone="info" title={t('tune.quick.part', { part: String(p.part), parts: String(p.parts), arm: p.arm === 'on' ? t('tune.quick.arm.on') : t('tune.quick.arm.off') })}>
+          {p.phase === 'switching' ? t('tune.quick.phase.switching') : p.phase === 'settling' ? t('tune.quick.phase.settling') : t('tune.quick.phase.measuring')}{' '}
+          {t('tune.quick.left', { part: fmtDuration(p.secondsLeftInPart, t), total: fmtDuration(p.secondsLeftTotal, t), blocks: String(p.blocks) })}
+        </Notice>
+      ) : null}
+      <div className="row wrap">
+        {p ? (
+          <AsyncButton icon={Square} onRun={() => act(t('tune.quick.stopRun'), 'boost2:quickStop')}>
+            {t('tune.quick.stop')}
+          </AsyncButton>
+        ) : (
+          <AsyncButton variant="primary" icon={FlaskConical} disabled={!value.canStart} onRun={() => act(t('tune.quick.startRun'), 'boost2:quickStart')}>
+            {t('tune.quick.start')}
+          </AsyncButton>
+        )}
+        {!p && value.blocked && <span className="faint small">{value.blocked}</span>}
+      </div>
+      {res && !p && (
+        <div className="stack tight">
+          <p style={{ margin: 0 }}>
+            <Badge tone={QUICK_BADGE[res.outcome].tone}>{t(`tune.quick.badge.${QUICK_BADGE[res.outcome].key}`)}</Badge> {res.sentence}
+          </p>
+          {res.actionText && <p className="small" style={{ margin: 0 }}>{res.actionText}</p>}
+          {res.problems.length > 0 && (
+            <Notice tone="danger" title={t('tune.quick.problems')}>
+              {res.problems.join(' ')}
+            </Notice>
+          )}
+          <div className="row wrap">
+            {res.action === 'offer-off' && (
+              <AsyncButton icon={Undo2} onRun={() => act(t('tune.quick.turnOff'), 'boost2:quickTurnOff')}>
+                {t('tune.quick.turnOff')}
+              </AsyncButton>
+            )}
+            {res.canUndo && (
+              <AsyncButton icon={Undo2} onRun={() => act(t('tune.quick.undoRun'), 'boost2:quickUndo')}>
+                {t('tune.quick.undo')}
+              </AsyncButton>
+            )}
+          </div>
+          {res.caveat && <Notice tone="info">{res.caveat}</Notice>}
+        </div>
+      )}
+    </div>
+  )
+}
+// quick: end
+
 export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gameName: string; model: AdvancedModel }): ReactNode {
   const { run, status } = useApp()
   const t = useT()
@@ -524,6 +602,12 @@ export function AdvancedBoost({ gameId, gameName, model }: { gameId: string; gam
           <ComparePanel gameId={gameId} gameRunning={snap.gameRunning} handle={model.compare} />
         </Card>
       </div>
+
+      {/* quick: begin */}
+      <Card title={t('tune.quick.title')} icon={FlaskConical}>
+        <QuickTestPanel gameId={gameId} onBoostChanged={reload} />
+      </Card>
+      {/* quick: end */}
 
       <Card title={t('tune.ui.infoTitle')}>
         <div className="stack">
