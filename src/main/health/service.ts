@@ -22,6 +22,7 @@ import {
 } from '../../shared/health'
 import type { PcbbEventInput } from '../../shared/pcbb'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import { t } from '../i18n'
 import { evaluate, type DriveSpace, type Reading } from './evaluate'
 import { parseEvents, parsePower, parseStorage, type DiskFact, type EventFacts, type PowerFacts } from './parse'
 import { dayFromFacts, recordDay, sustainedHotDisks, sustainedHotZone, trendNotes, utcDay } from './trend'
@@ -125,7 +126,7 @@ export class HealthService {
     if (last !== null) {
       const age = this.d.now().getTime() - Date.parse(last)
       if (age >= 0 && age < HEALTH_MANUAL_GAP_MS) {
-        return this.stored(`The last read was ${Math.max(1, Math.round(age / 1000))} seconds ago; showing it instead of asking Windows again. Try again in a minute.`)
+        return this.stored(t('doctor.healthMain.tooSoon', { count: Math.max(1, Math.round(age / 1000)) }))
       }
     }
     return this.read()
@@ -198,8 +199,8 @@ export class HealthService {
     })
 
     const notes: string[] = []
-    for (const [name, rd] of [['drive health', disks], ['the Windows log', events], ['battery and temperature', power], ['free space', space]] as const) {
-      if (!rd.ok) notes.push(`${name}: ${rd.error}`)
+    for (const [part, rd] of [['drives', disks], ['log', events], ['power', power], ['space', space]] as const) {
+      if (!rd.ok) notes.push(t(`doctor.healthMain.failedPart.${part}`, { error: rd.error }))
     }
 
     // The trend: one reading per day, but only parts that were read are written (a failed part is missing, not zero).
@@ -220,7 +221,7 @@ export class HealthService {
       }))
       days = next.days
     } else {
-      fileProblem = `${fileProblem}. The read is shown but not saved.`
+      fileProblem = t('doctor.healthMain.notSaved', { problem: fileProblem })
     }
 
     this.emitChanges(items, prevVerdicts)

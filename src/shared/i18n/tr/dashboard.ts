@@ -295,5 +295,9 @@ export const dashboard = {
   'scenesMain.planGone': 'Bu güç planı artık bu bilgisayarda yüklü değil.',
   'scenesMain.profileGone': 'Bu Bypass profili artık yok (Bypass sayfası).',
   'scenesMain.micMissing': 'Mikrofon motoru bulunamadı (Mikrofon sayfası).',
-  'scenesMain.holder': '"{name}" sahnesi'
+  'scenesMain.holder': '"{name}" sahnesi',
+  'scenesMain.recordMissing': 'Bunun nasıl eski haline getirileceğine dair kayıtta "{key}" yok.',
+  'scenesMain.unknownPreset': 'Kayıtta bilinmeyen bir renk hazır ayarı var: "{preset}".',
+  'scenesMain.micUnreadable': 'Eski haline getirilecek mikrofon ayarları okunamadı ({error}).',
+  'scenesMain.rolledBackNote': 'Sahnenin sonraki bir adımı başarısız olduğu için eski haline getirildi.'
 } satisfies AreaTranslation<typeof en>

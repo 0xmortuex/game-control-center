@@ -22,26 +22,10 @@ export const HEALTH_MANUAL_GAP_MS = 60 * 1000
 export const HEALTH_VERDICTS = ['ok', 'watch', 'act', 'unavailable'] as const
 export type HealthVerdict = (typeof HEALTH_VERDICTS)[number]
 
-export const HEALTH_VERDICT_LABELS: Record<HealthVerdict, string> = {
-  ok: 'OK',
-  watch: 'Watch',
-  act: 'Act soon',
-  unavailable: 'Not available'
-}
-
 export const HEALTH_GROUPS = ['drive', 'space', 'memory', 'power', 'storage-errors', 'gpu', 'battery', 'temperature'] as const
 export type HealthGroup = (typeof HEALTH_GROUPS)[number]
 
-export const HEALTH_GROUP_LABELS: Record<HealthGroup, string> = {
-  drive: 'Drives',
-  space: 'Free space',
-  memory: 'Memory and hardware errors',
-  power: 'Unexpected shutdowns',
-  'storage-errors': 'Drive errors in the Windows log',
-  gpu: 'Graphics driver resets',
-  battery: 'Battery',
-  temperature: 'Temperature'
-}
+// The verdict and group names are in the "doctor" catalog (doctor.health.verdict.*, doctor.health.group.*).
 
 export interface HealthItem {
   /** Stable id: "disk-0", "space-D", "whea", "shutdowns", "storage-errors", "gpu-resets", "battery", "temperature". */

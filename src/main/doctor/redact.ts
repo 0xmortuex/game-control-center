@@ -5,6 +5,7 @@
  * It errs on the side of hiding too much. It cannot know every private word, so the report
  * still says "read it before you share it".
  */
+import { t } from '../i18n'
 
 export interface RedactOptions {
   userName: string
@@ -49,31 +50,31 @@ export function createRedactor(opts: RedactOptions): Redactor {
   const otherProfile = new RegExp(`(\\bUsers${SEP})([^\\\\/\\s"'<>|:*?]+)`, 'gi')
 
   const fn = (input: string): string => {
-    let t = input
+    let text = input
     const mark = (kind: string, re: RegExp, replace: Replacer): void => {
-      t = t.replace(re, (m: string, g1: string, g2: string) => {
+      text = text.replace(re, (m: string, g1: string, g2: string) => {
         const out = replace(m, g1, g2)
         if (out !== m) used.add(kind)
         return out
       })
     }
-    if (home) mark('your profile folder', home, () => '%USERPROFILE%')
-    mark('other user profile names', otherProfile, (m, prefix, name) => (SHARED_PROFILES.has(name.toLowerCase()) || name.startsWith('<') ? m : `${prefix}<user>`))
-    mark('e-mail addresses', /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, () => '<email>')
+    if (home) mark(t('doctor.redact.home'), home, () => '%USERPROFILE%')
+    mark(t('doctor.redact.otherProfiles'), otherProfile, (m, prefix, name) => (SHARED_PROFILES.has(name.toLowerCase()) || name.startsWith('<') ? m : `${prefix}<user>`))
+    mark(t('doctor.redact.email'), /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, () => '<email>')
     // The computer name before the user name: "FADI-PC" must not become "<user>-PC".
-    if (pcRe) mark('the computer name', pcRe, () => '<pc>')
-    if (userRe) mark('your user name', userRe, () => '<user>')
-    mark('bearer tokens', /\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi, (_m, scheme) => `${scheme} <secret>`)
-    t = t.replace(
+    if (pcRe) mark(t('doctor.redact.computer'), pcRe, () => '<pc>')
+    if (userRe) mark(t('doctor.redact.user'), userRe, () => '<user>')
+    mark(t('doctor.redact.bearer'), /\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi, (_m, scheme) => `${scheme} <secret>`)
+    text = text.replace(
       /([\w-]*(?:password|passwd|pwd|secret|token|apikey|api_key|api-key))(["']?\s*[:=]\s*["']?)([^\s"',;}&<]+)/gi,
       (_m: string, key: string, sep: string) => {
-        used.add('secrets')
+        used.add(t('doctor.redact.secrets'))
         return `${key}${sep}<secret>`
       }
     )
-    mark('long hex strings', /\b[0-9a-fA-F]{32,}\b/g, () => '<redacted>')
-    mark('long encoded strings', /[A-Za-z0-9+/_-]{32,}={0,2}/g, (m) => (/\d/.test(m) && /[a-z]/.test(m) && /[A-Z]/.test(m) ? '<redacted>' : m))
-    return t
+    mark(t('doctor.redact.hex'), /\b[0-9a-fA-F]{32,}\b/g, () => '<redacted>')
+    mark(t('doctor.redact.encoded'), /[A-Za-z0-9+/_-]{32,}={0,2}/g, (m) => (/\d/.test(m) && /[a-z]/.test(m) && /[A-Z]/.test(m) ? '<redacted>' : m))
+    return text
   }
   return Object.assign(fn, { used })
 }

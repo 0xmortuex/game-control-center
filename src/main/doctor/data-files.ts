@@ -55,6 +55,7 @@ import { DISPLAY_FILE, DISPLAY_FILE_VERSION, displayFileSchema, NOTIFICATIONS_FI
 // extras: end
 
 import { NL_FILE, NL_FILE_VERSION, nlFileSchema } from '../../shared/nlcontrol' // nlcontrol
+import { t } from '../i18n'
 
 export type DataFileInspection =
   | { state: 'ok'; version: number; summary: string[] }
@@ -72,71 +73,79 @@ export interface DataFileSpec {
   describe(version: number, raw: unknown): string[]
 }
 
-function plural(n: number, one: string, many: string = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`
-}
-
 export const DATA_FILES: readonly DataFileSpec[] = [
   // nlcontrol: begin
   {
     name: NL_FILE,
-    label: 'Quick find: sentence runs',
+    get label(): string {
+      return t('doctor.files.label.quickFindSentenceRuns')
+    },
     required: false,
     currentVersion: NL_FILE_VERSION,
     describe(_v, raw) {
       const d = nlFileSchema.parse(raw)
-      return [plural(d.runs.length, 'remembered run'), d.model === null ? 'rules only' : `helper model ${d.model}`]
+      return [t('doctor.files.n.rememberedRun', { count: d.runs.length }), d.model === null ? t('doctor.files.rulesOnly') : t('doctor.files.helperModel', { model: d.model })]
     }
   },
   // nlcontrol: end
   {
     name: DATA_FILE,
-    label: 'Settings, profiles, games and crosshairs',
+    get label(): string {
+      return t('doctor.files.label.settingsProfilesGamesAndCrosshairs')
+    },
     required: true,
     currentVersion: APP_DATA_VERSION,
     describe(version, raw) {
       // Older versions are upgraded by the app at its next start (with its own backup), so they are valid here too.
       const schema = version === 1 ? appDataV1Schema : version === 2 ? appDataV2Schema : appDataSchema
       const d = schema.parse(raw) as { games: unknown[]; bypassProfiles: unknown[]; crosshairs?: unknown[] }
-      return [plural(d.games.length, 'game'), plural(d.bypassProfiles.length, 'bypass profile'), plural(d.crosshairs?.length ?? 0, 'saved crosshair')]
+      return [t('doctor.files.n.game', { count: d.games.length }), t('doctor.files.n.bypassProfile', { count: d.bypassProfiles.length }), t('doctor.files.n.savedCrosshair', { count: d.crosshairs?.length ?? 0 })]
     }
   },
   {
     name: MIC_FILE,
-    label: 'Audio page: microphone',
+    get label(): string {
+      return t('doctor.files.label.audioPageMicrophone')
+    },
     required: false,
     currentVersion: MIC_DATA_VERSION,
     describe(_v, raw) {
       const d = micFileSchema.parse(raw)
-      return [`preset ${d.settings.preset}`]
+      return [t('doctor.files.preset', { preset: d.settings.preset })]
     }
   },
   {
     name: SOUNDS_FILE,
-    label: 'Audio page: soundboard',
+    get label(): string {
+      return t('doctor.files.label.audioPageSoundboard')
+    },
     required: false,
     currentVersion: SOUNDS_FILE_VERSION,
     describe(_v, raw) {
       const d = soundsFileSchema.parse(raw)
-      return [plural(d.sounds.length, 'sound'), plural(d.categories.length, 'category', 'categories')]
+      return [t('doctor.files.n.sound', { count: d.sounds.length }), t('doctor.files.n.category', { count: d.categories.length })]
     }
   },
   // mixer: begin
   {
     name: MIXER_FILE,
-    label: 'Audio page: app volumes (mixer)',
+    get label(): string {
+      return t('doctor.files.label.audioPageAppVolumesMixer')
+    },
     required: false,
     currentVersion: MIXER_FILE_VERSION,
     describe(_v, raw) {
       const d = mixerFileSchema.parse(raw)
-      return [plural(Object.keys(d.rules).length, 'game rule'), plural(d.held.length, 'app still changed', 'apps still changed')]
+      return [t('doctor.files.n.gameRule', { count: Object.keys(d.rules).length }), t('doctor.files.n.appStillChanged', { count: d.held.length })]
     }
   },
   // mixer: end
   // battery: begin
   {
     name: BATTERY_FILE,
-    label: 'Battery page: settings and level history',
+    get label(): string {
+      return t('doctor.files.label.batteryPageSettingsAndLevelHistory')
+    },
     required: false,
     currentVersion: BATTERY_FILE_VERSION,
     describe(v, raw) {
@@ -144,38 +153,44 @@ export const DATA_FILES: readonly DataFileSpec[] = [
       let upgraded: unknown = raw
       for (let at = v; at < BATTERY_FILE_VERSION; at++) {
         const step = BATTERY_MIGRATIONS[at]
-        if (!step) throw new Error(`there is no upgrade from file version ${at}`)
+        if (!step) throw new Error(t('doctor.files.noUpgrade', { version: at }))
         upgraded = step(upgraded)
       }
       const d = batteryFileSchema.parse(upgraded)
       const points = Object.values(d.devices).reduce((n, dev) => n + dev.history.length, 0)
-      return [plural(Object.keys(d.devices).length, 'device'), plural(points, 'history point')]
+      return [t('doctor.files.n.device', { count: Object.keys(d.devices).length }), t('doctor.files.n.historyPoint', { count: points })]
     }
   },
   // battery: end
   {
     name: TOOLS_FILE,
-    label: 'Tools page (cleaning log)',
+    get label(): string {
+      return t('doctor.files.label.toolsPageCleaningLog')
+    },
     required: false,
     currentVersion: TOOLS_DATA_VERSION,
     describe(_v, raw) {
       const d = toolsDataSchema.parse(raw)
-      return [plural(d.cleanLog.length, 'cleaning log entry', 'cleaning log entries')]
+      return [t('doctor.files.n.cleaningLogEntry', { count: d.cleanLog.length })]
     }
   },
   {
     name: BYPASS_EXTRA_FILE,
-    label: 'Zapret in the app (import record and hostlist undo)',
+    get label(): string {
+      return t('doctor.files.label.zapretInTheAppImportRecordAndHostlistUnd')
+    },
     required: false,
     currentVersion: BYPASS_EXTRA_VERSION,
     describe(_v, raw) {
       const d = bypassExtraSchema.parse(raw)
-      return [d.bundle ? `Zapret imported (${plural(d.bundle.files.length, 'file')})` : 'nothing imported', plural(d.hostlistHistory.length, 'undo step')]
+      return [d.bundle ? t('doctor.files.zapretImported', { files: t('doctor.files.n.file', { count: d.bundle.files.length }) }) : t('doctor.files.nothingImported'), t('doctor.files.n.undoStep', { count: d.hostlistHistory.length })]
     }
   },
   {
     name: SESSIONS_FILE,
-    label: 'Play-session history',
+    get label(): string {
+      return t('doctor.files.label.playSessionHistory')
+    },
     required: false,
     currentVersion: SESSIONS_FILE_VERSION,
     describe(v, raw) {
@@ -183,193 +198,225 @@ export const DATA_FILES: readonly DataFileSpec[] = [
       let upgraded: unknown = raw
       for (let at = v; at < SESSIONS_FILE_VERSION; at++) {
         const step = SESSIONS_MIGRATIONS[at]
-        if (!step) throw new Error(`there is no upgrade from file version ${at}`)
+        if (!step) throw new Error(t('doctor.files.noUpgrade', { version: at }))
         upgraded = step(upgraded)
       }
       const d = sessionsFileSchema.parse(upgraded)
-      return [plural(d.sessions.length, 'recorded session')]
+      return [t('doctor.files.n.recordedSession', { count: d.sessions.length })]
     }
   },
   {
     name: QUICK_FILE,
-    label: 'Quick actions (hotkeys)',
+    get label(): string {
+      return t('doctor.files.label.quickActionsHotkeys')
+    },
     required: false,
     currentVersion: QUICK_FILE_VERSION,
     describe(_v, raw) {
       const d = quickFileSchema.parse(raw)
-      return [plural(Object.values(d.hotkeys).filter((h) => h !== null).length, 'hotkey')]
+      return [t('doctor.files.n.hotkey', { count: Object.values(d.hotkeys).filter((h) => h !== null).length })]
     }
   },
   // voice: begin
   {
     name: VOICE_FILE,
-    label: 'Voice commands (settings)',
+    get label(): string {
+      return t('doctor.files.label.voiceCommandsSettings')
+    },
     required: false,
     currentVersion: VOICE_FILE_VERSION,
     describe(_v, raw) {
       const d = voiceFileSchema.parse(raw)
-      return [d.enabled ? 'voice commands on' : 'voice commands off']
+      return [d.enabled ? t('doctor.files.voiceOn') : t('doctor.files.voiceOff')]
     }
   },
   // voice: end
   {
     name: NETQ_FILE,
-    label: 'Network quality (targets and game servers)',
+    get label(): string {
+      return t('doctor.files.label.networkQualityTargetsAndGameServers')
+    },
     required: false,
     currentVersion: NETQ_FILE_VERSION,
     describe(_v, raw) {
       const d = netqFileSchema.parse(raw)
-      return [plural(d.targets.length, 'target'), plural(Object.keys(d.gameServers).length, 'game with servers', 'games with servers')]
+      return [t('doctor.files.n.target', { count: d.targets.length }), t('doctor.files.n.gameWithServers', { count: Object.keys(d.gameServers).length })]
     }
   },
   // isp: begin
   {
     name: ISP_FILE,
-    label: 'Network quality: ISP evidence log',
+    get label(): string {
+      return t('doctor.files.label.networkQualityISPEvidenceLog')
+    },
     required: false,
     currentVersion: ISP_FILE_VERSION,
     describe(_v, raw) {
       const d = ispFileSchema.parse(raw)
-      return [plural(d.windows.length, 'problem minute'), plural(Object.keys(d.coverage).length, 'day with measurements', 'days with measurements')]
+      return [t('doctor.files.n.problemMinute', { count: d.windows.length }), t('doctor.files.n.dayWithMeasurements', { count: Object.keys(d.coverage).length })]
     }
   },
   // isp: end
   {
     name: BOOST2_CONFIG_FILE,
-    label: 'Advanced boost (per-game choices)',
+    get label(): string {
+      return t('doctor.files.label.advancedBoostPerGameChoices')
+    },
     required: false,
     currentVersion: BOOST2_CONFIG_VERSION,
     describe(_v, raw) {
       const d = boost2ConfigFileSchema.parse(raw)
-      return [plural(Object.keys(d.games).length, 'game with advanced choices', 'games with advanced choices')]
+      return [t('doctor.files.n.gameWithAdvancedChoices', { count: Object.keys(d.games).length })]
     }
   },
   {
     name: BOOST_COMPARE_FILE,
-    label: 'Advanced boost comparisons',
+    get label(): string {
+      return t('doctor.files.label.advancedBoostComparisons')
+    },
     required: false,
     currentVersion: BOOST_COMPARE_VERSION,
     describe(_v, raw) {
       const d = compareFileSchema.parse(raw)
-      return [plural(d.runs.length, 'comparison run')]
+      return [t('doctor.files.n.comparisonRun', { count: d.runs.length })]
     }
   },
   // tune: begin
   {
     name: AUTOTUNE_FILE,
-    label: 'Auto-tune (what it learned per game)',
+    get label(): string {
+      return t('doctor.files.label.autoTuneWhatItLearnedPerGame')
+    },
     required: false,
     currentVersion: AUTOTUNE_VERSION,
     describe(_v, raw) {
       const d = autotuneFileSchema.parse(raw)
       const games = Object.values(d.games)
       const kept = games.reduce((n, g) => n + Object.values(g.units).filter((u) => u.status === 'kept' || u.override === 'keep').length, 0)
-      return [plural(games.filter((g) => g.enabled).length, 'game being tuned', 'games being tuned'), plural(kept, 'tweak kept', 'tweaks kept'), d.paused ? 'paused' : 'not paused']
+      return [t('doctor.files.n.gameBeingTuned', { count: games.filter((g) => g.enabled).length }), t('doctor.files.n.tweakKept', { count: kept }), d.paused ? t('doctor.files.paused') : t('doctor.files.notPaused')]
     }
   },
   // tune: end
   // extras: begin
   {
     name: STARTUP_FILE,
-    label: 'Startup manager (change history)',
+    get label(): string {
+      return t('doctor.files.label.startupManagerChangeHistory')
+    },
     required: false,
     currentVersion: STARTUP_FILE_VERSION,
     describe(_v, raw) {
       const d = startupFileSchema.parse(raw)
-      return [plural(d.changes.length, 'recorded change')]
+      return [t('doctor.files.n.recordedChange', { count: d.changes.length })]
     }
   },
   {
     name: DISPLAY_FILE,
-    label: 'Display refresh rate per game',
+    get label(): string {
+      return t('doctor.files.label.displayRefreshRatePerGame')
+    },
     required: false,
     currentVersion: DISPLAY_FILE_VERSION,
     describe(_v, raw) {
       const d = displayFileSchema.parse(raw)
-      return [plural(Object.keys(d.perGame).length, 'game with a refresh rate', 'games with a refresh rate'), d.active ? 'a refresh rate is changed right now' : 'nothing changed right now']
+      return [t('doctor.files.n.gameWithARefreshRate', { count: Object.keys(d.perGame).length }), d.active ? t('doctor.files.refreshChanged') : t('doctor.files.nothingChanged')]
     }
   },
   {
     name: NOTIFICATIONS_FILE,
-    label: 'Notification centre',
+    get label(): string {
+      return t('doctor.files.label.notificationCentre')
+    },
     required: false,
     currentVersion: NOTIFICATIONS_FILE_VERSION,
     describe(_v, raw) {
       const d = notificationsFileSchema.parse(raw)
-      return [plural(d.items.length, 'notice')]
+      return [t('doctor.files.n.notice', { count: d.items.length })]
     }
   },
   // extras: end
   // diary: begin
   {
     name: DIARY_FILE,
-    label: 'Play diary (notes and what changed)',
+    get label(): string {
+      return t('doctor.files.label.playDiaryNotesAndWhatChanged')
+    },
     required: false,
     currentVersion: DIARY_FILE_VERSION,
     describe(_v, raw) {
       const d = diaryFileSchema.parse(raw)
-      return [plural(d.entries.filter((e) => e.note !== '').length, 'note'), plural(d.entries.length, 'diary entry', 'diary entries')]
+      return [t('doctor.files.n.note', { count: d.entries.filter((e) => e.note !== '').length }), t('doctor.files.n.diaryEntry', { count: d.entries.length })]
     }
   },
   // diary: end
   // saferun: begin
   {
     name: SAFERUN_FILE,
-    label: 'Safe Run (runs of files tried in Windows Sandbox)',
+    get label(): string {
+      return t('doctor.files.label.safeRunRunsOfFilesTriedInWindowsSandbox')
+    },
     required: false,
     currentVersion: SAFERUN_FILE_VERSION,
     describe(_v, raw) {
       const d = saferunFileSchema.parse(raw)
-      return [plural(d.runs.length, 'kept run')]
+      return [t('doctor.files.n.keptRun', { count: d.runs.length })]
     }
   },
   // saferun: end
   // runcard: begin
   {
     name: RUNCARDS_FILE,
-    label: 'Run Cards (cards you imported)',
+    get label(): string {
+      return t('doctor.files.label.runCardsCardsYouImported')
+    },
     required: false,
     currentVersion: RUNCARDS_FILE_VERSION,
     describe(_v, raw) {
       const d = runcardsFileSchema.parse(raw)
-      return [plural(d.cards.length, 'imported card')]
+      return [t('doctor.files.n.importedCard', { count: d.cards.length })]
     }
   },
   // runcard: end
   // coach: begin
   {
     name: COACH_FILE,
-    label: 'Local AI coach (the model you chose)',
+    get label(): string {
+      return t('doctor.files.label.localAICoachTheModelYouChose')
+    },
     required: false,
     currentVersion: COACH_FILE_VERSION,
     describe(_v, raw) {
       const d = coachFileSchema.parse(raw)
-      return [d.model === null ? 'coach off' : `model ${d.model}`]
+      return [d.model === null ? t('doctor.files.coachOff') : t('doctor.files.model', { model: d.model })]
     }
   },
   // coach: end
   // storagechat: begin
   {
     name: STORAGE_HISTORY_FILE,
-    label: 'Storage chat (compact totals of earlier scans)',
+    get label(): string {
+      return t('doctor.files.label.storageChatCompactTotalsOfEarlierScans')
+    },
     required: false,
     currentVersion: STORAGE_HISTORY_VERSION,
     describe(_v, raw) {
       const d = storageHistorySchema.parse(raw)
-      return [plural(d.scans.length, 'remembered scan') + ' (at most ' + MAX_HISTORY + ')']
+      return [t('doctor.files.atMost', { what: t('doctor.files.n.rememberedScan', { count: d.scans.length }), max: MAX_HISTORY })]
     }
   },
   // storagechat: end
   // scenes: begin
   {
     name: SCENES_FILE,
-    label: 'Scenes (named bundles of settings)',
+    get label(): string {
+      return t('doctor.files.label.scenesNamedBundlesOfSettings')
+    },
     required: false,
     currentVersion: SCENES_FILE_VERSION,
     describe(_v, raw) {
       const d = scenesFileSchema.parse(raw)
-      const lines = [plural(d.scenes.length, 'scene') + ` (at most ${MAX_SCENES})`]
-      if (d.active) lines.push(`"${d.active.sceneName}" is on`)
+      const lines = [t('doctor.files.atMost', { what: t('doctor.files.n.scene', { count: d.scenes.length }), max: MAX_SCENES })]
+      if (d.active) lines.push(t('doctor.files.sceneOn', { name: d.active.sceneName }))
       return lines
     }
   },
@@ -377,61 +424,71 @@ export const DATA_FILES: readonly DataFileSpec[] = [
   // restore: begin
   {
     name: JOURNAL_FILE,
-    label: 'Change history (restore points)',
+    get label(): string {
+      return t('doctor.files.label.changeHistoryRestorePoints')
+    },
     required: false,
     currentVersion: JOURNAL_FILE_VERSION,
     describe(_v, raw) {
       const d = journalFileSchema.parse(raw)
       const on = d.entries.filter((e) => e.status === 'applied' || e.status === 'persistent').length
-      return [plural(d.entries.length, 'recorded change'), `${on} still applied`]
+      return [t('doctor.files.n.recordedChange', { count: d.entries.length }), t('doctor.files.stillApplied', { count: on })]
     }
   },
   // restore: end
   // blackbox: begin (settings only; the events are in the shared PCBlackBox folder and are never part of a backup)
   {
     name: BLACKBOX_FILE,
-    label: 'PC Black Box (on/off and how long events are kept)',
+    get label(): string {
+      return t('doctor.files.label.pcBlackBoxOnOffAndHowLongEventsAreKept')
+    },
     required: false,
     currentVersion: BLACKBOX_FILE_VERSION,
     describe(_v, raw) {
       const d = blackBoxFileSchema.parse(raw)
-      return [d.enabled ? 'on' : 'off', `kept ${d.retentionDays} days or ${d.maxMegabytes} MB`]
+      return [d.enabled ? t('doctor.files.on') : t('doctor.files.off'), t('doctor.files.kept', { days: d.retentionDays, mb: d.maxMegabytes })]
     }
   },
   // blackbox: end
   // health: begin
   {
     name: HEALTH_FILE,
-    label: 'Hardware health (one reading per day)',
+    get label(): string {
+      return t('doctor.files.label.hardwareHealthOneReadingPerDay')
+    },
     required: false,
     currentVersion: HEALTH_FILE_VERSION,
     describe(_v, raw) {
       const d = healthFileSchema.parse(raw)
-      return [plural(d.days.length, 'daily reading'), plural(d.latest.length, 'item')]
+      return [t('doctor.files.n.dailyReading', { count: d.days.length }), t('doctor.files.n.item', { count: d.latest.length })]
     }
   },
   // health: end
   // conductor: begin
   {
     name: CONDUCTOR_FILE,
-    label: 'Game run sheets (steps switched off, step order, last run)',
+    get label(): string {
+      return t('doctor.files.label.gameRunSheetsStepsSwitchedOffStepOrderLa')
+    },
     required: false,
     currentVersion: CONDUCTOR_FILE_VERSION,
     describe(_v, raw) {
       const d = conductorFileSchema.parse(raw)
       const games = Object.values(d.games)
-      return [plural(games.length, 'game'), plural(games.filter((g) => g.off.length > 0 || g.order.length > 0).length, 'customised sheet')]
+      return [t('doctor.files.n.game', { count: games.length }), t('doctor.files.n.customisedSheet', { count: games.filter((g) => g.off.length > 0 || g.order.length > 0).length })]
     }
   },
   // conductor: end
   {
     name: GUIDE_FILE,
-    label: 'Getting-started help (checklist and tour)',
+    get label(): string {
+      return t('doctor.files.label.gettingStartedHelpChecklistAndTour')
+    },
     required: false,
     currentVersion: GUIDE_FILE_VERSION,
     describe(_v, raw) {
       const d = guideFileSchema.parse(raw)
-      return [d.tourSeenVersion > 0 ? `tour seen (version ${d.tourSeenVersion})` : 'tour not seen yet']
+      return [d.tourSeenVersion > 0 ? t('doctor.files.tourSeen', { version: d.tourSeenVersion }) : t('doctor.files.tourNotSeen')]
     }
   }
 ]
@@ -445,7 +502,7 @@ export function dataFileSpec(name: string): DataFileSpec | null {
 function firstIssue(err: unknown): string {
   if (err instanceof z.ZodError) {
     const issue = err.issues[0]
-    return issue ? `${issue.path.join('.') || '(root)'}: ${issue.message}` : 'does not match the expected shape'
+    return issue ? `${issue.path.join('.') || '(root)'}: ${issue.message}` : t('doctor.files.wrongShape')
   }
   return (err as Error).message
 }
@@ -456,11 +513,11 @@ export function inspectDataFile(spec: DataFileSpec, text: string): DataFileInspe
   try {
     raw = JSON.parse(text)
   } catch (err) {
-    return { state: 'invalid', reason: `not JSON (${(err as Error).message})` }
+    return { state: 'invalid', reason: t('doctor.files.notJson', { error: (err as Error).message }) }
   }
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { state: 'invalid', reason: 'the file is not a JSON object' }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { state: 'invalid', reason: t('doctor.files.notObject') }
   const version = (raw as { version?: unknown }).version
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { state: 'invalid', reason: 'version: missing or not a whole number' }
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { state: 'invalid', reason: t('doctor.files.badVersion') }
   if (version > spec.currentVersion) return { state: 'newer', version, known: spec.currentVersion }
   try {
     return { state: 'ok', version, summary: spec.describe(version, raw) }

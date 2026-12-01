@@ -329,7 +329,7 @@ export class SceneEngine {
       const i = outcomes.findIndex((o) => o.kind === a.kind)
       try {
         await this.d.backend.undo(a.kind, a.token)
-        this.d.recorder.reverted('scene', targetOf(a.kind), { ok: true, note: 'Put back because a later step of the scene failed.' })
+        this.d.recorder.reverted('scene', targetOf(a.kind), { ok: true, note: t('dashboard.scenesMain.rolledBackNote') })
         if (i >= 0) outcomes[i] = { ...(outcomes[i] as StepOutcome), result: 'rolled-back', reason: null }
       } catch (err) {
         this.d.recorder.reverted('scene', targetOf(a.kind), { ok: false, error: msg(err) })

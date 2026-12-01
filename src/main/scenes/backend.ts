@@ -52,13 +52,13 @@ export interface SceneBackendDeps {
 
 function str(token: Record<string, unknown>, key: string): string {
   const v = token[key]
-  if (typeof v !== 'string') throw new Error(`The record of how to put this back has no "${key}".`)
+  if (typeof v !== 'string') throw new Error(t('dashboard.scenesMain.recordMissing', { key }))
   return v
 }
 
 function bool(token: Record<string, unknown>, key: string): boolean {
   const v = token[key]
-  if (typeof v !== 'boolean') throw new Error(`The record of how to put this back has no "${key}".`)
+  if (typeof v !== 'boolean') throw new Error(t('dashboard.scenesMain.recordMissing', { key }))
   return v
 }
 
@@ -167,7 +167,7 @@ export function createSceneBackend(d: SceneBackendDeps): SceneBackend {
           return
         case 'gamma': {
           const p = str(token, 'previous')
-          if (!['off', 'light', 'strong', 'custom'].includes(p)) throw new Error(`The record has an unknown colour preset "${p}".`)
+          if (!['off', 'light', 'strong', 'custom'].includes(p)) throw new Error(t('dashboard.scenesMain.unknownPreset', { preset: p }))
           d.gamma.apply(p as GammaPresetId)
           return
         }
@@ -182,7 +182,7 @@ export function createSceneBackend(d: SceneBackendDeps): SceneBackend {
           return
         case 'mic-preset': {
           const saved = micSettingsSchema.safeParse(token['saved'])
-          if (!saved.success) throw new Error(`The microphone settings to put back could not be read (${saved.error.issues[0]?.message ?? 'invalid'}).`)
+          if (!saved.success) throw new Error(t('dashboard.scenesMain.micUnreadable', { error: saved.error.issues[0]?.message ?? 'invalid' }))
           await d.mic.restoreSettings(saved.data)
           return
         }

@@ -11,7 +11,10 @@ import { ChangeJournal, compact } from '../src/main/restore/journal'
 import { applyAdvanced } from '../src/main/boost2/executor'
 import { buildAdvancedPlan } from '../src/main/boost2/logic'
 import { buildTimeline, countStatuses, journalFileSchema, journalReportLines, type JournalEntry } from '../src/shared/restore'
+import { i18nFor } from '../src/shared/i18n'
 import { FakeSystem, SCHEME } from './boost2-fakes'
+
+const i18nEn = i18nFor('en')
 
 const dirs: string[] = []
 afterEach(() => {
@@ -248,7 +251,7 @@ describe('the timeline the page shows', () => {
       mk('5', at(14, 9, 0), { sessionId: 's2', gameName: 'CS2', status: 'failed', failedAt: 'restore' }),
       mk('6', at(14, 9, 1), { sessionId: 's2', gameName: 'CS2', status: 'restored' })
     ]
-    const days = buildTimeline(entries)
+    const days = buildTimeline(entries, i18nEn.t)
     expect(days.map((d) => d.dayKey)).toEqual(['2026-10-14', '2026-10-13'])
     const day13 = days[1]
     expect(day13?.groups).toHaveLength(2)
@@ -262,7 +265,7 @@ describe('the timeline the page shows', () => {
   it('counts statuses and writes a text report line per entry', () => {
     const entries = [mk('1', at(13, 1, 0)), mk('2', at(13, 2, 0), { status: 'restored' }), mk('3', at(13, 3, 0), { status: 'pending' })]
     expect(countStatuses(entries)).toMatchObject({ applied: 1, restored: 1, pending: 1 })
-    const lines = journalReportLines(entries, 4)
+    const lines = journalReportLines(entries, 4, i18nEn.t)
     expect(lines[0]).toMatch(/3 recorded changes: 1 still applied/)
     expect(lines.join('\n')).toMatch(/4 older entries were dropped/)
     expect(lines.filter((l) => l.includes('-> b')).length).toBe(3)

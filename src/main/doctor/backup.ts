@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { RestoreFilePreview, RestorePreview } from '../../shared/doctor'
 import { dataFileSpec, inspectDataFile } from './data-files'
+import { t } from '../i18n'
 
 export const BACKUP_FORMAT = 'gcc-backup'
 export const BACKUP_VERSION = 1
@@ -56,19 +57,19 @@ function checkFiles(files: readonly { name: string; content: string }[]): void {
   const seen = new Set<string>()
   for (const f of files) {
     const spec = dataFileSpec(f.name)
-    if (!spec) throw new BackupRefusedError(`"${f.name}" is not one of the app's data files, so it is not restored.`)
-    if (seen.has(f.name)) throw new BackupRefusedError(`${f.name} is in the backup twice.`)
+    if (!spec) throw new BackupRefusedError(t('doctor.backupMain.notDataFile', { name: f.name }))
+    if (seen.has(f.name)) throw new BackupRefusedError(t('doctor.backupMain.twice', { name: f.name }))
     seen.add(f.name)
     const r = inspectDataFile(spec, f.content)
     if (r.state === 'newer') {
-      throw new BackupRefusedError(`${f.name} was written by a newer app (file version ${r.version}; this app understands up to ${r.known}). Update the app to restore it.`)
+      throw new BackupRefusedError(t('doctor.backupMain.fileNewer', { name: f.name, version: r.version, known: r.known }))
     }
-    if (r.state === 'invalid') throw new BackupRefusedError(`${f.name} in the backup is not valid: ${r.reason}.`)
+    if (r.state === 'invalid') throw new BackupRefusedError(t('doctor.backupMain.fileInvalid', { name: f.name, reason: r.reason }))
   }
 }
 
 export function buildBackup(input: { files: { name: string; content: string }[]; appVersion: string; now: Date }): { text: string; envelope: BackupEnvelope } {
-  if (input.files.length === 0) throw new BackupRefusedError('There is nothing to back up yet.')
+  if (input.files.length === 0) throw new BackupRefusedError(t('doctor.backupMain.nothing'))
   checkFiles(input.files)
   const files: BackupFile[] = input.files.map((f) => ({ name: f.name, sha256: sha256(f.content), content: f.content }))
   const head: Omit<BackupEnvelope, 'hash'> = { format: BACKUP_FORMAT, version: BACKUP_VERSION, appVersion: input.appVersion, createdAt: input.now.toISOString(), files }
@@ -81,27 +82,27 @@ export function parseBackup(text: string): BackupEnvelope {
   try {
     raw = JSON.parse(text)
   } catch (err) {
-    throw new BackupRefusedError(`This file is not JSON, so it is not a backup (${(err as Error).message}).`)
+    throw new BackupRefusedError(t('doctor.backupMain.notJson', { error: (err as Error).message }))
   }
   if (typeof raw !== 'object' || raw === null || (raw as { format?: unknown }).format !== BACKUP_FORMAT) {
-    throw new BackupRefusedError('This is not a Game Control Center backup file.')
+    throw new BackupRefusedError(t('doctor.backupMain.notBackup'))
   }
   const o = raw as Record<string, unknown>
-  if (typeof o['version'] !== 'number' || !Number.isInteger(o['version'])) throw new BackupRefusedError('The backup has no version number.')
+  if (typeof o['version'] !== 'number' || !Number.isInteger(o['version'])) throw new BackupRefusedError(t('doctor.backupMain.noVersion'))
   if (o['version'] > BACKUP_VERSION) {
-    throw new BackupRefusedError(`This backup was made by a newer app (backup format ${o['version']}; this app reads up to ${BACKUP_VERSION}). Update the app to restore it.`)
+    throw new BackupRefusedError(t('doctor.backupMain.newer', { version: o['version'], known: BACKUP_VERSION }))
   }
   if (typeof o['appVersion'] !== 'string' || typeof o['createdAt'] !== 'string' || typeof o['hash'] !== 'string' || !Array.isArray(o['files'])) {
-    throw new BackupRefusedError('The backup is missing parts of its header.')
+    throw new BackupRefusedError(t('doctor.backupMain.header'))
   }
   const files: BackupFile[] = []
   for (const item of o['files']) {
     const f = item as Record<string, unknown>
     if (typeof f['name'] !== 'string' || typeof f['sha256'] !== 'string' || typeof f['content'] !== 'string') {
-      throw new BackupRefusedError('One file entry in the backup is damaged.')
+      throw new BackupRefusedError(t('doctor.backupMain.entryDamaged'))
     }
     if (sha256(f['content']) !== f['sha256']) {
-      throw new BackupRefusedError(`${f['name']} in the backup has changed since it was written (its hash does not match). The file is damaged or was edited.`)
+      throw new BackupRefusedError(t('doctor.backupMain.fileHash', { name: f['name'] }))
     }
     files.push({ name: f['name'], sha256: f['sha256'], content: f['content'] })
   }
@@ -114,9 +115,9 @@ export function parseBackup(text: string): BackupEnvelope {
     hash: o['hash']
   }
   if (envelopeHash(envelope) !== envelope.hash) {
-    throw new BackupRefusedError('The backup has changed since it was written (its hash does not match). The file is damaged or was edited.')
+    throw new BackupRefusedError(t('doctor.backupMain.hash'))
   }
-  if (files.length === 0) throw new BackupRefusedError('The backup holds no files.')
+  if (files.length === 0) throw new BackupRefusedError(t('doctor.backupMain.empty'))
   checkFiles(files)
   return envelope
 }
@@ -125,11 +126,11 @@ export function parseBackup(text: string): BackupEnvelope {
 
 function describeText(name: string, text: string): { lines: string[]; note: string | null; version: number | null } {
   const spec = dataFileSpec(name)
-  if (!spec) return { lines: [], note: 'not one of the app\'s files', version: null }
+  if (!spec) return { lines: [], note: t('doctor.backupMain.noteNotApp'), version: null }
   const r = inspectDataFile(spec, text)
   if (r.state === 'ok') return { lines: r.summary, note: null, version: r.version }
-  if (r.state === 'newer') return { lines: [], note: `written by a newer app (version ${r.version})`, version: r.version }
-  return { lines: [], note: `not valid (${r.reason})`, version: null }
+  if (r.state === 'newer') return { lines: [], note: t('doctor.backupMain.noteNewer', { version: r.version }), version: r.version }
+  return { lines: [], note: t('doctor.backupMain.noteInvalid', { reason: r.reason }), version: null }
 }
 
 /** What restoring would do, file by file. `current` maps a file name to its text, or null when it does not exist. */
@@ -185,7 +186,7 @@ export function cancelStagedRestore(dataDir: string): void {
  */
 export function stageRestore(dataDir: string, envelope: BackupEnvelope, plan: RestorePreview, now: Date): string[] {
   const toStage = plan.files.filter((f) => f.change !== 'identical').map((f) => f.name)
-  if (toStage.length === 0) throw new BackupRefusedError('Every file in the backup is already the same as the current one, so there is nothing to restore.')
+  if (toStage.length === 0) throw new BackupRefusedError(t('doctor.backupMain.allSame'))
   const dir = path.join(dataDir, STAGED_DIR)
   fs.rmSync(dir, { recursive: true, force: true })
   fs.mkdirSync(dir, { recursive: true })
@@ -224,16 +225,16 @@ export function applyStagedRestore(dataDir: string, now: () => number = Date.now
   try {
     manifest = JSON.parse(fs.readFileSync(path.join(dir, MANIFEST), 'utf8')) as StagedManifest
   } catch (err) {
-    throw new Error(`The staged restore in ${dir} has no readable manifest: ${(err as Error).message}`, { cause: err })
+    throw new Error(t('doctor.backupMain.noManifest', { dir, error: (err as Error).message }), { cause: err })
   }
   const staged: { name: string; content: string }[] = []
   for (const entry of manifest.files) {
     const spec = dataFileSpec(entry.name)
-    if (!spec) throw new Error(`The staged restore lists "${entry.name}", which is not one of the app's files.`)
+    if (!spec) throw new Error(t('doctor.backupMain.stagedForeign', { name: entry.name }))
     const content = fs.readFileSync(path.join(dir, entry.name), 'utf8')
-    if (sha256(content) !== entry.sha256) throw new Error(`The staged file ${entry.name} does not match what was confirmed (it changed after the preview). Nothing was restored.`)
+    if (sha256(content) !== entry.sha256) throw new Error(t('doctor.backupMain.stagedChanged', { name: entry.name }))
     const r = inspectDataFile(spec, content)
-    if (r.state !== 'ok') throw new Error(`The staged file ${entry.name} is not valid any more. Nothing was restored.`)
+    if (r.state !== 'ok') throw new Error(t('doctor.backupMain.stagedInvalid', { name: entry.name }))
     staged.push({ name: entry.name, content })
   }
 
@@ -245,7 +246,7 @@ export function applyStagedRestore(dataDir: string, now: () => number = Date.now
       backup = backupNameFor(dataDir, f.name, now)
       fs.copyFileSync(live, backup, fs.constants.COPYFILE_EXCL)
       if (!fs.readFileSync(backup).equals(fs.readFileSync(live))) {
-        throw new Error(`The copy ${backup} does not match ${live}; ${f.name} was not replaced. ${replaced.length} file(s) before it were already replaced.`)
+        throw new Error(t('doctor.backupMain.copyMismatch', { backup, live, name: f.name, count: replaced.length }))
       }
     }
     const tmp = `${live}.${process.pid}.tmp`

@@ -305,5 +305,9 @@ export const dashboard = {
   'scenesMain.planGone': 'That power plan is not installed on this PC any more.',
   'scenesMain.profileGone': 'That bypass profile does not exist any more (Bypass page).',
   'scenesMain.micMissing': 'The microphone engine was not found (Microphone page).',
-  'scenesMain.holder': 'the scene "{name}"'
+  'scenesMain.holder': 'the scene "{name}"',
+  'scenesMain.recordMissing': 'The record of how to put this back has no "{key}".',
+  'scenesMain.unknownPreset': 'The record has an unknown colour preset "{preset}".',
+  'scenesMain.micUnreadable': 'The microphone settings to put back could not be read ({error}).',
+  'scenesMain.rolledBackNote': 'Put back because a later step of the scene failed.'
 } as const satisfies AreaCatalog
