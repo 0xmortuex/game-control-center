@@ -9,6 +9,7 @@
 import { micSettingsSchema, type MicPresetName, type MicSettings } from '../../shared/mic'
 import type { GammaPresetId } from '../../shared/schemas'
 import { wantedText, type SceneStep, type SceneStepKind } from '../../shared/scenes'
+import { t } from '../i18n'
 import type { BypassStatus } from '../../shared/types'
 import type { SceneBackend } from './engine'
 
@@ -51,13 +52,13 @@ export interface SceneBackendDeps {
 
 function str(token: Record<string, unknown>, key: string): string {
   const v = token[key]
-  if (typeof v !== 'string') throw new Error(`The record of how to put this back has no "${key}".`)
+  if (typeof v !== 'string') throw new Error(t('dashboard.scenesMain.recordMissing', { key }))
   return v
 }
 
 function bool(token: Record<string, unknown>, key: string): boolean {
   const v = token[key]
-  if (typeof v !== 'boolean') throw new Error(`The record of how to put this back has no "${key}".`)
+  if (typeof v !== 'boolean') throw new Error(t('dashboard.scenesMain.recordMissing', { key }))
   return v
 }
 
@@ -67,29 +68,31 @@ export function createSceneBackend(d: SceneBackendDeps): SceneBackend {
       switch (step.kind) {
         case 'display-refresh': {
           const held = d.display.held()
-          if (held !== null) return `${held} already switched the refresh rate; it is put back when that ends.`
+          if (held !== null) return t('dashboard.scenesMain.refreshHeld', { owner: held })
           const supported = d.display.supportedHz()
-          return supported.includes(step.hz) ? null : `The display does not offer ${step.hz} Hz at its current resolution (it offers ${supported.join(', ') || 'nothing readable'} Hz).`
+          if (supported.includes(step.hz)) return null
+          return supported.length > 0 ? t('dashboard.scenesMain.refreshUnsupported', { hz: step.hz, offered: supported.join(', ') }) : t('dashboard.scenesMain.refreshUnreadable', { hz: step.hz })
         }
         case 'power-plan': {
-          if (d.safeMode) return 'Safe mode: the admin helper is disabled, so the power plan cannot change.'
+          if (d.safeMode) return t('dashboard.scenesMain.planSafe')
           const plans = await d.power.list()
-          return plans.some((p) => p.guid === step.guid.toLowerCase()) ? null : 'That power plan is not installed on this PC any more.'
+          return plans.some((p) => p.guid === step.guid.toLowerCase()) ? null : t('dashboard.scenesMain.planGone')
         }
         case 'gamma':
           return null
         case 'bypass': {
-          if (d.safeMode) return 'Safe mode: the admin helper is disabled, so the bypass cannot start.'
-          if (!d.bypass.hasProfile(step.profileId)) return 'That bypass profile does not exist any more (Bypass page).'
+          if (d.safeMode) return t('dashboard.quick.safeMode')
+          if (!d.bypass.hasProfile(step.profileId)) return t('dashboard.scenesMain.profileGone')
           const b = d.bypass.status()
-          if (b.state === 'external') return `winws.exe (PID ${b.externalPids.join(', ')}) was started outside the app and is left alone.`
-          if (b.state === 'starting' || b.state === 'stopping') return `The bypass is ${b.state}.`
+          if (b.state === 'external') return t('dashboard.quick.externalReason', { pids: b.externalPids.join(', ') })
+          if (b.state === 'starting') return t('dashboard.quick.bypassStarting')
+          if (b.state === 'stopping') return t('dashboard.quick.bypassStopping')
           return null
         }
         case 'overlay':
           return null
         case 'mic-preset':
-          return d.mic.engineFound() ? null : 'The microphone engine was not found (Microphone page).'
+          return d.mic.engineFound() ? null : t('dashboard.scenesMain.micMissing')
       }
     },
 
@@ -119,7 +122,7 @@ export function createSceneBackend(d: SceneBackendDeps): SceneBackend {
     async apply(step: SceneStep, who): Promise<Record<string, unknown>> {
       switch (step.kind) {
         case 'display-refresh': {
-          const left = d.display.switchForScene({ id: `scene-${who.sceneId}`, name: `the scene "${who.sceneName}"` }, step.hz)
+          const left = d.display.switchForScene({ id: `scene-${who.sceneId}`, name: t('dashboard.scenesMain.holder', { name: who.sceneName }) }, step.hz)
           if (left !== null) throw new Error(left)
           return { hz: step.hz }
         }
@@ -164,7 +167,7 @@ export function createSceneBackend(d: SceneBackendDeps): SceneBackend {
           return
         case 'gamma': {
           const p = str(token, 'previous')
-          if (!['off', 'light', 'strong', 'custom'].includes(p)) throw new Error(`The record has an unknown colour preset "${p}".`)
+          if (!['off', 'light', 'strong', 'custom'].includes(p)) throw new Error(t('dashboard.scenesMain.unknownPreset', { preset: p }))
           d.gamma.apply(p as GammaPresetId)
           return
         }
@@ -179,7 +182,7 @@ export function createSceneBackend(d: SceneBackendDeps): SceneBackend {
           return
         case 'mic-preset': {
           const saved = micSettingsSchema.safeParse(token['saved'])
-          if (!saved.success) throw new Error(`The microphone settings to put back could not be read (${saved.error.issues[0]?.message ?? 'invalid'}).`)
+          if (!saved.success) throw new Error(t('dashboard.scenesMain.micUnreadable', { error: saved.error.issues[0]?.message ?? 'invalid' }))
           await d.mic.restoreSettings(saved.data)
           return
         }

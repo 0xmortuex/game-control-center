@@ -12,6 +12,7 @@ import {
 } from '../../shared/restore'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
 import type { ChangeInput, ChangeRecorder } from './types'
+import { t } from '../i18n'
 
 export const JOURNAL_SPEC: VersionedFileSpec<JournalFile> = {
   label: 'journal.json',
@@ -172,7 +173,7 @@ export class ChangeJournal implements ChangeRecorder {
         })
         this.tell('restored', e.id) // blackbox
       } else {
-        this.patch(e.id, (x) => ({ ...x, status: 'failed', failedAt: 'restore', settledAt: at, note: (outcome.error ?? 'put back failed').slice(0, 600) }))
+        this.patch(e.id, (x) => ({ ...x, status: 'failed', failedAt: 'restore', settledAt: at, note: (outcome.error ?? t('doctor.restoreMain.putBackFailed')).slice(0, 600) }))
         this.tell('restore-failed', e.id) // blackbox
       }
     } catch (err) {

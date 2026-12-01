@@ -23,6 +23,7 @@ import {
 import { i18nFor } from '../src/shared/i18n'
 
 const en = i18nFor('en').t
+const { t } = i18nFor('en')
 
 const ALL = ['dashboard', 'games', 'library', 'bypass', 'boost', 'network', 'overlay', 'crosshair', 'gamma', 'microphone', 'tools', 'sounds', 'doctor', 'sessions', 'settings']
 
@@ -70,47 +71,47 @@ const okInput: ReadyInput = {
 
 describe('Ready check', () => {
   it('is Ready with no next step when everything is fine', () => {
-    const r = deriveReadyCheck(okInput)
+    const r = deriveReadyCheck(okInput, t)
     expect(r.state).toBe('ready')
     expect(r.next).toBeNull()
     expect(r.reasons).toEqual([])
   })
   it('is Almost when the helper is not set up, and the one button goes to Settings', () => {
-    const r = deriveReadyCheck({ ...okInput, helper: 'not-installed' })
+    const r = deriveReadyCheck({ ...okInput, helper: 'not-installed' }, t)
     expect(r.state).toBe('almost')
     expect(r.next).toEqual({ label: 'Set up the admin helper', target: { kind: 'page', page: 'settings' } })
   })
   it('is Needs attention for a helper error and for a Doctor failure', () => {
-    expect(deriveReadyCheck({ ...okInput, helper: 'error' }).state).toBe('attention')
-    const r = deriveReadyCheck({ ...okInput, doctor: { fail: 1, warn: 0, audioFail: 0, audioWarn: 0 } })
+    expect(deriveReadyCheck({ ...okInput, helper: 'error' }, t).state).toBe('attention')
+    const r = deriveReadyCheck({ ...okInput, doctor: { fail: 1, warn: 0, audioFail: 0, audioWarn: 0 } }, t)
     expect(r.state).toBe('attention')
     expect(r.next?.target).toEqual({ kind: 'page', page: 'doctor' })
   })
   it('a microphone engine failure points at the microphone page', () => {
-    const r = deriveReadyCheck({ ...okInput, doctor: { fail: 1, warn: 0, audioFail: 1, audioWarn: 0 } })
+    const r = deriveReadyCheck({ ...okInput, doctor: { fail: 1, warn: 0, audioFail: 1, audioWarn: 0 } }, t)
     expect(r.state).toBe('attention')
     expect(r.next?.target).toEqual({ kind: 'page', page: 'microphone' })
     expect(r.reasons.map((x) => x.id)).toEqual(['mic-engine'])
   })
   it('attention outranks almost, and the first reason decides the button', () => {
-    const r = deriveReadyCheck({ ...okInput, helper: 'not-installed', doctor: { fail: 2, warn: 1, audioFail: 0, audioWarn: 0 } })
+    const r = deriveReadyCheck({ ...okInput, helper: 'not-installed', doctor: { fail: 2, warn: 1, audioFail: 0, audioWarn: 0 } }, t)
     expect(r.state).toBe('attention')
     expect(r.next?.label).toBe('Open the Doctor')
     expect(r.reasons.map((x) => x.id)).toEqual(['doctor-fail', 'helper-missing', 'doctor-warn'])
   })
   it('FPS being unavailable only matters once the helper is there to blame', () => {
-    expect(deriveReadyCheck({ ...okInput, helper: 'not-installed', overlayFps: 'unavailable' }).reasons.map((x) => x.id)).toEqual(['helper-missing'])
-    expect(deriveReadyCheck({ ...okInput, overlayFps: 'unavailable' }).reasons.map((x) => x.id)).toEqual(['fps'])
+    expect(deriveReadyCheck({ ...okInput, helper: 'not-installed', overlayFps: 'unavailable' }, t).reasons.map((x) => x.id)).toEqual(['helper-missing'])
+    expect(deriveReadyCheck({ ...okInput, overlayFps: 'unavailable' }, t).reasons.map((x) => x.id)).toEqual(['fps'])
   })
   it('a hotkey clash and warnings make it Almost', () => {
-    expect(deriveReadyCheck({ ...okInput, hotkeyProblem: 'taken' }).state).toBe('almost')
-    expect(deriveReadyCheck({ ...okInput, doctor: { fail: 0, warn: 2, audioFail: 0, audioWarn: 0 } }).state).toBe('almost')
+    expect(deriveReadyCheck({ ...okInput, hotkeyProblem: 'taken' }, t).state).toBe('almost')
+    expect(deriveReadyCheck({ ...okInput, doctor: { fail: 0, warn: 2, audioFail: 0, audioWarn: 0 } }, t).state).toBe('almost')
   })
   it('hotkeys being off in safe mode is not a problem', () => {
-    expect(deriveReadyCheck({ ...okInput, helper: 'safe-mode', hotkeyProblem: 'Hotkeys are off in safe mode.', safeMode: true }).state).toBe('ready')
+    expect(deriveReadyCheck({ ...okInput, helper: 'safe-mode', hotkeyProblem: 'Hotkeys are off in safe mode.', safeMode: true }, t).state).toBe('ready')
   })
   it('works while the Doctor has not been read yet', () => {
-    expect(deriveReadyCheck({ ...okInput, doctor: null }).state).toBe('ready')
+    expect(deriveReadyCheck({ ...okInput, doctor: null }, t).state).toBe('ready')
   })
 })
 
@@ -119,7 +120,7 @@ const setupBase: SetupInput = { helper: 'not-installed', games: [game()], overla
 
 describe('Set up card', () => {
   it('a fresh install has three open steps', () => {
-    const steps = deriveSetupSteps(setupBase)
+    const steps = deriveSetupSteps(setupBase, t)
     expect(steps.map((s) => s.state)).toEqual(['open', 'open', 'open'])
     expect(setupCardVisible(steps, false)).toBe(true)
   })
@@ -130,17 +131,17 @@ describe('Set up card', () => {
     expect(hasOwnGame([game(), game({ id: 'cs2' })])).toBe(true)
   })
   it('steps complete from the live state', () => {
-    const steps = deriveSetupSteps({ ...setupBase, helper: 'connected', games: [game(), game({ id: 'cs2' })], overlayEverOn: true })
+    const steps = deriveSetupSteps({ ...setupBase, helper: 'connected', games: [game(), game({ id: 'cs2' })], overlayEverOn: true }, t)
     expect(steps.map((s) => s.state)).toEqual(['done', 'done', 'done'])
     expect(setupCardVisible(steps, false)).toBe(false)
   })
   it('a skipped step does not keep the card open, but a done step wins over a skip', () => {
-    const steps = deriveSetupSteps({ ...setupBase, helper: 'connected', skipped: ['helper', 'game', 'overlay'] })
+    const steps = deriveSetupSteps({ ...setupBase, helper: 'connected', skipped: ['helper', 'game', 'overlay'] }, t)
     expect(steps.map((s) => s.state)).toEqual(['done', 'skipped', 'skipped'])
     expect(setupCardVisible(steps, false)).toBe(false)
   })
   it('closing the card hides it', () => {
-    expect(setupCardVisible(deriveSetupSteps(setupBase), true)).toBe(false)
+    expect(setupCardVisible(deriveSetupSteps(setupBase, t), true)).toBe(false)
   })
 })
 

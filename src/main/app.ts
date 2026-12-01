@@ -64,7 +64,7 @@ import { realScheduler } from './processes/watcher'
 import { addRobloxPreset, applySettingsPatch, createDefaultData, DataStore, removeBypassProfile, removeCrosshair, removeGame, upsertBypassProfile, upsertCrosshair, upsertGame } from './store'
 import { createCrosshairWindow, createMainWindow, createOverlayWindow, createTaskbarBarWindow, overlayBounds, pageUrl, type RendererLocation } from './windows'
 import { createTray, updateTray } from './tray'
-import { fmt, mainLanguage, setMainLanguage, t, t as mainT } from './i18n'
+import { fmt, mainLanguage, setMainLanguage, t, t as mainT, t as tMain } from './i18n'
 import { i18nFor } from '../shared/i18n'
 import { languageFromLocales, type Language } from '../shared/i18n'
 import { desiredShortcut, ensureStartShortcut } from './start-shortcut'
@@ -1970,7 +1970,7 @@ export async function startApp(): Promise<void> {
     },
     sounds: () => soundsRuntime.service.snapshot().file.sounds.map((s) => ({ id: s.id, name: s.name })),
     others: () => [
-      ...otherHotkeys(store.get(), collectBindings(soundsRuntime.service.snapshot().file).map((b) => ({ name: ownerLabel(soundsRuntime.service.snapshot().file, b.owner, t), accelerator: b.accelerator }))),
+      ...otherHotkeys(store.get(), collectBindings(soundsRuntime.service.snapshot().file).map((b) => ({ name: ownerLabel(soundsRuntime.service.snapshot().file, b.owner, t), accelerator: b.accelerator })), tMain),
       ...quickService.ownHotkeysNamed()
     ],
     execute: async (action) => {
@@ -2038,7 +2038,7 @@ export async function startApp(): Promise<void> {
     : createRealActions({
         games: () => store.get().games,
         status: () => controller.getStatus(),
-        quickViews: () => buildQuickActions({ status: controller.getStatus(), data: store.get(), state: quickService.state() }),
+        quickViews: () => buildQuickActions({ status: controller.getStatus(), data: store.get(), state: quickService.state() }, tMain),
         quickRun: (id) => quickService.run(id),
         gate: nlGate,
         applyGamma: (preset) => controller.applyGamma(preset),

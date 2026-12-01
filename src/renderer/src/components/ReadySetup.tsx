@@ -13,6 +13,7 @@ import type { DoctorReport } from '../../../shared/doctor'
 import { invoke } from '../api'
 import { useGuide } from '../hooks'
 import { useApp } from '../state'
+import { useT } from '../i18n'
 import { AsyncButton, Badge, Button, Card } from './ui'
 import { ForecastSummary, useForecast } from './ForecastPanel' // forecast
 import './friendly.css'
@@ -50,13 +51,14 @@ function useDoctorCounts(): ReadyInput['doctor'] {
 // forecast: begin (one line per game under the Ready check; the details are on the game's card)
 function ForecastLine({ gameId, name }: { gameId: string; name: string }): ReactNode {
   const { go } = useApp()
+  const t = useT()
   const state = useForecast(gameId)
   return (
     <li className="ready-forecast" data-testid={`ready-forecast-${gameId}`}>
-      <span>{name}: </span>
+      <span>{t('dashboard.readyCard.forecastGame', { name })}</span>
       <ForecastSummary state={state} />
       <Button size="small" variant="ghost" onClick={() => go('games')}>
-        Details
+        {t('common.details')}
       </Button>
     </li>
   )
@@ -65,6 +67,7 @@ function ForecastLine({ gameId, name }: { gameId: string; name: string }): React
 
 export function ReadyCard(): ReactNode {
   const { data, status, go, info } = useApp()
+  const t = useT()
   const doctor = useDoctorCounts()
   const hotkeyProblem = status.hotkeys.overlay ?? status.hotkeys.gamma ?? status.hotkeys.crosshair
   // Safe mode reports the helper as "safe-mode" and every hotkey as off: nothing there needs fixing.
@@ -76,17 +79,17 @@ export function ReadyCard(): ReactNode {
     doctor,
     lastError: status.lastError,
     safeMode: info.safeMode
-  })
+  }, t)
   const Icon = r.state === 'ready' ? CircleCheck : r.state === 'almost' ? TriangleAlert : CircleAlert
   return (
-    <section className="ready-card" data-state={r.state} aria-label="Ready check">
+    <section className="ready-card" data-state={r.state} aria-label={t('dashboard.readyCard.aria')}>
       <Icon className="ready-icon" data-state={r.state} size={30} aria-hidden="true" />
       <div>
         <h2>
           {r.headline}
         </h2>
         {r.state === 'ready' ? (
-          <p className="ready-sub">Everything the app checks looks good. Start your game and it will do the rest.</p>
+          <p className="ready-sub">{t('dashboard.readyCard.allGood')}</p>
         ) : (
           <ul>
             {r.reasons.slice(0, 3).map((x) => (
@@ -96,7 +99,7 @@ export function ReadyCard(): ReactNode {
         )}
         {/* forecast: begin */}
         {data.games.length > 0 && (
-          <ul className="ready-forecasts" aria-label="Before you play">
+          <ul className="ready-forecasts" aria-label={t('dashboard.readyCard.beforePlay')}>
             {data.games.slice(0, 3).map((g) => (
               <ForecastLine key={g.id} gameId={g.id} name={g.name} />
             ))}
@@ -115,6 +118,7 @@ export function ReadyCard(): ReactNode {
 
 export function SetupCard(): ReactNode {
   const { data, status, go } = useApp()
+  const t = useT()
   const guide = useGuide()
   const file = guide.state?.file
   const overlayOn = status.overlay.visible
@@ -136,7 +140,7 @@ export function SetupCard(): ReactNode {
     overlayVisibleNow: overlayOn,
     overlayEverOn: file.overlayEverOn === true,
     skipped: file.setupSkipped ?? []
-  })
+  }, t)
   if (!setupCardVisible(steps, file.setupClosed === true)) return null
   const doneCount = steps.filter((s) => s.state === 'done').length
   const open = (id: string): void => {
@@ -144,7 +148,7 @@ export function SetupCard(): ReactNode {
   }
   return (
     <div className="setup-card">
-      <Card title="Set up" actions={<Badge>{`${doneCount} of ${steps.length} done`}</Badge>}>
+      <Card title={t('dashboard.setupCard.title')} actions={<Badge>{t('dashboard.setupCard.progress', { done: doneCount, total: steps.length })}</Badge>}>
         <ol className="setup-steps">
           {steps.map((s, i) => (
             <li key={s.id} className="setup-step" data-state={s.state}>
@@ -152,8 +156,8 @@ export function SetupCard(): ReactNode {
               <div>
                 <div className="step-title">
                   {s.title}
-                  {s.state === 'done' && <span className="sr-only"> (done)</span>}
-                  {s.state === 'skipped' && <span className="faint small"> (skipped)</span>}
+                  {s.state === 'done' && <span className="sr-only"> {t('dashboard.setupCard.done')}</span>}
+                  {s.state === 'skipped' && <span className="faint small"> {t('dashboard.setupCard.skipped')}</span>}
                 </div>
                 <div className="step-text">{s.text}</div>
               </div>
@@ -165,7 +169,7 @@ export function SetupCard(): ReactNode {
                         {s.button}
                       </Button>
                       <AsyncButton size="small" variant="ghost" onRun={() => guide.update({ setupSkipped: [...(file.setupSkipped ?? []), s.id] })}>
-                        Skip
+                        {t('dashboard.setupCard.skip')}
                       </AsyncButton>
                     </>
                   )}
@@ -176,7 +180,7 @@ export function SetupCard(): ReactNode {
         </ol>
         <div className="btn-row" style={{ marginTop: 12 }}>
           <AsyncButton size="small" variant="ghost" onRun={() => guide.update({ setupClosed: true })}>
-            Hide this card
+            {t('dashboard.setupCard.hide')}
           </AsyncButton>
         </div>
       </Card>

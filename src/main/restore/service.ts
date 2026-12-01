@@ -17,6 +17,7 @@ import {
   type UndoOutcome
 } from '../../shared/restore'
 import type { ChangeJournal } from './journal'
+import { t } from '../i18n'
 
 /** What one feature gives the restore layer. All of it goes through the feature's own code. */
 export interface RestoreOwner {
@@ -89,7 +90,7 @@ export class RestoreService {
 
   private entry(id: string): JournalEntry {
     const e = this.d.journal.find(id)
-    if (!e) throw new Error('That change is not in the history any more.')
+    if (!e) throw new Error(t('doctor.restoreMain.gone'))
     return e
   }
 
@@ -97,11 +98,11 @@ export class RestoreService {
     const owner = this.owners.get(e.source)
     let now: string | null = null
     let readProblem: string | undefined
-    if (!owner) readProblem = `${e.source} is not available in this run, so its current value cannot be read.`
+    if (!owner) readProblem = t('doctor.restoreMain.ownerMissingRead', { source: t(`doctor.source.${e.source}`) })
     else {
       try {
         now = await owner.current(e)
-        if (now === null) readProblem = 'The current value could not be read.'
+        if (now === null) readProblem = t('doctor.restoreMain.unreadable')
       } catch (err) {
         readProblem = msg(err)
       }
@@ -122,24 +123,29 @@ export class RestoreService {
   async undoOne(entryId: string, opts: { force: boolean } = { force: false }): Promise<UndoOutcome> {
     const e = this.entry(entryId)
     if (!isUndoable(e)) {
-      return { entryId, result: 'not-active', reason: e.status === 'restored' ? 'This change was already put back.' : e.status === 'pending' ? 'This change was never confirmed, so there is nothing to undo yet.' : 'This change did not happen, so there is nothing to undo.', state: null }
+      return {
+        entryId,
+        result: 'not-active',
+        reason: e.status === 'restored' ? t('doctor.restoreMain.alreadyPutBack') : e.status === 'pending' ? t('doctor.restoreMain.neverConfirmed') : t('doctor.restoreMain.didNotHappen'),
+        state: null
+      }
     }
     if (e.reversible === 'no') {
-      return { entryId, result: 'cannot', reason: e.note ?? 'The app cannot put this back by itself; it was a one-way change.', state: null }
+      return { entryId, result: 'cannot', reason: e.note ?? t('doctor.restoreMain.oneWay'), state: null }
     }
     const owner = this.owners.get(e.source)
     if (!owner) {
-      return { entryId, result: 'failed', reason: `${e.source} is not available in this run, so it cannot be put back from here.`, state: null }
+      return { entryId, result: 'failed', reason: t('doctor.restoreMain.ownerMissingUndo', { source: t(`doctor.source.${e.source}`) }), state: null }
     }
     const state = await this.threeWay(e)
     if (state.alreadyBack) {
-      this.d.journal.settle(e.id, { status: 'restored', settledAt: this.d.now().toISOString(), note: 'It was already as it was before; nothing needed doing.' })
-      return { entryId, result: 'already-back', reason: 'It is already as it was before.', state }
+      this.d.journal.settle(e.id, { status: 'restored', settledAt: this.d.now().toISOString(), note: t('doctor.restoreMain.noteAlreadyBack') })
+      return { entryId, result: 'already-back', reason: t('doctor.restoreMain.alreadyBack'), state }
     }
     if (!state.stillApplied && !opts.force) {
       const why = state.now === null
-        ? `The current value could not be read (${state.readProblem ?? 'unknown'}), so the app cannot tell whether it is still what it set.`
-        : `It is now "${state.now}", not "${e.after}" that the app set: something else changed it since.`
+        ? t('doctor.restoreMain.cannotTell', { problem: state.readProblem ?? t('doctor.restoreMain.unknown') })
+        : t('doctor.restoreMain.changedSince', { now: state.now, after: e.after })
       return { entryId, result: 'refused', reason: why, state }
     }
     try {
@@ -163,7 +169,7 @@ export class RestoreService {
 
   /** Undo several entries, newest first, each on its own: one failure does not stop the rest. */
   async undoMany(ids: readonly string[], opts: { force: boolean } = { force: false }): Promise<UndoBatchResult> {
-    if (this.busy) throw new Error('Another undo is still running.')
+    if (this.busy) throw new Error(t('doctor.restoreMain.busy'))
     this.busy = true
     try {
       const wanted = new Set(ids)
@@ -201,18 +207,18 @@ export class RestoreService {
   private async verdictFor(e: JournalEntry): Promise<PutBackItem> {
     const base = { entryId: e.id, what: e.what, source: e.source }
     if (e.reversible === 'no') {
-      return { ...base, verdict: 'cannot-undo', reason: e.note ?? 'A one-way change: the app cannot put this back.', state: null }
+      return { ...base, verdict: 'cannot-undo', reason: e.note ?? t('doctor.restoreMain.oneWayShort'), state: null }
     }
     if (!this.owners.has(e.source)) {
-      return { ...base, verdict: 'cannot-undo', reason: `${e.source} is not available in this run.`, state: null }
+      return { ...base, verdict: 'cannot-undo', reason: t('doctor.restoreMain.ownerMissing', { source: t(`doctor.source.${e.source}`) }), state: null }
     }
     const state = await this.threeWay(e)
-    if (state.alreadyBack) return { ...base, verdict: 'already-back', reason: 'Already as it was.', state }
+    if (state.alreadyBack) return { ...base, verdict: 'already-back', reason: t('doctor.restoreMain.alreadyAsItWas'), state }
     if (state.stillApplied) {
-      return { ...base, verdict: 'will-restore', reason: e.reversible === 'partly' ? 'Will be put back (not everything about it can be undone).' : 'Will be put back.', state }
+      return { ...base, verdict: 'will-restore', reason: e.reversible === 'partly' ? t('doctor.restoreMain.willPartly') : t('doctor.restoreMain.will'), state }
     }
-    if (state.now === null) return { ...base, verdict: 'unreadable', reason: `The current value could not be read (${state.readProblem ?? 'unknown'}).`, state }
-    return { ...base, verdict: 'changed-since', reason: `It is now "${state.now}", not "${e.after}" that the app set. Left alone unless you restore it by itself.`, state }
+    if (state.now === null) return { ...base, verdict: 'unreadable', reason: t('doctor.restoreMain.unreadableWhy', { problem: state.readProblem ?? t('doctor.restoreMain.unknown') }), state }
+    return { ...base, verdict: 'changed-since', reason: t('doctor.restoreMain.changedLeft', { now: state.now, after: e.after }), state }
   }
 
   /** Restore everything still applied that is safe to restore. Entries that changed since are left alone. */
@@ -258,16 +264,16 @@ export class RestoreService {
         }
       }
       if (record === true || (record === null && now !== null && now === e.after)) {
-        this.d.journal.settle(e.id, { status: e.persistent ? 'persistent' : 'applied', note: 'The app stopped before it wrote down how this went; its own restore record still lists it.' })
-        notes.push(`${e.what}: still applied (confirmed from the restore record).`)
+        this.d.journal.settle(e.id, { status: e.persistent ? 'persistent' : 'applied', note: t('doctor.restoreMain.noteStoppedListed') })
+        notes.push(t('doctor.restoreMain.settleApplied', { what: e.what }))
       } else if (now !== null && now === e.before) {
-        this.d.journal.settle(e.id, { status: 'failed', failedAt: 'apply', settledAt: at, note: 'The app stopped before this change was made, so nothing was changed.' })
+        this.d.journal.settle(e.id, { status: 'failed', failedAt: 'apply', settledAt: at, note: t('doctor.restoreMain.noteStoppedBefore') })
       } else if (record === false && now !== null && now === e.after) {
-        this.d.journal.settle(e.id, { status: 'applied', note: 'The value is as the app set it, but the app\'s own restore record no longer lists it.' })
-        notes.push(`${e.what}: applied, but no restore record lists it any more.`)
+        this.d.journal.settle(e.id, { status: 'applied', note: t('doctor.restoreMain.noteUnlisted') })
+        notes.push(t('doctor.restoreMain.settleUnlisted', { what: e.what }))
       } else {
-        this.d.journal.settle(e.id, { status: 'failed', failedAt: 'apply', settledAt: at, note: 'The app stopped while making this change and its state could not be confirmed. Check it by hand.' })
-        notes.push(`${e.what}: the outcome could not be confirmed.`)
+        this.d.journal.settle(e.id, { status: 'failed', failedAt: 'apply', settledAt: at, note: t('doctor.restoreMain.noteUnconfirmed') })
+        notes.push(t('doctor.restoreMain.settleUnconfirmed', { what: e.what }))
       }
     }
     return notes
@@ -277,6 +283,6 @@ export class RestoreService {
 
   reportLines(): string[] {
     const f = this.d.journal.file
-    return journalReportLines(f.entries, f.compacted)
+    return journalReportLines(f.entries, f.compacted, t)
   }
 }

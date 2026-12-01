@@ -21,6 +21,7 @@ import {
   type HostlistView
 } from '../../shared/zapret'
 import type { ExtraStore, HostlistHistoryEntry } from './extra-store'
+import { t } from '../i18n'
 
 export const LIST_FILE_RE = /^[A-Za-z0-9._-]{1,64}\.txt$/
 /** Lists bigger than this are not edited here (the history keeps whole copies). */
@@ -36,21 +37,21 @@ const TLD_RE = /^([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/
 /** One typed or pasted value -> a lower-case host name, or the reason it is not one. */
 export function normalizeHostInput(input: string): { host: string } | { reason: string } {
   let s = input.trim()
-  if (s === '') return { reason: 'empty' }
-  if (/\s/.test(s)) return { reason: 'contains a space' }
+  if (s === '') return { reason: t('bypass.host.empty') }
+  if (/\s/.test(s)) return { reason: t('bypass.host.space') }
   if (/[/?#:@]/.test(s)) {
     const url = URL.parse(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`)
-    if (!url || url.hostname === '') return { reason: 'is not a web address or domain' }
-    if (url.username !== '' || url.password !== '') return { reason: 'has a user name or password in it' }
+    if (!url || url.hostname === '') return { reason: t('bypass.host.notAddress') }
+    if (url.username !== '' || url.password !== '') return { reason: t('bypass.host.credentials') }
     s = url.hostname
   }
   s = s.toLowerCase().replace(/\.$/, '').replace(/^\*\./, '')
-  if (IPV4_RE.test(s)) return { reason: 'is an IP address; hostlists hold domain names (IP addresses belong in an ipset)' }
-  if (s.startsWith('[')) return { reason: 'is an IP address; hostlists hold domain names' }
-  if (!hostSchema.safeParse(s).success) return { reason: 'is not a valid domain name' }
+  if (IPV4_RE.test(s)) return { reason: t('bypass.host.ipv4') }
+  if (s.startsWith('[')) return { reason: t('bypass.host.ipv6') }
+  if (!hostSchema.safeParse(s).success) return { reason: t('bypass.host.invalid') }
   const labels = s.split('.')
-  if (labels.length < 2) return { reason: 'needs a dot, like example.com' }
-  if (!TLD_RE.test(labels[labels.length - 1] as string)) return { reason: 'does not end in a valid top-level domain' }
+  if (labels.length < 2) return { reason: t('bypass.host.noDot') }
+  if (!TLD_RE.test(labels[labels.length - 1] as string)) return { reason: t('bypass.host.tld') }
   return { host: s }
 }
 
@@ -196,9 +197,9 @@ export class HostlistService {
   constructor(private readonly deps: HostlistServiceDeps) {}
 
   private pathOf(file: string): string {
-    if (!LIST_FILE_RE.test(file)) throw new HostlistError(`"${file}" is not a hostlist file name (letters, digits, dots, dashes; ends in .txt).`)
+    if (!LIST_FILE_RE.test(file)) throw new HostlistError(t('bypass.host.badFile', { file }))
     const full = path.join(this.deps.dir(), file)
-    if (!fs.existsSync(full)) throw new HostlistError(`${file} is not in the app's lists folder (${this.deps.dir()}).`)
+    if (!fs.existsSync(full)) throw new HostlistError(t('bypass.host.notInFolder', { file, dir: this.deps.dir() }))
     return full
   }
 
@@ -206,7 +207,7 @@ export class HostlistService {
     const full = this.pathOf(file)
     const size = fs.statSync(full).size
     if (forEdit && size > MAX_EDITABLE_BYTES) {
-      throw new HostlistError(`${file} is ${Math.round(size / 1024)} KB, too large to edit here (limit ${MAX_EDITABLE_BYTES / 1024} KB). Edit it in a text editor.`)
+      throw new HostlistError(t('bypass.host.tooLarge', { file, kb: Math.round(size / 1024), limit: MAX_EDITABLE_BYTES / 1024 }))
     }
     return fs.readFileSync(full, 'utf8')
   }
@@ -256,7 +257,7 @@ export class HostlistService {
     const changed = r.text !== before
     if (changed) {
       this.writeAtomic(file, r.text)
-      const label = op.kind === 'add' ? `Added ${r.added.join(', ')}` : `Removed ${r.removed.join(', ')}`
+      const label = op.kind === 'add' ? t('bypass.host.labelAdded', { hosts: r.added.join(', ') }) : t('bypass.host.labelRemoved', { hosts: r.removed.join(', ') })
       const entry: HostlistHistoryEntry = {
         id: this.deps.id(),
         at: this.deps.now().toISOString(),
@@ -284,10 +285,10 @@ export class HostlistService {
   undo(): HostlistUndoResult {
     const history = this.deps.extra.get().hostlistHistory
     const last = history[history.length - 1]
-    if (!last) throw new HostlistError('There is no edit to undo.')
+    if (!last) throw new HostlistError(t('bypass.host.noUndo'))
     const current = this.readText(last.list, false)
     if (sha256Text(current) !== last.afterSha256) {
-      throw new HostlistError(`${last.list} was changed outside the app after "${last.label}", so undoing would lose that change. Nothing was changed.`)
+      throw new HostlistError(t('bypass.host.changedOutside', { file: last.list, label: last.label }))
     }
     this.writeAtomic(last.list, last.before)
     this.deps.extra.update((d) => ({ ...d, hostlistHistory: d.hostlistHistory.slice(0, -1) }))

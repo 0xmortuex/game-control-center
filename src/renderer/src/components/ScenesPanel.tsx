@@ -5,7 +5,8 @@ import { MIC_PRESET_NAMES } from '../../../shared/mic'
 import {
   MAX_SCENES,
   outcomeLine,
-  SCENE_KIND_LABELS,
+  sceneKindLabel,
+  sceneValueText,
   stepSentence,
   type Scene,
   type SceneApplyResult,
@@ -20,6 +21,7 @@ import type { PowerPlan } from '../../../shared/types'
 import { invoke } from '../api'
 import { errorMessage } from '../errors'
 import { useApp } from '../state'
+import { useT } from '../i18n'
 import { AsyncButton, Badge, Button, Card, Field, Modal, Notice } from './ui'
 import './scenes.css'
 
@@ -36,6 +38,7 @@ function toDraft(scene: Scene | null): Draft {
 
 function Editor({ scene, onClose, onSaved }: { scene: Scene | null; onClose: () => void; onSaved: (s: ScenesState) => void }): ReactNode {
   const { data } = useApp()
+  const t = useT()
   const [name, setName] = useState(scene?.name ?? '')
   const [draft, setDraft] = useState<Draft>(toDraft(scene))
   const [display, setDisplay] = useState<DisplayState | null>(null)
@@ -73,7 +76,7 @@ function Editor({ scene, onClose, onSaved }: { scene: Scene | null; onClose: () 
     <div className="scene-edit-row" key={kind}>
       <label className="scene-edit-on">
         <input type="checkbox" checked={draft[kind] !== undefined} onChange={(e) => set(kind, e.target.checked ? make() : null)} />
-        <span>{SCENE_KIND_LABELS[kind]}</span>
+        <span>{sceneKindLabel(kind, t)}</span>
       </label>
       {draft[kind] !== undefined && control}
     </div>
@@ -83,26 +86,26 @@ function Editor({ scene, onClose, onSaved }: { scene: Scene | null; onClose: () 
   const firstProfile = data.bypassProfiles[0]
   return (
     <Modal
-      title={scene ? `Edit "${scene.name}"` : 'New scene'}
+      title={scene ? t('dashboard.scenes.editTitle', { name: scene.name }) : t('dashboard.scenes.newTitle')}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('dashboard.scenes.cancel')}</Button>
           <AsyncButton variant="primary" onRun={save}>
-            Save scene
+            {t('dashboard.scenes.save')}
           </AsyncButton>
         </>
       }
     >
       <div className="stack">
-        <Field label="Name" htmlFor="scene-name">
-          <input id="scene-name" className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Competitive" />
+        <Field label={t('dashboard.scenes.name')} htmlFor="scene-name">
+          <input id="scene-name" className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t('dashboard.scenes.namePlaceholder')} />
         </Field>
-        <p className="small muted">Tick the settings this scene changes. Settings left unticked are not touched.</p>
+        <p className="small muted">{t('dashboard.scenes.tickHint')}</p>
         {row(
           'display-refresh',
           <select
-            aria-label="Refresh rate"
+            aria-label={sceneKindLabel('display-refresh', t)}
             className="input"
             value={String(cur('display-refresh')?.hz ?? '')}
             onChange={(e) =>
@@ -118,7 +121,7 @@ function Editor({ scene, onClose, onSaved }: { scene: Scene | null; onClose: () 
               </option>
             ))}
             {cur('display-refresh') && !hzOptions.includes(cur('display-refresh')?.hz ?? 0) && (
-              <option value={String(cur('display-refresh')?.hz)}>{cur('display-refresh')?.hz} Hz (not offered now)</option>
+              <option value={String(cur('display-refresh')?.hz)}>{t('dashboard.scenes.hzNotOffered', { hz: cur('display-refresh')?.hz ?? '' })}</option>
             )}
           </select>,
           () =>
@@ -132,7 +135,7 @@ function Editor({ scene, onClose, onSaved }: { scene: Scene | null; onClose: () 
         {row(
           'power-plan',
           <select
-            aria-label="Power plan"
+            aria-label={sceneKindLabel('power-plan', t)}
             className="input"
             value={cur('power-plan')?.guid ?? ''}
             onChange={(e) => {
@@ -162,7 +165,7 @@ function Editor({ scene, onClose, onSaved }: { scene: Scene | null; onClose: () 
         {row(
           'gamma',
           <select
-            aria-label="Screen colours"
+            aria-label={sceneKindLabel('gamma', t)}
             className="input"
             value={cur('gamma')?.preset ?? 'off'}
             onChange={(e) =>
@@ -172,17 +175,17 @@ function Editor({ scene, onClose, onSaved }: { scene: Scene | null; onClose: () 
               })
             }
           >
-            <option value="off">Off</option>
-            <option value="light">Light</option>
-            <option value="strong">Strong</option>
-            <option value="custom">Custom</option>
+            <option value="off">{t('dashboard.scenes.gamma.off')}</option>
+            <option value="light">{t('dashboard.scenes.gamma.light')}</option>
+            <option value="strong">{t('dashboard.scenes.gamma.strong')}</option>
+            <option value="custom">{t('dashboard.scenes.gamma.custom')}</option>
           </select>,
           () => ({ kind: 'gamma', preset: 'light' })
         )}
         {row(
           'bypass',
           <select
-            aria-label="Bypass profile"
+            aria-label={t('dashboard.scenes.bypassProfile')}
             className="input"
             value={cur('bypass')?.profileId ?? ''}
             onChange={(e) =>
@@ -211,7 +214,7 @@ function Editor({ scene, onClose, onSaved }: { scene: Scene | null; onClose: () 
         {row(
           'overlay',
           <select
-            aria-label="Stats overlay"
+            aria-label={sceneKindLabel('overlay', t)}
             className="input"
             value={cur('overlay')?.visible === false ? 'hide' : 'show'}
             onChange={(e) =>
@@ -221,15 +224,15 @@ function Editor({ scene, onClose, onSaved }: { scene: Scene | null; onClose: () 
               })
             }
           >
-            <option value="show">Show it</option>
-            <option value="hide">Hide it</option>
+            <option value="show">{t('dashboard.scenes.showIt')}</option>
+            <option value="hide">{t('dashboard.scenes.hideIt')}</option>
           </select>,
           () => ({ kind: 'overlay', visible: true })
         )}
         {row(
           'mic-preset',
           <select
-            aria-label="Microphone preset"
+            aria-label={sceneKindLabel('mic-preset', t)}
             className="input"
             value={cur('mic-preset')?.preset ?? 'Clear'}
             onChange={(e) =>
@@ -254,6 +257,7 @@ function Editor({ scene, onClose, onSaved }: { scene: Scene | null; onClose: () 
 }
 
 function PreviewDialog({ preview, forGameId, onClose, onDone }: { preview: ScenePreview; forGameId: string | null; onClose: () => void; onDone: (r: SceneApplyResult) => void }): ReactNode {
+  const t = useT()
   const blocked = preview.activeElsewhere !== null
   const apply = async (): Promise<void> => {
     onDone(await invoke('scenes:apply', preview.sceneId, forGameId))
@@ -261,41 +265,41 @@ function PreviewDialog({ preview, forGameId, onClose, onDone }: { preview: Scene
   }
   return (
     <Modal
-      title={`Apply "${preview.sceneName}"?`}
+      title={t('dashboard.scenes.applyTitle', { name: preview.sceneName })}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('dashboard.scenes.cancel')}</Button>
           <AsyncButton variant="primary" disabled={blocked || preview.willChange === 0} onRun={apply}>
-            Apply scene
+            {t('dashboard.scenes.apply')}
           </AsyncButton>
         </>
       }
     >
       <div className="stack">
-        {blocked && <Notice tone="warn">{`"${preview.activeElsewhere}" is on. Leave it first.`}</Notice>}
-        {preview.protectedBy.length > 0 && <Notice tone="info">{`${preview.protectedBy.join(', ')} uses an anti-cheat that documents some of these as risky; those steps are left alone.`}</Notice>}
-        <table className="scene-table" aria-label="What this scene changes">
+        {blocked && <Notice tone="warn">{t('dashboard.scenes.leaveFirst', { name: preview.activeElsewhere ?? '' })}</Notice>}
+        {preview.protectedBy.length > 0 && <Notice tone="info">{t('dashboard.scenes.protected', { games: preview.protectedBy.join(', ') })}</Notice>}
+        <table className="scene-table" aria-label={t('dashboard.scenes.tableAria')}>
           <thead>
             <tr>
-              <th>Setting</th>
-              <th>Now</th>
-              <th>Scene</th>
-              <th>Result</th>
+              <th>{t('dashboard.scenes.colSetting')}</th>
+              <th>{t('dashboard.scenes.colNow')}</th>
+              <th>{t('dashboard.scenes.colScene')}</th>
+              <th>{t('dashboard.scenes.colResult')}</th>
             </tr>
           </thead>
           <tbody>
             {preview.rows.map((r) => (
               <tr key={r.index} data-verdict={r.verdict}>
                 <td>{r.label}</td>
-                <td>{r.current ?? 'unknown'}</td>
-                <td>{r.wanted}</td>
-                <td>{r.verdict === 'will-change' ? 'Will change' : (r.reason ?? r.verdict)}</td>
+                <td>{r.current === null ? t('dashboard.scenes.unknown') : sceneValueText(r.kind, r.current, t)}</td>
+                <td>{sceneValueText(r.kind, r.wanted, t)}</td>
+                <td>{r.verdict === 'will-change' ? t('dashboard.scenes.willChange') : (r.reason ?? t(`dashboard.scenes.verdict.${r.verdict}`))}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="faint small">Everything it changes is written to the History tab, and "Leave scene" puts each setting back exactly as it was.</p>
+        <p className="faint small">{t('dashboard.scenes.historyNote')}</p>
       </div>
     </Modal>
   )
@@ -303,6 +307,7 @@ function PreviewDialog({ preview, forGameId, onClose, onDone }: { preview: Scene
 
 export function ScenesPanel(): ReactNode {
   const { run } = useApp()
+  const t = useT()
   const [state, setState] = useState<ScenesState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Scene | 'new' | null>(null)
@@ -320,8 +325,8 @@ export function ScenesPanel(): ReactNode {
   }, [])
   useEffect(() => {
     load()
-    const t = window.setInterval(load, 4000)
-    return () => window.clearInterval(t)
+    const timer = window.setInterval(load, 4000)
+    return () => window.clearInterval(timer)
   }, [load])
 
   if (error) return <Notice tone="warn">{error}</Notice>
@@ -330,87 +335,83 @@ export function ScenesPanel(): ReactNode {
   return (
     <>
       <Card
-        title="Scenes"
+        title={t('dashboard.scenes.title')}
         icon={Layers}
         actions={
           <Button size="small" disabled={state.scenes.length >= MAX_SCENES || state.loadError !== null} onClick={() => setEditing('new')}>
-            New scene
+            {t('dashboard.scenes.newTitle')}
           </Button>
         }
       >
         <div className="stack" data-testid="scenes-panel">
           {state.loadError && (
-            <Notice tone="warn" title="scenes.json could not be read">
+            <Notice tone="warn" title={t('dashboard.scenes.brokenTitle')}>
               {state.loadError}{' '}
               <AsyncButton size="small" onRun={async () => setState(await invoke('scenes:resetBroken'))}>
-                Keep a copy and start fresh
+                {t('dashboard.quickStrip.reset')}
               </AsyncButton>
             </Notice>
           )}
           {active && (
-            <Notice tone="info" title={`Scene "${active.sceneName}" is on`}>
-              {active.steps.length} setting
-              {active.steps.length === 1 ? '' : 's'} changed
-              {active.forGameId ? ' for a game; it is put back when the game closes' : ''}.{' '}
+            <Notice tone="info" title={t('dashboard.scenes.onTitle', { name: active.sceneName })}>
+              {active.forGameId ? t('dashboard.scenes.changedForGame', { count: active.steps.length }) : t('dashboard.scenes.changed', { count: active.steps.length })}{' '}
               <AsyncButton
                 size="small"
                 onRun={async () => {
-                  const r = await run('Leave scene', () => invoke('scenes:leave'))
+                  const r = await run(t('dashboard.scenes.leave'), () => invoke('scenes:leave'))
                   if (r) setResult(r)
                   load()
                 }}
               >
-                Leave scene
+                {t('dashboard.scenes.leave')}
               </AsyncButton>
             </Notice>
           )}
           {state.scenes.length === 0 && !state.loadError && (
-            <p className="muted small">
-              No scenes yet. A scene is a named bundle of settings (refresh rate, power plan, screen colours, bypass, overlay, microphone preset) you switch on and off together.
-            </p>
+            <p className="muted small">{t('dashboard.scenes.empty')}</p>
           )}
           {state.scenes.map((s) => (
             <div className="scene-row" key={s.id}>
               <div className="grow">
-                <strong>{s.name}</strong> {active?.sceneId === s.id && <Badge tone="ok">On</Badge>}
-                <div className="small muted">{s.steps.length === 0 ? 'No settings yet.' : s.steps.map((st) => stepSentence(st)).join('; ')}</div>
+                <strong>{s.name}</strong> {active?.sceneId === s.id && <Badge tone="ok">{t('dashboard.scenes.on')}</Badge>}
+                <div className="small muted">{s.steps.length === 0 ? t('dashboard.scenes.noSettings') : s.steps.map((st) => stepSentence(st, t)).join('; ')}</div>
               </div>
               <div className="btn-row">
                 <AsyncButton
                   size="small"
                   disabled={s.steps.length === 0}
                   onRun={async () => {
-                    const p = await run('Preview scene', () => invoke('scenes:preview', s.id, null))
+                    const p = await run(t('dashboard.scenes.previewRun'), () => invoke('scenes:preview', s.id, null))
                     if (p) setPreview(p)
                   }}
                 >
-                  Review and apply
+                  {t('dashboard.scenes.review')}
                 </AsyncButton>
                 <Button size="small" disabled={active?.sceneId === s.id} onClick={() => setEditing(s)}>
-                  Edit
+                  {t('dashboard.scenes.edit')}
                 </Button>
                 <AsyncButton
                   size="small"
                   disabled={active?.sceneId === s.id}
                   onRun={async () => {
-                    const r = await run('Delete scene', () => invoke('scenes:remove', s.id))
+                    const r = await run(t('dashboard.scenes.deleteRun'), () => invoke('scenes:remove', s.id))
                     if (r) setState(r)
                   }}
                 >
-                  Delete
+                  {t('dashboard.scenes.delete')}
                 </AsyncButton>
               </div>
             </div>
           ))}
           {result && (
-            <Notice tone={result.ok ? 'info' : 'warn'} title={result.ok ? `Scene "${result.sceneName}" done` : `Scene "${result.sceneName}" did not finish`}>
-              {'failedStep' in result && result.failedStep && <p>{`"${result.failedStep.label}" failed: ${result.failedStep.error}. What was changed before it was put back.`}</p>}
+            <Notice tone={result.ok ? 'info' : 'warn'} title={result.ok ? t('dashboard.scenes.doneTitle', { name: result.sceneName }) : t('dashboard.scenes.unfinishedTitle', { name: result.sceneName })}>
+              {'failedStep' in result && result.failedStep && <p>{t('dashboard.scenes.stepFailed', { label: result.failedStep.label, error: result.failedStep.error })}</p>}
               <ul className="scene-outcomes">
                 {result.outcomes.map((o, i) => (
-                  <li key={i}>{outcomeLine(o)}</li>
+                  <li key={i}>{outcomeLine(o, t)}</li>
                 ))}
               </ul>
-              {result.stuck.length > 0 && <p>{`Could not be put back: ${result.stuck.join(', ')}. The scene stays on so "Leave scene" can try again.`}</p>}
+              {result.stuck.length > 0 && <p>{t('dashboard.scenes.stuck', { list: result.stuck.join(', ') })}</p>}
             </Notice>
           )}
         </div>
@@ -434,6 +435,7 @@ export function ScenesPanel(): ReactNode {
 /** On a game's card: the scene offered when it starts, and "apply automatically". */
 export function GameSceneChoice({ gameId }: { gameId: string }): ReactNode {
   const { run } = useApp()
+  const t = useT()
   const [state, setState] = useState<ScenesState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [preview, setPreview] = useState<ScenePreview | null>(null)
@@ -442,17 +444,17 @@ export function GameSceneChoice({ gameId }: { gameId: string }): ReactNode {
     invoke('scenes:get').then(setState, (e: unknown) => setError(errorMessage(e)))
   }, [])
   if (error) return <Notice tone="warn">{error}</Notice>
-  if (!state) return <p className="muted small">Reading scenes.</p>
+  if (!state) return <p className="muted small">{t('dashboard.scenes.reading')}</p>
   const b = state.bindings[gameId] ?? null
   const save = async (sceneId: string, auto: boolean): Promise<void> => {
-    const next = await run('Save scene choice', () => invoke('scenes:bind', gameId, sceneId === '' ? null : { sceneId, auto }))
+    const next = await run(t('dashboard.scenes.saveChoice'), () => invoke('scenes:bind', gameId, sceneId === '' ? null : { sceneId, auto }))
     if (next) setState(next)
   }
   return (
     <div className="stack tight">
-      <Field label="Scene for this game" htmlFor={`gs-${gameId}`} hint="Offered when the game starts. Nothing changes until you accept it, unless you tick the box below.">
+      <Field label={t('dashboard.scenes.forGame')} htmlFor={`gs-${gameId}`} hint={t('dashboard.scenes.forGameHint')}>
         <select id={`gs-${gameId}`} className="input" value={b?.sceneId ?? ''} onChange={(e) => void save(e.target.value, b?.auto ?? false)}>
-          <option value="">No scene</option>
+          <option value="">{t('dashboard.scenes.noScene')}</option>
           {state.scenes.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
@@ -462,25 +464,29 @@ export function GameSceneChoice({ gameId }: { gameId: string }): ReactNode {
       </Field>
       <label className="scene-edit-on">
         <input type="checkbox" disabled={b === null} checked={b?.auto ?? false} onChange={(e) => b && void save(b.sceneId, e.target.checked)} />
-        <span>Apply it automatically when the game starts</span>
+        <span>{t('dashboard.scenes.auto')}</span>
       </label>
       {b && (
         <AsyncButton
           size="small"
           onRun={async () => {
-            const p = await run('Preview scene', () => invoke('scenes:preview', b.sceneId, gameId))
+            const p = await run(t('dashboard.scenes.previewRun'), () => invoke('scenes:preview', b.sceneId, gameId))
             if (p) setPreview(p)
           }}
         >
-          Review and apply now
+          {t('dashboard.scenes.reviewNow')}
         </AsyncButton>
       )}
       {done && (
-        <Notice tone={done.ok ? 'info' : 'warn'}>{done.ok ? `Scene "${done.sceneName}" is on.` : `Scene "${done.sceneName}" did not finish: ${done.failedStep?.error ?? 'a step failed'}.`}</Notice>
+        <Notice tone={done.ok ? 'info' : 'warn'}>
+          {done.ok
+            ? t('dashboard.scenes.isOn', { name: done.sceneName })
+            : t('dashboard.scenes.didNotFinish', { name: done.sceneName, error: done.failedStep?.error ?? t('dashboard.scenes.aStepFailed') })}
+        </Notice>
       )}
       {preview && <PreviewDialog preview={preview} forGameId={gameId} onClose={() => setPreview(null)} onDone={setDone} />}
       <p className="faint small" style={{ margin: 0 }}>
-        The scene is put back when the game closes. Steps this game's anti-cheat documents as risky are left alone.
+        {t('dashboard.scenes.gameNote')}
       </p>
     </div>
   )

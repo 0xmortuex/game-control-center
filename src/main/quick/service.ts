@@ -19,7 +19,7 @@ import {
   quickBypassProfile,
   quickFileSchema,
   QUICK_FILE_VERSION,
-  QUICK_LABELS,
+  quickLabel,
   type QuickActionId,
   type QuickFile,
   type QuickOwnId,
@@ -28,6 +28,7 @@ import {
 import type { AppData } from '../../shared/schemas'
 import type { AppStatus } from '../../shared/types'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import { t } from '../i18n'
 
 /** Upgrade steps from older quick.json versions. Empty while version 1 is the only one. */
 export const QUICK_MIGRATIONS: Record<number, (raw: unknown) => unknown> = {}
@@ -98,12 +99,12 @@ export class QuickService {
 
   /** Keys the rest of the app owns (named for a sentence). */
   private others(): AppHotkey[] {
-    return otherHotkeys(this.d.data(), this.d.soundHotkeys())
+    return otherHotkeys(this.d.data(), this.d.soundHotkeys(), t)
   }
 
   /** The keys quick actions hold, for the Sounds page's own conflict check. */
   ownHotkeysNamed(): AppHotkey[] {
-    return ownHotkeyBindings(this.store.get()).map((b) => ({ name: `the "${QUICK_LABELS[b.id]}" quick action`, accelerator: b.accelerator }))
+    return ownHotkeyBindings(this.store.get()).map((b) => ({ name: t('dashboard.quick.quickActionName', { action: quickLabel(b.id, t) }), accelerator: b.accelerator }))
   }
 
   /** Register the saved hotkeys. Call after anything that clears every global shortcut. */
@@ -115,7 +116,7 @@ export class QuickService {
     if (this.d.hotkeysOff !== null) {
       for (const b of ownHotkeyBindings(file)) next[b.id] = this.d.hotkeysOff
     } else {
-      const static_ = findQuickProblems(file, this.others())
+      const static_ = findQuickProblems(file, this.others(), t)
       for (const b of ownHotkeyBindings(file)) {
         const problem = static_.get(b.id)
         if (problem) {
@@ -124,7 +125,7 @@ export class QuickService {
         }
         const ok = this.d.registrar.register(b.accelerator, () => this.press(b.id))
         if (ok) this.registered.push(b.accelerator)
-        else next[b.id] = `${prettyAccelerator(b.accelerator)} is already taken by another app; choose another key.`
+        else next[b.id] = t('dashboard.quick.takenByApp', { keys: prettyAccelerator(b.accelerator) })
       }
     }
     this.problems = next
@@ -132,7 +133,7 @@ export class QuickService {
   }
 
   private press(id: QuickOwnId): void {
-    void this.run(id).catch((err: unknown) => this.d.reportError(`Quick action "${QUICK_LABELS[id]}": ${(err as Error).message}`))
+    void this.run(id).catch((err: unknown) => this.d.reportError(t('dashboard.quick.pressFailed', { action: quickLabel(id, t), error: (err as Error).message })))
   }
 
   shutdown(): void {
@@ -145,7 +146,7 @@ export class QuickService {
   /** Set or clear a hotkey. Raises with the reason when the key is reserved or already used. */
   setHotkey(id: QuickOwnId, accelerator: string | null): QuickState {
     if (accelerator !== null) {
-      const reason = checkQuickHotkey(accelerator, id, this.store.get(), this.others())
+      const reason = checkQuickHotkey(accelerator, id, this.store.get(), this.others(), t)
       if (reason) throw new Error(reason)
     }
     this.store.update((f) => ({ ...f, hotkeys: { ...f.hotkeys, [id]: accelerator } }))
@@ -154,7 +155,7 @@ export class QuickService {
   }
 
   setBypassProfile(profileId: string | null): QuickState {
-    if (profileId !== null && !this.d.data().bypassProfiles.some((p) => p.id === profileId)) throw new Error(`Bypass profile "${profileId}" does not exist.`)
+    if (profileId !== null && !this.d.data().bypassProfiles.some((p) => p.id === profileId)) throw new Error(t('dashboard.quick.noSuchProfile', { id: profileId }))
     this.store.update((f) => ({ ...f, bypassProfileId: profileId }))
     this.d.changed(this.state())
     return this.state()
@@ -185,9 +186,9 @@ export class QuickService {
     const status = this.d.status()
     const data = this.d.data()
     const state = this.state()
-    const view = buildQuickActions({ status, data, state }).find((v) => v.id === id)
-    if (!view) throw new Error(`"${QUICK_LABELS[id]}" is not available on this PC (the microphone engine was not found).`)
-    if (!view.available) throw new Error(view.unavailableReason ?? `"${view.label}" is not available right now.`)
+    const view = buildQuickActions({ status, data, state }, t).find((v) => v.id === id)
+    if (!view) throw new Error(t('dashboard.quick.notOnPc', { action: quickLabel(id, t) }))
+    if (!view.available) throw new Error(view.unavailableReason ?? t('dashboard.quick.notNow', { action: view.label }))
     switch (id) {
       case 'bypass': {
         if (status.bypass.state === 'running') {
@@ -195,13 +196,13 @@ export class QuickService {
           return
         }
         const profile = quickBypassProfile(data, state.file)
-        if (!profile) throw new Error('There is no bypass profile yet (Bypass page).')
+        if (!profile) throw new Error(t('dashboard.quick.noProfile'))
         await this.d.startBypass(profile.id)
         return
       }
       case 'boost-restore': {
         const errors = await this.d.restoreBoost()
-        if (errors.length > 0) throw new Error(`Restoring the boost had problems: ${errors.join('; ')}`)
+        if (errors.length > 0) throw new Error(t('dashboard.quick.restoreProblems', { errors: errors.join('; ') }))
         return
       }
       case 'gamma':

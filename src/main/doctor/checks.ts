@@ -15,6 +15,7 @@ import type { LegacyReport, VerifyReport } from '../../shared/zapret'
 import { KNOWN_ENGINE_SHA256 } from '../mic/discovery'
 import type { DataFileInspection } from './data-files'
 import { PRESENTMON_SHA256, PRESENTMON_SIGNER, PRESENTMON_VERSION } from '../overlay/presentmon-gate'
+import { fmt, t } from '../i18n'
 
 export type Probed<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -104,7 +105,7 @@ export function parseActiveScheme(text: string): { guid: string; name: string } 
 /** `reg query HKCU\Software\Microsoft\GameBar /v AutoGameModeEnabled`: 0x1 or 0x0. */
 export function parseGameMode(text: string): number {
   const m = /AutoGameModeEnabled\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(text)
-  if (!m) throw new Error('The Game Mode registry value could not be read from the answer of reg.exe.')
+  if (!m) throw new Error(t('doctor.checks.gameModeParse'))
   return parseInt(m[1] as string, 16)
 }
 
@@ -120,7 +121,7 @@ function row(id: string, group: CheckGroup, title: string, status: CheckStatus, 
 }
 
 function unreadable(id: string, group: CheckGroup, title: string, error: string, status: CheckStatus, todo: string): DoctorCheck {
-  return row(id, group, title, status, `Could not be read: ${error}`, todo)
+  return row(id, group, title, status, t('doctor.checks.unreadable', { error }), todo)
 }
 
 function short(hash: string): string {
@@ -129,75 +130,82 @@ function short(hash: string): string {
 
 function list(items: readonly string[], max = 6): string {
   if (items.length <= max) return items.join(', ')
-  return `${items.slice(0, max).join(', ')} and ${items.length - max} more`
+  return t('doctor.checks.listMore', { items: items.slice(0, max).join(', '), count: items.length - max })
 }
 
 // ---- the checks ----------------------------------------------------------------------
 
 function checkApp(s: DoctorSnapshot): DoctorCheck {
-  return row('app', 'system', 'Game Control Center', 'pass', `Version ${s.appVersion}${s.safeMode ? ', running in safe mode (nothing on this PC is changed)' : ''}.`)
+  return row('app', 'system', 'Game Control Center', 'pass', s.safeMode ? t('doctor.checks.appSafe', { version: s.appVersion }) : t('doctor.checks.app', { version: s.appVersion }))
 }
 
 function checkHelper(s: DoctorSnapshot): DoctorCheck {
   const h = s.helper
-  const title = 'Admin helper'
+  const title = t('doctor.checks.helperTitle')
   switch (h.state) {
     case 'safe-mode':
-      return row('helper', 'helper', title, 'warn', h.message ?? 'Safe mode: the admin helper is disabled.', 'Start the app without GCC_SAFE_MODE to use the helper.')
+      return row('helper', 'helper', title, 'warn', h.message ?? t('doctor.checks.helperSafe'), t('doctor.checks.helperSafeTodo'))
     case 'not-installed':
-      return row('helper', 'helper', title, 'warn', 'The helper task is not installed, so the bypass, FPS capture, the power plan and priority, DNS, power throttling and CPU sets, and the disk scan are not available.', 'Open Settings > Admin helper > Set up admin helper and accept the one Windows prompt.')
+      return row('helper', 'helper', title, 'warn', t('doctor.checks.helperMissing'), t('doctor.checks.helperMissingTodo'))
     case 'error':
-      return row('helper', 'helper', title, 'fail', `The helper reported a problem: ${h.message ?? 'no detail given'}`, 'Open Settings > Admin helper > Open helper log to see why, then use Test connection.')
+      return row('helper', 'helper', title, 'fail', t('doctor.checks.helperError', { message: h.message ?? t('doctor.checks.noDetail') }), t('doctor.checks.helperErrorTodo'))
     case 'installed':
     case 'starting':
-      return row('helper', 'helper', title, 'pass', 'The helper task is installed. It starts on demand when something needs admin rights, so whether it is elevated is only known once it is connected.')
+      return row('helper', 'helper', title, 'pass', t('doctor.checks.helperInstalled'))
     case 'connected':
       return h.elevated === true
-        ? row('helper', 'helper', title, 'pass', 'The helper is installed, connected and running elevated.')
-        : row('helper', 'helper', title, 'fail', 'The helper is connected but does not run with admin rights, so it cannot start winws or change the power plan.', 'Remove the helper in Settings and set it up again from this app.')
+        ? row('helper', 'helper', title, 'pass', t('doctor.checks.helperConnected'))
+        : row('helper', 'helper', title, 'fail', t('doctor.checks.helperNotElevated'), t('doctor.checks.helperNotElevatedTodo'))
   }
 }
 
 function checkCable(s: DoctorSnapshot): DoctorCheck {
-  const title = 'Virtual audio cable (VB-Cable)'
-  const todo = 'Install VB-Audio Virtual Cable (vb-audio.com) and restart Windows if its installer asks. Only the Audio page (microphone and sounds) needs it.'
-  if (!s.cable.ok) return unreadable('cable', 'audio', title, s.cable.error, 'warn', 'Run the check again; if it keeps failing, open Windows Sound settings and look for "CABLE Input".')
+  const title = t('doctor.checks.cableTitle')
+  const todo = t('doctor.checks.cableTodo')
+  if (!s.cable.ok) return unreadable('cable', 'audio', title, s.cable.error, 'warn', t('doctor.checks.cableUnreadableTodo'))
   const { input, output } = analyseCable(s.cable.value)
-  if (input && output) return row('cable', 'audio', title, 'pass', `Found "${input}" and "${output}".`)
-  if (!input && !output) return row('cable', 'audio', title, 'warn', 'No "CABLE Input" or "CABLE Output" device is present.', todo)
-  return row('cable', 'audio', title, 'warn', `Only one side is present: ${input ?? output ?? ''}. The ${input ? 'output' : 'input'} side is missing.`, 'Reinstall VB-Audio Virtual Cable (run its setup as administrator), then restart Windows.')
+  if (input && output) return row('cable', 'audio', title, 'pass', t('doctor.checks.cableFound', { input, output }))
+  if (!input && !output) return row('cable', 'audio', title, 'warn', t('doctor.checks.cableNone'), todo)
+  return row(
+    'cable',
+    'audio',
+    title,
+    'warn',
+    input ? t('doctor.checks.cableNoOutput', { found: input }) : t('doctor.checks.cableNoInput', { found: output ?? '' }),
+    t('doctor.checks.cableReinstall')
+  )
 }
 
 function checkMicEngine(s: DoctorSnapshot): DoctorCheck {
-  const title = 'Microphone engine (micboost-engine.exe)'
-  if (!s.micEngine.ok) return unreadable('mic-engine', 'audio', title, s.micEngine.error, 'fail', 'Close anything that has the engine file open and run the check again.')
+  const title = t('doctor.checks.micTitle')
+  if (!s.micEngine.ok) return unreadable('mic-engine', 'audio', title, s.micEngine.error, 'fail', t('doctor.checks.micUnreadableTodo'))
   const e = s.micEngine.value
   if (e.path === null) {
-    return row('mic-engine', 'audio', title, 'warn', `The engine was not found. Looked in: ${list(e.tried, 4)}.`, 'On the Audio page (Microphone tab), choose micboost-engine.exe with Browse, or rebuild the app with the engine staged.')
+    return row('mic-engine', 'audio', title, 'warn', t('doctor.checks.micMissing', { places: list(e.tried, 4) }), t('doctor.checks.micMissingTodo'))
   }
-  if (e.sha256 === null) return row('mic-engine', 'audio', title, 'warn', `Found ${e.path} but its SHA-256 was not read.`, 'Run the check again.')
-  if (e.sha256.toUpperCase() === KNOWN_ENGINE_SHA256) return row('mic-engine', 'audio', title, 'pass', `Found ${e.path}; it is the build this page was tested with (SHA-256 ${short(e.sha256)}).`)
+  if (e.sha256 === null) return row('mic-engine', 'audio', title, 'warn', t('doctor.checks.micNoHash', { path: e.path }), t('doctor.checks.runAgain'))
+  if (e.sha256.toUpperCase() === KNOWN_ENGINE_SHA256) return row('mic-engine', 'audio', title, 'pass', t('doctor.checks.micTested', { path: e.path, hash: short(e.sha256) }))
   return row(
     'mic-engine',
     'audio',
     title,
     'warn',
-    `Found ${e.path}, but it is not the tested build (SHA-256 ${short(e.sha256)} instead of ${short(KNOWN_ENGINE_SHA256)}). It may still work.`,
-    'If the Audio page misbehaves, rebuild micboost-engine.exe from the current micboost sources.'
+    t('doctor.checks.micUntested', { path: e.path, hash: short(e.sha256), expected: short(KNOWN_ENGINE_SHA256) }),
+    t('doctor.checks.micUntestedTodo')
   )
 }
 
 function checkZapret(s: DoctorSnapshot): DoctorCheck[] {
-  const files = 'Zapret files (winws.exe and WinDivert)'
-  const integrity = 'Zapret copy inside the app'
-  const users = 'Other WinDivert programs'
-  const legacy = 'Other things that start the bypass'
+  const files = t('doctor.checks.zapretFilesTitle')
+  const integrity = t('doctor.checks.zapretCopyTitle')
+  const users = t('doctor.checks.windivertTitle')
+  const legacy = t('doctor.checks.legacyTitle')
   const out: DoctorCheck[] = []
 
   if (!s.zapret.ok) {
-    out.push(unreadable('zapret-files', 'bypass', files, s.zapret.error, 'fail', 'Open the Bypass page and check the Zapret folder.'))
-    out.push(unreadable('zapret-integrity', 'bypass', integrity, s.zapret.error, 'warn', 'Open the Bypass page.'))
-    out.push(unreadable('windivert-users', 'bypass', users, s.zapret.error, 'warn', 'Run the check again.'))
+    out.push(unreadable('zapret-files', 'bypass', files, s.zapret.error, 'fail', t('doctor.checks.zapretUnreadableTodo')))
+    out.push(unreadable('zapret-integrity', 'bypass', integrity, s.zapret.error, 'warn', t('doctor.checks.openBypass')))
+    out.push(unreadable('windivert-users', 'bypass', users, s.zapret.error, 'warn', t('doctor.checks.runAgain')))
   } else {
     const z = s.zapret.value
     if (z.missingFiles.length > 0) {
@@ -207,58 +215,62 @@ function checkZapret(s: DoctorSnapshot): DoctorCheck[] {
           'bypass',
           files,
           'fail',
-          `Missing from ${z.settingsDir}\\binaries\\windows-x86_64: ${list(z.missingFiles)}.`,
-          'Open Bypass > Zapret in the app and import your Zapret folder, or point Settings > Zapret folder at a complete Zapret folder.'
+          t('doctor.checks.zapretMissing', { dir: z.settingsDir, files: list(z.missingFiles) }),
+          t('doctor.checks.zapretMissingTodo')
         )
       )
     } else {
-      out.push(row('zapret-files', 'bypass', files, 'pass', `winws.exe, WinDivert.dll, WinDivert64.sys and cygwin1.dll are in ${z.settingsDir}\\binaries\\windows-x86_64.`))
+      out.push(row('zapret-files', 'bypass', files, 'pass', t('doctor.checks.zapretFilesOk', { dir: z.settingsDir })))
     }
 
     if (!z.imported || z.verify === null) {
-      out.push(row('zapret-integrity', 'bypass', integrity, 'warn', 'Nothing has been imported into the app yet, so the app cannot tell whether winws.exe was changed.', 'Open Bypass > Zapret in the app and import the Zapret folder; the app then checks it by hash before every start.'))
+      out.push(row('zapret-integrity', 'bypass', integrity, 'warn', t('doctor.checks.zapretNotImported'), t('doctor.checks.zapretNotImportedTodo')))
     } else {
       const bad = z.verify.items.filter((i) => i.state !== 'ok')
       if (bad.length === 0) {
-        out.push(row('zapret-integrity', 'bypass', integrity, 'pass', `The ${z.verify.items.length} imported files match what was recorded at import.`))
+        out.push(row('zapret-integrity', 'bypass', integrity, 'pass', t('doctor.checks.zapretCopyOk', { count: z.verify.items.length })))
       } else {
-        const names = bad.map((i) => `${i.name} (${i.state})`)
-        out.push(row('zapret-integrity', 'bypass', integrity, 'fail', `Changed or missing since the import: ${list(names)}.`, 'If you did not change them yourself, re-import the Zapret folder after checking the files; do not start the bypass from a copy you do not trust.'))
+        const names = bad.map((i) => (i.state === 'missing' ? t('doctor.checks.fileMissing', { name: i.name }) : t('doctor.checks.fileChanged', { name: i.name })))
+        out.push(row('zapret-integrity', 'bypass', integrity, 'fail', t('doctor.checks.zapretCopyBad', { files: list(names) }), t('doctor.checks.zapretCopyBadTodo')))
       }
     }
 
     if (z.goodbyeDpiPids.length > 0) {
-      out.push(row('windivert-users', 'bypass', users, 'warn', `GoodbyeDPI is running (PID ${z.goodbyeDpiPids.join(', ')}). It uses WinDivert too and clashes with winws.`, 'Close GoodbyeDPI before starting a bypass.'))
+      out.push(row('windivert-users', 'bypass', users, 'warn', t('doctor.checks.goodbye', { pids: z.goodbyeDpiPids.join(', ') }), t('doctor.checks.goodbyeTodo')))
     } else {
-      out.push(row('windivert-users', 'bypass', users, 'pass', 'No GoodbyeDPI process is running.'))
+      out.push(row('windivert-users', 'bypass', users, 'pass', t('doctor.checks.noGoodbye')))
     }
   }
 
   if (!s.legacy.ok) {
-    out.push(unreadable('legacy-starters', 'bypass', legacy, s.legacy.error, 'warn', 'Open Bypass > Zapret in the app and use "Other bypass starters".'))
+    out.push(unreadable('legacy-starters', 'bypass', legacy, s.legacy.error, 'warn', t('doctor.checks.legacyUnreadableTodo')))
   } else {
     const l = s.legacy.value
     const others = l.items.filter((i) => !i.ownedByApp)
     const parts: string[] = []
-    if (others.length > 0) parts.push(`${others.length} found: ${list(others.map((i) => `${i.name} (${i.kind.replace('-', ' ')})`))}.`)
+    if (others.length > 0) {
+      const items = list(others.map((i) => t('doctor.checks.legacyItem', { name: i.name, kind: t(`doctor.checks.kind.${i.kind}`) })))
+      parts.push(t('doctor.checks.legacyFound', { count: others.length, items }))
+    }
     if (l.duplicateWarning) parts.push(l.duplicateWarning)
-    if (l.problems.length > 0) parts.push(`The scan could not check everything: ${list(l.problems, 3)}.`)
+    if (l.problems.length > 0) parts.push(t('doctor.checks.legacyPartial', { problems: list(l.problems, 3) }))
     if (parts.length === 0) {
-      out.push(row('legacy-starters', 'bypass', legacy, 'pass', 'No scheduled task, Startup item, Run key or running winws.exe outside this app was found.'))
+      out.push(row('legacy-starters', 'bypass', legacy, 'pass', t('doctor.checks.legacyNone')))
     } else {
-      out.push(row('legacy-starters', 'bypass', legacy, 'warn', parts.join(' '), 'Open Bypass > Zapret in the app to see each one with the exact command to remove it; the app never removes them itself.'))
+      out.push(row('legacy-starters', 'bypass', legacy, 'warn', parts.join(' '), t('doctor.checks.legacyTodo')))
     }
   }
   return out
 }
 
 function checkPresentMon(s: DoctorSnapshot): DoctorCheck {
-  const title = 'FPS capture (PresentMon)'
+  const title = t('doctor.checks.pmTitle')
   const id = 'presentmon'
-  if (!s.fpsCapture.ok) return unreadable(id, 'overlay', title, s.fpsCapture.error, 'warn', 'Run the check again.')
+  const reinstall = t('doctor.checks.reinstall')
+  if (!s.fpsCapture.ok) return unreadable(id, 'overlay', title, s.fpsCapture.error, 'warn', t('doctor.checks.runAgain'))
   const f = s.fpsCapture.value
   if (!f.exists) {
-    return row(id, 'overlay', title, 'fail', `PresentMon.exe is missing from the app's files (${f.sourceFile}), so the overlay cannot show FPS.`, 'Reinstall Game Control Center.')
+    return row(id, 'overlay', title, 'fail', t('doctor.checks.pmMissing', { file: f.sourceFile }), reinstall)
   }
   if (f.sha256?.toLowerCase() !== PRESENTMON_SHA256) {
     return row(
@@ -266,81 +278,91 @@ function checkPresentMon(s: DoctorSnapshot): DoctorCheck {
       'overlay',
       title,
       'fail',
-      `The shipped PresentMon.exe is not the build this app expects (SHA-256 ${f.sha256 ? short(f.sha256) : 'unknown'}, expected ${short(PRESENTMON_SHA256)}). The helper refuses to run it.`,
-      'Reinstall Game Control Center.'
+      t('doctor.checks.pmWrongBuild', { hash: f.sha256 ? short(f.sha256) : t('doctor.checks.unknown'), expected: short(PRESENTMON_SHA256) }),
+      reinstall
     )
   }
   if (f.signatureProblem !== null) {
-    return row(id, 'overlay', title, 'fail', `The shipped PresentMon.exe failed the signature check: ${f.signatureProblem}`, 'Reinstall Game Control Center.')
+    return row(id, 'overlay', title, 'fail', t('doctor.checks.pmSignature', { problem: f.signatureProblem }), reinstall)
   }
+  // The signature note is the overlay area's own text ("signature not re-verified: ..."); it is passed on as it is.
   const file = f.signatureNote
-    ? `PresentMon ${PRESENTMON_VERSION} is present and its SHA-256 matches; ${f.signatureNote}.`
-    : `PresentMon ${PRESENTMON_VERSION} is present, its SHA-256 matches and it is signed by ${PRESENTMON_SIGNER}.`
+    ? t('doctor.checks.pmFileNote', { version: PRESENTMON_VERSION, note: f.signatureNote })
+    : t('doctor.checks.pmFileSigned', { version: PRESENTMON_VERSION, signer: PRESENTMON_SIGNER })
   const h = s.helper
-  if (h.state === 'connected') return row(id, 'overlay', title, 'pass', `${file} The admin helper is connected, so FPS capture is ready.`)
+  if (h.state === 'connected') return row(id, 'overlay', title, 'pass', t('doctor.checks.pmConnected', { file }))
   if (h.state === 'installed' || h.state === 'starting') {
-    return row(id, 'overlay', title, 'pass', `${file} The admin helper is set up and starts by itself when a game runs with the overlay shown.`)
+    return row(id, 'overlay', title, 'pass', t('doctor.checks.pmInstalled', { file }))
   }
-  if (h.state === 'safe-mode') return row(id, 'overlay', title, 'warn', `${file} Safe mode keeps the admin helper off, so there is no FPS capture.`, 'Start the app normally.')
+  if (h.state === 'safe-mode') return row(id, 'overlay', title, 'warn', t('doctor.checks.pmSafe', { file }), t('doctor.checks.pmSafeTodo'))
   if (h.state === 'not-installed') {
-    return row(id, 'overlay', title, 'warn', `${file} The admin helper is not set up, and PresentMon needs admin rights to read frame events, so the overlay shows no FPS.`, 'Set up the admin helper in Settings.')
+    return row(id, 'overlay', title, 'warn', t('doctor.checks.pmNoHelper', { file }), t('doctor.checks.pmNoHelperTodo'))
   }
-  return row(id, 'overlay', title, 'warn', `${file} The admin helper has a problem${h.message ? `: ${h.message}` : '.'}`, 'Open Settings > Open helper log, then run the helper setup again.')
+  return row(
+    id,
+    'overlay',
+    title,
+    'warn',
+    h.message ? t('doctor.checks.pmHelperProblemWhy', { file, message: h.message }) : t('doctor.checks.pmHelperProblem', { file }),
+    t('doctor.checks.pmHelperProblemTodo')
+  )
 }
 
 function checkHotkeys(s: DoctorSnapshot): DoctorCheck {
-  const title = 'Overlay, gamma and crosshair hotkeys'
-  const entries = (['overlay', 'gamma', 'crosshair'] as const).flatMap((k) => (s.hotkeys[k] ? [`${k}: ${s.hotkeys[k]}`] : []))
-  if (entries.length === 0) return row('hotkeys', 'overlay', title, 'pass', 'All three hotkeys are registered and no other app holds them.')
-  return row('hotkeys', 'overlay', title, 'warn', entries.join(' '), 'Choose another key for it in Settings, or close the app that holds the key.')
+  const title = t('doctor.checks.hotkeysTitle')
+  const entries = (['overlay', 'gamma', 'crosshair'] as const).flatMap((k) => {
+    const problem = s.hotkeys[k]
+    return problem ? [t(`doctor.checks.hotkey.${k}`, { problem })] : []
+  })
+  if (entries.length === 0) return row('hotkeys', 'overlay', title, 'pass', t('doctor.checks.hotkeysOk'))
+  return row('hotkeys', 'overlay', title, 'warn', entries.join(' '), t('doctor.checks.hotkeysTodo'))
 }
 
 function checkDataFile(f: DataFileProbe): DoctorCheck {
   const id = `file-${f.name}`
-  const title = `${f.name} (${f.label})`
-  if (!f.result.ok) return unreadable(id, 'data', title, f.result.error, 'fail', 'Check that the file is not locked or protected, then run the check again.')
+  const title = t('doctor.checks.fileTitle', { name: f.name, label: f.label })
+  if (!f.result.ok) return unreadable(id, 'data', title, f.result.error, 'fail', t('doctor.checks.fileUnreadableTodo'))
   const v = f.result.value
   if (v === null) {
-    if (f.required) return row(id, 'data', title, 'fail', 'The file does not exist.', 'Restart the app (it creates a default file), or restore it from a backup on this page.')
-    return row(id, 'data', title, 'pass', 'Not created yet: nothing has been saved on that page.')
+    if (f.required) return row(id, 'data', title, 'fail', t('doctor.checks.fileMissingRequired'), t('doctor.checks.fileMissingRequiredTodo'))
+    return row(id, 'data', title, 'pass', t('doctor.checks.fileNotYet'))
   }
   if (v.state === 'invalid') {
-    return row(id, 'data', title, 'fail', `The file is not valid: ${v.reason}.`, 'Restore it from a backup file on this page, or keep a copy of the file and let the app start it fresh.')
+    return row(id, 'data', title, 'fail', t('doctor.checks.fileInvalid', { reason: v.reason }), t('doctor.checks.fileInvalidTodo'))
   }
   if (v.state === 'newer') {
-    return row(id, 'data', title, 'fail', `It was written by a newer app (file version ${v.version}, this app understands up to ${v.known}).`, 'Update the app, or restore an older backup. Nothing was changed.')
+    return row(id, 'data', title, 'fail', t('doctor.checks.fileNewer', { version: v.version, known: v.known }), t('doctor.checks.fileNewerTodo'))
   }
-  return row(id, 'data', title, 'pass', `Readable, version ${v.version}: ${v.summary.join(', ')}.`)
+  return row(id, 'data', title, 'pass', t('doctor.checks.fileOk', { version: v.version, summary: v.summary.join(', ') }))
 }
 
 function checkPower(s: DoctorSnapshot): DoctorCheck {
-  const title = 'Windows power plan'
-  if (!s.powerPlan.ok) return unreadable('power-plan', 'system', title, s.powerPlan.error, 'warn', 'Run the check again; powercfg.exe should be available on Windows.')
+  const title = t('doctor.checks.powerTitle')
+  if (!s.powerPlan.ok) return unreadable('power-plan', 'system', title, s.powerPlan.error, 'warn', t('doctor.checks.powerUnreadableTodo'))
   const p = s.powerPlan.value
   if (p.guid === POWER_SAVER_GUID) {
-    return row('power-plan', 'system', title, 'warn', `The active plan is "${p.name}", which lowers CPU speed.`, 'Switch to Balanced or High performance in Windows power settings, or set a game boost to switch the plan while you play.')
+    return row('power-plan', 'system', title, 'warn', t('doctor.checks.powerSaver', { name: p.name }), t('doctor.checks.powerSaverTodo'))
   }
-  return row('power-plan', 'system', title, 'pass', `The active plan is "${p.name}".`)
+  return row('power-plan', 'system', title, 'pass', t('doctor.checks.powerOk', { name: p.name }))
 }
 
 function checkGameMode(s: DoctorSnapshot): DoctorCheck {
-  const title = 'Windows Game Mode'
-  if (!s.gameMode.ok) return unreadable('game-mode', 'system', title, s.gameMode.error, 'warn', 'Run the check again, or look in Windows Settings > Gaming > Game Mode.')
-  if (s.gameMode.value === 0) return row('game-mode', 'system', title, 'warn', 'Game Mode is turned off for your user.', 'Turn it on in Windows Settings > Gaming > Game Mode.')
-  if (s.gameMode.value === null) return row('game-mode', 'system', title, 'pass', 'The setting has not been changed, so Windows uses its default (on).')
-  return row('game-mode', 'system', title, 'pass', 'Game Mode is on.')
+  const title = t('doctor.checks.gameModeTitle')
+  if (!s.gameMode.ok) return unreadable('game-mode', 'system', title, s.gameMode.error, 'warn', t('doctor.checks.gameModeUnreadableTodo'))
+  if (s.gameMode.value === 0) return row('game-mode', 'system', title, 'warn', t('doctor.checks.gameModeOff'), t('doctor.checks.gameModeOffTodo'))
+  if (s.gameMode.value === null) return row('game-mode', 'system', title, 'pass', t('doctor.checks.gameModeDefault'))
+  return row('game-mode', 'system', title, 'pass', t('doctor.checks.gameModeOn'))
 }
 
 function checkSpace(s: DoctorSnapshot): DoctorCheck {
-  const title = 'Free space on the system drive'
-  if (!s.freeSpace.ok) return unreadable('disk-space', 'system', title, s.freeSpace.error, 'warn', 'Run the check again.')
+  const title = t('doctor.checks.spaceTitle')
+  if (!s.freeSpace.ok) return unreadable('disk-space', 'system', title, s.freeSpace.error, 'warn', t('doctor.checks.runAgain'))
   const { drive, freeBytes, totalBytes } = s.freeSpace.value
-  const free = (freeBytes / GIB).toFixed(1)
-  const total = (totalBytes / GIB).toFixed(0)
-  const text = `${drive} has ${free} GB free of ${total} GB.`
-  if (freeBytes < LOW_SPACE_FAIL_BYTES) return row('disk-space', 'system', title, 'fail', `${text} That is very little; Windows and games can fail.`, 'Free space now: Tools > Disk cleaner shows what can be removed safely.')
-  if (freeBytes < LOW_SPACE_WARN_BYTES) return row('disk-space', 'system', title, 'warn', `${text} That is getting low.`, 'Tools > Disk cleaner and the Space viewer show what takes the room.')
-  return row('disk-space', 'system', title, 'pass', text)
+  const free = fmt().number(freeBytes / GIB, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const total = fmt().number(Math.round(totalBytes / GIB))
+  if (freeBytes < LOW_SPACE_FAIL_BYTES) return row('disk-space', 'system', title, 'fail', t('doctor.checks.spaceVeryLow', { drive, free, total }), t('doctor.checks.spaceVeryLowTodo'))
+  if (freeBytes < LOW_SPACE_WARN_BYTES) return row('disk-space', 'system', title, 'warn', t('doctor.checks.spaceLow', { drive, free, total }), t('doctor.checks.spaceLowTodo'))
+  return row('disk-space', 'system', title, 'pass', t('doctor.checks.spaceOk', { drive, free, total }))
 }
 
 /** All checks, in the order the page shows them. */

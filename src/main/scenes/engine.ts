@@ -19,7 +19,7 @@ import {
   MAX_BINDINGS,
   MAX_SCENES,
   SCENE_KIND_GATE,
-  SCENE_KIND_LABELS,
+  sceneKindLabel,
   SCENES_FILE_VERSION,
   scenesFileSchema,
   sceneInputSchema,
@@ -44,6 +44,7 @@ import type { GateFeature } from '../../shared/acgate'
 import type { JournalEntry } from '../../shared/restore'
 import type { ChangeRecorder } from '../restore/types'
 import { VersionedStore, type VersionedFileSpec } from '../versioned-store'
+import { t } from '../i18n'
 
 /** Upgrade steps from older scenes.json versions. Empty while version 1 is the only one. */
 export const SCENES_MIGRATIONS: Record<number, (raw: unknown) => unknown> = {}
@@ -113,7 +114,7 @@ export class SceneEngine {
 
   private scene(id: string): Scene {
     const s = this.store.get().scenes.find((x) => x.id === id)
-    if (!s) throw new Error('That scene does not exist any more.')
+    if (!s) throw new Error(t('dashboard.scenesMain.gone'))
     return s
   }
 
@@ -124,15 +125,15 @@ export class SceneEngine {
     const parsed = sceneInputSchema.safeParse(input)
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
-      throw new Error(`This scene cannot be saved: ${issue ? `${issue.path.join('.') || 'scene'}: ${issue.message}` : 'it is not valid.'}`)
+      throw new Error(issue ? t('dashboard.scenesMain.cannotSave', { problem: `${issue.path.join('.') || 'scene'}: ${issue.message}` }) : t('dashboard.scenesMain.notValid'))
     }
     const f = this.store.get()
-    if (id === null && f.scenes.length >= MAX_SCENES) throw new Error(`There are already ${MAX_SCENES} scenes, the most there can be. Delete one first.`)
-    if (id !== null && f.active?.sceneId === id) throw new Error(`"${f.active.sceneName}" is on. Leave it before changing it.`)
+    if (id === null && f.scenes.length >= MAX_SCENES) throw new Error(t('dashboard.scenesMain.tooMany', { max: MAX_SCENES }))
+    if (id !== null && f.active?.sceneId === id) throw new Error(t('dashboard.scenesMain.onChange', { name: f.active.sceneName }))
     const name = parsed.data.name
-    if (f.scenes.some((s) => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is already a scene called "${name}".`)
+    if (f.scenes.some((s) => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) throw new Error(t('dashboard.scenesMain.duplicate', { name }))
     const newId = id ?? this.freshId(name)
-    if (id !== null && !f.scenes.some((s) => s.id === id)) throw new Error('That scene does not exist any more.')
+    if (id !== null && !f.scenes.some((s) => s.id === id)) throw new Error(t('dashboard.scenesMain.gone'))
     this.store.update((file) => {
       const scene: Scene = { id: newId, name, steps: parsed.data.steps }
       const scenes = id === null ? [...file.scenes, scene] : file.scenes.map((s) => (s.id === id ? scene : s))
@@ -152,7 +153,7 @@ export class SceneEngine {
   remove(id: string): ScenesState {
     this.scene(id)
     const f = this.store.get()
-    if (f.active?.sceneId === id) throw new Error(`"${f.active.sceneName}" is on. Leave it before deleting it.`)
+    if (f.active?.sceneId === id) throw new Error(t('dashboard.scenesMain.onDelete', { name: f.active.sceneName }))
     this.store.update((file) => ({
       ...file,
       scenes: file.scenes.filter((s) => s.id !== id),
@@ -166,7 +167,7 @@ export class SceneEngine {
     if (binding !== null) {
       this.scene(binding.sceneId)
       const f = this.store.get()
-      if (f.bindings[gameId] === undefined && Object.keys(f.bindings).length >= MAX_BINDINGS) throw new Error(`At most ${MAX_BINDINGS} games can have a scene.`)
+      if (f.bindings[gameId] === undefined && Object.keys(f.bindings).length >= MAX_BINDINGS) throw new Error(t('dashboard.scenesMain.tooManyBindings', { max: MAX_BINDINGS }))
     }
     this.store.update((file) => {
       const rest = Object.fromEntries(Object.entries(file.bindings).filter(([g]) => g !== gameId))
@@ -189,15 +190,15 @@ export class SceneEngine {
     const protectedBy = new Set<string>()
     const rows: PreviewRow[] = []
     for (const [index, step] of scene.steps.entries()) {
-      const label = SCENE_KIND_LABELS[step.kind]
+      const label = sceneKindLabel(step.kind, t)
       const wanted = wantedText(step)
-      const base = { index, step, kind: step.kind, label, sentence: stepSentence(step), wanted }
+      const base = { index, step, kind: step.kind, label, sentence: stepSentence(step, t), wanted }
       const feature = SCENE_KIND_GATE[step.kind]
       if (feature) {
         const hit = games.find((g) => this.d.blockedFor(g.gameId, [feature]).includes(feature))
         if (hit) {
           protectedBy.add(hit.name)
-          rows.push({ ...base, current: await this.tryRead(step), verdict: 'blocked', reason: `${hit.name}'s anti-cheat documents this as risky, so the scene leaves it alone.` })
+          rows.push({ ...base, current: await this.tryRead(step), verdict: 'blocked', reason: t('dashboard.scenesMain.blocked', { game: hit.name }) })
           continue
         }
       }
@@ -209,10 +210,10 @@ export class SceneEngine {
         readProblem = msg(err)
       }
       if (current !== null && current === wanted) {
-        rows.push({ ...base, current, verdict: 'already', reason: 'Already as the scene wants it.' })
+        rows.push({ ...base, current, verdict: 'already', reason: t('dashboard.scenesMain.already') })
         continue
       }
-      let unavailable: string | null = readProblem === null ? null : `The current value could not be read (${readProblem}).`
+      let unavailable: string | null = readProblem === null ? null : t('dashboard.scenesMain.unreadable', { error: readProblem })
       if (unavailable === null) {
         try {
           unavailable = await this.d.backend.check(step)
@@ -244,7 +245,7 @@ export class SceneEngine {
   private gatedGames(forGameId: string | null): RunningGameRef[] {
     const out = [...this.d.runningGames()]
     if (forGameId !== null && !out.some((g) => g.gameId === forGameId)) {
-      out.push({ gameId: forGameId, name: this.d.gameName(forGameId) ?? 'the game' })
+      out.push({ gameId: forGameId, name: this.d.gameName(forGameId) ?? t('dashboard.scenesMain.theGame') })
     }
     return out
   }
@@ -257,7 +258,7 @@ export class SceneEngine {
    * which step failed and what was put back.
    */
   async apply(sceneId: string, opts: { forGameId?: string | null } = {}): Promise<SceneApplyResult> {
-    if (this.busy) throw new Error('Another scene change is still running.')
+    if (this.busy) throw new Error(t('dashboard.scenesMain.busy'))
     this.busy = true
     try {
       return await this.applyOnce(sceneId, opts.forGameId ?? null)
@@ -267,9 +268,9 @@ export class SceneEngine {
   }
 
   private async applyOnce(sceneId: string, forGameId: string | null): Promise<SceneApplyResult> {
-    if (this.store.loadError) throw new Error(`${this.store.loadError}. Use "Keep a copy and start fresh" first.`)
+    if (this.store.loadError) throw new Error(t('dashboard.scenesMain.broken', { error: this.store.loadError }))
     const f = this.store.get()
-    if (f.active) throw new Error(`"${f.active.sceneName}" is on. Leave it before applying another scene.`)
+    if (f.active) throw new Error(t('dashboard.scenesMain.onApply', { name: f.active.sceneName }))
     const scene = this.scene(sceneId)
     const pv = await this.preview(sceneId, forGameId)
     const outcomes: StepOutcome[] = []
@@ -314,7 +315,7 @@ export class SceneEngine {
           sceneName: scene.name,
           outcomes: outcomes.sort((a, b) => a.index - b.index),
           failedStep: { index: r.index, kind: r.kind, label: r.label, error: msg(err) },
-          stuck: stuck.map((k) => SCENE_KIND_LABELS[k])
+          stuck: stuck.map((k) => sceneKindLabel(k, t))
         }
       }
     }
@@ -328,7 +329,7 @@ export class SceneEngine {
       const i = outcomes.findIndex((o) => o.kind === a.kind)
       try {
         await this.d.backend.undo(a.kind, a.token)
-        this.d.recorder.reverted('scene', targetOf(a.kind), { ok: true, note: 'Put back because a later step of the scene failed.' })
+        this.d.recorder.reverted('scene', targetOf(a.kind), { ok: true, note: t('dashboard.scenesMain.rolledBackNote') })
         if (i >= 0) outcomes[i] = { ...(outcomes[i] as StepOutcome), result: 'rolled-back', reason: null }
       } catch (err) {
         this.d.recorder.reverted('scene', targetOf(a.kind), { ok: false, error: msg(err) })
@@ -343,7 +344,7 @@ export class SceneEngine {
 
   /** Put back every step the scene changed, newest first. A step that cannot be put back stays listed as on. */
   async leave(): Promise<SceneLeaveResult> {
-    if (this.busy) throw new Error('Another scene change is still running.')
+    if (this.busy) throw new Error(t('dashboard.scenesMain.busy'))
     this.busy = true
     try {
       return await this.leaveOnce()
@@ -354,11 +355,11 @@ export class SceneEngine {
 
   private async leaveOnce(): Promise<SceneLeaveResult> {
     const active = this.store.get().active
-    if (!active) throw new Error('No scene is on.')
+    if (!active) throw new Error(t('dashboard.scenesMain.noneOn'))
     const outcomes: StepOutcome[] = []
     const left: ActiveStep[] = []
     for (const [i, a] of [...active.steps].reverse().entries()) {
-      const label = SCENE_KIND_LABELS[a.kind]
+      const label = sceneKindLabel(a.kind, t)
       try {
         await this.d.backend.undo(a.kind, a.token)
         this.d.recorder.reverted('scene', targetOf(a.kind), { ok: true })
@@ -371,7 +372,7 @@ export class SceneEngine {
     }
     this.setActive(left.length > 0 ? { ...active, steps: left } : null)
     this.d.log(`scenes: left "${active.sceneName}"${left.length > 0 ? ` (${left.length} step(s) could not be put back)` : ''}`)
-    return { ok: left.length === 0, sceneName: active.sceneName, outcomes, stuck: left.map((s) => SCENE_KIND_LABELS[s.kind]) }
+    return { ok: left.length === 0, sceneName: active.sceneName, outcomes, stuck: left.map((s) => sceneKindLabel(s.kind, t)) }
   }
 
   private setActive(active: ActiveScene | null): void {
@@ -425,7 +426,7 @@ export class SceneEngine {
   /** Put back ONE step from the History tab. The scene stays on for its other steps. */
   async undoEntry(entry: JournalEntry): Promise<void> {
     const a = this.stepOf(entry)
-    if (!a) throw new Error('This scene step is not on any more, so there is nothing to put back.')
+    if (!a) throw new Error(t('dashboard.scenesMain.stepGone'))
     await this.d.backend.undo(a.kind, a.token)
     const active = this.store.get().active as ActiveScene
     const rest = active.steps.filter((s) => s.journalId !== entry.id)

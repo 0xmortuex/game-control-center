@@ -4,17 +4,21 @@ import { invoke } from '../api'
 import { pretty } from '../format'
 import { useQuickState } from '../hooks'
 import { useApp } from '../state'
+import { useT } from '../i18n'
 import { AsyncButton, Badge } from './ui'
 import './QuickStrip.css'
 
 function HotkeyNote({ v }: { v: QuickActionView['hotkey'] }): ReactNode {
-  const where = v.where === 'sounds' ? 'Audio > Hotkeys' : 'Settings > Hotkeys'
+  const t = useT()
   if (v.accelerator === null) {
-    return <span className="quick-key faint small">No hotkey ({where})</span>
+    return <span className="quick-key faint small">{v.where === 'sounds' ? t('dashboard.quickStrip.noHotkeyAudio') : t('dashboard.quickStrip.noHotkeySettings')}</span>
   }
+  const [before, after = ''] = t('dashboard.quickStrip.hotkey', { keys: '\u0001' }).split('\u0001')
   return (
     <span className="quick-key faint small">
-      Hotkey <span className="mono">{pretty(v.accelerator)}</span>
+      {before}
+      <span className="mono">{pretty(v.accelerator)}</span>
+      {after}
     </span>
   )
 }
@@ -25,25 +29,26 @@ function HotkeyNote({ v }: { v: QuickActionView['hotkey'] }): ReactNode {
  */
 export function QuickStrip(): ReactNode {
   const { data, status, run } = useApp()
+  const t = useT()
   const { state, error } = useQuickState()
   if (error) {
     return (
       <p className="quick-error" role="alert">
-        Quick actions could not load: {error}
+        {t('dashboard.quickStrip.loadFailed', { error })}
       </p>
     )
   }
   if (!state) return null
-  const views = buildQuickActions({ status, data, state })
+  const views = buildQuickActions({ status, data, state }, t)
   const profile = quickBypassProfile(data, state.file)
   const bypassRunning = status.bypass.state === 'running'
   return (
-    <section className="quick-strip" aria-label="Quick actions">
+    <section className="quick-strip" aria-label={t('dashboard.quickStrip.title')}>
       {state.loadError && (
         <p className="quick-error" role="alert">
           {state.loadError}{' '}
-          <AsyncButton size="small" onRun={() => run('Quick actions', () => invoke('quick:resetBroken'), 'Started a fresh quick.json; the old file was kept as a copy.')}>
-            Keep a copy and start fresh
+          <AsyncButton size="small" onRun={() => run(t('dashboard.quickStrip.title'), () => invoke('quick:resetBroken'), t('dashboard.quickStrip.resetDone'))}>
+            {t('dashboard.quickStrip.reset')}
           </AsyncButton>
         </p>
       )}
@@ -57,9 +62,9 @@ export function QuickStrip(): ReactNode {
             {v.id === 'bypass' && !bypassRunning && data.bypassProfiles.length > 1 && (
               <select
                 className="input quick-select"
-                aria-label="Bypass profile the quick Start uses"
+                aria-label={t('dashboard.quickStrip.profileAria')}
                 value={profile?.id ?? ''}
-                onChange={(e) => void run('Quick actions', () => invoke('quick:setBypassProfile', e.target.value || null))}
+                onChange={(e) => void run(t('dashboard.quickStrip.title'), () => invoke('quick:setBypassProfile', e.target.value || null))}
               >
                 {data.bypassProfiles.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -81,7 +86,7 @@ export function QuickStrip(): ReactNode {
               <HotkeyNote v={v.hotkey} />
             </div>
             {!v.available && v.unavailableReason && <p className="quick-why faint small">{v.unavailableReason}</p>}
-            {v.hotkey.problem && <p className="quick-problem small">Hotkey not active: {v.hotkey.problem}</p>}
+            {v.hotkey.problem && <p className="quick-problem small">{t('dashboard.quickStrip.notActive', { problem: v.hotkey.problem })}</p>}
           </li>
         ))}
       </ul>

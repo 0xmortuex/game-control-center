@@ -1,16 +1,11 @@
 import type { ReactNode } from 'react'
-import { QUICK_OWN_IDS, type QuickOwnId } from '../../../shared/quick-actions'
+import { QUICK_OWN_IDS } from '../../../shared/quick-actions'
 import { invoke } from '../api'
 import { pretty } from '../format'
 import { useQuickState } from '../hooks'
 import { useApp } from '../state'
+import { useT } from '../i18n'
 import { Button, Field, HotkeyInput, Notice } from './ui'
-
-const TITLES: Record<QuickOwnId, string> = {
-  bypass: 'Bypass start / stop',
-  'boost-restore': 'Restore boost now',
-  mic: 'Microphone start / stop'
-}
 
 /**
  * The quick-action hotkeys that are new (the overlay, gamma, crosshair and Stop-all-sounds
@@ -19,8 +14,9 @@ const TITLES: Record<QuickOwnId, string> = {
  */
 export function QuickHotkeys(): ReactNode {
   const { run } = useApp()
+  const t = useT()
   const { state, error } = useQuickState()
-  if (error) return <Notice tone="danger">Quick action hotkeys could not load: {error}</Notice>
+  if (error) return <Notice tone="danger">{t('dashboard.quickHotkeys.loadFailed', { error })}</Notice>
   if (!state) return null
   return (
     <>
@@ -28,21 +24,25 @@ export function QuickHotkeys(): ReactNode {
       {QUICK_OWN_IDS.map((id) => {
         const accel = state.file.hotkeys[id]
         const problem = state.problems[id]
+        const title = t(`dashboard.quickHotkeys.title.${id}`)
         return (
           <div key={id} className="stack tight">
-            <Field label={TITLES[id]} hint={id === 'mic' && state.mic === null ? 'The microphone service is not running.' : id === 'mic' && !state.mic?.engineFound ? 'The microphone engine was not found, so this action is hidden until it is.' : undefined}>
+            <Field
+              label={title}
+              hint={id === 'mic' && state.mic === null ? t('dashboard.quickHotkeys.micOff') : id === 'mic' && !state.mic?.engineFound ? t('dashboard.quickHotkeys.micMissing') : undefined}
+            >
               <div className="row">
                 <div style={{ flex: 1 }}>
                   <HotkeyInput
-                    label={`${TITLES[id]} hotkey`}
+                    label={t('dashboard.quickHotkeys.inputLabel', { action: title })}
                     value={accel ?? ''}
-                    emptyText="No hotkey (click to set)"
-                    onChange={(a) => void run('Save hotkey', () => invoke('quick:setHotkey', id, a))}
+                    emptyText={t('dashboard.quickHotkeys.empty')}
+                    onChange={(a) => void run(t('dashboard.quickHotkeys.saveRun'), () => invoke('quick:setHotkey', id, a))}
                   />
                 </div>
                 {accel !== null && (
-                  <Button variant="ghost" size="small" onClick={() => void run('Clear hotkey', () => invoke('quick:setHotkey', id, null))}>
-                    Clear
+                  <Button variant="ghost" size="small" onClick={() => void run(t('dashboard.quickHotkeys.clearRun'), () => invoke('quick:setHotkey', id, null))}>
+                    {t('dashboard.quickHotkeys.clear')}
                   </Button>
                 )}
               </div>
@@ -52,8 +52,7 @@ export function QuickHotkeys(): ReactNode {
         )
       })}
       <p className="faint small" style={{ margin: 0 }}>
-        Stop all sounds has its own hotkey on the Audio page (Hotkeys tab)
-        {state.sounds?.stopAllHotkey ? ` (now ${pretty(state.sounds.stopAllHotkey)})` : ''}. Keys Windows or every program owns (Alt+F4, Ctrl+C, anything with the Windows key) are refused.
+        {state.sounds?.stopAllHotkey ? t('dashboard.quickHotkeys.noteNow', { keys: pretty(state.sounds.stopAllHotkey) }) : t('dashboard.quickHotkeys.note')}
       </p>
     </>
   )

@@ -7,6 +7,7 @@
 import { HEALTH_MAX_DAYS, type HealthDay } from '../../shared/health'
 import type { DiskFact, EventFacts, PowerFacts } from './parse'
 import type { DriveSpace, Reading } from './evaluate'
+import { fmt, t } from '../i18n'
 
 export const SUSTAINED_DAYS = 3
 export const SUSTAINED_DISK_TEMP_C = 60
@@ -110,7 +111,7 @@ function pickBaseline(points: readonly Point[], latest: Point): Point | null {
 
 function spanText(a: string, b: string): string {
   const n = dayNumber(b) - dayNumber(a)
-  return n >= 28 && n <= 33 ? 'a month' : `${n} days`
+  return n >= 28 && n <= 33 ? t('doctor.healthMain.aMonth') : t('doctor.healthMain.nDays', { count: n })
 }
 
 function series(days: readonly HealthDay[], pick: (d: HealthDay) => number | null | undefined): Point[] {
@@ -122,8 +123,12 @@ function series(days: readonly HealthDay[], pick: (d: HealthDay) => number | nul
   return out
 }
 
-function fmt(n: number): string {
-  return `${Math.round(n * 10) / 10}`
+function num(n: number): string {
+  return fmt().number(Math.round(n * 10) / 10, { maximumFractionDigits: 1, useGrouping: false })
+}
+
+function pctText(n: number): string {
+  return fmt().number(Math.round(n * 10) / 1000, { style: 'percent', maximumFractionDigits: 1 })
 }
 
 /** Plain sentences about what changed between the newest reading and one about a month earlier. */
@@ -138,7 +143,7 @@ export function trendNotes(days: readonly HealthDay[]): string[] {
     if (latest && latest.day === last.day) {
       const base = pickBaseline(wear, latest)
       if (base && latest.value !== base.value) {
-        notes.push(`${disk.name}: wear went from ${fmt(base.value)}% to ${fmt(latest.value)}% in ${spanText(base.day, latest.day)}.`)
+        notes.push(t('doctor.healthMain.trendWear', { name: disk.name, from: pctText(base.value), to: pctText(latest.value), span: spanText(base.day, latest.day) }))
       }
     }
     const errs = series(days, (d) => {
@@ -149,7 +154,7 @@ export function trendNotes(days: readonly HealthDay[]): string[] {
     if (lastErr && lastErr.day === last.day) {
       const base = pickBaseline(errs, lastErr)
       if (base && lastErr.value > base.value) {
-        notes.push(`${disk.name}: counted errors went from ${fmt(base.value)} to ${fmt(lastErr.value)} in ${spanText(base.day, lastErr.day)}.`)
+        notes.push(t('doctor.healthMain.trendErrors', { name: disk.name, from: num(base.value), to: num(lastErr.value), span: spanText(base.day, lastErr.day) }))
       }
     }
   }
@@ -160,7 +165,7 @@ export function trendNotes(days: readonly HealthDay[]): string[] {
     if (!latest || latest.day !== last.day) continue
     const base = pickBaseline(free, latest)
     if (base && Math.abs(latest.value - base.value) >= 5) {
-      notes.push(`Drive ${letter}: free space went from ${fmt(base.value)}% to ${fmt(latest.value)}% in ${spanText(base.day, latest.day)}.`)
+      notes.push(t('doctor.healthMain.trendSpace', { letter, from: pctText(base.value), to: pctText(latest.value), span: spanText(base.day, latest.day) }))
     }
   }
 
@@ -168,7 +173,7 @@ export function trendNotes(days: readonly HealthDay[]): string[] {
   const lb = bat[bat.length - 1]
   if (lb && lb.day === last.day) {
     const base = pickBaseline(bat, lb)
-    if (base && lb.value - base.value >= 1) notes.push(`Battery: wear went from ${fmt(base.value)}% to ${fmt(lb.value)}% in ${spanText(base.day, lb.day)}.`)
+    if (base && lb.value - base.value >= 1) notes.push(t('doctor.healthMain.trendBattery', { from: pctText(base.value), to: pctText(lb.value), span: spanText(base.day, lb.day) }))
   }
   return notes
 }

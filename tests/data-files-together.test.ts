@@ -121,7 +121,8 @@ describe('the backup covers every file the app writes', () => {
       'index.json', // the shipped preset index
       'restore.gcc-backup.json',
       'config.json', // saferun: the recorder's settings inside one run's throwaway folder (saferun\<id>\guest)
-      'done.json' // saferun: the recorder's finish note inside one run's results folder
+      'done.json', // saferun: the recorder's finish note inside one run's results folder
+      'state.json' // deps: when the VB-Cable installer last finished, kept in the downloads folder for the restart check
     ])
     const root = path.join(__dirname, '..', 'src')
     const found = new Set<string>()

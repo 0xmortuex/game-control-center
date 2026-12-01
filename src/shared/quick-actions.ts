@@ -21,11 +21,7 @@ import { z } from 'zod'
 import { acceleratorSchema, idSchema, type AppData } from './schemas'
 import type { AppStatus } from './types'
 import { normalizeAccelerator, prettyAccelerator, reservedReason, type AppHotkey } from './sound-hotkeys'
-import { i18nFor } from './i18n'
-
-// The quick actions ("dashboard" area) are not translated yet: their sentences, and the reserved-key reason they
-// reuse from the sounds area, stay English until that area takes a translator.
-const english = i18nFor('en').t
+import type { Translate } from './i18n'
 
 export const QUICK_FILE = 'quick.json'
 export const QUICK_FILE_VERSION = 1
@@ -37,14 +33,9 @@ export type QuickActionId = (typeof QUICK_ACTION_IDS)[number]
 export const QUICK_OWN_IDS = ['bypass', 'boost-restore', 'mic'] as const
 export type QuickOwnId = (typeof QUICK_OWN_IDS)[number]
 
-export const QUICK_LABELS: Record<QuickActionId, string> = {
-  bypass: 'Bypass',
-  'boost-restore': 'Restore boost',
-  gamma: 'Gamma light',
-  crosshair: 'Crosshair',
-  overlay: 'Overlay',
-  'sounds-stop': 'Stop all sounds',
-  mic: 'Microphone'
+/** The name of a quick action, as on the strip and in messages. */
+export function quickLabel(id: QuickActionId, t: Translate): string {
+  return t(`dashboard.quick.label.${id}`)
 }
 
 export const quickFileSchema = z
@@ -94,45 +85,45 @@ export function ownHotkeyBindings(f: QuickFile): { id: QuickOwnId; accelerator: 
  * action: the overlay, gamma, crosshair, a sound, or another quick action), or null.
  * `others` are the keys the rest of the app owns, already named for a sentence.
  */
-export function checkQuickHotkey(accel: string, id: QuickOwnId, file: QuickFile, others: readonly AppHotkey[]): string | null {
-  const reserved = reservedReason(accel, english)
+export function checkQuickHotkey(accel: string, id: QuickOwnId, file: QuickFile, others: readonly AppHotkey[], t: Translate): string | null {
+  const reserved = reservedReason(accel, t)
   if (reserved) return reserved
   const n = normalizeAccelerator(accel)
   const pretty = prettyAccelerator(accel)
   const hit = others.find((o) => normalizeAccelerator(o.accelerator) === n)
-  if (hit) return `${pretty} is already used by ${hit.name}.`
+  if (hit) return t('dashboard.quick.usedBy', { keys: pretty, owner: hit.name })
   for (const b of ownHotkeyBindings(file)) {
     if (b.id === id) continue
-    if (normalizeAccelerator(b.accelerator) === n) return `${pretty} is already used by the "${QUICK_LABELS[b.id]}" quick action.`
+    if (normalizeAccelerator(b.accelerator) === n) return t('dashboard.quick.usedByQuick', { keys: pretty, action: quickLabel(b.id, t) })
   }
   return null
 }
 
 /** Problems already present in a stored file (a key taken meanwhile by a sound or another hotkey): the later user is flagged. */
-export function findQuickProblems(file: QuickFile, others: readonly AppHotkey[]): Map<QuickOwnId, string> {
+export function findQuickProblems(file: QuickFile, others: readonly AppHotkey[], t: Translate): Map<QuickOwnId, string> {
   const problems = new Map<QuickOwnId, string>()
   const seen = new Map<string, QuickOwnId>()
   for (const b of ownHotkeyBindings(file)) {
     const n = normalizeAccelerator(b.accelerator)
     const pretty = prettyAccelerator(b.accelerator)
-    const reserved = reservedReason(b.accelerator, english)
+    const reserved = reservedReason(b.accelerator, t)
     const hit = others.find((o) => normalizeAccelerator(o.accelerator) === n)
     const first = seen.get(n)
     if (reserved) problems.set(b.id, reserved)
-    else if (hit) problems.set(b.id, `${pretty} is already used by ${hit.name}.`)
-    else if (first) problems.set(b.id, `${pretty} is already used by the "${QUICK_LABELS[first]}" quick action.`)
+    else if (hit) problems.set(b.id, t('dashboard.quick.usedBy', { keys: pretty, owner: hit.name }))
+    else if (first) problems.set(b.id, t('dashboard.quick.usedByQuick', { keys: pretty, action: quickLabel(first, t) }))
     else seen.set(n, b.id)
   }
   return problems
 }
 
 /** The hotkeys the rest of the app owns, named for messages. */
-export function otherHotkeys(data: AppData, soundNames: readonly AppHotkey[]): AppHotkey[] {
+export function otherHotkeys(data: AppData, soundNames: readonly AppHotkey[], t: Translate): AppHotkey[] {
   const s = data.settings
   return [
-    { name: 'the overlay hotkey', accelerator: s.overlay.hotkey },
-    { name: 'the gamma hotkey', accelerator: s.gamma.hotkey },
-    { name: 'the crosshair hotkey', accelerator: s.crosshair.hotkey },
+    { name: t('dashboard.quick.overlayHotkey'), accelerator: s.overlay.hotkey },
+    { name: t('dashboard.quick.gammaHotkey'), accelerator: s.gamma.hotkey },
+    { name: t('dashboard.quick.crosshairHotkey'), accelerator: s.crosshair.hotkey },
     ...soundNames
   ]
 }
@@ -184,11 +175,7 @@ export function quickBypassProfile(data: AppData, file: QuickFile): { id: string
   return p ? { id: p.id, name: p.name } : null
 }
 
-function cap(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
-export function buildQuickActions({ status, data, state }: QuickViewInput): QuickActionView[] {
+export function buildQuickActions({ status, data, state }: QuickViewInput, t: Translate): QuickActionView[] {
   const out: QuickActionView[] = []
   function own(id: QuickOwnId): QuickHotkeyView {
     return { accelerator: state.file.hotkeys[id], where: 'quick', problem: state.problems[id] }
@@ -201,34 +188,35 @@ export function buildQuickActions({ status, data, state }: QuickViewInput): Quic
     const running = b.state === 'running'
     let available = true
     let reason: string | null = null
-    let text = 'Off'
-    let verb = 'Start'
+    let text = t('dashboard.quick.off')
+    let verb = t('dashboard.quick.start')
     if (running) {
-      text = `Running: ${data.bypassProfiles.find((p) => p.id === b.profileId)?.name ?? 'profile'}`
-      verb = 'Stop'
+      const name = data.bypassProfiles.find((p) => p.id === b.profileId)?.name
+      text = name ? t('dashboard.quick.runningProfile', { name }) : t('dashboard.quick.runningAny')
+      verb = t('dashboard.quick.stop')
     } else if (b.state === 'external') {
-      text = 'Running outside the app'
+      text = t('dashboard.quick.external')
       available = false
-      reason = `winws.exe (PID ${b.externalPids.join(', ')}) was started outside the app and is left alone.`
+      reason = t('dashboard.quick.externalReason', { pids: b.externalPids.join(', ') })
     } else if (b.state === 'starting' || b.state === 'stopping') {
-      text = cap(b.state)
+      text = b.state === 'starting' ? t('dashboard.quick.starting') : t('dashboard.quick.stopping')
       available = false
-      reason = `The bypass is ${b.state}.`
+      reason = b.state === 'starting' ? t('dashboard.quick.bypassStarting') : t('dashboard.quick.bypassStopping')
     } else if (b.state === 'error') {
-      text = 'Error'
+      text = t('dashboard.quick.error')
     }
     if (!running && available) {
       if (status.safeMode) {
         available = false
-        reason = 'Safe mode: the admin helper is disabled, so the bypass cannot start.'
+        reason = t('dashboard.quick.safeMode')
       } else if (!profile) {
         available = false
-        reason = 'There is no bypass profile yet (Bypass page).'
+        reason = t('dashboard.quick.noProfile')
       } else {
-        verb = `Start ${profile.name}`
+        verb = t('dashboard.quick.startProfile', { name: profile.name })
       }
     }
-    out.push({ id: 'bypass', label: QUICK_LABELS.bypass, on: running, stateText: text, verb, available, unavailableReason: reason, hotkey: own('bypass') })
+    out.push({ id: 'bypass', label: quickLabel('bypass', t), on: running, stateText: text, verb, available, unavailableReason: reason, hotkey: own('bypass') })
   }
 
   // Restore boost
@@ -236,12 +224,12 @@ export function buildQuickActions({ status, data, state }: QuickViewInput): Quic
     const active = status.boost.active
     out.push({
       id: 'boost-restore',
-      label: QUICK_LABELS['boost-restore'],
+      label: quickLabel('boost-restore', t),
       on: active !== null,
-      stateText: active ? `Boosting ${active.gameName}` : 'No boost active',
-      verb: 'Restore now',
+      stateText: active ? t('dashboard.quick.boosting', { game: active.gameName }) : t('dashboard.quick.noBoost'),
+      verb: t('dashboard.quick.restoreNow'),
       available: active !== null,
-      unavailableReason: active ? null : 'No boost is active.',
+      unavailableReason: active ? null : t('dashboard.quick.noBoostReason'),
       hotkey: own('boost-restore')
     })
   }
@@ -249,30 +237,34 @@ export function buildQuickActions({ status, data, state }: QuickViewInput): Quic
   // Gamma, crosshair, overlay: the toggles that already had hotkeys in Settings.
   out.push({
     id: 'gamma',
-    label: QUICK_LABELS.gamma,
+    label: quickLabel('gamma', t),
     on: status.gamma.active !== 'off',
-    stateText: status.gamma.active === 'off' ? 'Off' : cap(status.gamma.active),
-    verb: status.gamma.active === 'off' ? 'Turn on' : 'Turn off',
+    stateText: status.gamma.active === 'off' ? t('dashboard.quick.off') : status.gamma.active === 'light' ? t('dashboard.gamma.light') : t('dashboard.gamma.strong'),
+    verb: status.gamma.active === 'off' ? t('dashboard.quick.turnOn') : t('dashboard.quick.turnOff'),
     available: true,
     unavailableReason: null,
     hotkey: { accelerator: data.settings.gamma.hotkey, where: 'settings', problem: status.hotkeys.gamma }
   })
   out.push({
     id: 'crosshair',
-    label: QUICK_LABELS.crosshair,
+    label: quickLabel('crosshair', t),
     on: status.crosshair.visible,
-    stateText: status.crosshair.visible ? `Showing${status.crosshair.presetName ? `: ${status.crosshair.presetName}` : ''}` : 'Hidden',
-    verb: status.crosshair.visible ? 'Hide' : 'Show',
+    stateText: status.crosshair.visible
+      ? status.crosshair.presetName
+        ? t('dashboard.quick.showingPreset', { name: status.crosshair.presetName })
+        : t('dashboard.quick.showing')
+      : t('dashboard.quick.hidden'),
+    verb: status.crosshair.visible ? t('dashboard.quick.hide') : t('dashboard.quick.show'),
     available: true,
     unavailableReason: null,
     hotkey: { accelerator: data.settings.crosshair.hotkey, where: 'settings', problem: status.hotkeys.crosshair }
   })
   out.push({
     id: 'overlay',
-    label: QUICK_LABELS.overlay,
+    label: quickLabel('overlay', t),
     on: status.overlay.visible,
-    stateText: status.overlay.visible ? 'Showing' : 'Hidden',
-    verb: status.overlay.visible ? 'Hide' : 'Show',
+    stateText: status.overlay.visible ? t('dashboard.quick.showing') : t('dashboard.quick.hidden'),
+    verb: status.overlay.visible ? t('dashboard.quick.hide') : t('dashboard.quick.show'),
     available: true,
     unavailableReason: null,
     hotkey: { accelerator: data.settings.overlay.hotkey, where: 'settings', problem: status.hotkeys.overlay }
@@ -283,12 +275,12 @@ export function buildQuickActions({ status, data, state }: QuickViewInput): Quic
     const s = state.sounds
     out.push({
       id: 'sounds-stop',
-      label: QUICK_LABELS['sounds-stop'],
+      label: quickLabel('sounds-stop', t),
       on: null,
-      stateText: s === null ? 'Not running' : s.playing > 0 ? `${s.playing} playing` : 'Nothing playing',
-      verb: 'Stop',
+      stateText: s === null ? t('dashboard.quick.notRunning') : s.playing > 0 ? t('dashboard.quick.playing', { count: s.playing }) : t('dashboard.quick.nothingPlaying'),
+      verb: t('dashboard.quick.stop'),
       available: s !== null,
-      unavailableReason: s === null ? 'The Sounds feature is not running.' : null,
+      unavailableReason: s === null ? t('dashboard.quick.soundsOff') : null,
       hotkey: { accelerator: s?.stopAllHotkey ?? null, where: 'sounds', problem: s?.stopAllProblem ?? null }
     })
   }
@@ -298,17 +290,18 @@ export function buildQuickActions({ status, data, state }: QuickViewInput): Quic
     const m = state.mic
     if (m !== null && m.engineFound) {
       const busy = m.phase === 'starting' || m.phase === 'stopping' || m.phase === 'restarting'
-      const text = m.running ? 'Processing' : m.phase === 'failed' ? 'Engine failed' : busy ? cap(m.phase) : 'Off'
+      const phase = m.phase === 'starting' ? t('dashboard.quick.starting') : m.phase === 'stopping' ? t('dashboard.quick.stopping') : t('dashboard.quick.restarting')
+      const text = m.running ? t('dashboard.quick.processing') : m.phase === 'failed' ? t('dashboard.quick.engineFailed') : busy ? phase : t('dashboard.quick.off')
       let available = true
       let reason: string | null = null
       if (busy) {
         available = false
-        reason = `The microphone engine is ${m.phase}.`
+        reason = m.phase === 'starting' ? t('dashboard.quick.micStarting') : m.phase === 'stopping' ? t('dashboard.quick.micStopping') : t('dashboard.quick.micRestarting')
       } else if (!m.running && m.blocked) {
         available = false
-        reason = 'micboost.exe is running and would clash; close it first (Audio page).'
+        reason = t('dashboard.quick.micboost')
       }
-      out.push({ id: 'mic', label: QUICK_LABELS.mic, on: m.running, stateText: text, verb: m.running ? 'Stop' : 'Start', available, unavailableReason: reason, hotkey: own('mic') })
+      out.push({ id: 'mic', label: quickLabel('mic', t), on: m.running, stateText: text, verb: m.running ? t('dashboard.quick.stop') : t('dashboard.quick.start'), available, unavailableReason: reason, hotkey: own('mic') })
     }
   }
 

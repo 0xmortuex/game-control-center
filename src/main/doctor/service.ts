@@ -25,6 +25,7 @@ import { buildReport, probe, type DataFileProbe, type DoctorSnapshot, type FpsCa
 import { DATA_FILES, inspectDataFile } from './data-files'
 import { buildDiagnostics, LOG_TAIL_LINES, tailLines, type DiagnosticsEnv } from './diagnostics'
 import { createRedactor, type Redactor } from './redact'
+import { fmt, t } from '../i18n'
 import { gameReadyChecks, type GameReadyFacts } from '../extras/game-ready' // extras
 // acgate: begin
 import type { DoctorCheck } from '../../shared/doctor'
@@ -161,7 +162,16 @@ export class DoctorService {
       const probed = await probe(() => scan())
       const rows: DoctorCheck[] = probed.ok
         ? driverScanChecks(probed.value)
-        : [{ id: 'acgate-drivers', group: 'game-ready', title: 'Anti-cheat: risky-driver scan', status: 'warn', detail: `Could not be read: ${probed.error}`, todo: 'Open Doctor again; if it keeps failing, create the diagnostics report from this page.' }]
+        : [
+            {
+              id: 'acgate-drivers',
+              group: 'game-ready',
+              title: t('doctor.service.driverScanTitle'),
+              status: 'warn',
+              detail: t('doctor.checks.unreadable', { error: probed.error }),
+              todo: t('doctor.service.driverScanTodo')
+            }
+          ]
       if (r.acGames) rows.push(gameAntiCheatCheck(r.acGames()))
       report.checks.push(...rows)
       for (const c of rows) report.counts[c.status] += 1
@@ -186,11 +196,11 @@ export class DoctorService {
   /** The state now and the capture log, as lines for the diagnostics report (masked with the rest of it). */
   private captureSection(): string[] {
     const s = this.deps.readers.fpsDiag()
-    const lines = [`Now: ${s.diagnosis.headline}`, ...s.diagnosis.details.map((d) => `  ${d}`)]
-    if (s.diagnosis.todo) lines.push(`  To do: ${s.diagnosis.todo}`)
+    const lines = [t('doctor.report.now', { text: s.diagnosis.headline }), ...s.diagnosis.details.map((d) => `  ${d}`)]
+    if (s.diagnosis.todo) lines.push(`  ${t('doctor.report.toDo', { text: s.diagnosis.todo })}`)
     if (s.overlayWindow) lines.push(`  ${s.overlayWindow.summary}`)
     if (s.overlayWindow?.exclusiveNotice) lines.push(`  ${s.overlayWindow.exclusiveNotice}`)
-    return [...lines, ...(s.log.length === 0 ? ['(no capture ran since the app started)'] : s.log)]
+    return [...lines, ...(s.log.length === 0 ? [t('doctor.report.noCapture')] : s.log)]
   }
 
   async fpsTest(): Promise<FpsTestResult> {
@@ -210,9 +220,9 @@ export class DoctorService {
     // Built before the dialog so a damaged current file is reported at once, not after choosing a place.
     const { text } = buildBackup({ files, appVersion: this.deps.appVersion, now })
     const target = await this.deps.pickSavePath({
-      title: 'Save a backup of the settings',
+      title: t('doctor.service.saveBackupTitle'),
       defaultName: `game-control-center-${dayStamp(now)}.gcc-backup.json`,
-      filterName: 'Game Control Center backup',
+      filterName: t('doctor.service.backupFilter'),
       extensions: ['json']
     })
     if (target === null) return null
@@ -223,10 +233,10 @@ export class DoctorService {
 
   /** Choose a backup, check it completely, and say what restoring would change. Changes nothing. */
   async previewRestore(): Promise<RestorePreview | null> {
-    const source = await this.deps.pickOpenPath({ title: 'Choose a backup to restore', filterName: 'Game Control Center backup', extensions: ['json'] })
+    const source = await this.deps.pickOpenPath({ title: t('doctor.service.openBackupTitle'), filterName: t('doctor.service.backupFilter'), extensions: ['json'] })
     if (source === null) return null
     const size = fs.statSync(source).size
-    if (size > MAX_BACKUP_BYTES) throw new BackupRefusedError(`That file is ${(size / 1048576).toFixed(0)} MB, far too big for a backup of these settings.`)
+    if (size > MAX_BACKUP_BYTES) throw new BackupRefusedError(t('doctor.service.tooBig', { mb: fmt().number(Math.round(size / 1048576)) }))
     const envelope = parseBackup(fs.readFileSync(source, 'utf8'))
     const id = `restore-${++this.counter}`
     this.pending = { id, envelope, sourcePath: source }
@@ -239,18 +249,18 @@ export class DoctorService {
    */
   applyRestore(id: string): BackupRestoreResult {
     const p = this.pending
-    if (!p || p.id !== id) throw new Error('That preview is out of date. Choose the backup file again.')
+    if (!p || p.id !== id) throw new Error(t('doctor.service.previewStale'))
     // Planned again against the files as they are now, so what is staged is what would change now.
     const plan = planRestore(p.envelope, this.currentTexts(), p.sourcePath, p.id)
     const staged = stageRestore(this.deps.dataDir, p.envelope, plan, this.deps.now())
     this.pending = null
     this.deps.log(`doctor: restore staged for the next start (${staged.join(', ')})`)
     if (this.deps.safeMode) {
-      return { files: staged, restarting: false, message: 'Safe mode does not restart the app by itself. The files are replaced the next time it starts; each current file is kept as a .bak first.' }
+      return { files: staged, restarting: false, message: t('doctor.service.stagedSafe') }
     }
     // A short delay so the page can show the result before the window goes away.
     setTimeout(() => this.deps.restart(), 1500)
-    return { files: staged, restarting: true, message: 'Game Control Center is restarting now. Each current file is kept as a .bak next to it, then the files from the backup are put in place.' }
+    return { files: staged, restarting: true, message: t('doctor.service.restarting') }
   }
 
   /** Remove a staged restore that has not been applied yet. */
@@ -296,9 +306,9 @@ export class DoctorService {
       redact
     })
     const target = await this.deps.pickSavePath({
-      title: 'Save the diagnostics report',
+      title: t('doctor.service.saveDiagTitle'),
       defaultName: `game-control-center-diagnostics-${dayStamp(now)}.txt`,
-      filterName: 'Text file',
+      filterName: t('doctor.service.textFilter'),
       extensions: ['txt']
     })
     if (target === null) return null
@@ -310,21 +320,21 @@ export class DoctorService {
   // restore: begin
   /** Write just the restore points as a masked text report to a file the person chooses. Null when cancelled. */
   async writeRestoreReport(): Promise<DiagnosticsResult | null> {
-    if (!this.deps.restoreLines) throw new Error('The change history is not available in this run.')
+    if (!this.deps.restoreLines) throw new Error(t('doctor.service.noHistory'))
     const now = this.deps.now()
     const redact: Redactor = createRedactor(this.deps.identity)
     const head = [
-      `${this.deps.env.appName} change history`,
-      `Made: ${now.toISOString()}`,
-      'Nothing was uploaded: this text was only written to the file you chose. User names, paths under your user profile and the computer name were masked.',
+      t('doctor.report.historyTitle', { app: this.deps.env.appName }),
+      t('doctor.report.made', { at: now.toISOString() }),
+      t('doctor.report.historyPrivacy'),
       ''
     ]
     const body = redact(this.deps.restoreLines().join('\r\n'))
     const text = `${head.join('\r\n')}\r\n${body}\r\n`
     const target = await this.deps.pickSavePath({
-      title: 'Save the change history',
+      title: t('doctor.service.saveHistoryTitle'),
       defaultName: `game-control-center-history-${dayStamp(now)}.txt`,
-      filterName: 'Text file',
+      filterName: t('doctor.service.textFilter'),
       extensions: ['txt']
     })
     if (target === null) return null

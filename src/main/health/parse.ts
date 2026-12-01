@@ -9,6 +9,7 @@
  */
 import { z } from 'zod'
 import { HEALTH_EVENT_WINDOW_DAYS } from '../../shared/health'
+import { t } from '../i18n'
 
 export class HealthParseError extends Error {
   override name = 'HealthParseError'
@@ -125,7 +126,8 @@ export interface PowerFacts {
 // ---- parsing -------------------------------------------------------------------------
 
 /** The JSON after the last marker line. Noise before it (banners, a BOM, warnings) is ignored. */
-export function extractJson(text: string, what: string): unknown {
+export function extractJson(text: string, part: 'drive' | 'events' | 'power'): unknown {
+  const what = t(`doctor.healthMain.part.${part}`)
   const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
   const lines = body.split(/\r?\n/)
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -136,10 +138,10 @@ export function extractJson(text: string, what: string): unknown {
     try {
       return JSON.parse(body)
     } catch (err) {
-      throw new HealthParseError(`The ${what} answer was cut off or garbled and could not be read (${(err as Error).message}).`)
+      throw new HealthParseError(t('doctor.healthMain.garbled', { what, error: (err as Error).message }))
     }
   }
-  throw new HealthParseError(`Windows did not give a ${what} answer this app can read${text.trim() === '' ? ' (it printed nothing)' : ''}.`)
+  throw new HealthParseError(text.trim() === '' ? t('doctor.healthMain.noAnswerEmpty', { what }) : t('doctor.healthMain.noAnswer', { what }))
 }
 
 const numOrNull = z.preprocess((v) => (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v), z.number().finite().nullable().catch(null))
@@ -177,10 +179,10 @@ export function parseStorage(text: string): DiskFact[] {
   const raw = extractJson(text, 'drive')
   // ConvertTo-Json of a single object in older PowerShell gives an object, not an array.
   const rows = Array.isArray(raw) ? raw : raw !== null && typeof raw === 'object' ? [raw] : null
-  if (rows === null) throw new HealthParseError('The drive answer was not a list of drives.')
+  if (rows === null) throw new HealthParseError(t('doctor.healthMain.notList'))
   return rows.map((r, i) => {
     const p = diskRow.safeParse(r)
-    if (!p.success) throw new HealthParseError(`Drive ${i + 1} in the answer could not be read.`)
+    if (!p.success) throw new HealthParseError(t('doctor.healthMain.driveUnreadable', { n: i + 1 }))
     const d = p.data
     const wear = d.wear !== null && d.wear >= 0 && d.wear <= 100 ? d.wear : null
     const temp = d.temp !== null && d.temp > 0 && d.temp < 150 ? d.temp : null
@@ -211,9 +213,9 @@ const countCell = z
 const eventsShape = z.object({ whea: countCell, shutdowns: countCell, storage: countCell, gpuResets: countCell })
 
 export function parseEvents(text: string): EventFacts {
-  const raw = extractJson(text, 'Windows log')
+  const raw = extractJson(text, 'events')
   const p = eventsShape.safeParse(raw)
-  if (!p.success) throw new HealthParseError('The Windows log answer did not have the four counts this app expects.')
+  if (!p.success) throw new HealthParseError(t('doctor.healthMain.eventsShape'))
   return p.data
 }
 
@@ -230,9 +232,9 @@ const powerShape = z.object({
 })
 
 export function parsePower(text: string): PowerFacts {
-  const raw = extractJson(text, 'battery and temperature')
+  const raw = extractJson(text, 'power')
   const p = powerShape.safeParse(raw)
-  if (!p.success) throw new HealthParseError('The battery and temperature answer did not have the parts this app expects.')
+  if (!p.success) throw new HealthParseError(t('doctor.healthMain.powerShape'))
   const { battery: b, zone: z0 } = p.data
   const zoneTemp = z0.tempC !== null && z0.tempC > -30 && z0.tempC < 150 ? z0.tempC : null
   return {

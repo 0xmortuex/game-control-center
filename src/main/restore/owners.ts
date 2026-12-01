@@ -9,14 +9,15 @@ import { stepSpecSchema, type StepSpec } from '../../shared/boost2'
 import type { RestoreResult } from '../../shared/types'
 import type { JournalEntry } from '../../shared/restore'
 import type { RestoreOwner } from './service'
+import { t } from '../i18n'
 
 function refOf(e: JournalEntry): Record<string, unknown> {
-  if (!e.ref) throw new Error('This entry has no record of how to undo it by itself.')
+  if (!e.ref) throw new Error(t('doctor.restoreMain.noRef'))
   return e.ref
 }
 
-function intOf(v: unknown, what: string): number {
-  if (typeof v !== 'number' || !Number.isInteger(v)) throw new Error(`The entry's ${what} is missing.`)
+function intOf(v: unknown, what: 'step' | 'adapter'): number {
+  if (typeof v !== 'number' || !Number.isInteger(v)) throw new Error(what === 'step' ? t('doctor.restoreMain.noStep') : t('doctor.restoreMain.noAdapter'))
   return v
 }
 
@@ -31,7 +32,7 @@ export interface AdvancedLike {
 export function boost2Owner(svc: AdvancedLike): RestoreOwner {
   const read = (e: JournalEntry): { seq: number; spec: StepSpec } => {
     const r = refOf(e)
-    return { seq: intOf(r['seq'], 'step number'), spec: stepSpecSchema.parse(r['spec']) }
+    return { seq: intOf(r['seq'], 'step'), spec: stepSpecSchema.parse(r['spec']) }
   }
   return {
     source: 'boost2',
@@ -87,7 +88,7 @@ export function startupOwner(s: StartupLike): RestoreOwner {
   const entryId = (e: JournalEntry): string => e.target.replace(/^startup /, '')
   const changeId = (e: JournalEntry): string => {
     const c = refOf(e)['changeId']
-    if (typeof c !== 'string') throw new Error("The entry's change number is missing.")
+    if (typeof c !== 'string') throw new Error(t('doctor.restoreMain.noChange'))
     return c
   }
   return {
@@ -127,7 +128,7 @@ export interface DnsLike {
 export function dnsOwner(c: DnsLike): RestoreOwner {
   return {
     source: 'dns',
-    current: async (e) => c.dnsNow(intOf(refOf(e)['interfaceIndex'], 'adapter number')),
+    current: async (e) => c.dnsNow(intOf(refOf(e)['interfaceIndex'], 'adapter')),
     hasRecord: async () => c.hasDnsSnapshot(),
     undo: async () => c.restoreDns()
   }
@@ -178,7 +179,7 @@ function mixerRef(e: JournalEntry): { kind: 'game'; id: string } | { kind: 'manu
   const r = refOf(e)
   if (r['kind'] === 'game' && typeof r['id'] === 'string') return { kind: 'game', id: r['id'] }
   if (r['kind'] === 'manual' && typeof r['exe'] === 'string') return { kind: 'manual', exe: r['exe'] }
-  throw new Error('This entry does not say which app volume it changed.')
+  throw new Error(t('doctor.restoreMain.noVolume'))
 }
 
 /** App volumes: "now" is what the entry says while the mixer still holds the earlier values, else the earlier values. */

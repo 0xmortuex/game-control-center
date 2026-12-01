@@ -7,6 +7,7 @@
  * pure helpers, so the renderer bundle stays free of Node modules.
  */
 import { z } from 'zod'
+import type { Translate } from './i18n'
 
 export const JOURNAL_FILE = 'journal.json'
 export const JOURNAL_FILE_VERSION = 1
@@ -164,6 +165,11 @@ export function weekdayClock(iso: string): string {
   return `${DAYS[d.getDay()] as string} ${clockOf(iso)}`
 }
 
+/** "Tue 21:03" in the page's language. (weekdayClock stays English for the places that are not translated yet.) */
+export function weekdayClockText(iso: string, t: Translate): string {
+  return t('doctor.history.weekdayClock', { day: t(`doctor.history.day.${new Date(iso).getDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6}`), time: clockOf(iso) })
+}
+
 export interface StatusCounts {
   restored: number
   applied: number
@@ -208,30 +214,28 @@ export interface TimelineDay {
   undoable: string[]
 }
 
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`
-}
-
-export function describeGroup(g: Pick<TimelineGroup, 'startedAt' | 'gameName' | 'entries' | 'counts'>): string {
+export function describeGroup(g: Pick<TimelineGroup, 'startedAt' | 'gameName' | 'entries' | 'counts'>, t: Translate): string {
   const c = g.counts
   const total = g.entries.length
-  const head = `${weekdayClock(g.startedAt)} ${g.gameName ?? 'Changes you made'}: ${plural(total, 'change')}`
+  const when = weekdayClockText(g.startedAt, t)
+  const changes = t('doctor.history.changes', { count: total })
+  const head = g.gameName ? t('doctor.history.groupGame', { when, game: g.gameName, changes }) : t('doctor.history.groupManual', { when, changes })
   if (c.restored === total) {
     const last = g.entries.reduce<string>((m, e) => ((e.settledAt ?? e.at) > m ? (e.settledAt ?? e.at) : m), g.startedAt)
-    return `${head}, all restored at ${clockOf(last)}`
+    return t('doctor.history.allRestored', { head, time: clockOf(last) })
   }
   const parts: string[] = []
-  if (c.restored > 0) parts.push(`${c.restored} restored`)
-  if (c.applied > 0) parts.push(`${c.applied} still applied`)
-  if (c.persistent > 0) parts.push(`${c.persistent} persistent`)
-  if (c.failedRestore > 0) parts.push(`${c.failedRestore} failed to restore`)
-  if (c.failedApply > 0) parts.push(`${c.failedApply} did not apply`)
-  if (c.pending > 0) parts.push(`${c.pending} not confirmed`)
-  return `${head}, ${parts.join(', ')}`
+  if (c.restored > 0) parts.push(t('doctor.history.nRestored', { count: c.restored }))
+  if (c.applied > 0) parts.push(t('doctor.history.nApplied', { count: c.applied }))
+  if (c.persistent > 0) parts.push(t('doctor.history.nPersistent', { count: c.persistent }))
+  if (c.failedRestore > 0) parts.push(t('doctor.history.nFailedRestore', { count: c.failedRestore }))
+  if (c.failedApply > 0) parts.push(t('doctor.history.nFailedApply', { count: c.failedApply }))
+  if (c.pending > 0) parts.push(t('doctor.history.nPending', { count: c.pending }))
+  return t('doctor.history.groupParts', { head, parts: parts.join(', ') })
 }
 
 /** Days newest first; inside a day, groups newest first; inside a group, entries oldest first. */
-export function buildTimeline(entries: readonly JournalEntry[]): TimelineDay[] {
+export function buildTimeline(entries: readonly JournalEntry[], t: Translate): TimelineDay[] {
   const byGroup = new Map<string, JournalEntry[]>()
   for (const e of entries) {
     const key = e.sessionId ? `s:${e.sessionId}` : `manual:${dayKeyOf(e.at)}`
@@ -252,7 +256,7 @@ export function buildTimeline(entries: readonly JournalEntry[]): TimelineDay[] {
       counts: countStatuses(list),
       summary: ''
     }
-    group.summary = describeGroup(group)
+    group.summary = describeGroup(group, t)
     const day = dayKeyOf(first.at)
     const arr = days.get(day)
     if (arr) arr.push(group)
@@ -268,16 +272,25 @@ export function buildTimeline(entries: readonly JournalEntry[]): TimelineDay[] {
 }
 
 /** Text lines for the diagnostics report (the caller masks them). */
-export function journalReportLines(entries: readonly JournalEntry[], compacted: number): string[] {
+export function journalReportLines(entries: readonly JournalEntry[], compacted: number, t: Translate): string[] {
   const lines: string[] = []
   const c = countStatuses(entries)
   lines.push(
-    `${plural(entries.length, 'recorded change')}: ${c.applied} still applied, ${c.persistent} persistent, ${c.restored} restored, ${c.failedRestore} failed to restore, ${c.failedApply} did not apply, ${c.pending} not confirmed.`
+    t('doctor.history.reportCounts', {
+      changes: t('doctor.history.nRecorded', { count: entries.length }),
+      applied: c.applied,
+      persistent: c.persistent,
+      restored: c.restored,
+      failedRestore: c.failedRestore,
+      failedApply: c.failedApply,
+      pending: c.pending
+    })
   )
-  if (compacted > 0) lines.push(`${plural(compacted, 'older entry', 'older entries')} were dropped to keep the file small.`)
+  if (compacted > 0) lines.push(t('doctor.history.dropped', { count: compacted }))
   for (const e of [...entries].sort((a, b) => a.at.localeCompare(b.at))) {
-    const where = e.sessionId ? ` during ${e.gameName ?? 'a game'}` : ''
-    lines.push(`${e.at} [${e.status}${e.failedAt ? ` at ${e.failedAt}` : ''}] ${JOURNAL_SOURCE_LABELS[e.source]}: ${e.what}${where}`)
+    // Status, source and failure codes stay as they are stored: they are what a support person searches for.
+    const head = `${e.at} [${e.status}${e.failedAt ? ` at ${e.failedAt}` : ''}] ${t(`doctor.source.${e.source}`)}: ${e.what}`
+    lines.push(e.sessionId ? t('doctor.history.reportDuring', { line: head, game: e.gameName ?? t('doctor.history.aGame') }) : head)
     lines.push(`    ${e.target}: ${e.before} -> ${e.after} (undo: ${e.reversible})`)
     if (e.note) lines.push(`    ${e.note}`)
   }
