@@ -188,12 +188,9 @@ export const main = {
   'ctrl.run.sheet': 'Run sheet for {game}: {error}',
   'ctrl.run.notSaved': 'Run summary for {game} could not be saved: {error}',
   'ctrl.gate.failed': 'Anti-cheat gate for {game}: {error}',
-  'ctrl.gate.itsAnticheat': 'its anti-cheat',
   'ctrl.gate.skipFailed': 'Skipping risky actions for {game}: {error}',
   'ctrl.gate.profileUnreadable': 'Anti-cheat profile of {game} could not be read, so only the built-in list of protected games applies: {error}',
   'ctrl.gate.scanFailed': 'Risky-driver scan before {game}: {error}',
-  'ctrl.gate.bypassStopped': 'The bypass was stopped for {game}',
-  'ctrl.gate.skipped': 'Risky actions skipped for {game}',
   'ctrl.skip.gamma': 'Skipping gamma for {game}: {error}',
   'ctrl.skip.overlay': 'Skipping the overlay for {game}: {error}',
   'ctrl.skip.crosshair': 'Skipping the crosshair for {game}: {error}',
@@ -206,9 +203,6 @@ export const main = {
   'ctrl.session.failed': 'Session history ({what}): {error}',
   'ctrl.session.failedLower': 'session history: {error}',
   'ctrl.boost.gameMissing': 'game "{id}" does not exist',
-  'ctrl.boost.leftOutProtected': '{game} is a protected game (anti-cheat), so the app does not touch its processes by itself',
-  'ctrl.boost.leftOutRisky': "the game's anti-cheat documents them as risky",
-  'ctrl.boost.leftOut': 'Left out for this session because {why}: {features}.',
   'ctrl.boost.alreadyActive': 'A boost for {game} is already active; restore it first.',
   'ctrl.boost.nothingToDo': 'Nothing to do for {game}: {why}',
   'ctrl.boost.noAppsMatch': 'no running apps match.',
@@ -240,9 +234,6 @@ export const main = {
   'ctrl.dns.restoreFailed': 'DNS restore failed for {errors}',
 
   // gamma/controller.ts: the change history's lines
-  'gamma.journalWhat': 'Changed the screen colours ({preset})',
-  'gamma.journalRecovered': 'Put back at the next start.',
-
   // hotkeys.ts
   'hotkeys.feature.overlay': 'overlay',
   'hotkeys.feature.gamma': 'gamma',
